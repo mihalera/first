@@ -492,12 +492,16 @@ public:
         g.drawText (noteName (noteAt (currentSector)),
                     displayText,
                     juce::Justification::centred, false);
-        g.setFont (panelFont (juce::jlimit (5.0f, juce::jmax (6.5f, displayHeight * 0.27f),
-                                          displayHeight * 0.27f),
-                              juce::Font::bold));
-        g.setColour ((running ? palette.accent : palette.secondary).withAlpha (0.9f));
-        g.drawText (running ? "LIVE" : "HOLD", statusBand,
-                    juce::Justification::centred, false);
+        //  The status word only where the band can hold it at the panel's caption
+        //  floor: on the deck's ring the plate is 16 px, its status band 4, and a
+        //  word squeezed into it printed as a clipped 5 px smear under the note.
+        if (const auto statusFont = j37panel::oscStatusFontHeight (plate); statusFont > 0.0f)
+        {
+            g.setFont (panelFont (statusFont, juce::Font::bold));
+            g.setColour ((running ? palette.accent : palette.secondary).withAlpha (0.9f));
+            g.drawText (running ? "LIVE" : "HOLD", statusBand,
+                        juce::Justification::centred, false);
+        }
 
         // A soft contact shadow and a lit dome give the ball volume instead of
         // making it read as another flat selector dot.
