@@ -67,4 +67,23 @@ namespace j37panel
     {
         return std::clamp (oscNoteTextHeight (plate) * 0.72f, 7.0f, 12.0f);
     }
+
+    /** The plate's status word (LIVE / HOLD), in the panel's caption size - or 0
+        when the band cannot hold it.
+
+        The band is a quarter of the plate, and the plate is capped at 24 px, so
+        the band is at most 6 px tall: the word was drawn at a 5 px floor inside a
+        4 px band on the deck's ring and printed as a clipped smear under the note,
+        which reads as damage to the plate rather than as a state. Below the panel's
+        own 7 px caption floor the word is not drawn at all - the ring already
+        says which state it is in through the note's ink and the ball's motion.
+    */
+    inline constexpr float oscStatusFontHeight (const OscDisplayPlate& plate) noexcept
+    {
+        const auto band = plate.height * oscStatusBandShare;
+        if (band < 7.0f)
+            return 0.0f;
+
+        return std::clamp (band * 0.92f, 7.0f, 9.0f);
+    }
 }
