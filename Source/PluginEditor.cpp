@@ -3196,37 +3196,71 @@ void FirstAudioProcessorEditor::placeTabMembers (const ControlGeometry& geometry
         // and the turntable's - beneath them. They used to live in the deck,
         // where the type row had to share its band with the OSC ring and the
         // speed boxes sat among the key lists.
-        constexpr int machineColumns = 5;
+        //  The cell count follows the room the page has. Five across is the
+        //  arrangement the page was drawn for - and at the preferred window a
+        //  cell is wide enough for the list's glyph, its arrow and its value.
+        //  At the 780 px floor five give the value a ten-pixel slot: the glyph
+        //  and the arrow together reserve 52 px of a 62 px box, so every TYPE
+        //  list printed the first letter of its value and an ellipsis. The page
+        //  is a list of NAMES, so at a narrow width it takes three columns and
+        //  four rows instead: the same ten selectors, 119 px boxes, and values
+        //  that read.
+        constexpr int machineColumnsWide = 5;
+        constexpr int machineColumnsNarrow = 3;
+        constexpr int machineWideCellFloor = 120;
+        const auto machineColumns = geometry.grid.getWidth()
+                                            / machineColumnsWide >= machineWideCellFloor
+                                        ? machineColumnsWide
+                                        : machineColumnsNarrow;
+        const auto rowCount = (10 + machineColumns - 1) / machineColumns;
         const auto columnWidth = juce::jmax (1, geometry.grid.getWidth() / machineColumns);
-        const auto rowHeight = juce::jmax (1, geometry.grid.getHeight() / 2);
+        const auto rowHeight = juce::jmax (1, geometry.grid.getHeight() / rowCount);
 
         const auto place = [&] (juce::Label& label, juce::Component& box,
-                                int column, int row, const juce::String& caption)
+                                int slot, const juce::String& caption)
         {
-            const auto cell = juce::Rectangle<int> (geometry.grid.getX() + column * columnWidth,
+            const auto row = slot / machineColumns;
+            const auto column = slot % machineColumns;
+            const auto slotsInRow = juce::jmin (machineColumns, 10 - row * machineColumns);
+            const auto rowLeft = geometry.grid.getX()
+                                 + (geometry.grid.getWidth() - slotsInRow * columnWidth) / 2;
+            const auto cell = juce::Rectangle<int> (rowLeft + column * columnWidth,
                                                     geometry.grid.getY() + row * rowHeight,
                                                     columnWidth, rowHeight);
+
+            //  Two rows leave the old fixed bands alone; the four-row page has
+            //  44 px per row, so its caption and list share what a row has and
+            //  the pair is centred in it.
+            const auto labelHeight = rowCount == 2 ? 17 : 15;
+            const auto boxHeight = rowCount == 2
+                                       ? 30
+                                       : juce::jlimit (22, 30, rowHeight - labelHeight - 9);
+            const auto blockTop = cell.getY()
+                                  + (rowCount == 2 ? 10
+                                                   : juce::jmax (0, (rowHeight
+                                                                      - labelHeight - 4
+                                                                      - boxHeight) / 2));
+
             label.setText (caption, juce::dontSendNotification);
             label.setJustificationType (juce::Justification::centred);
-            label.setBounds (cell.getX() + 6, cell.getY() + 10, cell.getWidth() - 12, 17);
-            box.setBounds (cell.getX() + 12, cell.getY() + 34, cell.getWidth() - 24, 30);
+            label.setBounds (cell.getX() + 6, blockTop, cell.getWidth() - 12, labelHeight);
+            box.setBounds (cell.getX() + 12, blockTop + labelHeight + 4,
+                           cell.getWidth() - 24, boxHeight);
         };
 
-        //  Two rows of five: the three circuit voices that joined the list -
-        //  PENTODE, TRIODE and TRANSISTOR - sit beside VALVE, because the four
-        //  of them are the same kind of thing, and the medium's two speeds keep
-        //  the row below.
-        place (tapeTypeLabel,        tapeTypeBox,        0, 0, "TAPE TYPE");
-        place (valveTypeLabel,       valveTypeBox,       1, 0, "VALVE TYPE");
-        place (pentodeTypeLabel,     pentodeTypeBox,     2, 0, "PENTODE TYPE");
-        place (triodeTypeLabel,      triodeTypeBox,      3, 0, "TRIODE TYPE");
-        place (transistorTypeLabel,  transistorTypeBox,  4, 0, "TRANSISTOR TYPE");
-
-        place (transformerTypeLabel, transformerTypeBox, 0, 1, "TRANSFORMER TYPE");
-        place (digitalTypeLabel,     digitalTypeBox,     1, 1, "DIGITAL TYPE");
-        place (vinylTypeLabel,       vinylTypeBox,       2, 1, "VINYL TYPE");
-        place (speedLabel,           speedBox,           3, 1, "SPEED");
-        place (vinylSpeedLabel,      vinylSpeedBox,      4, 1, "VINYL SPEED");
+        //  The three circuit voices that joined the list - PENTODE, TRIODE and
+        //  TRANSISTOR - sit beside VALVE, because the four of them are the same
+        //  kind of thing, and the medium's two speeds close the page.
+        place (tapeTypeLabel,        tapeTypeBox,        0, "TAPE TYPE");
+        place (valveTypeLabel,       valveTypeBox,       1, "VALVE TYPE");
+        place (pentodeTypeLabel,     pentodeTypeBox,     2, "PENTODE TYPE");
+        place (triodeTypeLabel,      triodeTypeBox,      3, "TRIODE TYPE");
+        place (transistorTypeLabel,  transistorTypeBox,  4, "TRANSISTOR TYPE");
+        place (transformerTypeLabel, transformerTypeBox, 5, "TRANSFORMER TYPE");
+        place (digitalTypeLabel,     digitalTypeBox,     6, "DIGITAL TYPE");
+        place (vinylTypeLabel,       vinylTypeBox,       7, "VINYL TYPE");
+        place (speedLabel,           speedBox,           8, "SPEED");
+        place (vinylSpeedLabel,      vinylSpeedBox,      9, "VINYL SPEED");
     }
     else if (geometry.settingsTab)
     {
