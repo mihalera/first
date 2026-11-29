@@ -745,6 +745,48 @@ void checkHeaderClearances (J37HeaderRenderProbe& probe, FirstAudioProcessorEdit
     pumpMessages (90);
 }
 
+/**  The MACHINE page's claim at any window: every TYPE caption clear of every
+     TYPE list, and every list a real field. The finding on PR 448 was a caption
+     and the NEXT row's list sharing pixels, so each label and list is checked
+     against every cell, not only against its own partner. */
+bool machineTypeRowsAreSeparated (J37HeaderRenderProbe& probe,
+                                  FirstAudioProcessorEditor& editor,
+                                  int& smallestField)
+{
+    const auto cells = probe.machineTypeCells();
+    auto separated = static_cast<int> (cells.size()) == 10;
+    smallestField = 1000;
+
+    for (std::size_t i = 0; i < cells.size(); ++i)
+    {
+        const auto label = cells[i].label.getBounds();
+        const auto box = cells[i].box.getBounds();
+        smallestField = juce::jmin (smallestField, box.getHeight());
+
+        separated = separated && cells[i].label.isVisible() && cells[i].box.isVisible()
+                    && label.getHeight() > 0 && box.getHeight() > 0
+                    && label.getBottom() <= box.getY()
+                    && editor.getLocalBounds().contains (label)
+                    && editor.getLocalBounds().contains (box);
+
+        for (std::size_t j = 0; j < cells.size(); ++j)
+        {
+            if (i == j)
+                continue;
+
+            const auto otherLabel = cells[j].label.getBounds();
+            const auto otherBox = cells[j].box.getBounds();
+
+            separated = separated && ! label.intersects (otherLabel)
+                        && ! label.intersects (otherBox)
+                        && ! box.intersects (otherLabel)
+                        && ! box.intersects (otherBox);
+        }
+    }
+
+    return separated;
+}
+
 } // namespace
 
 //==============================================================================
@@ -1105,6 +1147,100 @@ int main()
                 "claim");
 
         probe.showCaption (longest);
+    }
+
+    //==========================================================================
+    //  The compact landscape phone.
+    //
+    //  The handheld bands are chosen at compile time, so this Windows build used
+    //  to fall back to the desktop layout at 800 x 360 - the controls panel ended
+    //  up below the frame, where no page could be measured at all. The render
+    //  override asks the shipping layout for the phone bands at the same size
+    //  Android gives them, so this is the real MACHINE page at 800 x 360 and not a
+    //  re-derivation of its numbers.
+    //
+    //  Codex's finding on PR 448 was that a 22 px list floor, under a 15 px
+    //  caption and its gap, ran three pixels into the next row at the 38 px rows
+    //  this size leaves. The claim here is the one the finding made: every TYPE
+    //  caption is clear of every TYPE list, and every list is clear of every
+    //  caption - not merely that each pair is internally ordered.
+    //==========================================================================
+    {
+        const auto evidenceDir = juce::SystemStats::getEnvironmentVariable (
+            "J37_RENDER_EVIDENCE_DIR", {});
+        const j37panel::ThemeChoice compactThemes[] = { j37panel::ThemeChoice::charcoal,
+                                                        j37panel::ThemeChoice::darkMetal };
+
+        j37panel::phoneLayoutRenderOverride = true;
+
+        expect (j37panel::usesPhoneLayoutOnThisPlatform (800, 360),
+                "compact machine: 800 x 360 selects the handheld bands");
+
+        for (const auto choice : compactThemes)
+        {
+            probe.useTheme (choice);
+            editor->setSize (800, 360);
+            probe.openPage (j37panel::index_of_tab_named ("MACHINE"));
+            pumpMessages (120);
+
+            const auto where = "compact machine " + themeName (choice) + " 800x360";
+            const auto compact = paint (*editor);
+            const auto cells = probe.machineTypeCells();
+
+            expect (static_cast<int> (cells.size()) == 10,
+                    where + ": the page has ten selectors");
+
+            int smallestField = 0;
+            const auto separated = machineTypeRowsAreSeparated (probe, *editor, smallestField);
+
+            std::printf ("\n%s: first caption %s, first list %s, smallest list %d px\n",
+                         where.toRawUTF8(),
+                         cells.front().label.getBounds().toString().toRawUTF8(),
+                         cells.front().box.getBounds().toString().toRawUTF8(), smallestField);
+
+            expect (separated, where + ": every TYPE caption is clear of every TYPE list");
+            expect (smallestField >= 14, where + ": every TYPE list is a real field");
+
+            if (evidenceDir.isNotEmpty())
+            {
+                juce::File directory (evidenceDir);
+                directory.createDirectory();
+
+                juce::FileOutputStream stream (
+                    directory.getChildFile ("machine-800x360-" + themeName (choice) + ".png"));
+                juce::PNGImageFormat png;
+                png.writeImageToStream (compact, stream);
+            }
+        }
+
+        j37panel::phoneLayoutRenderOverride = false;
+    }
+
+    //==========================================================================
+    //  The desktop sizes the column solve has to hold: 3x4 at the 780/850 floor,
+    //  5x2 at the preferred window. The claim is the same one, made on the real
+    //  components at each size.
+    //==========================================================================
+    {
+        const int desktopSizes[][2] = { { 780, 664 }, { 850, 664 }, { 1060, 916 } };
+
+        for (const auto& size : desktopSizes)
+        {
+            probe.useTheme (j37panel::ThemeChoice::charcoal);
+            editor->setSize (size[0], size[1]);
+            probe.openPage (j37panel::index_of_tab_named ("MACHINE"));
+            pumpMessages (120);
+
+            int smallestField = 0;
+            const auto separated = machineTypeRowsAreSeparated (probe, *editor, smallestField);
+            const auto where = "machine " + juce::String (size[0]) + "x"
+                               + juce::String (size[1]);
+
+            std::printf ("\n%s: %s, smallest list %d px\n", where.toRawUTF8(),
+                         separated ? "captions and lists clear" : "OVERLAP", smallestField);
+
+            expect (separated, where + ": every TYPE caption is clear of every TYPE list");
+        }
     }
 
     //  The desk is put back as it was found: the destructor below writes the theme, the
