@@ -56,14 +56,25 @@ namespace j37panel
     inline constexpr bool phoneLayoutPlatform = false;
 #endif
 
+    /** A seam for the desktop render harness.
+
+        The handheld bands are chosen at COMPILE time, so a Windows harness cannot
+        reach the layout Android actually draws at 800 x 360 however small it makes
+        its window - the desktop fallback pushes the controls below the frame. The
+        harness sets this to render the real phone bands at a real phone size; the
+        shipping editor never writes it, and the default leaves every platform's
+        behaviour exactly as it was. */
+    inline bool phoneLayoutRenderOverride = false;
+
     /** What the EDITOR asks: the phone bands are for a phone. A desktop window
         dragged narrow used to fall into them - a 700 px window on Windows got the
         phone header, the phone deck and a page selector, with no way back except
         resizing - which is not what the compact layout is for. A desktop window
         answers a small size with the resizable grid instead. */
-    constexpr bool usesPhoneLayoutOnThisPlatform (int width, int height) noexcept
+    inline bool usesPhoneLayoutOnThisPlatform (int width, int height) noexcept
     {
-        return phoneLayoutPlatform && usesPhoneLayout (width, height);
+        return (phoneLayoutPlatform || phoneLayoutRenderOverride)
+               && usesPhoneLayout (width, height);
     }
 
     /** Landscape is a phone in landscape, not merely a window wider than it is

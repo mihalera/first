@@ -874,10 +874,10 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PhoneLayout.h": {
-    "mtime": 1794640440.012848,
-    "seen": 1794648118.582541,
-    "ast_hash": "95563fdb79793c1cd62872ac3efaac52",
-    "semantic_hash": "95563fdb79793c1cd62872ac3efaac52",
+    "mtime": 1795952504.1539266,
+    "seen": 1795953781.177298,
+    "ast_hash": "0f5ab9d76236ce7ab7e68fec51ae7707",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/GUI/RenderBackend.h": {
@@ -1029,14 +1029,14 @@
     "semantic_hash": ""
   },
   "Source/PluginEditor.cpp": {
-    "mtime": 1795950971.9546514,
-    "seen": 1795951245.3099804,
+    "mtime": 1795952279.9484944,
+    "seen": 1795953781.1774514,
     "ast_hash": "fd527f5e828a9534670b5f9e670f1ce6",
     "semantic_hash": ""
   },
   "Source/PluginEditor.h": {
-    "mtime": 1795950800.324326,
-    "seen": 1795951245.3099873,
+    "mtime": 1795952279.9500003,
+    "seen": 1795953781.1774569,
     "ast_hash": "31f099123e57667046fb4d1fa396bdaa",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -3154,9 +3154,9 @@
     "semantic_hash": ""
   },
   "tests/header_render.cpp": {
-    "mtime": 1795951129.9658408,
-    "seen": 1795951245.3106582,
-    "ast_hash": "11b83644d75f5438fc8ca678d1148b3e",
+    "mtime": 1795952988.1636424,
+    "seen": 1795953781.1780996,
+    "ast_hash": "3da15fa874baa4e558d811338280aeca",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {
@@ -3849,5 +3849,17 @@
     "ast_hash": "eb6915f1b9e7ae047b1f1445d176c518",
     "semantic_hash": "",
     "language": "language=.cpp"
+  },
+  "tests/render_evidence/machine-800x360-charcoal.png": {
+    "mtime": 1795953037.115832,
+    "seen": 1795953781.180105,
+    "ast_hash": "e8b8d722d39dda5dd7a80225c974e2f3",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/machine-800x360-darkMetal.png": {
+    "mtime": 1795953037.3321543,
+    "seen": 1795953781.1801116,
+    "ast_hash": "e9db796e43fd532fbea588281301cc4a",
+    "semantic_hash": ""
   }
 }
