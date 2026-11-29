@@ -808,6 +808,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     void updateTabVisibility(const ControlGeometry &geometry);
     void placeTabMembers(const ControlGeometry &geometry);
+    /** The MACHINE page's ten TYPE lists, placed by the room their own page has. */
+    void placeMachineSelectors(const ControlGeometry &geometry);
 
     /** A tab member - a combo or a pill that is not a knob - in the member band's own
         cell arithmetic (the four columns above). It was a lambda inside resized(),
