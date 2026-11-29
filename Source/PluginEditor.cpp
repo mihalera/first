@@ -3166,6 +3166,87 @@ juce::Rectangle<int> FirstAudioProcessorEditor::shapersSpectrumBounds() const
              grid.getRight() - left, memberBandHeight };
 }
 
+//==============================================================================
+//  MACHINE: the machine's identity, on the page named after it.
+//
+//  The page carries no knobs, so its grid IS the page and the selectors take it:
+//  the three circuit voices that joined the list - PENTODE, TRIODE and
+//  TRANSISTOR - sit beside VALVE, because the four of them are the same kind of
+//  thing, and the medium's two speeds close the page.
+//
+//  The cell count follows the room the page has. Five across is the arrangement
+//  the page was drawn for - and at the preferred window a cell is wide enough for
+//  the list's glyph, its arrow and its value. At the 780 px floor five give the
+//  value a ten-pixel slot: the glyph and the arrow together reserve 52 px of a
+//  62 px box, so every TYPE list printed the first letter of its value and an
+//  ellipsis. The page exists to name the machine's parts, so at a narrow width it
+//  takes three columns and four rows instead: the same ten selectors, 119 px
+//  boxes, and values that read.
+//==============================================================================
+void FirstAudioProcessorEditor::placeMachineSelectors (const ControlGeometry& geometry)
+{
+    constexpr int columnsWide = 5;
+    constexpr int columnsNarrow = 3;
+    constexpr int wideCellFloor = 120;
+    const auto columns = geometry.grid.getWidth() / columnsWide >= wideCellFloor
+                             ? columnsWide
+                             : columnsNarrow;
+    const auto rowCount = (10 + columns - 1) / columns;
+    const auto columnWidth = juce::jmax (1, geometry.grid.getWidth() / columns);
+    const auto rowHeight = juce::jmax (1, geometry.grid.getHeight() / rowCount);
+
+    const auto place = [&] (juce::Label& label, juce::Component& box,
+                            int slot, const juce::String& caption)
+    {
+        const auto row = slot / columns;
+        const auto column = slot % columns;
+        const auto slotsInRow = juce::jmin (columns, 10 - row * columns);
+        const auto rowLeft = geometry.grid.getX()
+                             + (geometry.grid.getWidth() - slotsInRow * columnWidth) / 2;
+        const auto cell = juce::Rectangle<int> (rowLeft + column * columnWidth,
+                                                geometry.grid.getY() + row * rowHeight,
+                                                columnWidth, rowHeight);
+
+        //  Two rows leave the old fixed bands alone. The four-row page instead
+        //  solves both bands from the row it has: a compact landscape window
+        //  (800 x 360 leaves 38 px per row) cannot hold the old 15 + 4 + 22
+        //  stack, and a fixed minimum would push each list into the caption
+        //  below it. The caption takes two fifths of the row and the list the
+        //  rest, so the pair always fits and is centred in whatever is left.
+        constexpr int compactGap = 3;
+        const auto labelHeight = rowCount == 2
+                                     ? 17
+                                     : juce::jlimit (8, 17, (rowHeight - compactGap) * 2 / 5);
+        const auto boxHeight = rowCount == 2
+                                   ? 30
+                                   : juce::jlimit (10, 30, rowHeight - labelHeight
+                                                                  - compactGap - 2);
+        const auto labelGap = rowCount == 2 ? 7 : compactGap;
+        const auto blockTop = cell.getY()
+                              + (rowCount == 2
+                                     ? 10
+                                     : juce::jmax (0, (rowHeight - labelHeight - labelGap
+                                                       - boxHeight) / 2));
+
+        label.setText (caption, juce::dontSendNotification);
+        label.setJustificationType (juce::Justification::centred);
+        label.setBounds (cell.getX() + 6, blockTop, cell.getWidth() - 12, labelHeight);
+        box.setBounds (cell.getX() + 12, blockTop + labelHeight + labelGap,
+                       cell.getWidth() - 24, boxHeight);
+    };
+
+    place (tapeTypeLabel,        tapeTypeBox,        0, "TAPE TYPE");
+    place (valveTypeLabel,       valveTypeBox,       1, "VALVE TYPE");
+    place (pentodeTypeLabel,     pentodeTypeBox,     2, "PENTODE TYPE");
+    place (triodeTypeLabel,      triodeTypeBox,      3, "TRIODE TYPE");
+    place (transistorTypeLabel,  transistorTypeBox,  4, "TRANSISTOR TYPE");
+    place (transformerTypeLabel, transformerTypeBox, 5, "TRANSFORMER TYPE");
+    place (digitalTypeLabel,     digitalTypeBox,     6, "DIGITAL TYPE");
+    place (vinylTypeLabel,       vinylTypeBox,       7, "VINYL TYPE");
+    place (speedLabel,           speedBox,           8, "SPEED");
+    place (vinylSpeedLabel,      vinylSpeedBox,      9, "VINYL SPEED");
+}
+
 void FirstAudioProcessorEditor::placeTabMembers (const ControlGeometry& geometry)
 {
     if (geometry.mixTab)
@@ -3188,79 +3269,7 @@ void FirstAudioProcessorEditor::placeTabMembers (const ControlGeometry& geometry
     }
     else if (geometry.machineTab)
     {
-        // MACHINE: the machine's identity, on the page named after it.
-        //
-        // The page carries no knobs, so its grid IS the page and the selectors
-        // take it: the four type lists of the tape-and-circuit chain across the
-        // top row, then the record's own type and the two speeds - the deck's
-        // and the turntable's - beneath them. They used to live in the deck,
-        // where the type row had to share its band with the OSC ring and the
-        // speed boxes sat among the key lists.
-        //  The cell count follows the room the page has. Five across is the
-        //  arrangement the page was drawn for - and at the preferred window a
-        //  cell is wide enough for the list's glyph, its arrow and its value.
-        //  At the 780 px floor five give the value a ten-pixel slot: the glyph
-        //  and the arrow together reserve 52 px of a 62 px box, so every TYPE
-        //  list printed the first letter of its value and an ellipsis. The page
-        //  is a list of NAMES, so at a narrow width it takes three columns and
-        //  four rows instead: the same ten selectors, 119 px boxes, and values
-        //  that read.
-        constexpr int machineColumnsWide = 5;
-        constexpr int machineColumnsNarrow = 3;
-        constexpr int machineWideCellFloor = 120;
-        const auto machineColumns = geometry.grid.getWidth()
-                                            / machineColumnsWide >= machineWideCellFloor
-                                        ? machineColumnsWide
-                                        : machineColumnsNarrow;
-        const auto rowCount = (10 + machineColumns - 1) / machineColumns;
-        const auto columnWidth = juce::jmax (1, geometry.grid.getWidth() / machineColumns);
-        const auto rowHeight = juce::jmax (1, geometry.grid.getHeight() / rowCount);
-
-        const auto place = [&] (juce::Label& label, juce::Component& box,
-                                int slot, const juce::String& caption)
-        {
-            const auto row = slot / machineColumns;
-            const auto column = slot % machineColumns;
-            const auto slotsInRow = juce::jmin (machineColumns, 10 - row * machineColumns);
-            const auto rowLeft = geometry.grid.getX()
-                                 + (geometry.grid.getWidth() - slotsInRow * columnWidth) / 2;
-            const auto cell = juce::Rectangle<int> (rowLeft + column * columnWidth,
-                                                    geometry.grid.getY() + row * rowHeight,
-                                                    columnWidth, rowHeight);
-
-            //  Two rows leave the old fixed bands alone; the four-row page has
-            //  44 px per row, so its caption and list share what a row has and
-            //  the pair is centred in it.
-            const auto labelHeight = rowCount == 2 ? 17 : 15;
-            const auto boxHeight = rowCount == 2
-                                       ? 30
-                                       : juce::jlimit (22, 30, rowHeight - labelHeight - 9);
-            const auto blockTop = cell.getY()
-                                  + (rowCount == 2 ? 10
-                                                   : juce::jmax (0, (rowHeight
-                                                                      - labelHeight - 4
-                                                                      - boxHeight) / 2));
-
-            label.setText (caption, juce::dontSendNotification);
-            label.setJustificationType (juce::Justification::centred);
-            label.setBounds (cell.getX() + 6, blockTop, cell.getWidth() - 12, labelHeight);
-            box.setBounds (cell.getX() + 12, blockTop + labelHeight + 4,
-                           cell.getWidth() - 24, boxHeight);
-        };
-
-        //  The three circuit voices that joined the list - PENTODE, TRIODE and
-        //  TRANSISTOR - sit beside VALVE, because the four of them are the same
-        //  kind of thing, and the medium's two speeds close the page.
-        place (tapeTypeLabel,        tapeTypeBox,        0, "TAPE TYPE");
-        place (valveTypeLabel,       valveTypeBox,       1, "VALVE TYPE");
-        place (pentodeTypeLabel,     pentodeTypeBox,     2, "PENTODE TYPE");
-        place (triodeTypeLabel,      triodeTypeBox,      3, "TRIODE TYPE");
-        place (transistorTypeLabel,  transistorTypeBox,  4, "TRANSISTOR TYPE");
-        place (transformerTypeLabel, transformerTypeBox, 5, "TRANSFORMER TYPE");
-        place (digitalTypeLabel,     digitalTypeBox,     6, "DIGITAL TYPE");
-        place (vinylTypeLabel,       vinylTypeBox,       7, "VINYL TYPE");
-        place (speedLabel,           speedBox,           8, "SPEED");
-        place (vinylSpeedLabel,      vinylSpeedBox,      9, "VINYL SPEED");
+        placeMachineSelectors (geometry);
     }
     else if (geometry.settingsTab)
     {
