@@ -47,6 +47,17 @@
              measured from their own words, and switching back restores the first
              state's box exactly - no leftover of the previous width.
 
+    The compact landscape phone is the other place the same failure lives. At 800 x 360
+    the controls band is 266 px tall and every page's member band - the captions, lists,
+    keys and readouts under the knobs - is solved inside 50 of them, so "caption on the
+    next row's field" is an arithmetic slip away on any page, not only on the MACHINE
+    page Codex reported. Each of the thirteen FX, RACK and SETUP pages is therefore
+    rendered at that size in both themes and every caption is checked against every
+    other caption and field: no two share a pixel, each caption ends above the field it
+    names, and all of them live inside the band. Six of those renders are written out as
+    PNGs (tests/render_evidence/, via J37_RENDER_EVIDENCE_DIR) so the claim can be looked
+    at rather than only believed.
+
     Every claim has a negative control at the foot of this file: the same analysis is
     run against an image this harness deliberately damages - the plate painted back
     behind the words, a pill wider than the sign, a glyph clipped by the box, the lamp
@@ -150,7 +161,84 @@ struct J37HeaderRenderProbe
                  { editor.speedLabel, editor.speedBox },
                  { editor.vinylSpeedLabel, editor.vinylSpeedBox }}};
     }
+    /**  One caption or field on the active page, named so a failure can say WHICH
+        one, and carrying the index of the field it names (if it names one) so the
+        claim can say the two are stacked rather than merely not overlapping. */
+    struct PageItem
+    {
+        juce::Rectangle<int> bounds;
+        juce::String name;
+        bool caption = false;
+        int fieldBelow = -1;
+    };
+
+    /**  The active page's captions and fields: the member band's labels, lists, keys
+        and readouts, read through tabMemberComponents() - the list resized() hides
+        and shows by - plus the page's knob captions. Reading the panel's own table
+        is what stops this harness from checking a second copy of the page that the
+        panel does not draw, which is exactly how the MACHINE page rendered ten
+        lists under seven names.
+
+        A member Label is followed by the field it names (that is the order the
+        table is written in, and the order placeDeckSwitch places them in), so the
+        pair is recorded as such; a field with no caption in front of it - the
+        MODELS page's loader keys, the VINYL page's readout - is a field and nothing
+        more. */
+    std::vector<PageItem> pageFurniture() const
+    {
+        std::vector<PageItem> items;
+
+        for (auto* member : editor.tabMemberComponents())
+        {
+            if (member == nullptr || ! member->isVisible() || member->getBounds().isEmpty())
+                continue;
+
+            const auto text = dynamic_cast<juce::Label*> (member) != nullptr
+                                  ? static_cast<juce::Label*> (member)->getText()
+                                  : juce::String();
+
+            if (dynamic_cast<juce::Label*> (member) != nullptr)
+            {
+                items.push_back ({ member->getBounds(),
+                                   text.isNotEmpty() ? text : juce::String ("caption"),
+                                   true, -1 });
+                continue;
+            }
+
+            const auto named = ! items.empty() && items.back().caption
+                               && items.back().fieldBelow < 0;
+
+            if (named)
+                items.back().fieldBelow = static_cast<int> (items.size());
+
+            items.push_back ({ member->getBounds(),
+                               named ? items.back().name : juce::String ("field"),
+                               false, -1 });
+        }
+
+        //  The knobs' own captions. They are placed by the tile solver (never by
+        //  the member band), so they are captions with no field of their own here -
+        //  a knob's paint area is not furniture that can be checked as a box - but
+        //  a knob caption that walked into a member band would still be printed on
+        //  top of a list, which is the failure this whole claim is about.
+        for (const auto& label : editor.controlLabels)
+            if (label.isVisible() && ! label.getBounds().isEmpty())
+                items.push_back ({ label.getBounds(), label.getText(), true, -1 });
+
+        for (const auto& label : editor.autoTuneControlLabels)
+            if (label.isVisible() && ! label.getBounds().isEmpty())
+                items.push_back ({ label.getBounds(), label.getText(), true, -1 });
+
+        for (const auto& label : editor.compressorControlLabels)
+            if (label.isVisible() && ! label.getBounds().isEmpty())
+                items.push_back ({ label.getBounds(), label.getText(), true, -1 });
+
+        return items;
+    }
+
     juce::Rectangle<int> header() const { return editor.getEditorLayout().header; }
+    /**  The controls band the page's captions and fields have to live inside. */
+    juce::Rectangle<int> controlsBand() const { return editor.getEditorLayout().controls; }
     /**  The last cell of the header's switch grid. The grid must END clear of the
         card's countersunk corner screw, or the key's rounded end runs under it. */
     juce::Rectangle<int> lastSwitchKey() const { return editor.glueButton.getBounds(); }
@@ -787,6 +875,52 @@ bool machineTypeRowsAreSeparated (J37HeaderRenderProbe& probe,
     return separated;
 }
 
+/**  A phone page's claim on its captions and fields: no two of them share a pixel,
+     every caption that names a field ends above that field rather than on it, and
+     every one of them is inside the controls band. Codex's finding on MACHINE was a
+     caption and the NEXT row's list sharing pixels, so every pair is checked - not
+     only each caption against its own field - on every page, at the size where the
+     bands are thinnest. `reason` names the first pair that fails. */
+bool pageCaptionsAreClearOfFields (const std::vector<J37HeaderRenderProbe::PageItem>& items,
+                                   juce::Rectangle<int> band, juce::String& reason)
+{
+    for (std::size_t i = 0; i < items.size(); ++i)
+    {
+        if (! band.contains (items[i].bounds))
+        {
+            reason = "\"" + items[i].name + "\" is outside the controls band at "
+                     + items[i].bounds.toString();
+            return false;
+        }
+
+        for (std::size_t j = i + 1; j < items.size(); ++j)
+            if (items[i].bounds.intersects (items[j].bounds))
+            {
+                reason = "\"" + items[i].name + "\" " + items[i].bounds.toString()
+                         + " and \"" + items[j].name + "\" " + items[j].bounds.toString()
+                         + " share pixels";
+                return false;
+            }
+
+        const auto field = items[i].fieldBelow;
+
+        if (field < 0)
+            continue;
+
+        const auto fieldTop = items[static_cast<std::size_t> (field)].bounds.getY();
+
+        if (items[i].bounds.getBottom() > fieldTop)
+        {
+            reason = "the caption \"" + items[i].name + "\" " + items[i].bounds.toString()
+                     + " runs onto its field at "
+                     + items[static_cast<std::size_t> (field)].bounds.toString();
+            return false;
+        }
+    }
+
+    return true;
+}
+
 } // namespace
 
 //==============================================================================
@@ -1210,6 +1344,105 @@ int main()
                     directory.getChildFile ("machine-800x360-" + themeName (choice) + ".png"));
                 juce::PNGImageFormat png;
                 png.writeImageToStream (compact, stream);
+            }
+        }
+
+        //  The three remaining families at the same size. FX, RACK and SETUP all
+        //  put captions and lists in the member band under their knobs, and that
+        //  band is the arithmetic the MACHINE finding broke - so the claim is made
+        //  on EVERY page of all three, in both themes, not only on the page that
+        //  was reported. A page whose band runs out of room cannot hide here.
+        {
+            //  Where the evidence renders come from: the densest band of each family
+            //  - the delay's three lists under seven knobs, the rack's seven knobs,
+            //  and SETTINGS' eight preference pairs, the one page with no knobs to
+            //  share its grid.
+            const struct { const char* page; const char* file; } evidence[] = {
+                { "DELAY", "fx-delay" }, { "DRIVE", "rack-drive" },
+                { "SETTINGS", "setup-settings" }
+            };
+
+            int pagesChecked = 0;
+
+            for (const auto choice : compactThemes)
+            {
+                probe.useTheme (choice);
+
+                for (int page = 0; page < static_cast<int> (j37panel::numTabPages); ++page)
+                {
+                    const auto& spec = j37panel::tabSpecs[static_cast<std::size_t> (page)];
+
+                    //  BOX is the MACHINE page's own family and the block above.
+                    if (spec.family < 1)
+                        continue;
+
+                    editor->setSize (800, 360);
+                    probe.openPage (page);
+                    pumpMessages (120);
+
+                    const auto items = probe.pageFurniture();
+                    const auto band = probe.controlsBand();
+                    const auto where = juce::String ("compact ") + spec.name + " "
+                                       + themeName (choice) + " 800x360";
+                    juce::String reason;
+                    const auto separated = pageCaptionsAreClearOfFields (items, band, reason);
+
+                    std::printf ("\n%s: %d captions and fields", where.toRawUTF8(),
+                                 static_cast<int> (items.size()));
+
+                    for (const auto& item : items)
+                        std::printf ("\n      %-14s %s", item.name.toRawUTF8(),
+                                     item.bounds.toString().toRawUTF8());
+
+                    std::printf ("\n");
+
+                    expect (! items.empty(),
+                            where + ": the page places its own captions and fields");
+                    expect (separated, where + ": " + reason);
+                    ++pagesChecked;
+
+                    if (evidenceDir.isEmpty())
+                        continue;
+
+                    for (const auto& shot : evidence)
+                        if (juce::String (spec.name) == shot.page)
+                        {
+                            juce::File directory (evidenceDir);
+                            directory.createDirectory();
+
+                            juce::FileOutputStream stream (directory.getChildFile (
+                                juce::String (shot.file) + "-800x360-"
+                                + themeName (choice) + ".png"));
+                            juce::PNGImageFormat png;
+                            png.writeImageToStream (paint (*editor), stream);
+                        }
+                }
+            }
+
+            expect (pagesChecked == 13 * 2,
+                    "compact: every FX, RACK and SETUP page was checked in both themes");
+
+            //  The negative controls: the claim above has to REFUSE the two things it
+            //  is for, or it is only reporting that the harness can read rectangles.
+            {
+                juce::String why;
+
+                const std::vector<J37HeaderRenderProbe::PageItem> stacked {
+                    { { 10, 10, 100, 17 }, "CAPTION", true, 1 },
+                    { { 12, 20, 90, 28 }, "CAPTION", false, -1 } };
+
+                expect (! pageCaptionsAreClearOfFields (stacked, { 0, 0, 200, 100 }, why),
+                        "control: a caption on its own field is refused by the page claim");
+
+                const std::vector<J37HeaderRenderProbe::PageItem> crowded {
+                    { { 10, 10, 100, 17 }, "A", true, 1 },
+                    { { 12, 20, 90, 28 }, "A", false, -1 },
+                    { { 60, 35, 60, 17 }, "B", true, -1 } };
+
+                why.clear();
+
+                expect (! pageCaptionsAreClearOfFields (crowded, { 0, 0, 200, 100 }, why),
+                        "control: a caption over the next row's field is refused");
             }
         }
 

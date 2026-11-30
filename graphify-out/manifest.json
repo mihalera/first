@@ -874,8 +874,8 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PhoneLayout.h": {
-    "mtime": 1795952504.1539266,
-    "seen": 1795953781.177298,
+    "mtime": 1795955052.9376047,
+    "seen": 1796058173.634268,
     "ast_hash": "0f5ab9d76236ce7ab7e68fec51ae7707",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -3154,9 +3154,9 @@
     "semantic_hash": ""
   },
   "tests/header_render.cpp": {
-    "mtime": 1795952988.1636424,
-    "seen": 1795953781.1780996,
-    "ast_hash": "3da15fa874baa4e558d811338280aeca",
+    "mtime": 1796058074.2990568,
+    "seen": 1796058173.635112,
+    "ast_hash": "09e3e68d02daa751670eb97f00da5da5",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {
@@ -3851,15 +3851,51 @@
     "language": "language=.cpp"
   },
   "tests/render_evidence/machine-800x360-charcoal.png": {
-    "mtime": 1795953037.115832,
-    "seen": 1795953781.180105,
-    "ast_hash": "e8b8d722d39dda5dd7a80225c974e2f3",
+    "mtime": 1796058157.2757535,
+    "seen": 1796058173.6374285,
+    "ast_hash": "94e9efd785081a9d79661110a72f8e6e",
     "semantic_hash": ""
   },
   "tests/render_evidence/machine-800x360-darkMetal.png": {
-    "mtime": 1795953037.3321543,
-    "seen": 1795953781.1801116,
-    "ast_hash": "e9db796e43fd532fbea588281301cc4a",
+    "mtime": 1796058157.2787538,
+    "seen": 1796058173.6374362,
+    "ast_hash": "d25d944deb43ca8821b17e012c623e9e",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/fx-delay-800x360-charcoal.png": {
+    "mtime": 1796058136.7825222,
+    "seen": 1796058173.6374109,
+    "ast_hash": "88ee5f0a2c70135e3533e08778372a91",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/fx-delay-800x360-darkMetal.png": {
+    "mtime": 1796058138.805214,
+    "seen": 1796058173.637419,
+    "ast_hash": "6518230410107cb2306aa0d599e575a1",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/rack-drive-800x360-charcoal.png": {
+    "mtime": 1796058138.1503458,
+    "seen": 1796058173.637444,
+    "ast_hash": "046f007547cc512f32bb1b9940d66fe6",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/rack-drive-800x360-darkMetal.png": {
+    "mtime": 1796058140.1848247,
+    "seen": 1796058173.6374514,
+    "ast_hash": "4793f18314d21e91d1fb131920bfdcac",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/setup-settings-800x360-charcoal.png": {
+    "mtime": 1796058137.6394315,
+    "seen": 1796058173.6374593,
+    "ast_hash": "097ea18b36a85eeea6adbb0530a538b7",
+    "semantic_hash": ""
+  },
+  "tests/render_evidence/setup-settings-800x360-darkMetal.png": {
+    "mtime": 1796058139.6829958,
+    "seen": 1796058173.6374667,
+    "ast_hash": "350f9ac0e17fd9e3d205dffe26b93438",
     "semantic_hash": ""
   }
 }
