@@ -929,6 +929,33 @@ bool pageCaptionsAreClearOfFields (const std::vector<J37HeaderRenderProbe::PageI
     return true;
 }
 
+/**  One evidence render, when the run was asked for them: `J37_RENDER_EVIDENCE_DIR`
+     is empty on every ordinary run, and then nothing is written. The name carries the
+     size and the theme, so a render in the repository says what it is. */
+void writeEvidence (const juce::String& directoryPath, const juce::String& base,
+                    const juce::String& theme, juce::Component& editor)
+{
+    if (directoryPath.isEmpty())
+        return;
+
+    juce::File directory (directoryPath);
+    directory.createDirectory();
+
+    juce::FileOutputStream stream (
+        directory.getChildFile (base + "-800x360-" + theme + ".png"));
+    juce::PNGImageFormat png;
+    png.writeImageToStream (paint (editor), stream);
+}
+
+/**  The page's captions and fields, printed one per line so a log names the rectangles
+     the claim was made of. */
+void printPageItems (const std::vector<J37HeaderRenderProbe::PageItem>& items)
+{
+    for (const auto& item : items)
+        std::printf ("\n      %-14s %s", item.name.toRawUTF8(),
+                     item.bounds.toString().toRawUTF8());
+}
+
 /**  One page's evidence render, if the page is one of the three the run writes out:
      the densest band of each family - the delay's three lists under seven knobs, the
      rack's seven knobs, and SETTINGS' eight preference pairs, the one page with no
@@ -944,16 +971,8 @@ void writePageEvidence (const juce::String& directoryPath, const char* page,
 
     for (const auto& shot : shots)
     {
-        if (juce::String (page) != shot.page)
-            continue;
-
-        juce::File directory (directoryPath);
-        directory.createDirectory();
-
-        juce::FileOutputStream stream (
-            directory.getChildFile (juce::String (shot.file) + "-800x360-" + theme + ".png"));
-        juce::PNGImageFormat png;
-        png.writeImageToStream (paint (editor), stream);
+        if (juce::String (page) == shot.page)
+            writeEvidence (directoryPath, shot.file, theme, editor);
     }
 }
 
@@ -1354,7 +1373,6 @@ int main()
             pumpMessages (120);
 
             const auto where = "compact machine " + themeName (choice) + " 800x360";
-            const auto compact = paint (*editor);
             const auto cells = probe.machineTypeCells();
 
             expect (static_cast<int> (cells.size()) == 10,
@@ -1371,16 +1389,7 @@ int main()
             expect (separated, where + ": every TYPE caption is clear of every TYPE list");
             expect (smallestField >= 14, where + ": every TYPE list is a real field");
 
-            if (evidenceDir.isNotEmpty())
-            {
-                juce::File directory (evidenceDir);
-                directory.createDirectory();
-
-                juce::FileOutputStream stream (
-                    directory.getChildFile ("machine-800x360-" + themeName (choice) + ".png"));
-                juce::PNGImageFormat png;
-                png.writeImageToStream (compact, stream);
-            }
+            writeEvidence (evidenceDir, "machine", themeName (choice), *editor);
         }
 
         //  The three remaining families at the same size. FX, RACK and SETUP all
@@ -1416,11 +1425,7 @@ int main()
 
                     std::printf ("\n%s: %d captions and fields", where.toRawUTF8(),
                                  static_cast<int> (items.size()));
-
-                    for (const auto& item : items)
-                        std::printf ("\n      %-14s %s", item.name.toRawUTF8(),
-                                     item.bounds.toString().toRawUTF8());
-
+                    printPageItems (items);
                     std::printf ("\n");
 
                     expect (! items.empty(),
@@ -1428,8 +1433,7 @@ int main()
                     expect (separated, where + ": " + reason);
                     ++pagesChecked;
 
-                    if (evidenceDir.isNotEmpty())
-                        writePageEvidence (evidenceDir, spec.name, themeName (choice), *editor);
+                    writePageEvidence (evidenceDir, spec.name, themeName (choice), *editor);
                 }
             }
 
