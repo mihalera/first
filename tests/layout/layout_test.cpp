@@ -178,13 +178,19 @@ EditorLayout editorLayoutOf (int W, int H)
 // Where a page's knobs come from. A page either declares them in the tab table,
 // or owns them itself - COMP's six are the compressor's, built beside the meters
 // they belong to, and AUTOTUNE's six are its depth, speed, range, octave,
-// tolerance and gate,
-// built with its switch. Both own pages list nothing in their tab entry, and the
-// strip is handed the count and the widgets instead (see knobCount and the
-// placement loop).
+// tolerance and gate, built with its switch. A page that owns widgets can ALSO
+// list knobs in its tab row: COMP's row names UPWARD, which is placed after the
+// compressor's six just as it is in the editor.
 enum class Knobs { table, compressor, autotune };
 
-struct Page { const char* name; int knobs; bool band; Knobs source = Knobs::table; };
+struct Page
+{
+    const char* name;
+    int knobs;              // every knob on the page, own and table-listed
+    bool band;
+    Knobs source = Knobs::table;
+    int ownKnobs = 0;       // the widgets the page builds itself, outside the table
+};
 
 struct Built
 {
@@ -197,10 +203,11 @@ struct Built
 
 Built buildPage (const juce::Rectangle<int>& controlsBand, const Page& page)
 {
-    // The tab table's count is zero on both pages that own their knobs - the
-    // compressor's six and AUTOTUNE's six are not in it - so the two counts are
-    // a page's knobs and nothing.
-    const auto tabControlCount = page.source == Knobs::table ? page.knobs : 0;
+    // The tab table's count on a page that owns widgets too is what is left
+    // after those: COMP lists UPWARD in the table and owns its six compressor
+    // knobs, so its row contributes one slot and the page seven in all.
+    const auto ownKnobCount = page.source == Knobs::table ? 0 : page.ownKnobs;
+    const auto tabControlCount = page.knobs - ownKnobCount;
     const auto memberRows = page.band ? 1 : 0;
     compressorTab = page.source == Knobs::compressor;
     autotuneTab = page.source == Knobs::autotune;
@@ -235,10 +242,15 @@ Built buildPage (const juce::Rectangle<int>& controlsBand, const Page& page)
 
     for (int i = 0; i < knobCount; ++i)
     {
-        const auto& slider = compressorTab
-                                 ? compressorControls[static_cast<std::size_t> (i)].bounds
-                                 : autotuneTab ? autoTuneControls[static_cast<std::size_t> (i)].bounds
-                                               : controls[i].bounds;
+        juce::Rectangle<int> slider;
+
+        if (i < ownKnobCount)
+            slider = compressorTab ? compressorControls[static_cast<std::size_t> (i)].bounds
+                                   : autoTuneControls[static_cast<std::size_t> (i)].bounds;
+        else
+            slider = controls[activeTab.controls[static_cast<std::size_t> (i - ownKnobCount)]]
+                         .bounds;
+
         built.sliders.push_back (slider);
         // Back from the rectangle the toolkit sizes to the TILE the layout placed:
         // the cell reduced by 5, then 8 px of caption clearance off its top.
@@ -300,9 +312,10 @@ const Page pages[] = {
     { "SETTINGS", 0, true },
     // The two pages that own their knobs. AUTOTUNE's six take the whole page,
     // as there is no switch left to put in a member band; COMP's six take it too,
-    // as its meters live in their own panel beside the grid - see the stubs above.
-    { "AUTOTUNE", 6, false, Knobs::autotune },
-    { "COMP", 6, false, Knobs::compressor },
+    // as its meters live in their own panel beside the grid - and its page row
+    // adds UPWARD, so the strip places seven knobs there.
+    { "AUTOTUNE", 6, false, Knobs::autotune, 6 },
+    { "COMP", 7, false, Knobs::compressor, 6 },
     // The RACK family's four pages, which the table grew after this list was
     // written. They were the only pages nothing measured, and they are seven
     // knobs each - the widest row the strip has to break in two.
@@ -505,16 +518,8 @@ void checkDeckBands()
     check (floorHolds, "the deck's floor keeps a 24 px control and still fits", "DECK", 0, 0);
 }
 
-void checkPhoneLayout()
+void checkPhoneLayoutSelection()
 {
-    const auto assertInside = [] (const j37panel::PhoneLayoutRectangle& area,
-                                  int width, int height, const char* name)
-    {
-        check (area.x >= 0 && area.y >= 0 && area.width >= 0 && area.height >= 0
-                   && area.x + area.width <= width && area.y + area.height <= height,
-               name, "PHONE", width, height);
-    };
-
     check (j37panel::usesPhoneLayout (360, 800),
            "360 px portrait uses the phone layout", "PHONE", 360, 800);
     check (j37panel::usesPhoneLayout (600, 800),
@@ -535,6 +540,11 @@ void checkPhoneLayout()
            "1441 x 720 keeps the desktop layout", "PHONE", 1441, 720);
     check (! j37panel::usesPhoneLayout (1280, 800),
            "a landscape window taller than 720 px keeps the desktop layout", "PHONE", 1280, 800);
+}
+
+//  The paint and swap intervals are chosen per frame from the machine's state.
+void checkAnimationRates()
+{
     // The paint interval is chosen per frame from the machine's state, so the
     // promise is a pair of rates rather than a rate per platform: a moving panel
     // is painted on every tick and a resting one on every third.
@@ -565,6 +575,17 @@ void checkPhoneLayout()
                && j37panel::panelIsAnimating (false, false, false, 0.5f, 0.0f),
            "the transport, an armed START, and live activity all count as moving",
            "ANIMATION", 60, 1);
+}
+
+void checkPhonePageGeometry()
+{
+    const auto assertInside = [] (const j37panel::PhoneLayoutRectangle& area,
+                                  int width, int height, const char* name)
+    {
+        check (area.x >= 0 && area.y >= 0 && area.width >= 0 && area.height >= 0
+                   && area.x + area.width <= width && area.y + area.height <= height,
+               name, "PHONE", width, height);
+    };
 
     for (const auto& size : { std::array<int, 2> { 360, 800 },
                               std::array<int, 2> { 412, 915 },
@@ -605,7 +626,35 @@ void checkPhoneLayout()
     const auto landscape = j37panel::computePhoneEditorLayout (800, 360);
     check (landscape.controls.width >= 500 && landscape.controls.height >= 250,
            "landscape phone keeps a wide, usable control workspace", "PHONE", 800, 360);
+}
 
+static bool landscapeTabsFit (const j37panel::PhoneTabStripLayout& tabs,
+                              const j37panel::PhoneLayoutRectangle& controls)
+{
+    return tabs.families.width > 0 && tabs.families.height == 22
+           && tabs.pages.width > 0 && tabs.pages.height == 22
+           && tabs.families.x >= controls.x
+           && tabs.pages.x + tabs.pages.width <= controls.x + controls.width
+           && tabs.families.y >= controls.y
+           && tabs.pages.y >= tabs.families.y + tabs.families.height;
+}
+
+static bool tabsStayAboveWorkspace (const j37panel::PhoneTabStripLayout& tabs,
+                                    const j37panel::PhoneLayoutRectangle& controls)
+{
+    return tabs.pages.y + tabs.pages.height <= controls.y + controls.height;
+}
+
+static bool ringFitsDeck (const j37panel::PhoneLayoutRectangle& ring,
+                          const j37panel::PhoneLayoutRectangle& deck, int minimumWidth)
+{
+    return ring.width >= minimumWidth && ring.width == ring.height
+           && ring.x >= deck.x && ring.x + ring.width <= deck.x + deck.width
+           && ring.y >= deck.y && ring.y + ring.height <= deck.y + deck.height;
+}
+
+void checkPhoneLandscapeChrome()
+{
     for (const auto& size : { std::array<int, 2> { 800, 360 },
                               std::array<int, 2> { 915, 412 } })
     {
@@ -616,24 +665,13 @@ void checkPhoneLayout()
         check (j37panel::isPhoneLandscape (size[0], size[1]),
                "landscape layout uses visible family and page tabs", "PHONE",
                size[0], size[1]);
-        check (tabs.families.width > 0 && tabs.families.height == 22
-                   && tabs.pages.width > 0 && tabs.pages.height == 22
-                   && tabs.families.x >= phone.controls.x
-                   && tabs.pages.x + tabs.pages.width
-                          <= phone.controls.x + phone.controls.width
-                   && tabs.families.y >= phone.controls.y
-                   && tabs.pages.y >= tabs.families.y + tabs.families.height,
+        check (landscapeTabsFit (tabs, phone.controls),
                "landscape family and page tabs fit in separate rows", "PHONE",
                size[0], size[1]);
-        check (tabs.pages.y + tabs.pages.height
-                   <= phone.controls.y + phone.controls.height,
+        check (tabsStayAboveWorkspace (tabs, phone.controls),
                "landscape page tabs stay above the controls workspace", "PHONE",
                size[0], size[1]);
-        check (ring.width >= 48 && ring.width == ring.height
-                   && ring.x >= phone.deck.x
-                   && ring.x + ring.width <= phone.deck.x + phone.deck.width
-                   && ring.y >= phone.deck.y
-                   && ring.y + ring.height <= phone.deck.y + phone.deck.height,
+        check (ringFitsDeck (ring, phone.deck, 48),
                "landscape OSC ring fits inside the deck", "PHONE", size[0], size[1]);
     }
 
@@ -642,15 +680,14 @@ void checkPhoneLayout()
     {
         const auto phone = j37panel::computePhoneEditorLayout (size[0], size[1]);
         const auto ring = j37panel::computePhoneOscRingBounds (phone.deck, false);
-        check (ring.width == 68 && ring.width == ring.height
-                   && ring.x >= phone.deck.x
-                   && ring.x + ring.width <= phone.deck.x + phone.deck.width
-                   && ring.y >= phone.deck.y
-                   && ring.y + ring.height <= phone.deck.y + phone.deck.height,
+        check (ringFitsDeck (ring, phone.deck, 68),
                "portrait OSC ring fits beside the deck controls", "PHONE",
                size[0], size[1]);
     }
+}
 
+void checkPhoneKnobWorkspace()
+{
     for (const auto& size : { std::array<int, 2> { 360, 800 },
                               std::array<int, 2> { 412, 915 },
                               std::array<int, 2> { 800, 360 },
@@ -685,6 +722,15 @@ void checkPhoneLayout()
                 check (smallestDisc > 12.0f, "phone knobs remain drawable", page.name, width, height);
         }
     }
+}
+
+void checkPhoneLayout()
+{
+    checkPhoneLayoutSelection();
+    checkAnimationRates();
+    checkPhonePageGeometry();
+    checkPhoneLandscapeChrome();
+    checkPhoneKnobWorkspace();
 }
 
 int main()
@@ -738,7 +784,7 @@ int main()
 
             if (page.source == Knobs::compressor)
             {
-                oldDisc = oldCompressorDisc (built.grid, W, H, page.knobs);
+                oldDisc = oldCompressorDisc (built.grid, W, H, page.ownKnobs);
             }
             else if (page.source == Knobs::autotune)
             {

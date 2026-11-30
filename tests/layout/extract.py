@@ -341,11 +341,11 @@ def main() -> int:
                          "const auto knobAreaHeight = (memberRows != 0 && knobCount > 0)",
                          ": grid.getHeight();"),
         # How many knobs the live page has to place, and which list they come
-        # from: the COMP page's own six on the one page the tab table cannot
-        # describe, the table's count everywhere else.
+        # from: the COMP page's own six plus the UPWARD knob its tab row lists,
+        # the table's count everywhere else.
         "knob_count.inc": span(source,
-                               "const auto knobCount = compressorTab ?",
-                               ": tabControlCount;"),
+                               "const auto ownedKnobCount = compressorTab ?",
+                               "const auto knobCount = tabControlCount + ownedKnobCount;"),
         # The solver and the placement: the two halves the strip is made of.
         "solver.inc": span(source,
                            "constexpr int knobTileChrome = 46;",
