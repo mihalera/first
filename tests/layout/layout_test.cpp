@@ -628,6 +628,31 @@ void checkPhonePageGeometry()
            "landscape phone keeps a wide, usable control workspace", "PHONE", 800, 360);
 }
 
+static bool landscapeTabsFit (const j37panel::PhoneTabStripLayout& tabs,
+                              const j37panel::PhoneLayoutRectangle& controls)
+{
+    return tabs.families.width > 0 && tabs.families.height == 22
+           && tabs.pages.width > 0 && tabs.pages.height == 22
+           && tabs.families.x >= controls.x
+           && tabs.pages.x + tabs.pages.width <= controls.x + controls.width
+           && tabs.families.y >= controls.y
+           && tabs.pages.y >= tabs.families.y + tabs.families.height;
+}
+
+static bool tabsStayAboveWorkspace (const j37panel::PhoneTabStripLayout& tabs,
+                                    const j37panel::PhoneLayoutRectangle& controls)
+{
+    return tabs.pages.y + tabs.pages.height <= controls.y + controls.height;
+}
+
+static bool ringFitsDeck (const j37panel::PhoneLayoutRectangle& ring,
+                          const j37panel::PhoneLayoutRectangle& deck, int minimumWidth)
+{
+    return ring.width >= minimumWidth && ring.width == ring.height
+           && ring.x >= deck.x && ring.x + ring.width <= deck.x + deck.width
+           && ring.y >= deck.y && ring.y + ring.height <= deck.y + deck.height;
+}
+
 void checkPhoneLandscapeChrome()
 {
     for (const auto& size : { std::array<int, 2> { 800, 360 },
@@ -640,24 +665,13 @@ void checkPhoneLandscapeChrome()
         check (j37panel::isPhoneLandscape (size[0], size[1]),
                "landscape layout uses visible family and page tabs", "PHONE",
                size[0], size[1]);
-        check (tabs.families.width > 0 && tabs.families.height == 22
-                   && tabs.pages.width > 0 && tabs.pages.height == 22
-                   && tabs.families.x >= phone.controls.x
-                   && tabs.pages.x + tabs.pages.width
-                          <= phone.controls.x + phone.controls.width
-                   && tabs.families.y >= phone.controls.y
-                   && tabs.pages.y >= tabs.families.y + tabs.families.height,
+        check (landscapeTabsFit (tabs, phone.controls),
                "landscape family and page tabs fit in separate rows", "PHONE",
                size[0], size[1]);
-        check (tabs.pages.y + tabs.pages.height
-                   <= phone.controls.y + phone.controls.height,
+        check (tabsStayAboveWorkspace (tabs, phone.controls),
                "landscape page tabs stay above the controls workspace", "PHONE",
                size[0], size[1]);
-        check (ring.width >= 48 && ring.width == ring.height
-                   && ring.x >= phone.deck.x
-                   && ring.x + ring.width <= phone.deck.x + phone.deck.width
-                   && ring.y >= phone.deck.y
-                   && ring.y + ring.height <= phone.deck.y + phone.deck.height,
+        check (ringFitsDeck (ring, phone.deck, 48),
                "landscape OSC ring fits inside the deck", "PHONE", size[0], size[1]);
     }
 
@@ -666,11 +680,7 @@ void checkPhoneLandscapeChrome()
     {
         const auto phone = j37panel::computePhoneEditorLayout (size[0], size[1]);
         const auto ring = j37panel::computePhoneOscRingBounds (phone.deck, false);
-        check (ring.width == 68 && ring.width == ring.height
-                   && ring.x >= phone.deck.x
-                   && ring.x + ring.width <= phone.deck.x + phone.deck.width
-                   && ring.y >= phone.deck.y
-                   && ring.y + ring.height <= phone.deck.y + phone.deck.height,
+        check (ringFitsDeck (ring, phone.deck, 68),
                "portrait OSC ring fits beside the deck controls", "PHONE",
                size[0], size[1]);
     }
