@@ -178,13 +178,19 @@ EditorLayout editorLayoutOf (int W, int H)
 // Where a page's knobs come from. A page either declares them in the tab table,
 // or owns them itself - COMP's six are the compressor's, built beside the meters
 // they belong to, and AUTOTUNE's six are its depth, speed, range, octave,
-// tolerance and gate,
-// built with its switch. Both own pages list nothing in their tab entry, and the
-// strip is handed the count and the widgets instead (see knobCount and the
-// placement loop).
+// tolerance and gate, built with its switch. A page that owns widgets can ALSO
+// list knobs in its tab row: COMP's row names UPWARD, which is placed after the
+// compressor's six just as it is in the editor.
 enum class Knobs { table, compressor, autotune };
 
-struct Page { const char* name; int knobs; bool band; Knobs source = Knobs::table; };
+struct Page
+{
+    const char* name;
+    int knobs;              // every knob on the page, own and table-listed
+    bool band;
+    Knobs source = Knobs::table;
+    int ownKnobs = 0;       // the widgets the page builds itself, outside the table
+};
 
 struct Built
 {
@@ -197,10 +203,11 @@ struct Built
 
 Built buildPage (const juce::Rectangle<int>& controlsBand, const Page& page)
 {
-    // The tab table's count is zero on both pages that own their knobs - the
-    // compressor's six and AUTOTUNE's six are not in it - so the two counts are
-    // a page's knobs and nothing.
-    const auto tabControlCount = page.source == Knobs::table ? page.knobs : 0;
+    // The tab table's count on a page that owns widgets too is what is left
+    // after those: COMP lists UPWARD in the table and owns its six compressor
+    // knobs, so its row contributes one slot and the page seven in all.
+    const auto ownKnobCount = page.source == Knobs::table ? 0 : page.ownKnobs;
+    const auto tabControlCount = page.knobs - ownKnobCount;
     const auto memberRows = page.band ? 1 : 0;
     compressorTab = page.source == Knobs::compressor;
     autotuneTab = page.source == Knobs::autotune;
@@ -235,10 +242,15 @@ Built buildPage (const juce::Rectangle<int>& controlsBand, const Page& page)
 
     for (int i = 0; i < knobCount; ++i)
     {
-        const auto& slider = compressorTab
-                                 ? compressorControls[static_cast<std::size_t> (i)].bounds
-                                 : autotuneTab ? autoTuneControls[static_cast<std::size_t> (i)].bounds
-                                               : controls[i].bounds;
+        juce::Rectangle<int> slider;
+
+        if (i < ownKnobCount)
+            slider = compressorTab ? compressorControls[static_cast<std::size_t> (i)].bounds
+                                   : autoTuneControls[static_cast<std::size_t> (i)].bounds;
+        else
+            slider = controls[activeTab.controls[static_cast<std::size_t> (i - ownKnobCount)]]
+                         .bounds;
+
         built.sliders.push_back (slider);
         // Back from the rectangle the toolkit sizes to the TILE the layout placed:
         // the cell reduced by 5, then 8 px of caption clearance off its top.
@@ -300,9 +312,10 @@ const Page pages[] = {
     { "SETTINGS", 0, true },
     // The two pages that own their knobs. AUTOTUNE's six take the whole page,
     // as there is no switch left to put in a member band; COMP's six take it too,
-    // as its meters live in their own panel beside the grid - see the stubs above.
-    { "AUTOTUNE", 6, false, Knobs::autotune },
-    { "COMP", 6, false, Knobs::compressor },
+    // as its meters live in their own panel beside the grid - and its page row
+    // adds UPWARD, so the strip places seven knobs there.
+    { "AUTOTUNE", 6, false, Knobs::autotune, 6 },
+    { "COMP", 7, false, Knobs::compressor, 6 },
     // The RACK family's four pages, which the table grew after this list was
     // written. They were the only pages nothing measured, and they are seven
     // knobs each - the widest row the strip has to break in two.
@@ -738,7 +751,7 @@ int main()
 
             if (page.source == Knobs::compressor)
             {
-                oldDisc = oldCompressorDisc (built.grid, W, H, page.knobs);
+                oldDisc = oldCompressorDisc (built.grid, W, H, page.ownKnobs);
             }
             else if (page.source == Knobs::autotune)
             {

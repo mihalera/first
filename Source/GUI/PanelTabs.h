@@ -272,9 +272,9 @@ namespace j37panel
                                0, 3, {} },
              { "AUTOTUNE", "Pitch correction with safe realtime tracking, RANGE-limited scale quantisation and OCTAVE transposition.",
                                0, 1, {} },
-        //  The multiband compressor: the six controls it has always had remain
-        //  on the page's own switch row, and UPWARD joins them as the one knob the
-        //  band split added.
+        //  The multiband compressor: the six controls it has always had are laid
+        //  out beside UPWARD on the page's own strip, and UPWARD is the one knob
+        //  this table entry names - the band split's addition is the seventh.
              { "COMP", "Three-band compressor with an upward stage: threshold, ratio, attack, release, makeup and mix are shared by the bands, and UPWARD lifts the quiet end toward the ceiling.",
                                1, 1, { 98 } },
 

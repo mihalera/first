@@ -2582,19 +2582,20 @@ FirstAudioProcessorEditor::placeControlStrip (const EditorLayout& layout)
     // How many knobs the LIVE page has to place, and which list they come from.
     // Two pages own knobs the tabSpecs table cannot describe: COMP's six are the
     // compressor's own, built beside the meters they belong to, and AUTOTUNE's
-    // six are its depth, speed, range, octave, tolerance and gate. Neither is
-    // declared as a knob page, so the strip is handed their count here and reads
-    // their widgets in its placement loop below. Everything after this point is
-    // written against knobCount rather than against the tab's own count, and both
-    // pages are laid out by the same solve as every other page: COMP used to place
-    // its own six by hand, in cells as tall as the whole grid, which drew a small
-    // cap at the top of each cell with its readout a hundred-odd pixels under it,
-    // and AUTOTUNE used to ride a 30 px band beside its switch, which the toolkit
-    // turned into a three-pixel paint area - a bead on a stock bar, one knob on
-    // the panel drawn by JUCE's own slider art.
-    const auto knobCount = compressorTab ? static_cast<int> (compressorControls.size())
-                                         : autotuneTab ? static_cast<int> (autoTuneControls.size())
-                                                       : tabControlCount;
+    // six are its depth, speed, range, octave, tolerance and gate. Those are
+    // ADDED to the tab's own count rather than replacing it: COMP also declares
+    // UPWARD, the one knob its page row lists, and that knob is placed from the
+    // table like every other page's. Everything after this point is written
+    // against knobCount, and every page is laid out by the same solve: COMP used
+    // to place its own six by hand, in cells as tall as the whole grid, which drew
+    // a small cap at the top of each cell with its readout a hundred-odd pixels
+    // under it, and AUTOTUNE used to ride a 30 px band beside its switch, which
+    // the toolkit turned into a three-pixel paint area - a bead on a stock bar,
+    // one knob on the panel drawn by JUCE's own slider art.
+    const auto ownedKnobCount = compressorTab ? static_cast<int> (compressorControls.size())
+                               : autotuneTab ? static_cast<int> (autoTuneControls.size())
+                                             : 0;
+    const auto knobCount = tabControlCount + ownedKnobCount;
 
     // Which pages own a MEMBER BAND - the strip under the knobs that the
     // non-knob combos and pills (placeDeckSwitch) are laid out in. It is no
@@ -2883,13 +2884,18 @@ FirstAudioProcessorEditor::placeControlStrip (const EditorLayout& layout)
         // COMP's six and AUTOTUNE's six are the widgets the table cannot hold
         // (they belong to their page's own machinery rather than to a knob page),
         // so those two pages' slots address their label and slider directly.
+        //  The page's own widgets come first, then the tab table's - so COMP's
+        //  six compressor knobs are followed by its UPWARD knob, and AUTOTUNE's
+        //  six have no table entry after them.
         const auto slotIndex = static_cast<std::size_t> (slot);
-        auto& label = compressorTab ? compressorControlLabels[slotIndex]
-                                    : autotuneTab ? autoTuneControlLabels[slotIndex]
-                                                  : controlLabels[activeTab.controls[slotIndex]];
-        auto& control = compressorTab ? compressorControls[slotIndex]
-                                      : autotuneTab ? autoTuneControls[slotIndex]
-                                                    : controls[activeTab.controls[slotIndex]];
+        const auto tableSlot = static_cast<std::size_t> (slot - ownedKnobCount);
+        const auto pageOwnsSlot = slot < ownedKnobCount;
+        auto& label = ! pageOwnsSlot ? controlLabels[activeTab.controls[tableSlot]]
+                     : compressorTab ? compressorControlLabels[slotIndex]
+                                     : autoTuneControlLabels[slotIndex];
+        auto& control = ! pageOwnsSlot ? controls[activeTab.controls[tableSlot]]
+                       : compressorTab ? compressorControls[slotIndex]
+                                       : autoTuneControls[slotIndex];
         const auto row = slot / knobColumns;
         const auto column = slot % knobColumns;
         // The tiles ride EQUAL SLOTS rather than sitting edge to edge, so a page
