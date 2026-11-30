@@ -976,6 +976,138 @@ void writePageEvidence (const juce::String& directoryPath, const char* page,
     }
 }
 
+
+//==========================================================================
+//  The compact landscape phone.
+//
+//  The handheld bands are chosen at compile time, so this Windows build used
+//  to fall back to the desktop layout at 800 x 360 - the controls panel ended
+//  up below the frame, where no page could be measured at all. The render
+//  override asks the shipping layout for the phone bands at the same size
+//  Android gives them, so this is the real MACHINE page at 800 x 360 and not a
+//  re-derivation of its numbers.
+//
+//  Codex's finding on PR 448 was that a 22 px list floor, under a 15 px
+//  caption and its gap, ran three pixels into the next row at the 38 px rows
+//  this size leaves. The claim here is the one the finding made: every TYPE
+//  caption is clear of every TYPE list, and every list is clear of every
+//  caption - not merely that each pair is internally ordered.
+//==========================================================================
+
+void checkCompactPhone (J37HeaderRenderProbe& probe, FirstAudioProcessorEditor& editor)
+{
+    const auto evidenceDir = juce::SystemStats::getEnvironmentVariable (
+        "J37_RENDER_EVIDENCE_DIR", {});
+    const j37panel::ThemeChoice compactThemes[] = { j37panel::ThemeChoice::charcoal,
+                                                    j37panel::ThemeChoice::darkMetal };
+
+    j37panel::phoneLayoutRenderOverride = true;
+
+    expect (j37panel::usesPhoneLayoutOnThisPlatform (800, 360),
+            "compact machine: 800 x 360 selects the handheld bands");
+
+    for (const auto choice : compactThemes)
+    {
+        probe.useTheme (choice);
+        editor.setSize (800, 360);
+        probe.openPage (j37panel::index_of_tab_named ("MACHINE"));
+        pumpMessages (120);
+
+        const auto where = "compact machine " + themeName (choice) + " 800x360";
+        const auto cells = probe.machineTypeCells();
+
+        expect (static_cast<int> (cells.size()) == 10,
+                where + ": the page has ten selectors");
+
+        int smallestField = 0;
+        const auto separated = machineTypeRowsAreSeparated (probe, editor, smallestField);
+
+        std::printf ("\n%s: first caption %s, first list %s, smallest list %d px\n",
+                     where.toRawUTF8(),
+                     cells.front().label.getBounds().toString().toRawUTF8(),
+                     cells.front().box.getBounds().toString().toRawUTF8(), smallestField);
+
+        expect (separated, where + ": every TYPE caption is clear of every TYPE list");
+        expect (smallestField >= 14, where + ": every TYPE list is a real field");
+
+        writeEvidence (evidenceDir, "machine", themeName (choice), editor);
+    }
+
+    //  The three remaining families at the same size. FX, RACK and SETUP all
+    //  put captions and lists in the member band under their knobs, and that
+    //  band is the arithmetic the MACHINE finding broke - so the claim is made
+    //  on EVERY page of all three, in both themes, not only on the page that
+    //  was reported. A page whose band runs out of room cannot hide here.
+    {
+        int pagesChecked = 0;
+
+        for (const auto choice : compactThemes)
+        {
+            probe.useTheme (choice);
+
+            for (int page = 0; page < static_cast<int> (j37panel::numTabPages); ++page)
+            {
+                const auto& spec = j37panel::tabSpecs[static_cast<std::size_t> (page)];
+
+                //  BOX is the MACHINE page's own family and the block above.
+                if (spec.family < 1)
+                    continue;
+
+                editor.setSize (800, 360);
+                probe.openPage (page);
+                pumpMessages (120);
+
+                const auto items = probe.pageFurniture();
+                const auto band = probe.controlsBand();
+                const auto where = juce::String ("compact ") + spec.name + " "
+                                   + themeName (choice) + " 800x360";
+                juce::String reason;
+                const auto separated = pageCaptionsAreClearOfFields (items, band, reason);
+
+                std::printf ("\n%s: %d captions and fields", where.toRawUTF8(),
+                             static_cast<int> (items.size()));
+                printPageItems (items);
+                std::printf ("\n");
+
+                expect (! items.empty(),
+                        where + ": the page places its own captions and fields");
+                expect (separated, where + ": " + reason);
+                ++pagesChecked;
+
+                writePageEvidence (evidenceDir, spec.name, themeName (choice), editor);
+            }
+        }
+
+        expect (pagesChecked == 13 * 2,
+                "compact: every FX, RACK and SETUP page was checked in both themes");
+
+        //  The negative controls: the claim above has to REFUSE the two things it
+        //  is for, or it is only reporting that the harness can read rectangles.
+        {
+            juce::String why;
+
+            const std::vector<J37HeaderRenderProbe::PageItem> stacked {
+                { { 10, 10, 100, 17 }, "CAPTION", true, 1 },
+                { { 12, 20, 90, 28 }, "CAPTION", false, -1 } };
+
+            expect (! pageCaptionsAreClearOfFields (stacked, { 0, 0, 200, 100 }, why),
+                    "control: a caption on its own field is refused by the page claim");
+
+            const std::vector<J37HeaderRenderProbe::PageItem> crowded {
+                { { 10, 10, 100, 17 }, "A", true, 1 },
+                { { 12, 20, 90, 28 }, "A", false, -1 },
+                { { 60, 35, 60, 17 }, "B", true, -1 } };
+
+            why.clear();
+
+            expect (! pageCaptionsAreClearOfFields (crowded, { 0, 0, 200, 100 }, why),
+                    "control: a caption over the next row's field is refused");
+        }
+    }
+
+    j37panel::phoneLayoutRenderOverride = false;
+}
+
 } // namespace
 
 //==============================================================================
@@ -1338,134 +1470,7 @@ int main()
         probe.showCaption (longest);
     }
 
-    //==========================================================================
-    //  The compact landscape phone.
-    //
-    //  The handheld bands are chosen at compile time, so this Windows build used
-    //  to fall back to the desktop layout at 800 x 360 - the controls panel ended
-    //  up below the frame, where no page could be measured at all. The render
-    //  override asks the shipping layout for the phone bands at the same size
-    //  Android gives them, so this is the real MACHINE page at 800 x 360 and not a
-    //  re-derivation of its numbers.
-    //
-    //  Codex's finding on PR 448 was that a 22 px list floor, under a 15 px
-    //  caption and its gap, ran three pixels into the next row at the 38 px rows
-    //  this size leaves. The claim here is the one the finding made: every TYPE
-    //  caption is clear of every TYPE list, and every list is clear of every
-    //  caption - not merely that each pair is internally ordered.
-    //==========================================================================
-    {
-        const auto evidenceDir = juce::SystemStats::getEnvironmentVariable (
-            "J37_RENDER_EVIDENCE_DIR", {});
-        const j37panel::ThemeChoice compactThemes[] = { j37panel::ThemeChoice::charcoal,
-                                                        j37panel::ThemeChoice::darkMetal };
-
-        j37panel::phoneLayoutRenderOverride = true;
-
-        expect (j37panel::usesPhoneLayoutOnThisPlatform (800, 360),
-                "compact machine: 800 x 360 selects the handheld bands");
-
-        for (const auto choice : compactThemes)
-        {
-            probe.useTheme (choice);
-            editor->setSize (800, 360);
-            probe.openPage (j37panel::index_of_tab_named ("MACHINE"));
-            pumpMessages (120);
-
-            const auto where = "compact machine " + themeName (choice) + " 800x360";
-            const auto cells = probe.machineTypeCells();
-
-            expect (static_cast<int> (cells.size()) == 10,
-                    where + ": the page has ten selectors");
-
-            int smallestField = 0;
-            const auto separated = machineTypeRowsAreSeparated (probe, *editor, smallestField);
-
-            std::printf ("\n%s: first caption %s, first list %s, smallest list %d px\n",
-                         where.toRawUTF8(),
-                         cells.front().label.getBounds().toString().toRawUTF8(),
-                         cells.front().box.getBounds().toString().toRawUTF8(), smallestField);
-
-            expect (separated, where + ": every TYPE caption is clear of every TYPE list");
-            expect (smallestField >= 14, where + ": every TYPE list is a real field");
-
-            writeEvidence (evidenceDir, "machine", themeName (choice), *editor);
-        }
-
-        //  The three remaining families at the same size. FX, RACK and SETUP all
-        //  put captions and lists in the member band under their knobs, and that
-        //  band is the arithmetic the MACHINE finding broke - so the claim is made
-        //  on EVERY page of all three, in both themes, not only on the page that
-        //  was reported. A page whose band runs out of room cannot hide here.
-        {
-            int pagesChecked = 0;
-
-            for (const auto choice : compactThemes)
-            {
-                probe.useTheme (choice);
-
-                for (int page = 0; page < static_cast<int> (j37panel::numTabPages); ++page)
-                {
-                    const auto& spec = j37panel::tabSpecs[static_cast<std::size_t> (page)];
-
-                    //  BOX is the MACHINE page's own family and the block above.
-                    if (spec.family < 1)
-                        continue;
-
-                    editor->setSize (800, 360);
-                    probe.openPage (page);
-                    pumpMessages (120);
-
-                    const auto items = probe.pageFurniture();
-                    const auto band = probe.controlsBand();
-                    const auto where = juce::String ("compact ") + spec.name + " "
-                                       + themeName (choice) + " 800x360";
-                    juce::String reason;
-                    const auto separated = pageCaptionsAreClearOfFields (items, band, reason);
-
-                    std::printf ("\n%s: %d captions and fields", where.toRawUTF8(),
-                                 static_cast<int> (items.size()));
-                    printPageItems (items);
-                    std::printf ("\n");
-
-                    expect (! items.empty(),
-                            where + ": the page places its own captions and fields");
-                    expect (separated, where + ": " + reason);
-                    ++pagesChecked;
-
-                    writePageEvidence (evidenceDir, spec.name, themeName (choice), *editor);
-                }
-            }
-
-            expect (pagesChecked == 13 * 2,
-                    "compact: every FX, RACK and SETUP page was checked in both themes");
-
-            //  The negative controls: the claim above has to REFUSE the two things it
-            //  is for, or it is only reporting that the harness can read rectangles.
-            {
-                juce::String why;
-
-                const std::vector<J37HeaderRenderProbe::PageItem> stacked {
-                    { { 10, 10, 100, 17 }, "CAPTION", true, 1 },
-                    { { 12, 20, 90, 28 }, "CAPTION", false, -1 } };
-
-                expect (! pageCaptionsAreClearOfFields (stacked, { 0, 0, 200, 100 }, why),
-                        "control: a caption on its own field is refused by the page claim");
-
-                const std::vector<J37HeaderRenderProbe::PageItem> crowded {
-                    { { 10, 10, 100, 17 }, "A", true, 1 },
-                    { { 12, 20, 90, 28 }, "A", false, -1 },
-                    { { 60, 35, 60, 17 }, "B", true, -1 } };
-
-                why.clear();
-
-                expect (! pageCaptionsAreClearOfFields (crowded, { 0, 0, 200, 100 }, why),
-                        "control: a caption over the next row's field is refused");
-            }
-        }
-
-        j37panel::phoneLayoutRenderOverride = false;
-    }
+    checkCompactPhone (probe, *editor);
 
     //==========================================================================
     //  The desktop sizes the column solve has to hold: 3x4 at the 780/850 floor,
