@@ -518,16 +518,8 @@ void checkDeckBands()
     check (floorHolds, "the deck's floor keeps a 24 px control and still fits", "DECK", 0, 0);
 }
 
-void checkPhoneLayout()
+void checkPhoneLayoutSelection()
 {
-    const auto assertInside = [] (const j37panel::PhoneLayoutRectangle& area,
-                                  int width, int height, const char* name)
-    {
-        check (area.x >= 0 && area.y >= 0 && area.width >= 0 && area.height >= 0
-                   && area.x + area.width <= width && area.y + area.height <= height,
-               name, "PHONE", width, height);
-    };
-
     check (j37panel::usesPhoneLayout (360, 800),
            "360 px portrait uses the phone layout", "PHONE", 360, 800);
     check (j37panel::usesPhoneLayout (600, 800),
@@ -548,6 +540,11 @@ void checkPhoneLayout()
            "1441 x 720 keeps the desktop layout", "PHONE", 1441, 720);
     check (! j37panel::usesPhoneLayout (1280, 800),
            "a landscape window taller than 720 px keeps the desktop layout", "PHONE", 1280, 800);
+}
+
+//  The paint and swap intervals are chosen per frame from the machine's state.
+void checkAnimationRates()
+{
     // The paint interval is chosen per frame from the machine's state, so the
     // promise is a pair of rates rather than a rate per platform: a moving panel
     // is painted on every tick and a resting one on every third.
@@ -578,6 +575,17 @@ void checkPhoneLayout()
                && j37panel::panelIsAnimating (false, false, false, 0.5f, 0.0f),
            "the transport, an armed START, and live activity all count as moving",
            "ANIMATION", 60, 1);
+}
+
+void checkPhonePageGeometry()
+{
+    const auto assertInside = [] (const j37panel::PhoneLayoutRectangle& area,
+                                  int width, int height, const char* name)
+    {
+        check (area.x >= 0 && area.y >= 0 && area.width >= 0 && area.height >= 0
+                   && area.x + area.width <= width && area.y + area.height <= height,
+               name, "PHONE", width, height);
+    };
 
     for (const auto& size : { std::array<int, 2> { 360, 800 },
                               std::array<int, 2> { 412, 915 },
@@ -618,7 +626,10 @@ void checkPhoneLayout()
     const auto landscape = j37panel::computePhoneEditorLayout (800, 360);
     check (landscape.controls.width >= 500 && landscape.controls.height >= 250,
            "landscape phone keeps a wide, usable control workspace", "PHONE", 800, 360);
+}
 
+void checkPhoneLandscapeChrome()
+{
     for (const auto& size : { std::array<int, 2> { 800, 360 },
                               std::array<int, 2> { 915, 412 } })
     {
@@ -663,7 +674,10 @@ void checkPhoneLayout()
                "portrait OSC ring fits beside the deck controls", "PHONE",
                size[0], size[1]);
     }
+}
 
+void checkPhoneKnobWorkspace()
+{
     for (const auto& size : { std::array<int, 2> { 360, 800 },
                               std::array<int, 2> { 412, 915 },
                               std::array<int, 2> { 800, 360 },
@@ -698,6 +712,15 @@ void checkPhoneLayout()
                 check (smallestDisc > 12.0f, "phone knobs remain drawable", page.name, width, height);
         }
     }
+}
+
+void checkPhoneLayout()
+{
+    checkPhoneLayoutSelection();
+    checkAnimationRates();
+    checkPhonePageGeometry();
+    checkPhoneLandscapeChrome();
+    checkPhoneKnobWorkspace();
 }
 
 int main()
