@@ -189,51 +189,59 @@ struct J37HeaderRenderProbe
         std::vector<PageItem> items;
 
         for (auto* member : editor.tabMemberComponents())
-        {
-            if (member == nullptr || ! member->isVisible() || member->getBounds().isEmpty())
-                continue;
-
-            const auto text = dynamic_cast<juce::Label*> (member) != nullptr
-                                  ? static_cast<juce::Label*> (member)->getText()
-                                  : juce::String();
-
-            if (dynamic_cast<juce::Label*> (member) != nullptr)
-            {
-                items.push_back ({ member->getBounds(),
-                                   text.isNotEmpty() ? text : juce::String ("caption"),
-                                   true, -1 });
-                continue;
-            }
-
-            const auto named = ! items.empty() && items.back().caption
-                               && items.back().fieldBelow < 0;
-
-            if (named)
-                items.back().fieldBelow = static_cast<int> (items.size());
-
-            items.push_back ({ member->getBounds(),
-                               named ? items.back().name : juce::String ("field"),
-                               false, -1 });
-        }
+            addMember (member, items);
 
         //  The knobs' own captions. They are placed by the tile solver (never by
         //  the member band), so they are captions with no field of their own here -
         //  a knob's paint area is not furniture that can be checked as a box - but
         //  a knob caption that walked into a member band would still be printed on
         //  top of a list, which is the failure this whole claim is about.
-        for (const auto& label : editor.controlLabels)
-            if (label.isVisible() && ! label.getBounds().isEmpty())
-                items.push_back ({ label.getBounds(), label.getText(), true, -1 });
-
-        for (const auto& label : editor.autoTuneControlLabels)
-            if (label.isVisible() && ! label.getBounds().isEmpty())
-                items.push_back ({ label.getBounds(), label.getText(), true, -1 });
-
-        for (const auto& label : editor.compressorControlLabels)
-            if (label.isVisible() && ! label.getBounds().isEmpty())
-                items.push_back ({ label.getBounds(), label.getText(), true, -1 });
+        addCaptions (editor.controlLabels, items);
+        addCaptions (editor.autoTuneControlLabels, items);
+        addCaptions (editor.compressorControlLabels, items);
 
         return items;
+    }
+
+    /**  One member of the page's table: a caption, or the field under the caption
+        that came before it. */
+    static void addMember (juce::Component* member, std::vector<PageItem>& items)
+    {
+        if (member == nullptr || ! member->isVisible() || member->getBounds().isEmpty())
+            return;
+
+        const auto bounds = member->getBounds();
+        auto* label = dynamic_cast<juce::Label*> (member);
+
+        if (label == nullptr)
+        {
+            const auto named = items.size() > 0 && items.back().caption
+                               && items.back().fieldBelow < 0;
+
+            if (named)
+                items.back().fieldBelow = static_cast<int> (items.size());
+
+            items.push_back ({ bounds, named ? items.back().name : juce::String ("field"),
+                               false, -1 });
+            return;
+        }
+
+        const auto text = label->getText();
+        items.push_back ({ bounds, text.isNotEmpty() ? text : juce::String ("caption"), true, -1 });
+    }
+
+    /**  The visible captions of one knob table (the panel's, or a page's own). */
+    template <std::size_t size>
+    static void addCaptions (const std::array<juce::Label, size>& labels,
+                             std::vector<PageItem>& items)
+    {
+        for (const auto& label : labels)
+        {
+            if (! label.isVisible() || label.getBounds().isEmpty())
+                continue;
+
+            items.push_back ({ label.getBounds(), label.getText(), true, -1 });
+        }
     }
 
     juce::Rectangle<int> header() const { return editor.getEditorLayout().header; }
@@ -921,6 +929,34 @@ bool pageCaptionsAreClearOfFields (const std::vector<J37HeaderRenderProbe::PageI
     return true;
 }
 
+/**  One page's evidence render, if the page is one of the three the run writes out:
+     the densest band of each family - the delay's three lists under seven knobs, the
+     rack's seven knobs, and SETTINGS' eight preference pairs, the one page with no
+     knobs to share its grid. The file name carries the page, the size and the theme,
+     so a render in the repository says what it is without a caption beside it. */
+void writePageEvidence (const juce::String& directoryPath, const char* page,
+                        const juce::String& theme, juce::Component& editor)
+{
+    const struct { const char* page; const char* file; } shots[] = {
+        { "DELAY", "fx-delay" }, { "DRIVE", "rack-drive" },
+        { "SETTINGS", "setup-settings" }
+    };
+
+    for (const auto& shot : shots)
+    {
+        if (juce::String (page) != shot.page)
+            continue;
+
+        juce::File directory (directoryPath);
+        directory.createDirectory();
+
+        juce::FileOutputStream stream (
+            directory.getChildFile (juce::String (shot.file) + "-800x360-" + theme + ".png"));
+        juce::PNGImageFormat png;
+        png.writeImageToStream (paint (editor), stream);
+    }
+}
+
 } // namespace
 
 //==============================================================================
@@ -1353,15 +1389,6 @@ int main()
         //  on EVERY page of all three, in both themes, not only on the page that
         //  was reported. A page whose band runs out of room cannot hide here.
         {
-            //  Where the evidence renders come from: the densest band of each family
-            //  - the delay's three lists under seven knobs, the rack's seven knobs,
-            //  and SETTINGS' eight preference pairs, the one page with no knobs to
-            //  share its grid.
-            const struct { const char* page; const char* file; } evidence[] = {
-                { "DELAY", "fx-delay" }, { "DRIVE", "rack-drive" },
-                { "SETTINGS", "setup-settings" }
-            };
-
             int pagesChecked = 0;
 
             for (const auto choice : compactThemes)
@@ -1401,21 +1428,8 @@ int main()
                     expect (separated, where + ": " + reason);
                     ++pagesChecked;
 
-                    if (evidenceDir.isEmpty())
-                        continue;
-
-                    for (const auto& shot : evidence)
-                        if (juce::String (spec.name) == shot.page)
-                        {
-                            juce::File directory (evidenceDir);
-                            directory.createDirectory();
-
-                            juce::FileOutputStream stream (directory.getChildFile (
-                                juce::String (shot.file) + "-800x360-"
-                                + themeName (choice) + ".png"));
-                            juce::PNGImageFormat png;
-                            png.writeImageToStream (paint (*editor), stream);
-                        }
+                    if (evidenceDir.isNotEmpty())
+                        writePageEvidence (evidenceDir, spec.name, themeName (choice), *editor);
                 }
             }
 
