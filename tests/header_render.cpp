@@ -163,33 +163,77 @@ struct J37HeaderRenderProbe
     }
     /**  One caption or field on the active page, named so a failure can say WHICH
         one, and carrying the index of the field it names (if it names one) so the
-        claim can say the two are stacked rather than merely not overlapping. */
+        claim can say the two are stacked rather than merely not overlapping.
+        `namesField` marks a caption the panel pairs with a control through one
+        placement call; a page where that caption has no field FAILS the claim, which
+        is what stops a pairing change from leaving a caption unchecked. */
     struct PageItem
     {
         juce::Rectangle<int> bounds;
         juce::String name;
         bool caption = false;
         int fieldBelow = -1;
+        bool namesField = false;
+        const juce::Component* member = nullptr;
     };
+
+    /**  A member caption and the control it names. The panel pairs the two through
+        one placement call - placeSetting(), placeDeckSwitch() - and that pairing is
+        not the member table's order: SETTINGS lists uiSoundsButton before
+        uiSoundsLabel, so pairing a caption with whatever non-label came next in the
+        table left UI SOUNDS' button unpaired and its straddle unchecked. The pairs
+        are stated here instead, and a caption the harness does not know fails rather
+        than passing unexamined. */
+    struct MemberPair
+    {
+        juce::Label* caption;
+        juce::Component* field;
+    };
+
+    std::vector<MemberPair> memberPairs() const
+    {
+        return {{ &editor.diPadLabel, &editor.diPadBox },
+                { &editor.tracksLabel, &editor.tracksBox },
+                { &editor.inputEqOrderLabel, &editor.inputEqOrderBox },
+                { &editor.outputEqOrderLabel, &editor.outputEqOrderBox },
+                { &editor.oversamplingLabel, &editor.oversamplingBox },
+                { &editor.languageLabel, &editor.languageBox },
+                { &editor.uiSoundsLabel, &editor.uiSoundsButton },
+                { &editor.antiPhaseGuardLabel, &editor.antiPhaseGuardButton },
+                { &editor.parameterSheetLabel, &editor.parameterSheetButton },
+                { &editor.uiScaleLabel, &editor.uiScaleBox },
+                { &editor.userThemeLabel, &editor.userThemeButton },
+                { &editor.backendLabel, &editor.backendBox },
+                { &editor.delayTypeLabel, &editor.delayTypeBox },
+                { &editor.delaySyncLabel, &editor.delaySyncButton },
+                { &editor.delayRateLabel, &editor.delayRateBox }};
+    }
+
+    /**  The member Labels that report a value instead of naming a control: a readout
+        is a field of the page, not a caption over one. */
+    std::vector<juce::Label*> memberReadouts() const
+    {
+        return { &editor.neuralStatusLabel, &editor.irStatusLabel, &editor.noiseStatusLabel };
+    }
 
     /**  The active page's captions and fields: the member band's labels, lists, keys
         and readouts, read through tabMemberComponents() - the list resized() hides
         and shows by - plus the page's knob captions. Reading the panel's own table
         is what stops this harness from checking a second copy of the page that the
         panel does not draw, which is exactly how the MACHINE page rendered ten
-        lists under seven names.
-
-        A member Label is followed by the field it names (that is the order the
-        table is written in, and the order placeDeckSwitch places them in), so the
-        pair is recorded as such; a field with no caption in front of it - the
-        MODELS page's loader keys, the VINYL page's readout - is a field and nothing
-        more. */
+        lists under seven names. */
     std::vector<PageItem> pageFurniture() const
     {
         std::vector<PageItem> items;
+        const auto pairs = memberPairs();
+        const auto readouts = memberReadouts();
 
         for (auto* member : editor.tabMemberComponents())
-            addMember (member, items);
+            addMember (member, readouts, items);
+
+        //  The field a caption names is the control the panel placed it over, never
+        //  the member that happened to follow it in the table.
+        pairCaptionsWithFields (items, pairs);
 
         //  The knobs' own captions. They are placed by the tile solver (never by
         //  the member band), so they are captions with no field of their own here -
@@ -203,9 +247,11 @@ struct J37HeaderRenderProbe
         return items;
     }
 
-    /**  One member of the page's table: a caption, or the field under the caption
-        that came before it. */
-    static void addMember (juce::Component* member, std::vector<PageItem>& items)
+    /**  One member of the page's table, as the item the claim checks: a caption
+        (whose field pairCaptionsWithFields fills in), a readout, or a field. */
+    static void addMember (juce::Component* member,
+                           const std::vector<juce::Label*>& readouts,
+                           std::vector<PageItem>& items)
     {
         if (member == nullptr || ! member->isVisible() || member->getBounds().isEmpty())
             return;
@@ -215,19 +261,62 @@ struct J37HeaderRenderProbe
 
         if (label == nullptr)
         {
-            const auto named = items.size() > 0 && items.back().caption
-                               && items.back().fieldBelow < 0;
-
-            if (named)
-                items.back().fieldBelow = static_cast<int> (items.size());
-
-            items.push_back ({ bounds, named ? items.back().name : juce::String ("field"),
-                               false, -1 });
+            items.push_back ({ bounds, juce::String ("field"), false, -1, false, member });
             return;
         }
 
         const auto text = label->getText();
-        items.push_back ({ bounds, text.isNotEmpty() ? text : juce::String ("caption"), true, -1 });
+
+        if (isReadout (readouts, label))
+        {
+            items.push_back ({ bounds,
+                               text.isNotEmpty() ? text : juce::String ("readout"),
+                               false, -1, false, member });
+            return;
+        }
+
+        //  Every other member Label is a caption that names a control. One with no
+        //  pair on record is not quietly treated as free-standing: it is marked as
+        //  naming a field, so the claim refuses it instead of skipping it.
+        items.push_back ({ bounds,
+                           text.isNotEmpty() ? text : juce::String ("caption"),
+                           true, -1, true, member });
+    }
+
+    /**  Point each caption at the item its paired control became. The pair is the
+        panel's own placement pairing, so a re-ordered member table cannot break it;
+        a caption whose control is not on this page stays unpaired, and the claim
+        then refuses it rather than skipping its straddle. */
+    static void pairCaptionsWithFields (std::vector<PageItem>& items,
+                                        const std::vector<MemberPair>& pairs)
+    {
+        for (const auto& pair : pairs)
+        {
+            const auto caption = indexOf (items, pair.caption);
+            const auto field = indexOf (items, pair.field);
+
+            if (caption >= 0 && field >= 0)
+                items[static_cast<std::size_t> (caption)].fieldBelow = field;
+        }
+    }
+
+    /**  The item a member became, or -1 when the member is not on this page. */
+    static int indexOf (const std::vector<PageItem>& items, const juce::Component* member)
+    {
+        for (std::size_t i = 0; i < items.size(); ++i)
+            if (items[i].member == member)
+                return static_cast<int> (i);
+
+        return -1;
+    }
+
+    static bool isReadout (const std::vector<juce::Label*>& readouts, const juce::Label* label)
+    {
+        for (auto* readout : readouts)
+            if (readout == label)
+                return true;
+
+        return false;
     }
 
     /**  The visible captions of one knob table (the panel's, or a page's own). */
@@ -240,7 +329,7 @@ struct J37HeaderRenderProbe
             if (! label.isVisible() || label.getBounds().isEmpty())
                 continue;
 
-            items.push_back ({ label.getBounds(), label.getText(), true, -1 });
+            items.push_back ({ label.getBounds(), label.getText(), true, -1, false, &label });
         }
     }
 
@@ -883,50 +972,98 @@ bool machineTypeRowsAreSeparated (J37HeaderRenderProbe& probe,
     return separated;
 }
 
-/**  A phone page's claim on its captions and fields: no two of them share a pixel,
-     every caption that names a field ends above that field rather than on it, and
-     every one of them is inside the controls band. Codex's finding on MACHINE was a
-     caption and the NEXT row's list sharing pixels, so every pair is checked - not
-     only each caption against its own field - on every page, at the size where the
-     bands are thinnest. `reason` names the first pair that fails. */
-bool pageCaptionsAreClearOfFields (const std::vector<J37HeaderRenderProbe::PageItem>& items,
-                                   juce::Rectangle<int> band, juce::String& reason)
+/**  The first item outside the controls band, if any: a caption or field that left
+     the band is printed over whatever the band does not own. */
+bool furnitureOutsideBand (const std::vector<J37HeaderRenderProbe::PageItem>& items,
+                           juce::Rectangle<int> band, juce::String& reason)
+{
+    for (const auto& item : items)
+    {
+        if (band.contains (item.bounds))
+            continue;
+
+        reason = "\"" + item.name + "\" is outside the controls band at "
+                 + item.bounds.toString();
+        return true;
+    }
+
+    return false;
+}
+
+/**  The first pair of items sharing a pixel, if any. Codex's finding on MACHINE was
+     a caption and the NEXT row's list, so every pair is checked - not only each
+     caption against its own field. */
+bool findSharedPixels (const std::vector<J37HeaderRenderProbe::PageItem>& items,
+                       juce::String& reason)
 {
     for (std::size_t i = 0; i < items.size(); ++i)
     {
-        if (! band.contains (items[i].bounds))
-        {
-            reason = "\"" + items[i].name + "\" is outside the controls band at "
-                     + items[i].bounds.toString();
-            return false;
-        }
-
         for (std::size_t j = i + 1; j < items.size(); ++j)
-            if (items[i].bounds.intersects (items[j].bounds))
-            {
-                reason = "\"" + items[i].name + "\" " + items[i].bounds.toString()
-                         + " and \"" + items[j].name + "\" " + items[j].bounds.toString()
-                         + " share pixels";
-                return false;
-            }
-
-        const auto field = items[i].fieldBelow;
-
-        if (field < 0)
-            continue;
-
-        const auto fieldTop = items[static_cast<std::size_t> (field)].bounds.getY();
-
-        if (items[i].bounds.getBottom() > fieldTop)
         {
-            reason = "the caption \"" + items[i].name + "\" " + items[i].bounds.toString()
-                     + " runs onto its field at "
-                     + items[static_cast<std::size_t> (field)].bounds.toString();
-            return false;
+            if (! items[i].bounds.intersects (items[j].bounds))
+                continue;
+
+            reason = "\"" + items[i].name + "\" " + items[i].bounds.toString()
+                     + " and \"" + items[j].name + "\" " + items[j].bounds.toString()
+                     + " share pixels";
+            return true;
         }
     }
 
-    return true;
+    return false;
+}
+
+/**  The first caption that names a control but has no field on this page: its
+     straddle would go unchecked, which is the blind spot this claim closes. */
+bool captionNamesNoField (const std::vector<J37HeaderRenderProbe::PageItem>& items,
+                          juce::String& reason)
+{
+    for (const auto& item : items)
+    {
+        if (! item.namesField || item.fieldBelow >= 0)
+            continue;
+
+        reason = "the caption \"" + item.name + "\" " + item.bounds.toString()
+                 + " names a control that is not on this page, so its straddle is unchecked";
+        return true;
+    }
+
+    return false;
+}
+
+/**  The first caption whose bottom runs onto the top of the field it names. */
+bool captionRunsOntoField (const std::vector<J37HeaderRenderProbe::PageItem>& items,
+                           juce::String& reason)
+{
+    for (const auto& item : items)
+    {
+        if (item.fieldBelow < 0)
+            continue;
+
+        const auto& field = items[static_cast<std::size_t> (item.fieldBelow)];
+
+        if (item.bounds.getBottom() <= field.bounds.getY())
+            continue;
+
+        reason = "the caption \"" + item.name + "\" " + item.bounds.toString()
+                 + " runs onto its field at " + field.bounds.toString();
+        return true;
+    }
+
+    return false;
+}
+
+/**  A phone page's claim on its captions and fields: no two of them share a pixel,
+     every caption that names a field ends above that field rather than on it, and
+     every one of them is inside the controls band - at the size where the bands are
+     thinnest. `reason` names the first pair that fails. */
+bool pageCaptionsAreClearOfFields (const std::vector<J37HeaderRenderProbe::PageItem>& items,
+                                   juce::Rectangle<int> band, juce::String& reason)
+{
+    return ! furnitureOutsideBand (items, band, reason)
+           && ! findSharedPixels (items, reason)
+           && ! captionNamesNoField (items, reason)
+           && ! captionRunsOntoField (items, reason);
 }
 
 /**  One evidence render, when the run was asked for them: `J37_RENDER_EVIDENCE_DIR`
@@ -1102,6 +1239,17 @@ void checkCompactPhone (J37HeaderRenderProbe& probe, FirstAudioProcessorEditor& 
 
             expect (! pageCaptionsAreClearOfFields (crowded, { 0, 0, 200, 100 }, why),
                     "control: a caption over the next row's field is refused");
+
+            //  A caption whose control is not on the page is a pairing the harness
+            //  cannot make, so the claim refuses it rather than leaving the straddle
+            //  unexamined - the hole Codex found behind UI SOUNDS on SETTINGS.
+            const std::vector<J37HeaderRenderProbe::PageItem> unpaired {
+                { { 10, 10, 100, 17 }, "CAPTION", true, -1, true } };
+
+            why.clear();
+
+            expect (! pageCaptionsAreClearOfFields (unpaired, { 0, 0, 200, 100 }, why),
+                    "control: a caption with no field on the page is refused");
         }
     }
 
