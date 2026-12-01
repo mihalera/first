@@ -42,11 +42,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 #include "extracted_transport.inc"
 
 #include "DSP/AntiPhaseDetector.h"
+#include "DSP/RepitchStage.h"
 #include "DSP/StereoWidth.h"
 #include "DSP/TapeSaturationDrive.h"
 #include "DSP/TapeTransportFrame.h"
@@ -1352,10 +1354,52 @@ void testRepitchReturnsToSyncAfterAGesture()
            "with no pitch of its own left: " + std::to_string (settledCrossings.hz()) + " Hz");
 }
 
+void testRepitchSurvivesANonFinitePlatter()
+{
+    std::puts ("a non-finite platter cannot take the read head off the ring");
+
+    RepitchStage stage;
+    stage.prepare (kRate);
+
+    std::array<float, 2> frame { 0.5f, -0.5f };
+    for (int i = 0; i < 16; ++i)
+        stage.processFrame (frame, 2, 1.0f);
+
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    int nonFinite = 0;
+
+    for (int i = 0; i < 256; ++i)
+    {
+        std::array<float, 2> bad { 0.25f, 0.25f };
+        stage.processFrame (bad, 2, nan);
+
+        if (! std::isfinite (bad[0]) || ! std::isfinite (bad[1]))
+            ++nonFinite;
+    }
+
+    check (nonFinite == 0,
+           "says the platter is NaN and every frame still comes back finite ("
+           + std::to_string (nonFinite) + " of 256 non-finite)");
+    check (std::isfinite (stage.rate),
+           "and the read head's rate stays finite (" + std::to_string (stage.rate) + ")");
+
+    std::array<float, 2> after { 0.5f, -0.5f };
+    stage.processFrame (after, 2, 1.0f);
+    check (std::isfinite (after[0]) && std::isfinite (after[1]),
+           "and the stage still plays once the platter is finite again");
+}
+
 // The transport's frame arithmetic, which used to live inline in the middle of
 // processOneSample: three numbers with no name inside a 1,700-line function. It
 // is a pure function now, so its promises are checked directly instead of being
 // inferred from a rendered buffer.
+// =============================================================================
+//  A non-finite platter is not a speed. It used to be smoothed into the read
+//  head's rate, then into its POSITION, whose cast to int is undefined; the
+//  index ran off the ring and the harness segfaulted. The stage keeps the rate
+//  it was already turning at instead, so a bad number cannot take the head off
+//  the tape and the stage keeps playing afterwards.
+// =============================================================================
 void testTheTransportFrame()
 {
     // At speed with no load the machine is exactly itself: full pass, no error.
@@ -1718,6 +1762,7 @@ int run()
     testRepitchBendsByThePlatter();
     testRepitchSpindownBendsDeep();
     testRepitchReturnsToSyncAfterAGesture();
+    testRepitchSurvivesANonFinitePlatter();
 
     testTheTransportFrame();
 

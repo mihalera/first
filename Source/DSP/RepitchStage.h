@@ -132,6 +132,14 @@ struct RepitchStage
         if (length <= 1)
             return;
 
+        // A non-finite platter is not a speed. Left alone it reaches the read
+        // head's position, where the cast to int is undefined and the index runs
+        // off the ring - a crash from a number the stage was merely handed. Keep
+        // the rate the head is already turning at, which is finite by
+        // construction (the clamp below) and continuous with what came before.
+        if (! std::isfinite (speed))
+            speed = rate;
+
         // Record the frame under the write head, then advance it. The lag below
         // is measured from the NEW position, so a read that has not moved has
         // fallen a frame further behind.

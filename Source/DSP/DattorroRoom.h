@@ -256,6 +256,16 @@ struct DattorroRoom
         // width comes from the taps rather than from two rooms.
         auto in = channels > 1 ? 0.5f * (frame[0] + frame[1]) : frame[0];
 
+        // A non-finite frame is not audio, and this stage's state is a FEEDBACK
+        // network: a NaN that entered the tank would stay in its delay lines and
+        // keep every later frame non-finite for the rest of the session, the dry
+        // signal included, because the wet pair is added to it. Drop such a frame
+        // to silence before the high-pass and the tank - the reading
+        // MultibandPhaseGuard takes for the same reason, and the only one from
+        // which a network with memory can recover.
+        if (! std::isfinite (in))
+            in = 0.0f;
+
         // The room hears a clear top and as much (or as little) sub-bass as RVB
         // LOW allows. This is before the tank's own pre-filter, which is a
         // low-pass, so the two form a band around the range a plate reflects.
