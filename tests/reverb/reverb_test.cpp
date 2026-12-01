@@ -25,6 +25,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -377,6 +378,58 @@ double firstWetOnset (const Tail& tail, double rate, double skipSeconds = 0.005)
     return -1.0;
 }
 
+// =============================================================================
+//  A non-finite frame must not live in the tank for the rest of the session.
+//  The room is a FEEDBACK network, so a NaN that entered it would stay in the
+//  delay lines and keep every later frame - the dry signal included - non-finite.
+//  One bad frame is dropped to silence; the tail before it has to survive.
+// =============================================================================
+void testNonFiniteFrameDoesNotPoisonTheTail()
+{
+    for (const double rate : { 48000.0, 96000.0 })
+    {
+        DattorroRoom room;
+        room.prepare (rate);
+
+        DattorroRoom::Settings settings;
+        settings.size = 0.5f;
+        settings.mix = 1.0f;
+
+        // An impulse to give the room a tail, then one non-finite frame in it.
+        float impulse[2] { 1.0f, 1.0f };
+        room.processFrame (impulse, 2, settings);
+
+        float bad[2] { std::numeric_limits<float>::quiet_NaN(), 0.5f };
+        room.processFrame (bad, 2, settings);
+
+        // Half a second of silence. Before the guard this was ~95% non-finite at
+        // every rate: the NaN sat in the tank and the wet pair added it to every
+        // frame that followed, forever.
+        const auto samples = static_cast<int> (rate * 0.5);
+        int nonFinite = 0;
+        float peak = 0.0f;
+
+        for (int i = 0; i < samples; ++i)
+        {
+            float frame[2] { 0.0f, 0.0f };
+            room.processFrame (frame, 2, settings);
+
+            if (! std::isfinite (frame[0]) || ! std::isfinite (frame[1]))
+                ++nonFinite;
+
+            peak = std::max (peak, std::abs (frame[0]));
+        }
+
+        check (nonFinite == 0,
+               "one non-finite frame leaves the room's tail finite ("
+               + std::to_string (nonFinite) + " of " + std::to_string (samples)
+               + " non-finite at " + std::to_string (rate) + " Hz)");
+        check (peak > 0.0f && peak < 1.0f,
+               "and the tail that follows it is still the room's signal (peak "
+               + std::to_string (peak) + " at " + std::to_string (rate) + " Hz)");
+    }
+}
+
 void testPreDelayMovesTheTail()
 {
     const auto immediate = firstWetOnset (renderImpulse (48000.0, 0.6f, 1.0f, 2, 0.0f), 48000.0);
@@ -539,6 +592,7 @@ int main()
     testTheTailIsStereo();
     testTheTailDecaysAndTheLevelIsSane();
     testSilenceStaysSilent();
+    testNonFiniteFrameDoesNotPoisonTheTail();
     testPreDelayMovesTheTail();
     testDampingDarkensTheTail();
     testLowCutKeepsTheBottomOut();
