@@ -343,7 +343,15 @@ COMPENSATION_CALL = re.compile(r"compensationGain = autoGainCompensator\.process
                                r"state\.compensationCoefficient\)")
 COMPENSATION_CLAMP = "std::clamp (levelRatioDb, 0.0f, maximumRestorationDb)"
 COMPENSATION_SMOOTHING = "smoothedDb += (targetDb - smoothedDb) * coefficient;"
-COMPENSATION_FLOOR = "if (referencePower <= 0.0f || outputPower <= minimumOutputPower)"
+# A non-finite power is not a measurement either, and NaN compares false against
+# every bound: the guard has to name it, or a bad frame reads as a maximum loss.
+# The pattern is the whole floor - the finite check, the silence check and the
+# unity return - because a guard that lost one of those is the fault.
+COMPENSATION_FLOOR = re.compile(
+    r"if \(! std::isfinite \(referencePower\) \|\| ! std::isfinite \(outputPower\)\s*"
+    r"\|\| referencePower <= 0\.0f \|\| outputPower <= minimumOutputPower\)\s*"
+    r"return 1\.0f;"
+)
 # ... and the coefficient it rides is the block's own 450 ms pole, read through the state
 # since the split.
 COMPENSATION_TIME_MS = re.compile(r"onePoleCoefficient \(450\.0f, (?:state\.)?engineSampleRate\)")
@@ -444,7 +452,7 @@ def check_auto_gain_compensation(impl: str, compensator: str) -> list[str]:
     #    AUTO GAIN cannot act as a boost stage, and the correction is a one-pole
     #    towards its target rather than a step. tests/gain proves each of those on
     #    rendered signal; this is what keeps the header the file that renders.
-    if COMPENSATION_FLOOR not in compensator:
+    if COMPENSATION_FLOOR.search(compensator) is None:
         problems.append("AutoGainCompensator.h no longer floors a silent frame, so a pause in the "
                         "programme would drive the correction to its limit")
 

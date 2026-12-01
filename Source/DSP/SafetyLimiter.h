@@ -97,6 +97,14 @@ public:
     */
     float process (float framePeak) noexcept
     {
+        // A non-finite peak is not a level. NaN compares false against every
+        // threshold below, so one bad sample would leave the detector NaN and the
+        // required gain at 1 for the rest of the session - a safety limiter
+        // switched off by the very frame it exists to contain. Skip such a frame
+        // and keep the state: no gain can make the sample itself finite.
+        if (! std::isfinite (framePeak))
+            return gain;
+
         // A very fast attack catches transients before they overshoot; the release
         // is short enough to recover between events without pumping on sustained
         // material.
