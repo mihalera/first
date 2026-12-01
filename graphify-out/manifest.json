@@ -3154,9 +3154,9 @@
     "semantic_hash": ""
   },
   "tests/header_render.cpp": {
-    "mtime": 1796124076.2661357,
-    "seen": 1796124410.4998744,
-    "ast_hash": "566b76febf1162a035e1f45df4ad2115",
+    "mtime": 1796125476.6191587,
+    "seen": 1796125761.2456741,
+    "ast_hash": "63b0d93e7044026631fff6081b73a013",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {

@@ -1,17 +1,17 @@
 # Graph Report - first  (2026-12-01)
 
 ## Corpus Check
-- 401 files · ~1,095,737 words
+- 401 files · ~1,095,733 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 54 file(s) not represented in the graph (top: .toml 22, (none) 9, .cmake 8)
 
 ## Summary
-- 7697 nodes · 14688 edges · 476 communities (259 shown, 217 thin omitted)
+- 7697 nodes · 14687 edges · 476 communities (259 shown, 217 thin omitted)
 - Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 985 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1186de1d`
+- Built from commit: `36eb4bc0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1397,16 +1397,16 @@ Nodes (4): WidthUnderTest, height, name, width
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `FirstAudioProcessor` connect `FirstAudioProcessor` to `ProcessorSignalPath.cpp`, `EditorSetup.cpp`, `phase_test.cpp`, `VinylStage`, `String`, `.active`, `.setOscNote`, `cmath`, `.getBypassParameter`, `.getUndoManager`, `ValueTree`, `SafetyLimiter`, `AudioProcessor`, `ProcessorPresets.cpp`, `SaturationCore`, `DattorroRoom`, `CorrectorStage`, `MultibandCompressor`, `NoiseLoader`, `TapeBlockState`, `PluginProcessor.cpp`, `String`, `TelemetryFrame`, `FirstAudioProcessor::processOneSample`, `RangedAudioParameter`, `PitchTracker`, `FxRack`, `ThreeBandEq`, `parameter_audio.cpp`, `TransportRig`, `OscRing`, `gain_test.cpp`, `State`, `SubharmonicGenerator`, `Rectangle`, `HarmonicAnalyser`, `ParameterTable.cpp`, `AmpVoicing`, `FxTargets`, `Surface`, `LofiHold`, `RepitchStage`, `SpectrumAnalyser`, `TapeCondition`, `ModalVoice`, `NeuralStage`, `.prepareToPlay`, `InputStage`, `Biquad`, `IrStage`?**
-  _High betweenness centrality (0.167) - this node is a cross-community bridge._
+  _High betweenness centrality (0.184) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `FirstAudioProcessor` (e.g. with `.perform()` and `.undo()`) actually correct?**
   _`FirstAudioProcessor` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `bounds`, `name`, `caption` to the rest of the system?**
   _2338 weakly-connected nodes found - possible missing edges._
 - **Should `FirstAudioProcessor` be split into smaller, more focused modules?**
   _Cohesion score 0.0037313432835820895 - nodes in this community are weakly interconnected._
-- **Why does `FxRack` connect `FxRack` to `FirstAudioProcessor`, `RateCrusher`, `OnePole`, `ProcessorSignalPath.cpp`, `cmath`, `FxStutter`, `MultibandCompressor`, `.processSample`, `Phaser`, `Granular`, `SpectralGate`, `.prepare`, `PitchShifter`, `FxTargets`, `Amounts`, `checkRackGate`, `EnvelopeFollower`, `character_test.cpp`, `Vocoder`, `Fuzz`, `DelayLine`?**
-  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Why does `SokolRenderer` connect `SokolRenderer` to `UniformCache`, `NativeRenderer_Sokol.cpp`, `PluginEditor.h`, `ShutdownWatchdog`, `SceneFrame`, `Config`, `NativeRenderer`, `String`?**
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `live-browser.js` be split into smaller, more focused modules?**
   _Cohesion score 0.028943278943278944 - nodes in this community are weakly interconnected._
-- **Why does `D3D12Renderer` connect `D3D12Renderer` to `Mesh`, `String`, `.shutdown`, `array`, `J37LookAndFeel`, `SceneFrame`, `NativeRenderer`?**
-  _High betweenness centrality (0.040) - this node is a cross-community bridge._
+- **Why does `FxRack` connect `FxRack` to `FirstAudioProcessor`, `RateCrusher`, `OnePole`, `ProcessorSignalPath.cpp`, `cmath`, `FxStutter`, `MultibandCompressor`, `.processSample`, `Phaser`, `Granular`, `SpectralGate`, `.prepare`, `PitchShifter`, `FxTargets`, `Amounts`, `checkRackGate`, `EnvelopeFollower`, `character_test.cpp`, `Vocoder`, `Fuzz`, `DelayLine`?**
+  _High betweenness centrality (0.027) - this node is a cross-community bridge._

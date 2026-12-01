@@ -229,7 +229,7 @@ struct J37HeaderRenderProbe
         const auto readouts = memberReadouts();
 
         for (auto* member : editor.tabMemberComponents())
-            addMember (member, pairs, readouts, items);
+            addMember (member, readouts, items);
 
         //  The field a caption names is the control the panel placed it over, never
         //  the member that happened to follow it in the table.
@@ -250,7 +250,6 @@ struct J37HeaderRenderProbe
     /**  One member of the page's table, as the item the claim checks: a caption
         (whose field pairCaptionsWithFields fills in), a readout, or a field. */
     static void addMember (juce::Component* member,
-                           const std::vector<MemberPair>& pairs,
                            const std::vector<juce::Label*>& readouts,
                            std::vector<PageItem>& items)
     {
