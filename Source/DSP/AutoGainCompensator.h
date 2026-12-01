@@ -81,12 +81,18 @@ public:
         `referencePower` is the post-input-trim power, `outputPower` the power the
         chain produced before this stage, and `coefficient` the one-pole
         coefficient the caller built for the engine's rate. A frame that cannot be
-        measured - a silent output, or a block whose reference was never filled -
-        returns unity and holds the state.
+        measured - a silent output, a non-finite power, or a block whose reference
+        was never filled - returns unity and holds the state.
     */
     float process (float referencePower, float outputPower, float coefficient) noexcept
     {
-        if (referencePower <= 0.0f || outputPower <= minimumOutputPower)
+        // A non-finite power is not a measurement, and a comparison against NaN
+        // is false: without this check the ratio below would clamp to its ceiling
+        // and a frame of NaN would ramp the correction toward +12 dB, which the
+        // next valid audio would then be boosted by. Hold the state instead,
+        // exactly as for silence.
+        if (! std::isfinite (referencePower) || ! std::isfinite (outputPower)
+            || referencePower <= 0.0f || outputPower <= minimumOutputPower)
             return 1.0f;
 
         // How far the finished signal has fallen below the reference taken after

@@ -20,6 +20,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 #include "DSP/AutoGainCompensator.h"
@@ -299,8 +300,6 @@ void testDoesNotChaseAShortDip()
     j37dsp::AutoGainCompensator compensator;
     const auto coefficient = compensationCoefficient (48000.0);
 
-    StereoProgramme programme;
-
     for (int i = 0; i < 48000; ++i)   // 1 s of a healthy programme
         (void) compensator.process (0.125f, 0.125f, coefficient);
 
@@ -322,6 +321,66 @@ void testDoesNotChaseAShortDip()
            + std::to_string (compensator.getSmoothedDb()) + " dB)");
 }
 
+// =============================================================================
+//  A frame that is not a number is not a measurement either.
+// =============================================================================
+void testNonFinitePowersAreNotMeasurements()
+{
+    j37dsp::AutoGainCompensator compensator;
+    const auto coefficient = compensationCoefficient (48000.0);
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    const auto infinity = std::numeric_limits<float>::infinity();
+
+    // A NaN power compares false against both the gate and the clamp, so an
+    // unguarded stage reads it as the deepest loss the format can express and
+    // ramps toward +12 dB - which the audio after it would be boosted by.
+    float worstGainError = 0.0f;
+
+    for (int i = 0; i < 48000; ++i)   // 1 s
+        worstGainError = std::max (worstGainError,
+                                   std::abs (compensator.process (nan, 0.125f, coefficient) - 1.0f));
+
+    check (worstGainError == 0.0f,
+           "a non-finite reference returns unity rather than a boost");
+    check (compensator.getSmoothedDb() == 0.0f,
+           "and leaves the correction at exactly 0 dB");
+
+    for (int i = 0; i < 48000; ++i)
+        worstGainError = std::max (worstGainError,
+                                   std::abs (compensator.process (0.125f, nan, coefficient) - 1.0f));
+
+    check (worstGainError == 0.0f && compensator.getSmoothedDb() == 0.0f,
+           "a non-finite output power is refused the same way");
+
+    // Infinity is a value a host can send; it is not a level either.
+    for (int i = 0; i < 4800; ++i)
+        worstGainError = std::max (worstGainError,
+                                   std::abs (compensator.process (infinity, 0.125f, coefficient) - 1.0f));
+
+    check (worstGainError == 0.0f && compensator.getSmoothedDb() == 0.0f,
+           "an infinite power is refused too, rather than read as a 120 dB loss");
+
+    // With a correction settled, a non-finite frame must not move it either, and
+    // the valid audio after it resumes from the held value rather than a boost.
+    for (int i = 0; i < 144000; ++i)   // settle -6 dB
+        (void) compensator.process (0.125f, 0.03125f, coefficient);
+
+    const auto held = compensator.getSmoothedDb();
+    check (held > 5.9f, "a -6 dB loss is settled before the bad frames");
+
+    for (int i = 0; i < 48000; ++i)
+        (void) compensator.process (nan, 0.03125f, coefficient);
+
+    check (compensator.getSmoothedDb() == held,
+           "one second of NaN frames does not move the settled correction ("
+           + std::to_string (held) + " dB before and after)");
+
+    const auto resumed = compensator.process (0.125f, 0.03125f, coefficient);
+
+    check (resumed >= static_cast<float> (std::pow (10.0, held / 20.0)) - 1.0e-6f,
+           "and the next valid frame resumes from that correction");
+}
+
 } // namespace
 
 int main()
@@ -334,6 +393,7 @@ int main()
     testRestorationCeiling();
     testTimeConstantAndRate();
     testSilenceHoldsTheCorrection();
+    testNonFinitePowersAreNotMeasurements();
     testDoesNotChaseAShortDip();
 
     if (gFailures != 0)

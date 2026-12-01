@@ -178,9 +178,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/AutoGainCompensator.h": {
-    "mtime": 1794654229.072617,
-    "seen": 1794869323.1048532,
-    "ast_hash": "acaad26f9ff63c84a430bd905c55237b",
+    "mtime": 1796153886.7467823,
+    "seen": 1796153921.4670937,
+    "ast_hash": "db0a67c0b245e872f0f4cf79df4f337b",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -429,10 +429,10 @@
     "language": "language=.cpp"
   },
   "Source/DSP/SafetyLimiter.h": {
-    "mtime": 1792877225.9359157,
-    "seen": 1794648118.57324,
-    "ast_hash": "30c817a59f64b106b9a715edfffbb072",
-    "semantic_hash": "30c817a59f64b106b9a715edfffbb072",
+    "mtime": 1796153886.715601,
+    "seen": 1796153921.4673488,
+    "ast_hash": "f202df4e0a29626be7a02affadaf4d14",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/DSP/SampleSmoother.h": {
@@ -1618,10 +1618,10 @@
     "semantic_hash": ""
   },
   "tests/gain/gain_test.cpp": {
-    "mtime": 1792790625.3167152,
-    "seen": 1794648118.5946383,
-    "ast_hash": "02910656a23fdc07e3239e05420fa8ef",
-    "semantic_hash": "02910656a23fdc07e3239e05420fa8ef"
+    "mtime": 1796153822.789647,
+    "seen": 1796153921.4687686,
+    "ast_hash": "60a976882bf2a44f91e6b6b30b276c5b",
+    "semantic_hash": ""
   },
   "tests/gain/run.sh": {
     "mtime": 1794490930.433409,
@@ -1660,10 +1660,10 @@
     "semantic_hash": ""
   },
   "tests/limiter/limiter_test.cpp": {
-    "mtime": 1792875558.5966992,
-    "seen": 1794648118.5955455,
-    "ast_hash": "f16918d0cd38d01731e3070c9f7c35d1",
-    "semantic_hash": "f16918d0cd38d01731e3070c9f7c35d1"
+    "mtime": 1796153822.789647,
+    "seen": 1796153921.4688647,
+    "ast_hash": "b9f4f6db690b93e5084d19f5cfac24be",
+    "semantic_hash": ""
   },
   "tests/limiter/run.sh": {
     "mtime": 1794490930.434414,
@@ -3154,8 +3154,8 @@
     "semantic_hash": ""
   },
   "tests/header_render.cpp": {
-    "mtime": 1796125476.6191587,
-    "seen": 1796125761.2456741,
+    "mtime": 1796126714.8660817,
+    "seen": 1796153921.4687836,
     "ast_hash": "63b0d93e7044026631fff6081b73a013",
     "semantic_hash": ""
   },

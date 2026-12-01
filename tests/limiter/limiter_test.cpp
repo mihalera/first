@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -301,6 +302,52 @@ void testResetIsOpen()
            "the final post-effect guard contains a sustained over-ceiling peak");
 }
 
+// =============================================================================
+//  A non-finite peak must not switch the limiter off for the rest of the session.
+// =============================================================================
+void testNonFinitePeakDoesNotDisableIt()
+{
+    const auto coefficients = coefficientsFor (48000.0);
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    const auto infinity = std::numeric_limits<float>::infinity();
+
+    j37dsp::SafetyLimiter limiter;
+    limiter.prepare (coefficients);
+
+    for (int i = 0; i < 480; ++i)   // 10 ms of a NaN peak
+        (void) limiter.process (nan);
+
+    check (std::isfinite (limiter.getDetector()),
+           "a NaN peak leaves the detector finite rather than NaN");
+    check (limiter.getGain() == 1.0f, "and the gain open");
+
+    // The point: the stage still catches the next real peak. An unguarded NaN
+    // leaves the detector NaN, so every later comparison against it is false and
+    // the gain stays at 1 - a safety limiter silently disabled by one bad sample.
+    float gain = 1.0f;
+    for (int i = 0; i < 24000; ++i)
+        gain = limiter.process (1.4f);
+
+    check (std::isfinite (limiter.getDetector()) && limiter.getDetector() > 1.39f,
+           "the detector follows the first real peak after the bad frame");
+    check (1.4f * gain <= coefficients.ceiling * 1.0002f,
+           "and a +6 dB step after a non-finite frame is still contained");
+
+    j37dsp::SafetyLimiter afterInfinity;
+    afterInfinity.prepare (coefficients);
+
+    for (int i = 0; i < 480; ++i)
+        (void) afterInfinity.process (infinity);
+
+    gain = 1.0f;
+    for (int i = 0; i < 24000; ++i)
+        gain = afterInfinity.process (1.4f);
+
+    check (std::isfinite (afterInfinity.getDetector())
+           && 1.4f * gain <= coefficients.ceiling * 1.0002f,
+           "an infinite peak does not disable it either");
+}
+
 } // namespace
 
 int main()
@@ -313,6 +360,7 @@ int main()
     testCatchFastReleaseSlow();
     testRateIndependent();
     testResetIsOpen();
+    testNonFinitePeakDoesNotDisableIt();
 
     if (gFailures != 0)
     {
