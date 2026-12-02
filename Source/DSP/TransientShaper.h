@@ -88,6 +88,16 @@ struct TransientShaper
                    float fastCoefficient, float slowCoefficient,
                    float gainCoefficient) noexcept
     {
+        // A non-finite frame is not a transient, and the two followers below have
+        // no way back from one: `envelope += (magnitude - envelope) * pole` is NaN
+        // for every sample after a NaN has landed in it, so a single bad frame used
+        // to leave the stage shaping NOTHING for the rest of the session - silently,
+        // because the gain stays bounded and the audio still passes. The frame is
+        // dropped and the state left exactly where it was, so the next real sample
+        // resumes the detector it had rather than restarting it.
+        if (! std::isfinite (x))
+            return 0.0f;
+
         const float magnitude = std::abs (x);
 
         // The two followers. The fast one uses an attack/release asymmetry -
