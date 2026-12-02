@@ -145,6 +145,16 @@ struct RateBridge
     template <typename Model>
     Converted process (float x, Model&& model) noexcept
     {
+        // A non-finite sample is not audio, and the model behind this bridge is a
+        // network with MEMORY: a NaN handed to it once stays in its cells and every
+        // answer after it is NaN, for the rest of the session. Hand it silence
+        // instead - the reading PitchTracker takes for the same reason - and carry
+        // that silence into the dry leg as well, so the two legs stay one signal.
+        // The guard is before the equal-rate branch because that branch hands the
+        // sample to the model untouched.
+        if (! std::isfinite (x))
+            x = 0.0f;
+
         // Rates that agree are not converted at all. This is the path every
         // session whose model matches the engine takes, and it is why a model
         // loaded at the engine's own rate is bit-for-bit what it was before this
