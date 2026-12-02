@@ -22,6 +22,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace
@@ -203,6 +204,48 @@ TEST_CASE ("TransientShaper: the applied gain is bounded at both ends")
             REQUIRE (std::abs (out[i]) >= 0.25f * std::abs (signal[i]) - 1.0e-9f);
         }
     }
+}
+
+TEST_CASE ("TransientShaper: one non-finite sample does not leave the detector dead")
+{
+    // The followers have no fixed point once they hold a NaN:
+    // `envelope += (magnitude - envelope) * pole` stays NaN for every later sample.
+    // A single bad frame therefore used to leave the stage shaping nothing for the
+    // rest of the session while still passing audio, which is a stage that has
+    // quietly stopped working rather than one that has crashed - the harder of the
+    // two to notice. The frame must be dropped without touching the state.
+    const auto signal = pluck();
+    TransientShaper shaper;
+
+    // A whole note first, so the detector is warm when the bad frame arrives.
+    for (const auto x : signal)
+        (void) shaper.process (x, 1.0f, 1.0f, kFastCoefficient, kSlowCoefficient, kGainCoefficient);
+
+    for (const auto bad : { std::numeric_limits<float>::quiet_NaN(),
+                            std::numeric_limits<float>::infinity(),
+                            -std::numeric_limits<float>::infinity() })
+    {
+        const auto out = shaper.process (bad, 1.0f, 1.0f, kFastCoefficient, kSlowCoefficient, kGainCoefficient);
+        REQUIRE (std::isfinite (out));
+        REQUIRE (std::isfinite (shaper.fastEnvelope));
+        REQUIRE (std::isfinite (shaper.slowEnvelope));
+        REQUIRE (std::isfinite (shaper.appliedGain));
+    }
+
+    // And the next note must still be shaped: ATTACK lifts its edge over the
+    // unshaped reference, which is exactly what a dead detector can no longer do.
+    std::vector<float> again;
+    again.reserve (signal.size());
+
+    for (const auto x : signal)
+    {
+        const auto out = shaper.process (x, 1.0f, 1.0f, kFastCoefficient, kSlowCoefficient, kGainCoefficient);
+        REQUIRE (std::isfinite (out));
+        again.push_back (out);
+    }
+
+    const auto reference = peakIn (through (0.0f, 0.0f, signal), kEdgeFrom, kEdgeCount);
+    CHECK (peakIn (again, kEdgeFrom, kEdgeCount) > reference);
 }
 
 TEST_CASE ("TransientShaper: silence in, silence out, and no division by an empty envelope")
