@@ -93,6 +93,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -440,6 +441,28 @@ void testReturnToTheFloor()
 }
 } // namespace
 
+// -----------------------------------------------------------------------------
+//  7. A non-finite frame does not floor the meter for the rest of the session
+// -----------------------------------------------------------------------------
+void testNonFiniteFrameDoesNotFloorTheMeter()
+{
+    std::puts ("7. one non-finite frame does not deafen the meter");
+
+    MeterRun run (48000.0);
+    const auto before = run.feedTone (kReferenceFrequency, -20.0, kSettlingSeconds);
+
+    run.meter.processFrame (std::numeric_limits<float>::quiet_NaN(), 0.0f, run.window);
+
+    const auto after = run.feedTone (kReferenceFrequency, -20.0, kSettlingSeconds);
+
+    std::printf ("       before %.3f LUFS, two seconds after one NaN frame: %.3f LUFS\n",
+                 static_cast<double> (before), static_cast<double> (after));
+
+    check (std::abs (static_cast<double> (after) - static_cast<double> (before)) <= 0.1,
+           format2 ("the meter recovers from one non-finite frame (%.3f LUFS after, %.3f before)",
+                    static_cast<double> (after), static_cast<double> (before)));
+}
+
 int main()
 {
     std::printf ("LOUDNESS K-weighted meter regression harness\n");
@@ -451,6 +474,7 @@ int main()
     testEbu3341();
     testReturnToTheFloor();
     testPrepareThenReset();
+    testNonFiniteFrameDoesNotFloorTheMeter();
 
     std::printf ("\n%s (%d failure%s)\n", gFailures == 0 ? "ALL CHECKS PASSED" : "FAILURES PRESENT",
                  gFailures, gFailures == 1 ? "" : "s");

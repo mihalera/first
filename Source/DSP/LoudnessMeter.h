@@ -116,8 +116,16 @@ struct LoudnessMeter
     /** Feeds one stereo frame and returns the current loudness in LUFS. */
     float processFrame (float left, float right, float windowCoefficient) noexcept
     {
-        const auto weightedLeft = highPass.process (shelf.process (left, 0), 0);
-        const auto weightedRight = highPass.process (shelf.process (right, 1), 1);
+        // A non-finite frame is not audio, and this meter's biquads carry state: a
+        // NaN in their history stays there, the mean square goes NaN with it, and
+        // the reading then sits on the -70 floor for the rest of the session while
+        // the panel says the output is silent. Feed the filters silence instead -
+        // the reading a bad frame earns - so the meter recovers with the signal.
+        const auto inputLeft = std::isfinite (left) ? left : 0.0f;
+        const auto inputRight = std::isfinite (right) ? right : 0.0f;
+
+        const auto weightedLeft = highPass.process (shelf.process (inputLeft, 0), 0);
+        const auto weightedRight = highPass.process (shelf.process (inputRight, 1), 1);
 
         // BS.1770 sums the per-channel mean squares; the channels here are already
         // gain-weighted equally, so it is a plain sum.

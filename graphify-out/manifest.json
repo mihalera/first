@@ -318,10 +318,10 @@
     "language": "language=.cpp"
   },
   "Source/DSP/LoudnessMeter.h": {
-    "mtime": 1792874381.8139675,
-    "seen": 1794648118.571136,
-    "ast_hash": "708f4abafdc465150da1903416e91b4e",
-    "semantic_hash": "708f4abafdc465150da1903416e91b4e",
+    "mtime": 1796205371.8598645,
+    "seen": 1796206586.0083241,
+    "ast_hash": "b14629f594bf0858476eeef4dcacf708",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/DSP/MixCrossfader.h": {
@@ -408,8 +408,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/RateBridge.h": {
-    "mtime": 1796205050.2577963,
-    "seen": 1796205075.047122,
+    "mtime": 1796206563.0175436,
+    "seen": 1796206586.0084164,
     "ast_hash": "6e22f7e918c2be87a2689f8f7fa709ad",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1539,10 +1539,10 @@
     "semantic_hash": "93110a9b52f826d64d3e2195df7db4ff"
   },
   "tests/dsp/loudness_test.cpp": {
-    "mtime": 1792836337.5700834,
-    "seen": 1794648118.592869,
-    "ast_hash": "dfc5c2d9c81a7a3b2945681f0092ebdf",
-    "semantic_hash": "dfc5c2d9c81a7a3b2945681f0092ebdf"
+    "mtime": 1796205290.7458375,
+    "seen": 1796206586.009692,
+    "ast_hash": "2a18bdac71bf3a90b9376bdec3acf032",
+    "semantic_hash": ""
   },
   "tests/dsp/noise_loader_test.cpp": {
     "mtime": 1793089008.6330361,
@@ -1722,8 +1722,8 @@
     "language": "language=.cpp"
   },
   "tests/neural/rate_test.cpp": {
-    "mtime": 1796204916.2036371,
-    "seen": 1796205075.048493,
+    "mtime": 1796206563.052477,
+    "seen": 1796206586.0099773,
     "ast_hash": "dfac30237032e87e89b4da35b49fc716",
     "semantic_hash": ""
   },
