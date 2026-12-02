@@ -301,3 +301,71 @@ TEST_CASE ("ThreeBandEq: the steepest stack stays bounded and finite")
     // ceiling, and a filter that exceeded it would be a filter that is not one.
     CHECK (worst < 8.0f);
 }
+TEST_CASE ("ThreeBandEq: one non-finite sample does not poison the filter memory")
+{
+    // Five memories, each `state += (x - state) * coefficient`, and a one-pole that
+    // has taken a NaN is NaN for every later sample: the measured effect before the
+    // guard was 4699 of 4699 samples non-finite after the bad frame, with the low,
+    // bell and high-pass memories all reading nan. The stage sits at BOTH ends of
+    // the chain, so that is the whole plugin silent until a restart. The frame must
+    // be dropped without touching the memories.
+    auto clean = neutralEq();
+    clean.prepareFilters (kRate, 40.0f, 16000.0f, 24.0f, 0.7f);
+    clean.lowGain = 2.0f;
+    clean.midGain = 1.5f;
+    clean.highGain = 1.5f;
+
+    auto tested = clean;
+    const auto midCoefficient = clean.midBandCoefficient (kRate);
+
+    const auto signalAt = [] (int i)
+    {
+        return 0.4f * std::sin (juce::MathConstants<float>::twoPi * 440.0f
+                                * static_cast<float> (i) / kRate);
+    };
+
+    // The same programme through both, so they start from the same memories.
+    for (int i = 0; i < 4800; ++i)
+    {
+        (void) clean.process (signalAt (i), 0, midCoefficient);
+        (void) tested.process (signalAt (i), 0, midCoefficient);
+    }
+
+    for (const auto bad : { std::numeric_limits<float>::quiet_NaN(),
+                            std::numeric_limits<float>::infinity(),
+                            -std::numeric_limits<float>::infinity() })
+    {
+        REQUIRE (std::isfinite (tested.process (bad, 0, midCoefficient)));
+        REQUIRE (std::isfinite (tested.lowStateL));
+        REQUIRE (std::isfinite (tested.midLowL));
+        REQUIRE (std::isfinite (tested.bellStateL));
+
+        for (const auto state : tested.hpStateL)
+            REQUIRE (std::isfinite (state));
+
+        for (const auto state : tested.lpStateL)
+            REQUIRE (std::isfinite (state));
+    }
+
+    float worst = 0.0f;
+    double cleanEnergy = 0.0;
+    double testedEnergy = 0.0;
+
+    for (int i = 0; i < 4800; ++i)
+    {
+        const auto expected = clean.process (signalAt (i), 0, midCoefficient);
+        const auto actual = tested.process (signalAt (i), 0, midCoefficient);
+
+        REQUIRE (std::isfinite (actual));
+        worst = juce::jmax (worst, std::abs (actual - expected));
+        cleanEnergy += static_cast<double> (expected) * expected;
+        testedEnergy += static_cast<double> (actual) * actual;
+    }
+
+    // Three dropped frames cost the memories three samples of tracking, not a
+    // different filter: the render still agrees with the clean one, and it is still
+    // a shaped signal rather than silence.
+    CHECK (worst < 1.0e-3f);
+    CHECK (testedEnergy == Catch::Approx (cleanEnergy).epsilon (1.0e-4));
+    CHECK (std::sqrt (testedEnergy / 4800.0) > 0.1);
+}

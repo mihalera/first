@@ -206,6 +206,16 @@ struct ThreeBandEq
     */
     float process (float x, int channel, float midCoefficient) noexcept
     {
+        // A non-finite sample would land in FIVE filter memories at once - the two
+        // split poles, the bell, and every high-pass and low-pass pole - and each of
+        // them is `state += (x - state) * coefficient`, which is NaN for every later
+        // sample once one has taken a NaN. The stage then returns NaN for the rest of
+        // the session, and it sits at BOTH ends of the chain, so that is the whole
+        // plugin silent until a restart. The frame is dropped and the memories keep
+        // the values they had, so the next real sample resumes the filters.
+        if (! std::isfinite (x))
+            return 0.0f;
+
         // ------------------------------------------------------------------
         //  The HIGH-PASS, first, so everything downstream sees a signal that is
         //  already free of whatever it removes.
