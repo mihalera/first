@@ -37,6 +37,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -448,6 +449,70 @@ void testTheBridgeIsReusable()
     check (bridge.delay() == 0.0, "with no delay left behind");
 }
 
+// =============================================================================
+//  A non-finite sample must not reach the model. A network's state is memory:
+//  one NaN in its cells makes every later answer NaN, so a single bad host sample
+//  would not be one bad sample - it would be a model that answers nothing finite
+//  for the rest of the session, and a wet leg the stage can never recover.
+// =============================================================================
+void testNonFiniteSampleDoesNotPoisonTheModel()
+{
+    /** One pole of state, which is the smallest thing that has the property the
+        test needs: what it is handed once is still with it afterwards. */
+    struct RecurrentModel
+    {
+        float state = 0.0f;
+        int nonFiniteInputs = 0;
+
+        float operator() (float input) noexcept
+        {
+            if (! std::isfinite (input))
+                ++nonFiniteInputs;
+
+            state += 0.05f * (input - state);
+            return state;
+        }
+    };
+
+    struct Rates { double engine; double model; };
+    const Rates pairs[] { { 48000.0, 48000.0 }, { 192000.0, 48000.0 } };
+
+    for (const auto& rates : pairs)
+    {
+        RateBridge bridge;
+        bridge.prepare (rates.model, rates.engine);
+
+        RecurrentModel model;
+        const auto bad = std::numeric_limits<float>::quiet_NaN();
+        constexpr int samples = 4000;
+        constexpr int badAt = 500;
+
+        int nonFinite = 0;
+
+        for (int i = 0; i < samples; ++i)
+        {
+            const auto converted = bridge.process (i == badAt ? bad : 0.25f, model);
+
+            if (i >= badAt
+                && (! std::isfinite (converted.wet) || ! std::isfinite (converted.dry)))
+                ++nonFinite;
+        }
+
+        const auto at = " (engine " + std::to_string (rates.engine) + " Hz, model "
+                        + std::to_string (rates.model) + " Hz)";
+
+        check (nonFinite == 0,
+               "one non-finite sample leaves every later output finite ("
+               + std::to_string (nonFinite) + " of " + std::to_string (samples - badAt)
+               + " non-finite)" + at);
+        check (model.nonFiniteInputs == 0,
+               "and the model was never handed a non-finite sample" + at);
+        check (std::isfinite (model.state),
+               "and its recurrent state is still finite (" + std::to_string (model.state)
+               + ")" + at);
+    }
+}
+
 int run()
 {
     testMatchingRatesAreUntouched();
@@ -455,6 +520,7 @@ int run()
     testTheAnswerComesBackAtTheEngineRate();
     testTheConversionIsBoundedAndFaithful();
     testTheBridgeIsReusable();
+    testNonFiniteSampleDoesNotPoisonTheModel();
 
     if (failures == 0)
         std::printf ("NEURAL RATE CHECK PASSED (0 failures)\n");
