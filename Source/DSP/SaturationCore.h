@@ -1008,6 +1008,16 @@ struct SaturationCore
         if (isIdle())
             return x;
 
+        // A non-finite frame is not a drive level, and every principle below keeps a
+        // one-pole or a memory of the signal, and state += (x - state) * c is NaN for
+        // every later sample once one has taken a NaN. Measured before the guard, one
+        // bad frame left 4799 of the next 4800 outputs non-finite with the tape
+        // memory and the valve, triode, transistor, glass and transformer states all
+        // at nan. The frame is dropped and every state kept, so the next real sample
+        // continues the shaper.
+        if (! std::isfinite (x))
+            return 0.0f;
+
         float out = 0.0f;
 
         if (tapeWeight > 1.0e-4f)

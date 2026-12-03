@@ -9,6 +9,11 @@
 
 #include <cmath>
 
+// The diode clipper bends with j37math::exp, so the header includes what it uses
+// rather than relying on its includer having done it (J37Math.h, the directory's
+// conventions).
+#include "J37Math.h"
+
 //==============================================================================
 /**
     The preamp and the distortion stage - the two gain stages in FRONT of the
@@ -98,6 +103,16 @@ struct InputStage
         if (amount <= 1.0e-5f)
             return x;
 
+        // A non-finite frame is not a signal, and every memory this stage keeps is a
+        // one-pole: `state += (x - state) * coefficient` is NaN for every later sample
+        // once one has taken a NaN. Measured before the guard, one bad frame left
+        // 23 999 of the next 23 999 outputs non-finite with both preamp memories at
+        // nan - and this is the FIRST stage of the chain, so that is the whole plugin
+        // silent until a restart. The frame is dropped and the state kept, so the next
+        // real sample continues the preamp it had.
+        if (! std::isfinite (x))
+            return 0.0f;
+
         // The transformer's low-cut: a one-pole high-pass taken out of the signal.
         // It is what stops a driven preamp from stacking low end into the recorder.
         preampLowState += (x - preampLowState) * lowCutCoefficient;
@@ -133,6 +148,11 @@ struct InputStage
     {
         if (amount <= 1.0e-5f)
             return x;
+
+        // A non-finite frame would leave `distortionLowState` - the AC coupling this
+        // clipper owes the tape stage - at NaN for the rest of the session.
+        if (! std::isfinite (x))
+            return 0.0f;
 
         // Pre-gain, then the hard knee. The knee is fixed and the gain moves, which
         // is how a real pedal's gain control works - the clipping threshold is set
@@ -200,6 +220,12 @@ struct InputStage
     {
         if (amount <= 1.0e-5f)
             return x;
+
+        // The load and the transformer are both one-poles, so a non-finite frame
+        // would latch both of them at NaN for the rest of the session, and the DI is
+        // the first thing in the chain.
+        if (! std::isfinite (x))
+            return 0.0f;
 
         // The PAD, first, before the transformer sees anything. A pad after the
         // transformer would be a level control; a pad before it is what lets a

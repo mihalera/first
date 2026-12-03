@@ -50,6 +50,15 @@ struct StandardCompressor
                    float kneeDb, float makeupDb,
                    const Coefficients& coefficients) noexcept
     {
+        // A non-finite frame is not a level, and both one-poles below keep a NaN
+        // forever: `envelope += (detector - envelope) * c` never comes back. Measured
+        // before the guard, one bad frame left `envelope` at nan and the gain at
+        // 0.999 - the stage stopped compressing for the rest of the session while the
+        // audio still passed (RMS 0.269 against the clean render's 0.192). The frame
+        // is dropped and the detector kept, so the next real sample continues it.
+        if (! std::isfinite (input))
+            return 0.0f;
+
         const auto detector = input * input;
         const auto detectorCoefficient = detector > envelope
             ? coefficients.attack : coefficients.release;
