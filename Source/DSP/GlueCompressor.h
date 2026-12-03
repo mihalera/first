@@ -118,6 +118,17 @@ struct GlueCompressor
                             float sampleRate,
                             const Coefficients& blockCoefficients) noexcept
     {
+        // A non-finite detector power is not a level, and neither follower below can
+        // leave one behind: `envelope = coefficient * envelope + ...` is NaN for every
+        // later sample once a NaN has landed in it. The stage would then report -100 dB
+        // - full gain reduction - for the rest of the session, which is a compressor
+        // that has silently gone to maximum squeeze and stayed there. The frame is
+        // dropped and both followers keep their values, so the next real sample
+        // continues the detector it had.
+        if (! std::isfinite (detectorPower))
+            return juce::Decibels::gainToDecibels (j37math::sqrt (juce::jmax (0.0f, envelope)),
+                                                   -100.0f);
+
         const float safeRate = juce::jmax (1.0f, sampleRate);
 
         // -- Axis 3: how full the detector already is --------------------------
