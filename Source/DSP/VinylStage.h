@@ -280,6 +280,13 @@ struct VinylStage
                    std::uint32_t& random,
                    float printGain = 0.0f) noexcept
     {
+        // A non-finite frame would land in the RIAA tilt and the rumble one-pole, and
+        // neither leaves a NaN once it holds one: measured before the guard, one bad
+        // frame left 4799 of the next 4800 outputs non-finite, with warmthLow at nan.
+        // The frame is dropped before any state sees it.
+        if (! std::isfinite (x))
+            return 0.0f;
+
         // -- CRACKLE: sparse impulses, not continuous noise ---------------------
         // A tick happens when the stylus hits something, so it is an impulse with a
         // fast decay rather than a steady hiss. The probability per sample is low

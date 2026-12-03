@@ -111,6 +111,12 @@ struct TapeCondition
                        float fluxAmount, float wearAmount,
                        float fluxCoefficient, float wearCoefficient) noexcept
     {
+        // Both splits are one-poles, so a non-finite frame would leave them at NaN
+        // for the rest of the session: measured before the guard, one bad frame left
+        // 4799 of the next 4800 outputs non-finite with both memories at nan.
+        if (! std::isfinite (x))
+            return 0.0f;
+
         auto& fluxLow = channel == 0 ? fluxLowL : fluxLowR;
         auto& wearLow = channel == 0 ? wearLowL : wearLowR;
 

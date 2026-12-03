@@ -23,6 +23,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace
@@ -360,4 +361,66 @@ TEST_CASE ("StandardCompressor: instances keep their own detector state")
 
     const auto level = 20.0f * std::log10 (std::sqrt (sum / static_cast<float> (samples)));
     CHECK (level > quietLevel - 7.0f); // no more than the detector's own attack ramp
+}
+
+TEST_CASE ("StandardCompressor: one non-finite frame does not leave the detector dead")
+{
+    // A one-pole that has taken a NaN is NaN for every later sample, so one bad
+    // frame used to leave `envelope` at nan and `gain` at 0.999: the stage stopped
+    // compressing for the rest of the session while the audio still passed
+    // (measured RMS 0.269 against the clean render's 0.192). It must be dropped
+    // without touching the detector.
+    Parameters p;
+    p.thresholdDb = -20.0f;
+
+    const auto coefficients = StandardCompressor::makeCoefficients (kRate, p.attackMs, p.releaseMs);
+    StandardCompressor clean;
+    StandardCompressor tested;
+
+    const auto toneAt = [] (int i)
+    {
+        return 0.8f * std::sin (juce::MathConstants<float>::twoPi * kToneHz
+                                * static_cast<float> (i) / kRate);
+    };
+
+    const auto feed = [&p, &coefficients] (StandardCompressor& compressor, float sample)
+    {
+        return compressor.process (sample, p.thresholdDb, p.ratio, p.kneeDb, p.makeupDb,
+                                   coefficients);
+    };
+
+    for (int i = 0; i < static_cast<int> (kRate); ++i)
+    {
+        (void) feed (clean, toneAt (i));
+        (void) feed (tested, toneAt (i));
+    }
+
+    for (const auto bad : { std::numeric_limits<float>::quiet_NaN(),
+                            std::numeric_limits<float>::infinity(),
+                            -std::numeric_limits<float>::infinity() })
+    {
+        REQUIRE (std::isfinite (feed (tested, bad)));
+        REQUIRE (std::isfinite (tested.envelope));
+        REQUIRE (std::isfinite (tested.gain));
+    }
+
+    // The next second must be compressed exactly as the untouched twin compresses
+    // it, and the stage must still be compressing rather than passing unity.
+    double cleanEnergy = 0.0;
+    double testedEnergy = 0.0;
+
+    for (int i = 0; i < static_cast<int> (kRate); ++i)
+    {
+        const auto expected = feed (clean, toneAt (i));
+        const auto actual = feed (tested, toneAt (i));
+
+        REQUIRE (std::isfinite (actual));
+        cleanEnergy += static_cast<double> (expected) * expected;
+        testedEnergy += static_cast<double> (actual) * actual;
+    }
+
+    CHECK (testedEnergy == Catch::Approx (cleanEnergy).epsilon (1.0e-4));
+
+    const auto outputLevel = 20.0f * std::log10 (static_cast<float> (std::sqrt (testedEnergy / kRate)));
+    CHECK (outputLevel < sineLevelDb (0.8f) - 3.0f);
 }

@@ -3,6 +3,7 @@
 // =============================================================================
 #pragma once
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 /** Fixed-capacity fractional delay used by ST OFFSET. */
@@ -22,6 +23,14 @@ struct StereoOffsetBuffer
 
     float readInterpolated (int channel, float offsetSamples) const noexcept
     {
+        // A non-finite offset is not a delay, and casting it to int for the read
+        // index is undefined: measured here, a NaN offset segfaults (exit 139)
+        // because the index lands far outside the 64-sample history. It is read as
+        // zero - the nearest real offset - so the frame arrives undelayed rather
+        // than not at all.
+        if (! std::isfinite (offsetSamples))
+            offsetSamples = 0.0f;
+
         const auto offset = offsetSamples < 0.0f ? 0.0f
             : (offsetSamples > static_cast<float> (length - 2)
                 ? static_cast<float> (length - 2) : offsetSamples);
