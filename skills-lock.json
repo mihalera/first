@@ -1,75 +1,159 @@
 {
-  "version": 2,
   "skills": {
+    "apple-design": {
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "computedHash": "163ba8b42c7d9d5ccb08674266d4727c9ec610b9d876c906b1f29ce5e0d933da",
+      "skillPath": "skills/apple-design/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "au-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/au-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "348f91b4b41989ea80aea59d5aa4ac1f142d6da2089569c00127bcc736cb9e2e",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/au-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "audio-artifacts-debug": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "7d3c0da3e587ee4da557676ab43cd46f5036bb1fd185ba7cebcbe72b56e94c15",
+      "skillPath": "skills/audio-artifacts-debug/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "audio-math-explainer": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "72b1d4503224d01c43c081af2c8ae054460c2e0690d78195e48bade34d2ac69b",
+      "skillPath": "skills/audio-math-explainer/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "audio-numerics-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/audio-numerics-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "00ba5637fc0c0de44fdb234955e12de799bada73c8b8f7bfecd0b2112752df3a",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/audio-numerics-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "audio-performance-debug": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "9f1ab9a634dd3a69e4720810e779cfdfb82b48e19939e46247be63d0d946e6f9",
+      "skillPath": "skills/audio-performance-debug/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "audio-signal-flow-explainer": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "52264d4e6bf2c8fb8b53cdbf700171b71099560dbc08c8ebc6bd951c92fa5a02",
+      "skillPath": "skills/audio-signal-flow-explainer/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "clap-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/clap-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "06ebbe27713f598effeb8fbf6ba1008b632f43a4aad8a6a31f92a9feec38aca0",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/clap-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "code-review": {
+      "commit": "5da0a4333732cf4228a9a8cdb3559d0032ae96ef",
+      "computedHash": "0754aabfc90c431bd4c6136283c4f950deaec881673747d2e4ea01c5d6081e39",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "dsp-algorithm-guide": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "8c1651e5e02a0a5e6794c665e271caf77ec8ac644e720f42f7fbd1ee2a39cbf3",
+      "skillPath": "skills/dsp-algorithm-guide/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "earshot": {
-      "source": "Leonxlnx/earshot",
       "commit": "7a7f7c5c70d4a763a1eca4b3666af7c77e313f97",
-      "sourceType": "github",
+      "computedHash": "4ce67786e15c6018bd50254c159494d6d70c6b051177fc4b4f9aadd5390872d7",
       "skillPath": "skills/earshot/SKILL.md",
-      "computedHash": "4ce67786e15c6018bd50254c159494d6d70c6b051177fc4b4f9aadd5390872d7"
+      "source": "Leonxlnx/earshot",
+      "sourceType": "github"
     },
     "find-skills": {
-      "source": "vercel-labs/skills",
-      "sourceType": "github",
-      "skillPath": "skills/find-skills/SKILL.md",
+      "commit": "57217cf86ba38148a57af9e90d14a4c049558330",
       "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f",
-      "commit": "57217cf86ba38148a57af9e90d14a4c049558330"
+      "skillPath": "skills/find-skills/SKILL.md",
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
+    },
+    "game-audio-guide": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "136e27b53674c2ebaddb80506213bc6fd258ae85822ea59e0f111b8eb6ae6176",
+      "skillPath": "skills/game-audio-guide/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "game-audio-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/game-audio-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "5b1c226c6132df931d45ec4f62f6db2377071e7b90c9306dc258493edd811bd9",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/game-audio-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "grill-with-docs": {
+      "commit": "5da0a4333732cf4228a9a8cdb3559d0032ae96ef",
+      "computedHash": "02e258f41d210f9b2e7cce9faf62b3c59e8fcebe5d2736369c3cd07d471324f8",
+      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "juce-guide": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "fad429b9642f5d8d2bf7ff8a6581ef3eafc950726bf247cfdcc427e481e050aa",
+      "skillPath": "skills/juce-guide/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "juce-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/juce-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "9eb82890a3db7c0af4f0ca1989054214d379c3ec5867b5c676067f37ed26dc87",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/juce-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "real-sound": {
-      "source": "Leonxlnx/earshot",
       "commit": "7a7f7c5c70d4a763a1eca4b3666af7c77e313f97",
-      "sourceType": "github",
+      "computedHash": "0caed483c0c11a7b3dcc7e449d2856a1845a9ea13251f2708ff0e9c4397045fb",
       "skillPath": "skills/real-sound/SKILL.md",
-      "computedHash": "0caed483c0c11a7b3dcc7e449d2856a1845a9ea13251f2708ff0e9c4397045fb"
+      "source": "Leonxlnx/earshot",
+      "sourceType": "github"
+    },
+    "webaudio-guide": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "c218fa27a130c79ce1c72c4c0aac8e9d47bb1fc90dd07a4dfbfd8a6db5f8bb3f",
+      "skillPath": "skills/webaudio-guide/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "webaudio-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/webaudio-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "9fd7edc01b6595ecb54dc3576473bbde4e29b97b74c3de1fb82619c438ad32fc",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/webaudio-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
+    },
+    "yup-guide": {
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
+      "computedHash": "8d4cca22dc12d7d0993abe19172b5c19154562d6a2db274711ce8e7590b5e843",
+      "skillPath": "skills/yup-guide/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     },
     "yup-review": {
-      "source": "kunitoki/sonic-skills",
-      "sourceType": "github",
-      "skillPath": "skills/yup-review/SKILL.md",
+      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa",
       "computedHash": "11563a719608400f7c1787db7449b7a559d1847d89f19025ca4b4b78ab0efda0",
-      "commit": "8b6dcfe89030d7de9ba9d6afcc2d927fb11fe7fa"
+      "skillPath": "skills/yup-review/SKILL.md",
+      "source": "kunitoki/sonic-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
