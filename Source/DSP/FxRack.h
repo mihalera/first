@@ -290,43 +290,32 @@ public:
 private:
     static constexpr float threshold = 1.0e-4f;
 
-    /** A stage is in the path when it is moving toward a non-zero amount as well
-        as when it has arrived at one. See isActive(). */
-    static bool stageIsActive (float amount, float target) noexcept
-    {
-        return amount > threshold || target > threshold;
-    }
-
-    /** The 26-condition answer, asked of the TARGETS alone: once per block, from
-        setTargets(). What the smoothed amounts add to it is counted by step(). */
+    /** The targets' half of the gate, once per block from setTargets(). A table
+        rather than 26 conditions: this is the only place that has to know every
+        stage's name, and a table is one place to keep in step with Amounts. */
     bool anyTargetAboveThreshold() const noexcept
     {
-        return targets.wah > threshold
-            || targets.antiSpike > threshold
-            || targets.gate > threshold
-            || targets.overdrive > threshold
-            || targets.fuzz > threshold
-            || targets.wavefolder > threshold
-            || targets.bitcrusher > threshold
-            || targets.rateCrusher > threshold
-            || targets.ringMod > threshold
-            || targets.octaver > threshold
-            || targets.pitch > threshold
-            || targets.comb > threshold
-            || targets.formant > threshold
-            || targets.dynamicEq > threshold
-            || targets.deEsser > threshold
-            || targets.chorus > threshold
-            || targets.flanger > threshold
-            || targets.phaser > threshold
-            || targets.tremolo > threshold
-            || targets.vibrato > threshold
-            || targets.rotary > threshold
-            || targets.vocoder > threshold
-            || targets.granular > threshold
-            || targets.spectral > threshold
-            || targets.stutter > threshold
-            || std::abs (targets.speed - 0.5f) > threshold;
+        const float* const stages[] = {
+            &targets.wah,        &targets.antiSpike,  &targets.gate,
+            &targets.overdrive,  &targets.fuzz,       &targets.wavefolder,
+            &targets.bitcrusher, &targets.rateCrusher, &targets.ringMod,
+            &targets.octaver,    &targets.pitch,      &targets.comb,
+            &targets.formant,    &targets.dynamicEq,  &targets.deEsser,
+            &targets.chorus,     &targets.flanger,    &targets.phaser,
+            &targets.tremolo,    &targets.vibrato,    &targets.rotary,
+            &targets.vocoder,    &targets.granular,   &targets.spectral,
+            &targets.stutter,
+        };
+
+        for (const auto* amount : stages)
+        {
+            if (*amount > threshold)
+                return true;
+        }
+
+        // SPEED is the one control that is centred rather than zero-based: 0.5 is
+        // where the tape runs at its own rate.
+        return std::abs (targets.speed - 0.5f) > threshold;
     }
 
     /** One amount's smoothing step, and the only place the amount half of the
