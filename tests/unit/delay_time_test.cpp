@@ -5,8 +5,10 @@
 //  unit tests cover the complete note table, both sync modes, tempo boundaries, and
 //  invalid note indices directly against the shipping function.
 // =============================================================================
-#include "DSP/DelayTime.h"
 #include "shim.h"
+
+#include "DSP/DelayTime.h"
+
 #include <catch_amalgamated.hpp>
 
 #include <array>

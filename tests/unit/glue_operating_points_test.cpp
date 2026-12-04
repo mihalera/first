@@ -4,8 +4,9 @@
 //  Input and output trims independently drive their compressors, while stock, speed
 //  and engine rate determine their detector constants.
 // =============================================================================
-#include "DSP/GlueOperatingPoints.h"
 #include "shim.h"
+
+#include "DSP/GlueOperatingPoints.h"
 
 #include <catch_amalgamated.hpp>
 

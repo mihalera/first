@@ -4,8 +4,9 @@
 //  Each coupling is a bounded function of its inputs. Pin neutral behavior, direction
 //  of change, transport gating and clamps at control extremes.
 // =============================================================================
-#include "DSP/TapeCouplings.h"
 #include "shim.h"
+
+#include "DSP/TapeCouplings.h"
 
 #include <catch_amalgamated.hpp>
 

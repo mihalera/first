@@ -4,8 +4,9 @@
 //  These pin the pure note-to-shifter mapping directly: cent calculations, the dead
 //  zone, the correction grip, tune amount and octave limits.
 // =============================================================================
-#include "DSP/PitchCorrectionRule.h"
 #include "juce_math_shim.h"
+
+#include "DSP/PitchCorrectionRule.h"
 
 #include <catch_amalgamated.hpp>
 
