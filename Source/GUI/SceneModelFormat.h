@@ -70,6 +70,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -196,42 +197,33 @@ inline void writeF32 (std::uint8_t* bytes, float value) noexcept
 } // namespace detail
 
 //==============================================================================
-/** Reads a model's bytes into a `SceneMesh`, or refuses it and leaves `mesh`
-    empty.
-
-    `mesh` is cleared first in every case: a refusal must not leave half a model
-    behind for the scene to draw, which is the same rule the asset slots follow -
-    missing or broken art leaves the procedural geometry, never a hole.
-
-    Nothing here allocates beyond the mesh itself, and the two counts are checked
-    against the budget BEFORE anything is reserved, so a corrupt header cannot
-    ask for 4 GiB.
-*/
-inline SceneModelError decodeSceneModel (const void* bytes,
-                                         std::size_t size,
-                                         SceneMesh& mesh,
-                                         SceneModelHeader* headerOut = nullptr) noexcept
+namespace detail
 {
-    mesh = {};
+/** The header, checked field by field: magic, version, counts, length, bounds.
 
-    if (bytes == nullptr || size < sceneModelHeaderBytes)
+    Split out of decodeSceneModel() because each group of checks is a paragraph
+    with its own reason, and a reader that reads top to bottom is the only way to
+    see that the counts are refused BEFORE anything is reserved.
+*/
+inline SceneModelError validateHeader (const std::uint8_t* raw,
+                                       std::size_t size,
+                                       SceneModelHeader& header) noexcept
+{
+    if (size < sceneModelHeaderBytes)
         return SceneModelError::tooSmall;
-
-    const auto* raw = static_cast<const std::uint8_t*> (bytes);
 
     if (std::memcmp (raw, "J37M", 4) != 0)
         return SceneModelError::badMagic;
 
-    SceneModelHeader header;
-    header.version = detail::readU16 (raw + 4);
-    header.material = detail::readU16 (raw + 6);
-    header.vertexCount = detail::readU32 (raw + 8);
-    header.indexCount = detail::readU32 (raw + 12);
+    header.version = readU16 (raw + 4);
+    header.material = readU16 (raw + 6);
+    header.vertexCount = readU32 (raw + 8);
+    header.indexCount = readU32 (raw + 12);
 
-    for (int i = 0; i < 3; ++i)
+    for (int axis = 0; axis < 3; ++axis)
     {
-        header.boundsMin[static_cast<std::size_t> (i)] = detail::readF32 (raw + 16 + 4 * i);
-        header.boundsMax[static_cast<std::size_t> (i)] = detail::readF32 (raw + 28 + 4 * i);
+        header.boundsMin[static_cast<std::size_t> (axis)] = readF32 (raw + 16 + 4 * axis);
+        header.boundsMax[static_cast<std::size_t> (axis)] = readF32 (raw + 28 + 4 * axis);
     }
 
     if (header.version != 1)
@@ -256,10 +248,10 @@ inline SceneModelError decodeSceneModel (const void* bytes,
     if (size != expected)
         return SceneModelError::wrongSize;
 
-    for (int i = 0; i < 3; ++i)
+    for (int axis = 0; axis < 3; ++axis)
     {
-        const auto low = header.boundsMin[static_cast<std::size_t> (i)];
-        const auto high = header.boundsMax[static_cast<std::size_t> (i)];
+        const auto low = header.boundsMin[static_cast<std::size_t> (axis)];
+        const auto high = header.boundsMax[static_cast<std::size_t> (axis)];
 
         if (! std::isfinite (low) || ! std::isfinite (high))
             return SceneModelError::nonFiniteValue;
@@ -270,26 +262,26 @@ inline SceneModelError decodeSceneModel (const void* bytes,
             return SceneModelError::boundsOutOfRange;
     }
 
-    // Parsed into a local mesh and handed over only on success, so a refusal
-    // leaves the caller with nothing to draw rather than half a part.
-    SceneMesh parsed;
-    parsed.vertices.resize (header.vertexCount);
-    parsed.indices.resize (header.indexCount);
+    return SceneModelError::ok;
+}
 
-    auto cursor = raw + sceneModelHeaderBytes;
+/** Six floats per vertex into the mesh's own vertex layout. The fourth position
+    component is the pack/ribbon payload and a part has neither, so it is zeroed
+    rather than read from the file. */
+inline SceneModelError readVertices (const std::uint8_t* cursor,
+                                     std::uint32_t count,
+                                     SceneMesh& mesh) noexcept
+{
+    mesh.vertices.resize (count);
 
-    for (auto& vertex : parsed.vertices)
+    for (auto& vertex : mesh.vertices)
     {
-        for (int i = 0; i < 3; ++i)
+        for (int axis = 0; axis < 3; ++axis)
         {
-            vertex.position[static_cast<std::size_t> (i)] =
-                detail::readF32 (cursor + 4 * i);
-            vertex.normal[static_cast<std::size_t> (i)] =
-                detail::readF32 (cursor + 12 + 4 * i);
+            vertex.position[static_cast<std::size_t> (axis)] = readF32 (cursor + 4 * axis);
+            vertex.normal[static_cast<std::size_t> (axis)] = readF32 (cursor + 12 + 4 * axis);
         }
 
-        // A model is a `solid` mesh: the fourth position component is the payload
-        // the pack and ribbon modes read, and a part has neither.
         vertex.position[3] = 0.0f;
 
         for (const auto component : vertex.position)
@@ -303,24 +295,126 @@ inline SceneModelError decodeSceneModel (const void* bytes,
         cursor += sceneModelVertexBytes;
     }
 
-    for (auto& index : parsed.indices)
+    return SceneModelError::ok;
+}
+
+/** The index list, with every entry checked against the vertices that exist. */
+inline SceneModelError readIndices (const std::uint8_t* cursor,
+                                    std::uint32_t count,
+                                    SceneMesh& mesh) noexcept
+{
+    mesh.indices.resize (count);
+
+    for (auto& index : mesh.indices)
     {
-        index = detail::readU32 (cursor);
+        index = readU32 (cursor);
         cursor += sceneModelIndexBytes;
 
-        if (index >= header.vertexCount)
+        if (index >= mesh.vertices.size())
             return SceneModelError::indexPastVertex;
     }
 
-    for (std::size_t triangle = 0; triangle < parsed.indices.size(); triangle += 3)
+    return SceneModelError::ok;
+}
+
+/** A triangle that names one vertex twice has no surface: the solid shader would
+    light a degenerate face and the depth buffer would not agree with it. */
+inline SceneModelError validateTriangles (const SceneMesh& mesh) noexcept
+{
+    for (std::size_t triangle = 0; triangle < mesh.indices.size(); triangle += 3)
     {
-        const auto a = parsed.indices[triangle];
-        const auto b = parsed.indices[triangle + 1];
-        const auto c = parsed.indices[triangle + 2];
+        const auto a = mesh.indices[triangle];
+        const auto b = mesh.indices[triangle + 1];
+        const auto c = mesh.indices[triangle + 2];
 
         if (a == b || b == c || a == c)
             return SceneModelError::degenerateTriangle;
     }
+
+    return SceneModelError::ok;
+}
+
+/** The mesh's bounds, or nothing when a vertex the format cannot carry is in it:
+    a non-finite position or normal, a position past the extent budget, an index
+    past the vertex list. */
+inline std::optional<std::array<std::array<float, 3>, 2>> meshBounds (const SceneMesh& mesh)
+{
+    std::array<std::array<float, 3>, 2> bounds {};
+
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
+    {
+        const auto& vertex = mesh.vertices[i];
+
+        for (const auto component : vertex.normal)
+            if (! std::isfinite (component))
+                return std::nullopt;
+
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const auto value = vertex.position[static_cast<std::size_t> (axis)];
+
+            if (! std::isfinite (value) || std::abs (value) > sceneModelMaxExtent)
+                return std::nullopt;
+
+            const auto slot = static_cast<std::size_t> (axis);
+            bounds[0][slot] = i == 0 ? value : std::min (bounds[0][slot], value);
+            bounds[1][slot] = i == 0 ? value : std::max (bounds[1][slot], value);
+        }
+    }
+
+    for (const auto index : mesh.indices)
+        if (index >= mesh.vertices.size())
+            return std::nullopt;
+
+    return bounds;
+}
+} // namespace detail
+
+//==============================================================================
+/** Reads a model's bytes into a `SceneMesh`, or refuses it and leaves `mesh`
+    empty.
+
+    `mesh` is cleared first in every case: a refusal must not leave half a model
+    behind for the scene to draw, which is the same rule the asset slots follow -
+    missing or broken art leaves the procedural geometry, never a hole. The parse
+    goes into a local mesh and is handed over only once every check has passed.
+
+    Nothing here allocates beyond the mesh itself, and the two counts are checked
+    against the budget BEFORE anything is reserved, so a corrupt header cannot
+    ask for 4 GiB.
+*/
+inline SceneModelError decodeSceneModel (const void* bytes,
+                                         std::size_t size,
+                                         SceneMesh& mesh,
+                                         SceneModelHeader* headerOut = nullptr) noexcept
+{
+    mesh = {};
+
+    if (bytes == nullptr)
+        return SceneModelError::tooSmall;
+
+    const auto* raw = static_cast<const std::uint8_t*> (bytes);
+
+    SceneModelHeader header;
+    const auto headerError = detail::validateHeader (raw, size, header);
+
+    if (headerError != SceneModelError::ok)
+        return headerError;
+
+    SceneMesh parsed;
+    auto error = detail::readVertices (raw + sceneModelHeaderBytes, header.vertexCount, parsed);
+
+    const auto indexCursor = raw + sceneModelHeaderBytes
+                           + sceneModelVertexBytes * static_cast<std::size_t> (header.vertexCount);
+
+    if (error == SceneModelError::ok)
+        error = detail::readIndices (indexCursor, header.indexCount, parsed);
+
+    if (error == SceneModelError::ok)
+        error = detail::validateTriangles (parsed);
+
+    if (error != SceneModelError::ok)
+        return error;
 
     mesh = std::move (parsed);
 
@@ -347,42 +441,10 @@ inline std::vector<std::uint8_t> encodeSceneModel (const SceneMesh& mesh,
         || mesh.indices.size() % 3 != 0)
         return {};
 
-    std::array<float, 3> boundsMin { 0.0f, 0.0f, 0.0f };
-    std::array<float, 3> boundsMax { 0.0f, 0.0f, 0.0f };
+    const auto bounds = detail::meshBounds (mesh);
 
-    for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
-    {
-        const auto& vertex = mesh.vertices[i];
-
-        for (int axis = 0; axis < 3; ++axis)
-        {
-            const auto value = vertex.position[static_cast<std::size_t> (axis)];
-
-            if (! std::isfinite (value) || std::abs (value) > sceneModelMaxExtent)
-                return {};
-
-            if (i == 0)
-            {
-                boundsMin[static_cast<std::size_t> (axis)] = value;
-                boundsMax[static_cast<std::size_t> (axis)] = value;
-            }
-            else
-            {
-                boundsMin[static_cast<std::size_t> (axis)] =
-                    std::min (boundsMin[static_cast<std::size_t> (axis)], value);
-                boundsMax[static_cast<std::size_t> (axis)] =
-                    std::max (boundsMax[static_cast<std::size_t> (axis)], value);
-            }
-        }
-
-        for (const auto component : vertex.normal)
-            if (! std::isfinite (component))
-                return {};
-    }
-
-    for (const auto index : mesh.indices)
-        if (index >= mesh.vertices.size())
-            return {};
+    if (! bounds.has_value())
+        return {};
 
     std::vector<std::uint8_t> bytes (sceneModelHeaderBytes
                                      + sceneModelVertexBytes * mesh.vertices.size()
@@ -398,8 +460,8 @@ inline std::vector<std::uint8_t> encodeSceneModel (const SceneMesh& mesh,
 
     for (int axis = 0; axis < 3; ++axis)
     {
-        detail::writeF32 (cursor + 16 + 4 * axis, boundsMin[static_cast<std::size_t> (axis)]);
-        detail::writeF32 (cursor + 28 + 4 * axis, boundsMax[static_cast<std::size_t> (axis)]);
+        detail::writeF32 (cursor + 16 + 4 * axis, (*bounds)[0][static_cast<std::size_t> (axis)]);
+        detail::writeF32 (cursor + 28 + 4 * axis, (*bounds)[1][static_cast<std::size_t> (axis)]);
     }
 
     detail::writeU32 (cursor + 40, 0);
