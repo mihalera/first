@@ -1599,8 +1599,14 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // the magnitude is the read offset; the sign decides WHICH channel is delayed, so
     // a negative value lags the left channel instead of the right.
     const float stOffsetSamples = std::abs (stOffsetUs) * 1.0e-6f * state.engineSampleRate;
+    // The history has to cover the control's whole travel at THIS engine rate:
+    // the delay is a time, and in samples it grows with the rate, so a fixed
+    // 64-sample history lost the top of ST OFFSET to oversampling (500 us
+    // became 161 us at 8x). 48 kHz is still 64 samples, unchanged.
     stOffsetSamplesSmoothed.setTargetValue (
-        juce::jlimit (0.0f, static_cast<float> (StereoOffsetBuffer::length - 2), stOffsetSamples));
+        juce::jlimit (0.0f,
+                      static_cast<float> (stOffsetBuffer.length - 2),
+                      stOffsetSamples));
     state.offsetRightChannel = stOffsetUs >= 0.0f;
 
     // -----------------------------------------------------------------------
@@ -2021,6 +2027,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // 10.42 became 5.21). They are scaled here, with the rest of the block-rate
     // coefficients, so the servo a session hears does not depend on its rate.
     inputStageL.prepare (state.engineSampleRate);
+    stOffsetBuffer.prepare (state.engineSampleRate);
     inputStageR.prepare (state.engineSampleRate);
     saturationL.prepare (state.engineSampleRate);
     saturationR.prepare (state.engineSampleRate);
