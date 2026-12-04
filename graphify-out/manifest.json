@@ -290,8 +290,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/InputStage.h": {
-    "mtime": 1796384665.164919,
-    "seen": 1796385037.7488387,
+    "mtime": 1796386529.1974385,
+    "seen": 1796388406.9604857,
     "ast_hash": "aa19e7f793a2ffaa7aca26511b267acf",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -311,10 +311,10 @@
     "language": "language=.cpp"
   },
   "Source/DSP/LoFiHoldClock.h": {
-    "mtime": 1794502684.3377917,
-    "seen": 1794648118.5710075,
-    "ast_hash": "763ce4a613f515631574472ae91ae53b",
-    "semantic_hash": "763ce4a613f515631574472ae91ae53b",
+    "mtime": 1796388199.7092416,
+    "seen": 1796388406.960506,
+    "ast_hash": "84d03dc3d2537c0ee67fadf7938484e0",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/DSP/LoudnessMeter.h": {
@@ -443,8 +443,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/SaturationCore.h": {
-    "mtime": 1796384665.173516,
-    "seen": 1796385037.748997,
+    "mtime": 1796386529.1984355,
+    "seen": 1796388406.9606366,
     "ast_hash": "6ce02e4159a34f2a4e70ff43323fbbf1",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1278,9 +1278,9 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1796384927.589999,
-    "seen": 1796385037.7499065,
-    "ast_hash": "b9f73d077e943033675dedad0f91b2a1",
+    "mtime": 1796388080.828774,
+    "seen": 1796388406.9614968,
+    "ast_hash": "f28a717d5690f6b9c4a4335281270f31",
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
@@ -3935,9 +3935,15 @@
     "semantic_hash": ""
   },
   "tests/unit/rate_servo_test.cpp": {
-    "mtime": 1796384561.7724872,
-    "seen": 1796385037.7508898,
+    "mtime": 1796386529.234473,
+    "seen": 1796388406.9624588,
     "ast_hash": "5fe966ba5be746221c075772bba61add",
+    "semantic_hash": ""
+  },
+  "tests/unit/lofi_hold_test.cpp": {
+    "mtime": 1796388125.595929,
+    "seen": 1796388406.9624512,
+    "ast_hash": "3882024a11cd6fa5375921e13c243014",
     "semantic_hash": ""
   }
 }
