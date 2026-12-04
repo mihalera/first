@@ -2014,6 +2014,17 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     vinylRumbleCoefficient = onePoleCoefficientHz (30.0f, state.engineSampleRate);
     vinylWarmthCoefficient = onePoleCoefficientHz (400.0f, state.engineSampleRate);
 
+    // The two stages that run a per-sample servo rather than a filter: InputStage's
+    // valve bias and AC coupling and SaturationCore's germanium bias are TIME
+    // constants, and a fixed per-sample coefficient made each of them twice as fast
+    // at 96 kHz as at 48 (measured: 17.35 ms became 8.68 ms, 34.71 became 17.35,
+    // 10.42 became 5.21). They are scaled here, with the rest of the block-rate
+    // coefficients, so the servo a session hears does not depend on its rate.
+    inputStageL.prepare (state.engineSampleRate);
+    inputStageR.prepare (state.engineSampleRate);
+    saturationL.prepare (state.engineSampleRate);
+    saturationR.prepare (state.engineSampleRate);
+
     // The LO-FI mode's two constants. 3.2 kHz is the band limit - roughly a cheap
     // radio, and the most recognisable part of the mode - and the hold is four
     // samples, which is a 4x sample-rate reduction at any rate (it is expressed in

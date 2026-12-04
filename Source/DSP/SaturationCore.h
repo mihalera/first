@@ -225,6 +225,14 @@ struct SaturationCore
         nine live at once, and the normalisation below is what keeps the mix
         level-stable while amounts move.
     */
+    /** Scales the germanium stage's bias servo to the engine rate. Called once per
+    block from the engine's rate, like ThreeBandEq::prepare. */
+    void prepare (float sampleRate) noexcept
+    {
+        const auto rate = sampleRate > 1.0f ? sampleRate : 48000.0f;
+        transistorBiasCoefficient = 0.002f * (48000.0f / rate);
+    }
+
     void setWeights (float tapeAmount, float valveAmount, float pentodeAmount,
                      float triodeAmount, float transistorAmount, float foldAmount,
                      float glassAmount, float transformerAmount,
@@ -646,9 +654,15 @@ struct SaturationCore
 
     bool transistorOff = false;
 
+    // The germanium stage's bias servo, as a COEFFICIENT: a fixed per-sample 0.002
+    // is a time constant that halves at 96 kHz. Measured before prepare(), it
+    // reached 63% of a step at 10.42 ms in a 48 kHz session and 5.21 ms in a
+    // 96 kHz one. prepare() scales it and 48 kHz keeps the value it always had.
+    float transistorBiasCoefficient = 0.002f;
+
     float shapeTransistor (float x, float drive, float asymmetry) noexcept
     {
-        transistorBiasState += (x - transistorBiasState) * 0.002f;
+        transistorBiasState += (x - transistorBiasState) * transistorBiasCoefficient;
         const float biased = x + asymmetry * 0.22f + transistorBiasState * 0.10f;
 
         // The crossover notch: a soft dead band that closes as the drive rises,
