@@ -12,6 +12,11 @@ procedural, or palette-based fallback.
 The next work is inventory consistency, reproducible generation, and fallback
 coverage—not adding imagery without a named product need.
 
+The deck's 3D parts are a separate layer with its own format, budget and
+fallbacks: see [`3d-model-plan.md`](3d-model-plan.md) and
+[`Assets/models/README.md`](../Assets/models/README.md). A model is not a panel
+slot and is not catalogued here.
+
 ### Sources of truth
 Keep each fact in its owning source; avoid a second manually maintained
 inventory when the existing tables already describe it:

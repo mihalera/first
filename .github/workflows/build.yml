@@ -323,6 +323,16 @@ jobs:
       - name: Run the scene frame harness
         run: bash tests/scene_frame/run.sh
 
+      # The 3D model file. A model is geometry that reaches a shader, and the
+      # reader is the only thing between a file on disk and a vertex buffer: a
+      # count taken from a header asks for 4 GiB before anything is checked, an
+      # index past the vertex list reads whatever follows it, and a NaN position
+      # is an undefined vertex. None of that needs a GPU to measure - the format
+      # is bytes and the reader is arithmetic - so the round trip, every refusal
+      # and the triangle budget are checked here, on every pull request.
+      - name: Run the 3D model harness
+        run: bash tests/scene_models/run.sh
+
       # The OSC codec and its address surface. Both are STAGED: the plugin compiles
       # Source/Net/Osc.h and Source/Net/OscSurface.h and starts neither - no socket,
       # no port, no thread - so nothing a user does can prove the decoder pads a
@@ -979,6 +989,7 @@ jobs:
           J37_SANITIZE=address,undefined bash tests/spectrum/run.sh
           J37_SANITIZE=address,undefined bash tests/reverb/run.sh
           J37_SANITIZE=address,undefined bash tests/scene_frame/run.sh
+          J37_SANITIZE=address,undefined bash tests/scene_models/run.sh
           J37_SANITIZE=address,undefined bash tests/osc/run.sh
           J37_SANITIZE=address,undefined bash tests/scale/run.sh
           # The sweep only: this pass is "every harness under the sanitizers", and the

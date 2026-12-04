@@ -1,0 +1,6 @@
+{
+  "format": "J37M",
+  "version": 1,
+  "note": "Provenance for the deck's 3D models. Slot names, budgets and fallbacks live in Source/GUI/SceneModelSlots.h; the byte layout lives in Source/GUI/SceneModelFormat.h.",
+  "models": []
+}
