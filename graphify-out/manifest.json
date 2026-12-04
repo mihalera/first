@@ -93,9 +93,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/build.yml": {
-    "mtime": 1796398291.4429376,
-    "seen": 1796400827.959334,
-    "ast_hash": "bf38fed4af2aee6d54ee19bcc367118b",
+    "mtime": 1796413424.492772,
+    "seen": 1796413444.5137124,
+    "ast_hash": "34f7e492872e4d6d514acd75b3db5126",
     "semantic_hash": ""
   },
   ".github/workflows/release-draft.yml": {
@@ -213,8 +213,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/FxRack.h": {
-    "mtime": 1796401127.0794017,
-    "seen": 1796401195.3444374,
+    "mtime": 1796402220.3595045,
+    "seen": 1796410988.89494,
     "ast_hash": "8ddfd3d63d55b56184ad33349dc517f9",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1455,9 +1455,9 @@
     "semantic_hash": "25f2bf421acfc48c8f6ca6b3b3089bdd"
   },
   "skills-lock.json": {
-    "mtime": 1795463367.174456,
-    "seen": 1795520892.3338099,
-    "ast_hash": "e1f83f8c1dedf8c90f6dcbed05dd1fa2",
+    "mtime": 1796410377.9253435,
+    "seen": 1796410988.8964245,
+    "ast_hash": "dfb3f494aee28cfe26ad6ebcabe4dda4",
     "semantic_hash": ""
   },
   "tests/android/check_android_apk.py": {
@@ -1600,8 +1600,8 @@
     "semantic_hash": ""
   },
   "tests/fx/fx_test.cpp": {
-    "mtime": 1796400631.3824952,
-    "seen": 1796400827.9610677,
+    "mtime": 1796402220.4010923,
+    "seen": 1796410988.8966296,
     "ast_hash": "64bc64a0f8e2e2aa9029d4e2da521ba8",
     "semantic_hash": ""
   },
@@ -2664,114 +2664,6 @@
     "ast_hash": "c804aaee4deada506a3f8364b417962c",
     "semantic_hash": ""
   },
-  ".continue/skills/au-review/SKILL.md": {
-    "mtime": 1794237380.553547,
-    "seen": 1794869323.1486874,
-    "ast_hash": "2f6569acedfe94216238db91d52794e2",
-    "semantic_hash": ""
-  },
-  ".continue/skills/audio-dsp-review/SKILL.md": {
-    "mtime": 1793986573.015645,
-    "seen": 1794869323.148693,
-    "ast_hash": "982a937a4556cc717807cb1b334e56cb",
-    "semantic_hash": ""
-  },
-  ".continue/skills/audio-dsp-review/references/realtime-violations.md": {
-    "mtime": 1793986573.017573,
-    "seen": 1794869323.1486993,
-    "ast_hash": "1b80041e69658a3cebe7a93640e11ae0",
-    "semantic_hash": ""
-  },
-  ".continue/skills/audio-numerics-review/SKILL.md": {
-    "mtime": 1793986650.7203379,
-    "seen": 1794869323.1487052,
-    "ast_hash": "c1fbf7684e4860475748405ee3f627c5",
-    "semantic_hash": ""
-  },
-  ".continue/skills/audio-numerics-review/references/numerics-pitfalls.md": {
-    "mtime": 1793986650.7216518,
-    "seen": 1794869323.1487114,
-    "ast_hash": "ed49cfcd6bdc7bda75afde0408d5b78e",
-    "semantic_hash": ""
-  },
-  ".continue/skills/clap-review/SKILL.md": {
-    "mtime": 1794237380.5540478,
-    "seen": 1794869323.1487172,
-    "ast_hash": "f32d277a68a24df425e9b318d78be1e9",
-    "semantic_hash": ""
-  },
-  ".continue/skills/clap-review/references/clap-spec-checklist.md": {
-    "mtime": 1794237380.5545485,
-    "seen": 1794869323.1487231,
-    "ast_hash": "dfc3235f441a47877f375fa257e94f62",
-    "semantic_hash": ""
-  },
-  ".continue/skills/find-skills/SKILL.md": {
-    "mtime": 1793973593.1954727,
-    "seen": 1794869323.1487288,
-    "ast_hash": "62b297abdee9aea84c577ab2e04e1974",
-    "semantic_hash": ""
-  },
-  ".continue/skills/game-audio-review/SKILL.md": {
-    "mtime": 1794237380.5550463,
-    "seen": 1794869323.1487348,
-    "ast_hash": "3d2d84b9ce75c21071d82da095ae8c85",
-    "semantic_hash": ""
-  },
-  ".continue/skills/game-audio-review/references/game-audio-patterns.md": {
-    "mtime": 1794237380.5560482,
-    "seen": 1794869323.1487408,
-    "ast_hash": "6bed156f8750b5563f8308b2df2de2a6",
-    "semantic_hash": ""
-  },
-  ".continue/skills/juce-review/SKILL.md": {
-    "mtime": 1794177263.8357358,
-    "seen": 1794869323.1487465,
-    "ast_hash": "4d1ed5d2df099da1f26cbb3392db7862",
-    "semantic_hash": ""
-  },
-  ".continue/skills/juce-review/references/juce-violations.md": {
-    "mtime": 1794177263.8362393,
-    "seen": 1794869323.1487527,
-    "ast_hash": "511a8761f4927a2ee263f052e6959376",
-    "semantic_hash": ""
-  },
-  ".continue/skills/vst3-review/SKILL.md": {
-    "mtime": 1793985958.3974187,
-    "seen": 1794869323.1487582,
-    "ast_hash": "29008ae22d636c2c85b25581cbf6fd21",
-    "semantic_hash": ""
-  },
-  ".continue/skills/vst3-review/references/vst3-pitfalls.md": {
-    "mtime": 1793985958.39792,
-    "seen": 1794869323.1487641,
-    "ast_hash": "7668bdf0748223d2a823013ea525d2c6",
-    "semantic_hash": ""
-  },
-  ".continue/skills/webaudio-review/SKILL.md": {
-    "mtime": 1794237380.5565498,
-    "seen": 1794869323.1487699,
-    "ast_hash": "50d6daf9a9a89c344c8eb5d2670fc866",
-    "semantic_hash": ""
-  },
-  ".continue/skills/webaudio-review/references/webaudio-violations.md": {
-    "mtime": 1794237380.5570476,
-    "seen": 1794869323.1487756,
-    "ast_hash": "c6e422f964625a61c1d724fb3c68b118",
-    "semantic_hash": ""
-  },
-  ".continue/skills/yup-review/SKILL.md": {
-    "mtime": 1794237380.5580485,
-    "seen": 1794869323.1487815,
-    "ast_hash": "769e17f52d9bb68069843fa762f20384",
-    "semantic_hash": ""
-  },
-  ".continue/skills/yup-review/references/yup-violations.md": {
-    "mtime": 1794237380.5585475,
-    "seen": 1794869323.148802,
-    "ast_hash": "c804aaee4deada506a3f8364b417962c",
-    "semantic_hash": ""
-  },
   ".omx/backups/setup/2026-11-05T09-40-11.610Z/AGENTS.md": {
     "mtime": 1793871248.062745,
     "seen": 1794869323.1488116,
@@ -3423,102 +3315,6 @@
     "ast_hash": "b829d538a613dbd2a4cff7be1cd90d8c",
     "semantic_hash": ""
   },
-  ".continue/skills/real-sound/scripts/analyze.py": {
-    "mtime": 1795462347.3548346,
-    "seen": 1795462490.274993,
-    "ast_hash": "fabbc8b10b3b061b5637aad144a90e8d",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/arrange.py": {
-    "mtime": 1795462347.3558333,
-    "seen": 1795462490.275,
-    "ast_hash": "75ea6e99b539309c3c2b297ed2336b58",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/audit.py": {
-    "mtime": 1795462347.3563344,
-    "seen": 1795462490.275007,
-    "ast_hash": "a00af0b8ac9289a1b46cb9a65a4ec313",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/credits.py": {
-    "mtime": 1795462347.3568327,
-    "seen": 1795462490.2750142,
-    "ast_hash": "024e09b09a6ea9c527910369665d1b7f",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/licences.py": {
-    "mtime": 1795462347.3568327,
-    "seen": 1795462490.2750218,
-    "ast_hash": "4d0db49ece4695282df4733995282d17",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/master.py": {
-    "mtime": 1795462347.3578362,
-    "seen": 1795462490.27503,
-    "ast_hash": "d5f75065cbab035466a4396ac09999a9",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/mix.py": {
-    "mtime": 1795462347.3588421,
-    "seen": 1795462490.2750378,
-    "ast_hash": "25e2993179cbb46de1634d81dbfb275b",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/mux.mjs": {
-    "mtime": 1795462347.3593411,
-    "seen": 1795462490.2750452,
-    "ast_hash": "186a675afc202036f081bcec4a227a6a",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/qa.py": {
-    "mtime": 1795462347.3593411,
-    "seen": 1795462490.2750533,
-    "ast_hash": "6f57ee211c2b4184f78f2a617b8d3a84",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/scripts/variant.py": {
-    "mtime": 1795462347.3603442,
-    "seen": 1795462490.275061,
-    "ast_hash": "73e78e362edef08fde5ac30424c8667a",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/arc.json": {
-    "mtime": 1795462347.3623507,
-    "seen": 1795462490.2750688,
-    "ast_hash": "1d7725f518ce10c62b70504e3600a730",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/audit_entry.json": {
-    "mtime": 1795462347.3628573,
-    "seen": 1795462490.2750766,
-    "ast_hash": "df393c690c76b9b1edd402f04ccd859e",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/cues.json": {
-    "mtime": 1795462347.3633552,
-    "seen": 1795462490.2750843,
-    "ast_hash": "627055e98afa5c4990124384e4c0d02e",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/design_fragment.json": {
-    "mtime": 1795462347.3643558,
-    "seen": 1795462490.275092,
-    "ast_hash": "e0ebb9e4b5e9c0390a1f99f1b3194b1d",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/manifest_entry.json": {
-    "mtime": 1795462347.3648555,
-    "seen": 1795462490.2750993,
-    "ast_hash": "5fec064a44b7913c32210fbbea2f644d",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/sounddesign.json": {
-    "mtime": 1795462347.3714414,
-    "seen": 1795462490.275107,
-    "ast_hash": "b829d538a613dbd2a4cff7be1cd90d8c",
-    "semantic_hash": ""
-  },
   ".agents/skills/earshot/SKILL.md": {
     "mtime": 1795462347.3492506,
     "seen": 1795462490.2779803,
@@ -3735,114 +3531,6 @@
     "ast_hash": "397857254c38b0323a828502976e9b0f",
     "semantic_hash": ""
   },
-  ".continue/skills/earshot/SKILL.md": {
-    "mtime": 1795462347.3492506,
-    "seen": 1795462490.2790527,
-    "ast_hash": "82409f2f47a3c2cbc0e0484909d3ec3d",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/SKILL.md": {
-    "mtime": 1795462347.350254,
-    "seen": 1795462490.2791045,
-    "ast_hash": "b216f6357e962b5abfb89cff626d9a62",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/references/design-format.md": {
-    "mtime": 1795462347.351818,
-    "seen": 1795462490.2791133,
-    "ast_hash": "cff8687749e02e6dde154911cf9d5005",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/references/licences.md": {
-    "mtime": 1795462347.3523202,
-    "seen": 1795462490.2791226,
-    "ast_hash": "78b33b4aa2865fc7bd1da3a5c6abd7ed",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/references/process.md": {
-    "mtime": 1795462347.352824,
-    "seen": 1795462490.2791314,
-    "ast_hash": "6072d8afda6f344dd5bd0daf33ee32b8",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/references/sound-design.md": {
-    "mtime": 1795462347.3533292,
-    "seen": 1795462490.27914,
-    "ast_hash": "f278771a8857c493a693355f96f26884",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/references/troubleshooting.md": {
-    "mtime": 1795462347.3543348,
-    "seen": 1795462490.2791483,
-    "ast_hash": "89ac847306bac89c69ee560a7212d423",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/SOUND_BRIEF.md": {
-    "mtime": 1795462347.36185,
-    "seen": 1795462490.2791564,
-    "ast_hash": "0d0138378b6b77d029b1b8e0bca4c690",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/critic_director.md": {
-    "mtime": 1795462347.3653545,
-    "seen": 1795462490.2791643,
-    "ast_hash": "cd11857b3a3b6fa1ce092700537efc36",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/critic_edges.md": {
-    "mtime": 1795462347.366359,
-    "seen": 1795462490.279173,
-    "ast_hash": "49366dfdbb8c1c345060f96ca8559160",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/critic_masking.md": {
-    "mtime": 1795462347.3668647,
-    "seen": 1795462490.2791812,
-    "ast_hash": "e8357cb926cd59ec778522e665851f85",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/critic_sync.md": {
-    "mtime": 1795462347.367364,
-    "seen": 1795462490.27919,
-    "ast_hash": "9229867a2c1a0e708f7ceb77332ec09c",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/critic_tonal.md": {
-    "mtime": 1795462347.367869,
-    "seen": 1795462490.2791977,
-    "ast_hash": "abcf5ae0c7b816591744350f61d4318d",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/designer.md": {
-    "mtime": 1795462347.3683686,
-    "seen": 1795462490.2792056,
-    "ast_hash": "d14d49db8c32361480902f57bb1ea88d",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/fixer.md": {
-    "mtime": 1795462347.3688688,
-    "seen": 1795462490.2792137,
-    "ast_hash": "b0683b666e4cbdfcf6f616a719cae347",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/licence_audit.md": {
-    "mtime": 1795462347.3693705,
-    "seen": 1795462490.279221,
-    "ast_hash": "1fcfded7e2bdf60fc5e50f213e657edc",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/music_supervisor.md": {
-    "mtime": 1795462347.3693705,
-    "seen": 1795462490.2792292,
-    "ast_hash": "44a9e1c650abe81ebe924fbfb7d27d3e",
-    "semantic_hash": ""
-  },
-  ".continue/skills/real-sound/templates/prompts/sourcing.md": {
-    "mtime": 1795462347.3703787,
-    "seen": 1795462490.2792368,
-    "ast_hash": "397857254c38b0323a828502976e9b0f",
-    "semantic_hash": ""
-  },
   "Source/GUI/HelpSheet.h": {
     "mtime": 1795691863.8002858,
     "seen": 1795698701.260761,
@@ -3994,6 +3682,277 @@
     "mtime": 1796398291.4474423,
     "seen": 1796400827.9630175,
     "ast_hash": "2fc0bb2df27aed6f8f41cdf69d2c1629",
+    "semantic_hash": ""
+  },
+  ".agents/skills/code-review/agents/openai.yaml": {
+    "mtime": 1796410269.4471242,
+    "seen": 1796410988.8942757,
+    "ast_hash": "727988accc02936891b13cd4845000de",
+    "semantic_hash": ""
+  },
+  ".agents/skills/grill-with-docs/agents/openai.yaml": {
+    "mtime": 1796410061.529956,
+    "seen": 1796410988.894294,
+    "ast_hash": "acbb0eef7bd6e9a592e9bba0cdf7f43d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/code-review/agents/openai.yaml": {
+    "mtime": 1796410269.4471242,
+    "seen": 1796410988.8945553,
+    "ast_hash": "727988accc02936891b13cd4845000de",
+    "semantic_hash": ""
+  },
+  ".claude/skills/grill-with-docs/agents/openai.yaml": {
+    "mtime": 1796410061.529956,
+    "seen": 1796410988.894563,
+    "ast_hash": "acbb0eef7bd6e9a592e9bba0cdf7f43d",
+    "semantic_hash": ""
+  },
+  ".agents/skills/apple-design/SKILL.md": {
+    "mtime": 1796410370.2650914,
+    "seen": 1796410988.8973935,
+    "ast_hash": "dd762f54e6c84d0c545c158e1307c4b1",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-artifacts-debug/SKILL.md": {
+    "mtime": 1796409920.3896012,
+    "seen": 1796410988.8974085,
+    "ast_hash": "461778beee40a66ec45e2342d7ecfebb",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-artifacts-debug/references/artifact-patterns.md": {
+    "mtime": 1796409920.3901014,
+    "seen": 1796410988.8974175,
+    "ast_hash": "d604b216a42f9e6a283a51272457647c",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-math-explainer/SKILL.md": {
+    "mtime": 1796409920.3921018,
+    "seen": 1796410988.8974402,
+    "ast_hash": "0a28ae646bdbbbe578998fb26067bc22",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-math-explainer/references/dsp-math-reference.md": {
+    "mtime": 1796409920.393102,
+    "seen": 1796410988.8974478,
+    "ast_hash": "31938bce66ca67c4b9e235d46f05d4a9",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-performance-debug/SKILL.md": {
+    "mtime": 1796409920.3951042,
+    "seen": 1796410988.8974714,
+    "ast_hash": "2272b0dde8689da13303adcbb44c14f4",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-performance-debug/references/performance-patterns.md": {
+    "mtime": 1796409920.395603,
+    "seen": 1796410988.8974788,
+    "ast_hash": "fb1e7d60d98ff1df120dcfbfbd25bd5e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/audio-signal-flow-explainer/SKILL.md": {
+    "mtime": 1796409920.395603,
+    "seen": 1796410988.8974857,
+    "ast_hash": "bf51b552a496b2ff190aacda44abc3d7",
+    "semantic_hash": ""
+  },
+  ".agents/skills/code-review/SKILL.md": {
+    "mtime": 1796410269.4466243,
+    "seen": 1796410988.897509,
+    "ast_hash": "7c92b26f2d4e5e22b6ee3af25057c356",
+    "semantic_hash": ""
+  },
+  ".agents/skills/dsp-algorithm-guide/SKILL.md": {
+    "mtime": 1796409920.398109,
+    "seen": 1796410988.8975165,
+    "ast_hash": "01e12af9c3bf7ab9157dc3ad9e564d17",
+    "semantic_hash": ""
+  },
+  ".agents/skills/dsp-algorithm-guide/references/algorithm-cookbook.md": {
+    "mtime": 1796409920.3986092,
+    "seen": 1796410988.897524,
+    "ast_hash": "3866995405e003a45d66f7f58a51564d",
+    "semantic_hash": ""
+  },
+  ".agents/skills/game-audio-guide/SKILL.md": {
+    "mtime": 1796409920.3991091,
+    "seen": 1796410988.8975477,
+    "ast_hash": "14384815087de5242204f7c4bb5891a5",
+    "semantic_hash": ""
+  },
+  ".agents/skills/grill-with-docs/SKILL.md": {
+    "mtime": 1796410061.5294552,
+    "seen": 1796410988.8975706,
+    "ast_hash": "f94d82a5e834b464bf53e9964b3329a1",
+    "semantic_hash": ""
+  },
+  ".agents/skills/juce-guide/SKILL.md": {
+    "mtime": 1796409920.4011154,
+    "seen": 1796410988.8979611,
+    "ast_hash": "583e0fa072cb800820e4ec30afbca84a",
+    "semantic_hash": ""
+  },
+  ".agents/skills/webaudio-guide/SKILL.md": {
+    "mtime": 1796409920.4046154,
+    "seen": 1796410988.898138,
+    "ast_hash": "07a165282ffe076e51379be3d52c7ce1",
+    "semantic_hash": ""
+  },
+  ".agents/skills/yup-guide/SKILL.md": {
+    "mtime": 1796409920.4066157,
+    "seen": 1796410988.8981605,
+    "ast_hash": "d95b572f732ed27095e3fac56461f8c6",
+    "semantic_hash": ""
+  },
+  ".claude/skills/apple-design/SKILL.md": {
+    "mtime": 1796410370.2650914,
+    "seen": 1796410988.8981981,
+    "ast_hash": "dd762f54e6c84d0c545c158e1307c4b1",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-artifacts-debug/SKILL.md": {
+    "mtime": 1796409920.3896012,
+    "seen": 1796410988.8982122,
+    "ast_hash": "461778beee40a66ec45e2342d7ecfebb",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-artifacts-debug/references/artifact-patterns.md": {
+    "mtime": 1796409920.3901014,
+    "seen": 1796410988.8982196,
+    "ast_hash": "d604b216a42f9e6a283a51272457647c",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-math-explainer/SKILL.md": {
+    "mtime": 1796409920.3921018,
+    "seen": 1796410988.8982422,
+    "ast_hash": "0a28ae646bdbbbe578998fb26067bc22",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-math-explainer/references/dsp-math-reference.md": {
+    "mtime": 1796409920.393102,
+    "seen": 1796410988.8982494,
+    "ast_hash": "31938bce66ca67c4b9e235d46f05d4a9",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-performance-debug/SKILL.md": {
+    "mtime": 1796409920.3951042,
+    "seen": 1796410988.8982716,
+    "ast_hash": "2272b0dde8689da13303adcbb44c14f4",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-performance-debug/references/performance-patterns.md": {
+    "mtime": 1796409920.395603,
+    "seen": 1796410988.898279,
+    "ast_hash": "fb1e7d60d98ff1df120dcfbfbd25bd5e",
+    "semantic_hash": ""
+  },
+  ".claude/skills/audio-signal-flow-explainer/SKILL.md": {
+    "mtime": 1796409920.395603,
+    "seen": 1796410988.898286,
+    "ast_hash": "bf51b552a496b2ff190aacda44abc3d7",
+    "semantic_hash": ""
+  },
+  ".claude/skills/code-review/SKILL.md": {
+    "mtime": 1796410269.4466243,
+    "seen": 1796410988.898308,
+    "ast_hash": "7c92b26f2d4e5e22b6ee3af25057c356",
+    "semantic_hash": ""
+  },
+  ".claude/skills/dsp-algorithm-guide/SKILL.md": {
+    "mtime": 1796409920.398109,
+    "seen": 1796410988.898315,
+    "ast_hash": "01e12af9c3bf7ab9157dc3ad9e564d17",
+    "semantic_hash": ""
+  },
+  ".claude/skills/dsp-algorithm-guide/references/algorithm-cookbook.md": {
+    "mtime": 1796409920.3986092,
+    "seen": 1796410988.898322,
+    "ast_hash": "3866995405e003a45d66f7f58a51564d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/game-audio-guide/SKILL.md": {
+    "mtime": 1796409920.3991091,
+    "seen": 1796410988.8983445,
+    "ast_hash": "14384815087de5242204f7c4bb5891a5",
+    "semantic_hash": ""
+  },
+  ".claude/skills/grill-with-docs/SKILL.md": {
+    "mtime": 1796410061.5294552,
+    "seen": 1796410988.898367,
+    "ast_hash": "f94d82a5e834b464bf53e9964b3329a1",
+    "semantic_hash": ""
+  },
+  ".claude/skills/juce-guide/SKILL.md": {
+    "mtime": 1796409920.4011154,
+    "seen": 1796410988.8983738,
+    "ast_hash": "583e0fa072cb800820e4ec30afbca84a",
+    "semantic_hash": ""
+  },
+  ".claude/skills/webaudio-guide/SKILL.md": {
+    "mtime": 1796409920.4046154,
+    "seen": 1796410988.8985488,
+    "ast_hash": "07a165282ffe076e51379be3d52c7ce1",
+    "semantic_hash": ""
+  },
+  ".claude/skills/yup-guide/SKILL.md": {
+    "mtime": 1796409920.4066157,
+    "seen": 1796410988.898571,
+    "ast_hash": "d95b572f732ed27095e3fac56461f8c6",
+    "semantic_hash": ""
+  },
+  "tests/unit/delay_time_test.cpp": {
+    "mtime": 1796411950.8436773,
+    "seen": 1796412434.9499974,
+    "ast_hash": "c199723163cd0091c91a174dc3e339b0",
+    "semantic_hash": ""
+  },
+  "tests/unit/anti_phase_detector_test.cpp": {
+    "mtime": 1796412052.750791,
+    "seen": 1796412434.9499881,
+    "ast_hash": "bf0fe02aff34f0825e21e9a7ae86dd07",
+    "semantic_hash": ""
+  },
+  "tests/unit/juce_math_shim.h": {
+    "mtime": 1796412108.1235027,
+    "seen": 1796412434.9500272,
+    "ast_hash": "392ba2a0ebeecab7cc9eff11270ceed8",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "tests/unit/pitch_correction_rule_test.cpp": {
+    "mtime": 1796412413.1057754,
+    "seen": 1796412434.9500418,
+    "ast_hash": "600a3ecf4be7bf8f77874754ccf64fd9",
+    "semantic_hash": ""
+  },
+  "tests/unit/stereo_width_test.cpp": {
+    "mtime": 1796412063.4226017,
+    "seen": 1796412434.950083,
+    "ast_hash": "22045d54da81130530fb9e257b85bbac",
+    "semantic_hash": ""
+  },
+  "tests/unit/glue_operating_points_test.cpp": {
+    "mtime": 1796412705.895039,
+    "seen": 1796412769.6934564,
+    "ast_hash": "509f3442e20e8dc9b68593253049300b",
+    "semantic_hash": ""
+  },
+  "tests/unit/mix_crossfader_test.cpp": {
+    "mtime": 1796412714.1978116,
+    "seen": 1796412769.6934855,
+    "ast_hash": "5a866666d30ec5ffd83890be286d4d95",
+    "semantic_hash": ""
+  },
+  "tests/unit/tape_couplings_test.cpp": {
+    "mtime": 1796412695.8966012,
+    "seen": 1796412769.6935527,
+    "ast_hash": "e1dc7b99cac5afc4d62568c045080315",
+    "semantic_hash": ""
+  },
+  "tests/unit/track_bleed_test.cpp": {
+    "mtime": 1796412683.8937714,
+    "seen": 1796412769.6935594,
+    "ast_hash": "7407f2d91e918886648c6dcfdb905e82",
     "semantic_hash": ""
   }
 }

@@ -576,12 +576,11 @@ jobs:
   #
   #  The harness job above renders audio and asserts on the recording, which is
   #  the right tool for a signal path and the wrong one for "does this function
-  #  still return what it returned yesterday". The three stages tested here - the
-  #  equaliser, the conventional compressor and the transient designer - hold no
-  #  engine state, take their coefficients as arguments, and carry a written
-  #  contract in their own header comments, so each is driven directly instead of
-  #  through a replica of the engine: a call, a number, and the claim it stands
-  #  for named in the test's own title.
+  #  still return what it returned yesterday". The unit cases drive the shipping
+  #  DSP headers directly instead of through a replica of the engine: a call, a
+  #  number, and the claim it stands for named in the test's own title. The run
+  #  script compiles every tests/unit/*_test.cpp file, so adding a test there adds
+  #  it to both the regular and sanitizer runs below without a separate CI list.
   #
   #  This one IS a gate, unlike the benchmark job below: the whole suite is
   #  microseconds of work with no machine-dependent number anywhere in it.
