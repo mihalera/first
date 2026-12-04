@@ -2030,7 +2030,12 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // samples, which is a 4x sample-rate reduction at any rate (it is expressed in
     // samples rather than in Hz so it stays the same reduction as the rate moves).
     lofiLowCoefficient = onePoleCoefficientHz (3200.0f, state.engineSampleRate);
-    lofiHoldSamples = 4;
+    // The hold is a TIME (four samples at 48 kHz), not four samples of
+    // whatever the engine runs at: a fixed 4 loses the mode's aliasing to
+    // oversampling - measured 17.6 dB below the tone at 1x against 71.6 dB
+    // down at 8x - and shortens it at a 96 kHz session. 48 kHz at 1x is 4,
+    // which is the render the mode has always had.
+    lofiHoldSamples = LofiHoldClock::samplesForEngineRate (state.engineSampleRate);
 
     // -------------------------------------------------------------------------
     //  The two equalisers.
