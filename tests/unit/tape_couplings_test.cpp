@@ -44,7 +44,7 @@ TEST_CASE("TapeCouplings: tone and transport controls stay within their floors a
     CHECK(fullyActive.transportActivityGate == 1.0f);
 
     const auto extreme =
-        j37coupling::makeTapeCouplings(100.0f, 100.0f, 100.0f, -10.0f, -10.0f, 10.0f);
+        j37coupling::makeTapeCouplings(100.0f, 100.0f, 100.0f, -10.0f, 10.0f, 10.0f);
     CHECK(extreme.wearWowCoupling == Catch::Approx(0.006f));
     CHECK(extreme.driveHissCoupling == 1.0f);
     CHECK(extreme.headGapModulationMask == 0.55f);

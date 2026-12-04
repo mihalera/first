@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0ea68fce`
+- Built from commit: `9b58bef2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1345,16 +1345,16 @@ Nodes (4): Control, j37dsp, name, neutral
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `FirstAudioProcessor` connect `FirstAudioProcessor` to `String`, `ProcessorSignalPath.cpp`, `NamBackend`, `InputStage`, `LoudnessMeter`, `phase_test.cpp`, `VinylStage`, `cmath`, `AudioProcessor`, `.getBypassParameter`, `.activeAutoTuneTrackers`, `.getUndoManager`, `SafetyLimiter`, `RepitchStage`, `ProcessorPresets.cpp`, `SaturationCore`, `NativeRenderer`, `ValueTree`, `DattorroRoom`, `CorrectorStage`, `MultibandCompressor`, `NoiseLoader`, `TapeBlockState`, `PluginProcessor.cpp`, `TelemetryFrame`, `FirstAudioProcessor::processOneSample`, `PitchTracker`, `RangedAudioParameter`, `FxRack`, `gain_test.cpp`, `ThreeBandEq`, `parameter_audio.cpp`, `TransportRig`, `header_render.cpp`, `OscRing`, `SubharmonicGenerator`, `FirstAudioProcessor::scaleOffsetsForMode`, `String`, `ParameterTable.cpp`, `AmpVoicing`, `FxTargets`, `Surface`, `SpectrumAnalyser`, `TapeCondition`, `ModalVoice`, `PluginEditor.cpp`, `.prepareToPlay`, `IrStage`, `GlueCompressor`?**
-  _High betweenness centrality (0.204) - this node is a cross-community bridge._
+  _High betweenness centrality (0.220) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `FirstAudioProcessor` (e.g. with `.perform()` and `.undo()`) actually correct?**
   _`FirstAudioProcessor` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `activeSlot`, `activeTapeType`, `ampBiasParam` to the rest of the system?**
   _2362 weakly-connected nodes found - possible missing edges._
 - **Should `FirstAudioProcessor` be split into smaller, more focused modules?**
   _Cohesion score 0.0035778175313059034 - nodes in this community are weakly interconnected._
-- **Why does `VulkanRenderer` connect `VulkanRenderer` to `.initialise`, `MeshBinding`, `.isPresentable`, `EditorPreferences.h`, `.clear`, `.createSceneResources`, `cmath`, `SceneFrame`, `NativeRenderer`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+- **Why does `FxRack` connect `FxRack` to `FirstAudioProcessor`, `OnePole`, `RateCrusher`, `Vocoder`, `cmath`, `FxStutter`, `Fuzz`, `MultibandCompressor`, `FirstAudioProcessor::processOneSample`, `.processSample`, `fx_test.cpp`, `DelayLine`, `.prepare`, `PitchShifter`, `FxTargets`, `Amounts`, `character_test.cpp`, `Granular`, `SpectralGate`, `Phaser`?**
+  _High betweenness centrality (0.030) - this node is a cross-community bridge._
 - **Should `live-browser.js` be split into smaller, more focused modules?**
   _Cohesion score 0.028943278943278944 - nodes in this community are weakly interconnected._
-- **Why does `FxRack` connect `FxRack` to `FirstAudioProcessor`, `OnePole`, `RateCrusher`, `Vocoder`, `cmath`, `FxStutter`, `Fuzz`, `MultibandCompressor`, `FirstAudioProcessor::processOneSample`, `.processSample`, `fx_test.cpp`, `DelayLine`, `.prepare`, `PitchShifter`, `FxTargets`, `Amounts`, `character_test.cpp`, `Granular`, `SpectralGate`, `Phaser`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
+- **Why does `SokolRenderer` connect `SokolRenderer` to `UniformCache`, `String`, `NativeRenderer_Sokol.cpp`, `ShutdownWatchdog`, `SceneFrame`, `Config`, `NativeRenderer`, `vector`, `String`?**
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._

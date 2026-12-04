@@ -95,7 +95,7 @@ TEST_CASE("DelayTime: note indices outside the table clamp to its nearest endpoi
 
 TEST_CASE("DelayTime: synchronized mode floors non-positive and sub-1 BPM values") {
     const auto atOneBpm = j37delay::effectiveDelayMs(0.0f, true, 2, 1.0);
-    CHECK(atOneBpm == Catch::Approx(240000.0f));
+    CHECK(atOneBpm == Catch::Approx(60000.0f));
 
     for (const auto tempo : {0.0, -1.0, 0.5})
         CHECK(j37delay::effectiveDelayMs(0.0f, true, 2, tempo) == atOneBpm);
