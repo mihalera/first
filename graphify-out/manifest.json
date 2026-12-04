@@ -93,9 +93,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/build.yml": {
-    "mtime": 1795806538.4220946,
-    "seen": 1795807191.0615954,
-    "ast_hash": "0dcc79977ef07d2e0bf0530d13b1de21",
+    "mtime": 1796396414.7960408,
+    "seen": 1796396465.9653585,
+    "ast_hash": "bf38fed4af2aee6d54ee19bcc367118b",
     "semantic_hash": ""
   },
   ".github/workflows/release-draft.yml": {
@@ -471,8 +471,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/StereoOffsetBuffer.h": {
-    "mtime": 1796391907.6892307,
-    "seen": 1796392449.823588,
+    "mtime": 1796393629.0810921,
+    "seen": 1796396465.9658,
     "ast_hash": "04e5adf568e9334048e26265a7b39894",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1278,8 +1278,8 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1796391046.678422,
-    "seen": 1796392449.8244393,
+    "mtime": 1796393629.0830982,
+    "seen": 1796396465.966665,
     "ast_hash": "718ef8f01d70a8f7675efd125c86cb37",
     "semantic_hash": ""
   },
@@ -2833,9 +2833,9 @@
     "semantic_hash": ""
   },
   "docs/asset-plan.md": {
-    "mtime": 1795520286.8177762,
-    "seen": 1795520892.3360398,
-    "ast_hash": "19af9d7dd297e99dd0d800507c9eb56b",
+    "mtime": 1796396414.7975404,
+    "seen": 1796396465.9689507,
+    "ast_hash": "3546808e904981ea81db20a165dec715",
     "semantic_hash": ""
   },
   "docs/diagnostics.md": {
@@ -2905,9 +2905,9 @@
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1795622263.3605473,
-    "seen": 1795623258.1730223,
-    "ast_hash": "c12127808f92f952e5e960905af87757",
+    "mtime": 1796396414.797041,
+    "seen": 1796396465.9690495,
+    "ast_hash": "ff80fea6a25db8a6dae1dee6e9836591",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -3929,8 +3929,8 @@
     "semantic_hash": ""
   },
   "tests/unit/stereo_offset_buffer_test.cpp": {
-    "mtime": 1796391820.3174434,
-    "seen": 1796392449.82549,
+    "mtime": 1796393629.1171618,
+    "seen": 1796396465.9677029,
     "ast_hash": "1586aefbb092430788b80fd26c8e3f6f",
     "semantic_hash": ""
   },
@@ -3944,6 +3944,56 @@
     "mtime": 1796389301.8556771,
     "seen": 1796392449.825457,
     "ast_hash": "3882024a11cd6fa5375921e13c243014",
+    "semantic_hash": ""
+  },
+  "Assets/models/export_model.py": {
+    "mtime": 1796396176.2363122,
+    "seen": 1796396465.9654393,
+    "ast_hash": "ab42f7eda9f64801a91f6231ead67e82",
+    "semantic_hash": ""
+  },
+  "Assets/models/manifest.json": {
+    "mtime": 1796396312.606999,
+    "seen": 1796396465.9654467,
+    "ast_hash": "b6fb85aaa9cf6d5d6f8a2a109fd3055a",
+    "semantic_hash": ""
+  },
+  "Source/GUI/SceneModelFormat.h": {
+    "mtime": 1796396105.5720797,
+    "seen": 1796396465.9662488,
+    "ast_hash": "200edb4a2bcee6f32b7a478fb021dca8",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Source/GUI/SceneModelSlots.h": {
+    "mtime": 1796395886.6982865,
+    "seen": 1796396465.966256,
+    "ast_hash": "8de518213286928287930fb0e3c5093b",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "tests/scene_models/run.sh": {
+    "mtime": 1796396038.470561,
+    "seen": 1796396465.9674861,
+    "ast_hash": "4dfa91a3db5793a444334e7ebbb4676c",
+    "semantic_hash": ""
+  },
+  "tests/scene_models/scene_model_test.cpp": {
+    "mtime": 1796396105.5720797,
+    "seen": 1796396465.9674926,
+    "ast_hash": "29bd24a20da4f8f5fd9de65a652a8ded",
+    "semantic_hash": ""
+  },
+  "Assets/models/README.md": {
+    "mtime": 1796396367.156242,
+    "seen": 1796396465.9688773,
+    "ast_hash": "fcac0f2bfc6301a311884e504aa3b71b",
+    "semantic_hash": ""
+  },
+  "docs/3d-model-plan.md": {
+    "mtime": 1796396304.1934054,
+    "seen": 1796396465.968925,
+    "ast_hash": "a5d8488c8815d8afbbb0fae5a6816493",
     "semantic_hash": ""
   }
 }

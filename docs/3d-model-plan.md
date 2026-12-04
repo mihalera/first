@@ -1,0 +1,217 @@
+# MiBoX 3D model plan
+
+## Purpose and current state
+
+The deck's transport is drawn as real geometry on the GPU: `Source/GUI/TapeScene.cpp`
+turns the constants in `Source/GUI/SceneLayout.h` into a reel, a tape pack, a
+ribbon and a head, `Source/GUI/TapeSceneFrame.cpp` builds one `SceneFrame` per
+frame, and six backends (OpenGL, sokol, bgfx, D3D11, D3D12, Metal, Vulkan) draw
+that same frame. Nothing in the scene is an image or a hand-drawn triangle list;
+it is a few thousand triangles produced by arithmetic at start-up.
+
+That is enough for the four shapes the scene has now, and it is the reason the
+scene has exactly those four shapes. A gate arm, a capstan, a knurled guide
+roller, a cast head block with a shield can - the parts that would make the
+window read as a machine rather than as a diagram - are hand-written triangle
+lists away, and each one is a C++ builder nobody can iterate on.
+
+This plan replaces those builders with **model files**, when and only when a
+model earns its place. The ground is laid in this pass; no part is swapped yet.
+
+### What is already in place
+
+| Piece | File | What it fixes |
+| --- | --- | --- |
+| Format, reader, writer | [`Source/GUI/SceneModelFormat.h`](../Source/GUI/SceneModelFormat.h) | The byte layout, the limits, and every refusal - `decodeSceneModel()` / `encodeSceneModel()` |
+| Slot table | [`Source/GUI/SceneModelSlots.h`](../Source/GUI/SceneModelSlots.h) | The six parts, their storage names, triangle budgets and procedural fallbacks |
+| Exporter | [`Assets/models/export_model.py`](../Assets/models/export_model.py) | OBJ (positions, normals, faces) to `.j37mesh`, with the format's own limits enforced |
+| Harness | [`tests/scene_models/run.sh`](../tests/scene_models/run.sh) | Round trip, every refusal, the budget, the slot table |
+| Directory | [`Assets/models/README.md`](../Assets/models/README.md) | Where a model goes and what its name must be |
+
+Verified end to end in this pass: a 12-triangle cube exported by
+`export_model.py` is 764 bytes on disk and reads back through
+`decodeSceneModel()` as 24 vertices, 36 indices and bounds −0.5 … 0.5, with
+normals intact.
+
+## The parts
+
+Each row is a slot in `SceneModelSlots.h`. The triangle budget is a ceiling per
+part, and the six sum to **6 500 triangles / 156 000 bytes** of geometry - about
+a fifth of one 512 px RGBA panel image, which is why a model is cheaper than the
+artwork it replaces.
+
+| Slot (`symbol`) | Part | Budget | Until a model ships |
+| --- | --- | ---: | --- |
+| `model_reel_flange` | Reel flange, hub, winding spokes | 1 200 | `TapeScene::buildReel()` |
+| `model_tape_pack` | The wound roll between the flanges | 400 | `TapeScene::buildTapePack()` |
+| `model_head_block` | Reproduce head, shield can, mounting plate | 800 | `TapeScene::buildHead()` |
+| `model_guide_roller` | Guide roller and capstan beside the head | 600 | **planned** - no builder yet |
+| `model_chassis_panel` | Deck face plate, rails, transport cut-outs | 2 000 | The layout boxes in `SceneLayout.h` |
+| `model_control_bank` | Knob bodies and keycaps in front of the deck | 1 500 | `TapeScene::buildControlBank()` |
+
+A slot whose fallback says `planned` has no procedural stand-in and **must not be
+wired into the scene** before one exists: the scene draws every slot it is given,
+and a slot with neither a model nor a fallback is a hole where a part should be.
+The harness fails if a second slot is marked `planned`, so the table and this
+paragraph cannot drift apart in silence.
+
+### Order of work
+
+The reels first: they are the largest visible surface, they already carry the
+motion (the supply and take-up angles), and a flange model is a lathe form rather
+than a designed part - the safest place to prove the pipeline on screen. The head
+block second, because it is where the ribbon meets the machine and therefore
+where the eye is. The control bank last: its knobs are hit-tested by
+`TapeScene::controlIndexAt()`, so their geometry has to keep the placement and
+radius contract in `SceneLayout.h`, and a model that ignores it would make the
+picture and the mouse disagree.
+
+## The contract a model must keep
+
+These are not preferences; a model that breaks one is refused by the reader or
+misplaced on the deck.
+
+1. **Units and frame.** Right-handed, +x right, +y up, +z toward the eye, in the
+   scene's own units - the supply reel's radius is 0.22, the bank is 0.69 wide.
+   A model authored in metres, millimetres or pixels is refused by the bounds
+   check, not rescaled silently.
+2. **Origin at the pivot.** A part is drawn about its own origin, so a reel's
+   origin is its hub and a head's is its mounting face. There is no per-model
+   matrix in the frame builder; `SceneDraw::model` places the part.
+3. **Normals are unit length and authored per face.** The solid shader path does
+   not renormalise them. `export_model.py` normalises; a hand-written exporter
+   must too.
+4. **One mesh per slot, solid material.** No UVs, no textures, no skinning, no
+   scene graph, no animation. Motion is the scene's: the reels rotate, the ribbon
+   flutters, the knobs turn - all in the frame builder, from live UI state.
+5. **No audio, no allocation on the render thread.** Decoding happens on the
+   message thread when the editor builds its scene; the resulting `SceneMesh`
+   joins the shared mesh array and is uploaded once, exactly like the procedural
+   ones.
+6. **Optional.** A missing, truncated, wrong-version or malformed file leaves the
+   procedural builder's geometry in place. The panel is never left with a hole.
+
+## The pipeline
+
+```
+Blender (or any DCC) ──export OBJ──▶ part.obj
+        │
+        │  python Assets/models/export_model.py part.obj Assets/models/model_reel_flange.j37mesh
+        ▼
+Assets/models/model_reel_flange.j37mesh  (J37M, little-endian)
+        │
+        │  CMake: juce_add_binary_data(PluginResources ... Assets/models/model_reel_flange.j37mesh)
+        ▼
+BinaryData::model_reel_flange    BinaryData::model_reel_flangeSize
+        │
+        │  decodeSceneModel() on the message thread, once, at scene build
+        ▼
+j37::render::SceneMesh  ──▶  sharedSceneMeshes()  ──▶  every backend
+```
+
+The exporter is authoring-only, like `Assets/generate_asset_pack.py`: Python 3
+and its standard library, no Pillow, no CMake, no runtime dependency.
+
+### Adding a model
+
+1. Author the part about its origin, in scene units, with normals.
+2. Export it and run the exporter; the printed triangle count must be inside the
+   slot's budget in `SceneModelSlots.h`.
+3. Drop the file in `Assets/models/` under its slot's symbol.
+4. Add the file to the `juce_add_binary_data` list in `CMakeLists.txt`.
+5. Add one decode site: `decodeSceneModel(BinaryData::<symbol>, BinaryData::<symbol>Size, mesh)`
+   and use the result **in place of** the builder named by the fallback - not
+   beside it, so a valid model is one mesh and not two overlapping parts.
+6. Add the file to `Assets/models/manifest.json` with provenance and licence.
+7. Run the checks below, and add the draw site to this plan.
+
+## Memory and cost
+
+| Quantity | Value |
+| --- | ---: |
+| Vertex | 24 bytes (position xyz, normal xyz) |
+| Index | 4 bytes |
+| Six slots at budget | 6 500 triangles, about 156 KB |
+| Largest legal model | 2.50 MiB (65 536 vertices, 87 381 triangles) |
+| Decoded per slot, at the budget | 12-50 KB |
+
+The ceiling exists so that a corrupt header cannot ask for 4 GiB, and so that a
+mistake is a refusal rather than a memory report from a user.
+
+## Verification
+
+```sh
+bash tests/scene_models/run.sh                          # format, refusals, budget, slot table
+J37_SANITIZE=address,undefined bash tests/scene_models/run.sh
+bash tests/scene_frame/run.sh                           # the frame the model becomes part of
+bash tests/editor/check_editor_juce.sh                  # the header compiles in the plugin
+```
+
+The harness compiles the shipping headers with no JUCE, no GPU and no host, and
+it checks both halves of the format against each other: what
+`encodeSceneModel()` writes is what `decodeSceneModel()` reads, and what either
+refuses, the other refuses too.
+
+## Non-goals
+
+- **Textures and materials beyond the scene's existing palette.** `SceneMaterial`
+  has seven values and the shaders light them by hand; a PBR material is a
+  different renderer, not a different model.
+- **Animation in the file.** The transport is animated from live state. A baked
+  animation would be a second clock beside the one the audio drives.
+- **glTF, OBJ, FBX or any other format at runtime.** Model files ship as the
+  project's own six-float vertex format; conversion happens at authoring time.
+- **Per-user models.** There is no file picker and no model directory in user
+  preferences: the parts of the deck are the product's, not the session's.
+- **Replacing the ribbon or the tape pack's motion.** Those two are procedural on
+  purpose - their vertices carry the payload the shader uses to wind the pack and
+  flutter the tape. A model can replace the pack's *shape*, not its animation.
+
+## Phases
+
+### P0 - The ground (this pass, done)
+
+Format, reader, writer, limits, slot table, exporter, harness, directory and this
+plan. No part of the scene changes.
+
+**Done when:** `tests/scene_models/run.sh` passes, ordinary and under ASan/UBSan;
+the exporter's output decodes through the shipping reader with the triangle count
+and bounds it printed; `graphify update .` is clean.
+
+### P1 - The first part on screen
+
+`model_reel_flange`: author it, export it, embed it, decode it at scene build,
+and draw it where `buildReel()` draws today. If the file is absent the reel is
+procedural, bit for bit.
+
+**Done when:** the flange model renders in every backend that draws the scene, the
+reel still spins about its hub, the frame harness passes unchanged, and removing
+the file returns the procedural reel with no other difference.
+
+### P2 - Head and guide roller
+
+The head block and the guide roller, the latter also gaining its procedural
+fallback so its slot stops saying `planned`.
+
+**Done when:** the ribbon still meets the head's face at the layout's anchors, and
+`SceneLayout.h`'s head constants either describe the model or are derived from
+it - not two descriptions of one part.
+
+### P3 - The remaining parts, and a second look at the budget
+
+Chassis panel and control bank. The bank is the one with a hit-test contract, so
+its model must keep `bankKnobRadius`, the placements and the arc constants, or
+the picture and the mouse part company.
+
+**Done when:** a click on a drawn knob lands on the same control it did before the
+model, the six budgets are reviewed against measured vertex counts, and every
+slot's fallback is exercised by removing its file.
+
+## Ownership and licensing
+
+Every model is original project work released CC0-1.0, recorded in
+`Assets/models/manifest.json` with author, tool and date, exactly as
+`Assets/manifest.json` records the panel art. Third-party models - including
+"free" ones from asset stores - are not added without a compatible licence and a
+recorded provenance line; a model's shape and its topology are both
+copyrightable.
