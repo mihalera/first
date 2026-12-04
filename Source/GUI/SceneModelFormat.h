@@ -199,11 +199,59 @@ inline void writeF32 (std::uint8_t* bytes, float value) noexcept
 //==============================================================================
 namespace detail
 {
-/** The header, checked field by field: magic, version, counts, length, bounds.
+/** The counts, the length they imply, and the budget they must fit: refused
+    BEFORE anything is reserved, so a corrupt header cannot ask for 4 GiB. */
+inline SceneModelError checkCounts (const SceneModelHeader& header, std::size_t size) noexcept
+{
+    if (header.version != 1)
+        return SceneModelError::unsupportedVersion;
+
+    if (header.vertexCount == 0)
+        return SceneModelError::emptyMesh;
+
+    if (header.vertexCount > sceneModelMaxVertices)
+        return SceneModelError::vertexCountOutOfRange;
+
+    if (header.indexCount < 3 || header.indexCount > sceneModelMaxIndices)
+        return SceneModelError::indexCountOutOfRange;
+
+    if (header.indexCount % 3 != 0)
+        return SceneModelError::indexCountNotTriangles;
+
+    const auto expected = sceneModelHeaderBytes
+                        + sceneModelVertexBytes * static_cast<std::size_t> (header.vertexCount)
+                        + sceneModelIndexBytes * static_cast<std::size_t> (header.indexCount);
+
+    return size == expected ? SceneModelError::ok : SceneModelError::wrongSize;
+}
+
+/** The bounds: finite, the right way round, and inside the deck's own scale. A
+    part authored in metres or millimetres is a unit mix-up, not a part, and a
+    model drawn at the wrong scale is worse than no model. */
+inline SceneModelError checkBounds (const SceneModelHeader& header) noexcept
+{
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const auto low = header.boundsMin[static_cast<std::size_t> (axis)];
+        const auto high = header.boundsMax[static_cast<std::size_t> (axis)];
+
+        if (! std::isfinite (low) || ! std::isfinite (high))
+            return SceneModelError::nonFiniteValue;
+
+        if (low > high
+            || std::abs (low) > sceneModelMaxExtent
+            || std::abs (high) > sceneModelMaxExtent)
+            return SceneModelError::boundsOutOfRange;
+    }
+
+    return SceneModelError::ok;
+}
+
+/** The header, read field by field: magic, then the counts, then the bounds.
 
     Split out of decodeSceneModel() because each group of checks is a paragraph
     with its own reason, and a reader that reads top to bottom is the only way to
-    see that the counts are refused BEFORE anything is reserved.
+    see that the counts are refused before anything is reserved.
 */
 inline SceneModelError validateHeader (const std::uint8_t* raw,
                                        std::size_t size,
@@ -226,43 +274,12 @@ inline SceneModelError validateHeader (const std::uint8_t* raw,
         header.boundsMax[static_cast<std::size_t> (axis)] = readF32 (raw + 28 + 4 * axis);
     }
 
-    if (header.version != 1)
-        return SceneModelError::unsupportedVersion;
+    const auto countError = checkCounts (header, size);
 
-    if (header.vertexCount == 0)
-        return SceneModelError::emptyMesh;
+    if (countError != SceneModelError::ok)
+        return countError;
 
-    if (header.vertexCount > sceneModelMaxVertices)
-        return SceneModelError::vertexCountOutOfRange;
-
-    if (header.indexCount < 3 || header.indexCount > sceneModelMaxIndices)
-        return SceneModelError::indexCountOutOfRange;
-
-    if (header.indexCount % 3 != 0)
-        return SceneModelError::indexCountNotTriangles;
-
-    const auto expected = sceneModelHeaderBytes
-                        + sceneModelVertexBytes * static_cast<std::size_t> (header.vertexCount)
-                        + sceneModelIndexBytes * static_cast<std::size_t> (header.indexCount);
-
-    if (size != expected)
-        return SceneModelError::wrongSize;
-
-    for (int axis = 0; axis < 3; ++axis)
-    {
-        const auto low = header.boundsMin[static_cast<std::size_t> (axis)];
-        const auto high = header.boundsMax[static_cast<std::size_t> (axis)];
-
-        if (! std::isfinite (low) || ! std::isfinite (high))
-            return SceneModelError::nonFiniteValue;
-
-        if (low > high
-            || std::abs (low) > sceneModelMaxExtent
-            || std::abs (high) > sceneModelMaxExtent)
-            return SceneModelError::boundsOutOfRange;
-    }
-
-    return SceneModelError::ok;
+    return checkBounds (header);
 }
 
 /** Six floats per vertex into the mesh's own vertex layout. The fourth position
