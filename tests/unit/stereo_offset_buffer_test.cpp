@@ -1,12 +1,14 @@
 // =============================================================================
 //  Unit tests for the stereo offset's delay buffer - Source/DSP/StereoOffsetBuffer.h.
 //
-//  The read index is a float turned into an int, so the one thing this header can
-//  do that no guard elsewhere can catch is index outside its own 64 samples.
-//  Measured before the guard, readInterpolated() with a NaN offset segfaulted
-//  (exit 139). The case below is the cheap proof that it cannot happen again: the
-//  read is finite for every offset, and under the sanitizer pass an out-of-range
-//  index would be reported.
+//  The read index is a float turned into an int, so the two things this header can
+//  do that no guard elsewhere can catch are index outside its own history and
+//  read it at the wrong length. Measured before the fix, with ST OFFSET at 125 us
+//  (6.00000048 samples) a 997 Hz tone came out with 749 of every 48000 frames
+//  replaced by garbage - the wrap landed on exactly 64 in float, cast to 64, and
+//  read the int that follows the samples as a float: a 750 Hz click train only
+//  18.1 dB under the signal. And with a history fixed at 64 samples, a 500 us
+//  offset was 500 us at 48 and 96 kHz but 323 us at 192 kHz and 161 us at 384 kHz.
 // =============================================================================
 #include "shim.h"
 
@@ -25,7 +27,7 @@ StereoOffsetBuffer rampedBuffer()
     StereoOffsetBuffer buffer;
     buffer.reset();
 
-    for (int i = 0; i < StereoOffsetBuffer::length; ++i)
+    for (int i = 0; i < StereoOffsetBuffer::baseLength; ++i)
     {
         buffer.write (0, static_cast<float> (i));
         buffer.advanceFrame();
@@ -55,8 +57,6 @@ TEST_CASE ("StereoOffsetBuffer: a delay of n reads the sample n frames back")
 
 TEST_CASE ("StereoOffsetBuffer: a non-finite offset reads a frame instead of indexing nowhere")
 {
-    // The cast to int is the hazard: a NaN or an infinity lands the index far
-    // outside the buffer, which is a read of nothing (and, measured, a crash).
     const auto buffer = rampedBuffer();
 
     for (const auto offset : { std::numeric_limits<float>::quiet_NaN(),
@@ -66,7 +66,74 @@ TEST_CASE ("StereoOffsetBuffer: a non-finite offset reads a frame instead of ind
         const auto value = buffer.readInterpolated (0, offset);
 
         REQUIRE (std::isfinite (value));
-        // Zero offset is the nearest real one, so the frame is the newest sample.
         CHECK (value == Catch::Approx (0.0f));
     }
+}
+
+TEST_CASE ("StereoOffsetBuffer: an offset that wraps to exactly the history reads the sample, not the cursor")
+{
+    // The value the engine builds for ST OFFSET at 125 us: six samples and a
+    // rounding error, which is what makes `0 - 6.00000048 + 64` round to 64.
+    const auto offset = 125.0f * 1.0e-6f * 48000.0f;
+    REQUIRE (offset > 6.0f);
+
+    StereoOffsetBuffer buffer;
+    buffer.reset();
+
+    // Written the way the engine writes it: one sample at a time, reading the
+    // offset every frame. The frame at which `writePosition` is 6 is the one that
+    // wrapped to the history length and read past the array.
+    float last = 0.0f;
+
+    for (int i = 0; i <= 6; ++i)
+    {
+        const auto sample = 0.5f * static_cast<float> (i + 1);
+        buffer.write (0, sample);
+        last = buffer.readInterpolated (0, offset);
+        buffer.advanceFrame();
+    }
+
+    // Six frames back is the first sample written, 0.5 - not the cursor, and not
+    // a denormal made of its integer value.
+    REQUIRE (std::isfinite (last));
+    CHECK (last == Catch::Approx (0.5f).margin (1.0e-6));
+
+    // And the same at every other offset that lands on the boundary.
+    for (const auto micros : { 250.0f, 500.0f })
+    {
+        StereoOffsetBuffer probe;
+        probe.reset();
+
+        for (int i = 0; i < 64; ++i)
+            probe.write (0, static_cast<float> (i));
+
+        const auto value = probe.readInterpolated (0, micros * 1.0e-6f * 48000.0f);
+        REQUIRE (std::isfinite (value));
+        CHECK (std::abs (value) < 64.0f);
+    }
+}
+
+TEST_CASE ("StereoOffsetBuffer: the history is 64 samples at 48 kHz and grows with the engine rate")
+{
+    // 48 kHz is the render the control has always had.
+    CHECK (StereoOffsetBuffer::usableLength (48000.0f) == 64);
+    CHECK (StereoOffsetBuffer::usableLength (44100.0f) == 64);
+
+    // The control is 500 us wide; in samples that is 24 at 48 kHz and 192 at 8x.
+    CHECK (StereoOffsetBuffer::usableLength (96000.0f) == 128);
+    CHECK (StereoOffsetBuffer::usableLength (192000.0f) == 256);
+    CHECK (StereoOffsetBuffer::usableLength (384000.0f) == 512);
+
+    // A buffer prepared at 48 kHz keeps its history, so the block-rate call costs
+    // nothing and does not clear the delay.
+    StereoOffsetBuffer buffer;
+    buffer.reset();
+    buffer.write (0, 1.0f);
+    buffer.advanceFrame();
+    buffer.prepare (48000.0f);
+    CHECK (buffer.length == 64);
+    CHECK (buffer.readInterpolated (0, 1.0f) == Catch::Approx (1.0f));
+
+    buffer.prepare (384000.0f);
+    CHECK (buffer.length == 512);
 }
