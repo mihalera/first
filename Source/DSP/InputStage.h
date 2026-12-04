@@ -82,6 +82,27 @@ struct InputStage
     float diTransformerState = 0.0f;
     float diGroundHumPhase = 0.0f;
 
+    // The two servos that run once per sample, as coefficients. Each is a TIME
+    // constant - the valve's operating point drifts over about 17 ms and the
+    // clipper's AC coupling settles over about 35 ms - so a fixed per-sample
+    // coefficient made both twice as fast at 96 kHz: measured before prepare(),
+    // the bias reached 63% of a step at 17.35 ms in a 48 kHz session and 8.68 ms
+    // in a 96 kHz one, and the coupling at 34.71 ms against 17.35 ms. prepare()
+    // scales them, and 48 kHz keeps the values this stage has always used.
+    float preampBiasCoefficient = 0.0012f;
+    float distortionBlockCoefficient = 0.0006f;
+
+/** Scales the two per-sample servos to the engine rate. Called once per block
+    from the engine's rate, like ThreeBandEq::prepare: the host can change the
+    engine rate with oversampling without prepareToPlay running again. */
+    void prepare (float sampleRate) noexcept
+    {
+        const auto rate = sampleRate > 1.0f ? sampleRate : 48000.0f;
+        const auto scale = 48000.0f / rate;
+        preampBiasCoefficient = 0.0012f * scale;
+        distortionBlockCoefficient = 0.0006f * scale;
+    }
+
     void reset() noexcept
     {
         preampLowState = 0.0f;
@@ -121,7 +142,7 @@ struct InputStage
         // The valve stage: a soft asymmetric clip whose operating point drifts a
         // little with the signal, the same mechanism as the saturation core's valve
         // but at a much lower gain - this is an input stage, not a fuzz.
-        preampBiasState += (cut - preampBiasState) * 0.0012f;
+        preampBiasState += (cut - preampBiasState) * preampBiasCoefficient;
         const float biased = cut + preampBiasState * 0.12f;
 
         // Gain rises with the control, and the curve is normalised so the stage
@@ -182,7 +203,7 @@ struct InputStage
         // clipper leaves an offset, and the tape stage downstream must not be handed
         // one.
         const float scaled = clipped / gain;
-        distortionLowState += (scaled - distortionLowState) * 0.0006f;
+        distortionLowState += (scaled - distortionLowState) * distortionBlockCoefficient;
         return scaled - distortionLowState;
     }
 

@@ -290,9 +290,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/InputStage.h": {
-    "mtime": 1796323106.5273492,
-    "seen": 1796323285.0656605,
-    "ast_hash": "ca3de2dd40aa4a357c2150b0f4a8ee6e",
+    "mtime": 1796384665.164919,
+    "seen": 1796385037.7488387,
+    "ast_hash": "aa19e7f793a2ffaa7aca26511b267acf",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -443,9 +443,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/SaturationCore.h": {
-    "mtime": 1796323106.5298707,
-    "seen": 1796323285.0657992,
-    "ast_hash": "410c056acf622848c55ce1d364c1e950",
+    "mtime": 1796384665.173516,
+    "seen": 1796385037.748997,
+    "ast_hash": "6ce02e4159a34f2a4e70ff43323fbbf1",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -457,8 +457,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/StandardCompressor.h": {
-    "mtime": 1796323106.528864,
-    "seen": 1796323285.0658107,
+    "mtime": 1796329448.024481,
+    "seen": 1796385037.7490113,
     "ast_hash": "8650e396bcf19ae5830a04524da24ac5",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -471,9 +471,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/StereoOffsetBuffer.h": {
-    "mtime": 1796323541.253461,
-    "seen": 1796323715.8249652,
-    "ast_hash": "ce25bc3c3e58509e8b81f965f333abae",
+    "mtime": 1796329448.024481,
+    "seen": 1796385037.7490246,
+    "ast_hash": "0e5dcb880ad8ce036c4efaacbce77ed0",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -492,8 +492,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/TapeCondition.h": {
-    "mtime": 1796323106.5303774,
-    "seen": 1796323285.065846,
+    "mtime": 1796329448.026007,
+    "seen": 1796385037.7490444,
     "ast_hash": "5631ad288583b4eba89c8e651cde6f78",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -576,8 +576,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/VinylStage.h": {
-    "mtime": 1796323106.5313833,
-    "seen": 1796323285.065918,
+    "mtime": 1796329448.026507,
+    "seen": 1796385037.7491236,
     "ast_hash": "49531acd672fe16394e6c39b71048c22",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1278,9 +1278,9 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1795684398.397913,
-    "seen": 1795688946.6441228,
-    "ast_hash": "294af9a6f3df4635bfe9cf3f2dd6b441",
+    "mtime": 1796384927.589999,
+    "seen": 1796385037.7499065,
+    "ast_hash": "b9f73d077e943033675dedad0f91b2a1",
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
@@ -2064,8 +2064,8 @@
     "semantic_hash": "72cf64793218825e05fd69de55b876f3"
   },
   "tests/unit/standard_compressor_test.cpp": {
-    "mtime": 1796322651.2292306,
-    "seen": 1796323285.067554,
+    "mtime": 1796329448.1042154,
+    "seen": 1796385037.7509098,
     "ast_hash": "a80c9969338812d73fd99b641d915c7e",
     "semantic_hash": ""
   },
@@ -3905,33 +3905,39 @@
     "semantic_hash": ""
   },
   "tests/unit/input_stage_test.cpp": {
-    "mtime": 1796322651.22873,
-    "seen": 1796323285.0675352,
+    "mtime": 1796329448.103215,
+    "seen": 1796385037.7508829,
     "ast_hash": "493f837d35a412f8f89eb82806e543af",
     "semantic_hash": ""
   },
   "tests/unit/saturation_core_test.cpp": {
-    "mtime": 1796322951.263762,
-    "seen": 1796323285.0675478,
+    "mtime": 1796329448.103717,
+    "seen": 1796385037.7509036,
     "ast_hash": "d4c7974ad8eb6a5c39c367e987f03f10",
     "semantic_hash": ""
   },
   "tests/unit/tape_condition_test.cpp": {
-    "mtime": 1796322951.2647686,
-    "seen": 1796323285.0675664,
+    "mtime": 1796329448.1047149,
+    "seen": 1796385037.7509286,
     "ast_hash": "f6772b6b5349d2a3a95cfb9b0f0946dd",
     "semantic_hash": ""
   },
   "tests/unit/vinyl_stage_test.cpp": {
-    "mtime": 1796322951.2647686,
-    "seen": 1796323285.0675786,
+    "mtime": 1796329448.1047149,
+    "seen": 1796385037.7509418,
     "ast_hash": "d4b12559f0f89f11e825d332305acbfa",
     "semantic_hash": ""
   },
   "tests/unit/stereo_offset_buffer_test.cpp": {
-    "mtime": 1796323437.2547903,
-    "seen": 1796323715.8267806,
+    "mtime": 1796329448.1042154,
+    "seen": 1796385037.750916,
     "ast_hash": "e92c60c1ce5a428f8245efc03337a341",
+    "semantic_hash": ""
+  },
+  "tests/unit/rate_servo_test.cpp": {
+    "mtime": 1796384561.7724872,
+    "seen": 1796385037.7508898,
+    "ast_hash": "5fe966ba5be746221c075772bba61add",
     "semantic_hash": ""
   }
 }
