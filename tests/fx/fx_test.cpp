@@ -481,9 +481,80 @@ void checkRackGate()
     check (! rack.isActive(), "the rack closes again when every amount is back at zero");
 }
 
+// The gate is asked once per sample by the engine's own loop, so it keeps its
+// answer instead of walking the rack each time: a count of the non-zero amounts,
+// kept by the smoothing step, plus the targets' own half, kept by setTargets().
+// That cache is only correct if it opens on the parameter and closes on the last
+// amount reaching zero - the same instant the walk would have said so - so this
+// checks the cheap answer against the rack itself on every sample of a fade-out,
+// and that a closed rack is a bit-exact pass-through.
+void checkGateTracksTheAmounts()
+{
+    j37dsp::FxRack rack;
+    rack.prepare (sampleRate);
+
+    j37dsp::FxTargets targets;
+    targets.chorus = 0.4f;
+    targets.stutter = 0.2f;
+    rack.setTargets (targets);
+
+    float left = 0.25f, right = -0.25f;
+
+    for (int i = 0; i < 24000; ++i)
+        rack.processSample (left, right);
+
+    check (rack.currentAmounts().chorus > 0.1f && rack.currentAmounts().stutter > 0.05f,
+           "both amounts are open before the fade-out is measured");
+
+    rack.setTargets (j37dsp::FxTargets {});
+
+    int samplesUntilClosed = -1;
+
+    for (int i = 0; i < 24000; ++i)
+    {
+        left = 0.25f;
+        right = -0.25f;
+        rack.processSample (left, right);
+
+        const auto& amounts = rack.currentAmounts();
+        const bool anyAmountOpen = amounts.chorus > 0.0f || amounts.stutter > 0.0f;
+
+        if (rack.isActive() != anyAmountOpen)
+        {
+            check (false, "the cached gate disagrees with the amounts it counts");
+            return;
+        }
+
+        if (! rack.isActive() && samplesUntilClosed < 0)
+            samplesUntilClosed = i;
+    }
+
+    check (samplesUntilClosed > 0, "the rack closes once every amount has reached zero");
+
+    // Closed means closed: the signal path stops calling the rack, and the same
+    // signal has to come out untouched for as long as it stays that way.
+    for (int i = 0; i < 48000; ++i)
+    {
+        float inLeft = 0.3f, inRight = -0.2f;
+        float outLeft = inLeft, outRight = inRight;
+
+        if (rack.isActive())
+            rack.processSample (outLeft, outRight);
+
+        if (outLeft != inLeft || outRight != inRight)
+        {
+            check (false, "a closed rack still colours the signal");
+            return;
+        }
+    }
+
+    check (true, "a closed rack is a bit-exact pass-through");
+}
+
 int main()
 {
     checkRackGate();
+    checkGateTracksTheAmounts();
     checkBypass();
     checkDrivesAddHarmonics();
     checkCrushers();
