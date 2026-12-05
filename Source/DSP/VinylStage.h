@@ -605,33 +605,47 @@ struct VinylStage
         //  Both already default to a flat pair (gains of 1.0), so a stage whose
         //  switches sit on their neutral entries is bit-for-bit untouched.
         // ------------------------------------------------------------------
-        const float generationOut = [&]
-        {
-            if (std::abs (generationTopLoss - 1.0f) < 1.0e-5f
-                && std::abs (generationBottomLift - 1.0f) < 1.0e-5f)
-                return warmed;
+        const bool generationFlat = std::abs (generationTopLoss - 1.0f) < 1.0e-5f
+                                 && std::abs (generationBottomLift - 1.0f) < 1.0e-5f;
+        const bool cartridgeFlat = std::abs (cartridgeTopGain - 1.0f) < 1.0e-5f
+                                && std::abs (cartridgeBottomGain - 1.0f) < 1.0e-5f;
 
+        // Both pairs neutral: the signal the cut and the cartridge voice are given
+        // is the one that arrived, bit for bit. The recombination below is not
+        // taken on this path because a split's two bands do not sum back to their
+        // input exactly in floating point.
+        float cartridgeOut = warmed;
+
+        if (! generationFlat || ! cartridgeFlat)
+        {
+            // The split is advanced ONCE per sample, before either pair is
+            // applied. It used to live inside the generation branch, which returns
+            // early while that pair is flat - so on GENERATION's OFF entry the low
+            // band stayed at zero (or at whatever it last held), every sample went
+            // out through the TOP gain, and the BOTTOM gain did nothing: a cartridge
+            // read as a broadband level control instead of a two-band reshape.
+            // Measured on this stage at 48 kHz with GENERATION OFF and CARTRIDGE MC,
+            // 60 Hz came out at 1.120 (the top gain) instead of 0.958 and a DC input
+            // of 0.5 at 0.560 instead of 0.480. tests/unit/vinyl_stage_test.cpp pins
+            // both.
             auto& tilt = channel == 0 ? generationTiltL : generationTiltR;
             tilt += (warmed - tilt) * cartridgeCoefficient;
-            const float bottom = tilt;
-            const float top = warmed - tilt;
-            return bottom * generationBottomLift + top * generationTopLoss;
-        }();
+            const float splitLow = tilt;
+            const float splitHigh = warmed - tilt;
 
-        const float cartridgeOut = [&]
-        {
-            if (std::abs (cartridgeTopGain - 1.0f) < 1.0e-5f
-                && std::abs (cartridgeBottomGain - 1.0f) < 1.0e-5f)
-                return generationOut;
+            const float generationLow = generationFlat ? splitLow
+                                                       : splitLow * generationBottomLift;
+            const float generationHigh = generationFlat ? splitHigh
+                                                        : splitHigh * generationTopLoss;
 
-            // The same split the generation tilt uses, taken from the same state -
-            // one filter, two users, so the two controls cannot disagree about where
-            // the band boundary is.
-            auto& tilt = channel == 0 ? generationTiltL : generationTiltR;
-            const float bottom = tilt;
-            const float top = generationOut - tilt;
-            return bottom * cartridgeBottomGain + top * cartridgeTopGain;
-        }();
+            // The cartridge is a RESHAPE of what the cut produced, so its two
+            // gains act on the split AFTER the generation loss - the same two bands
+            // the tilt above used, which is what keeps the two controls from
+            // disagreeing about where the band boundary sits.
+            cartridgeOut = cartridgeFlat
+                ? (generationFlat ? warmed : generationLow + generationHigh)
+                : generationLow * cartridgeBottomGain + generationHigh * cartridgeTopGain;
+        }
 
         const float grooveNoiseGain = cartridgeNoiseGain;
         const float hissGainNow = cartridgeHissGain;
