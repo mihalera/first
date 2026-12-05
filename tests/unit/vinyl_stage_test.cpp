@@ -44,6 +44,65 @@ float process (VinylStage& stage, std::uint32_t& random, float x)
     return stage.process (x, 0, 0.5f, 0.5f, 0.5f,
                           rumbleCoefficient, warmthCoefficient, random, 0.0f);
 }
+
+// The cartridge's split is the engine's own: ProcessorSignalPath.cpp builds it with
+// onePoleCoefficientHz (1200 Hz, engine rate), and tests/unit builds the same pole
+// so the harness measures the split the plugin installs.
+float cartridgeSplitCoefficient()
+{
+    return 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 1200.0f / kRate);
+}
+
+// The stage voiced the way the engine voices it, with every noise source off: what
+// is left is the GENERATION loss and the CARTRIDGE reshape, which is what the test
+// below measures. GENERATION = OFF is {1, 1} and CARTRIDGE = MC is
+// {bottom 0.96, top 1.12}, from the tables in ProcessorSignalPath.cpp.
+VinylStage voicingStage (float generationBottomLift, float generationTopLoss,
+                         float cartridgeBottomGain, float cartridgeTopGain)
+{
+    VinylStage stage;
+    stage.riaaAmount = 0.0f;
+    stage.rumbleAmount = 0.0f;
+    stage.crackleAmount = 0.0f;
+    stage.surfaceNoise = 0.0f;
+    stage.dustAmount = 0.0f;
+    stage.scratchAmount = 0.0f;
+    stage.warpAmount = 0.0f;
+    stage.electricalAmount = 0.0f;
+    stage.clickAmount = 0.0f;
+    stage.generationBottomLift = generationBottomLift;
+    stage.generationTopLoss = generationTopLoss;
+    stage.cartridgeBottomGain = cartridgeBottomGain;
+    stage.cartridgeTopGain = cartridgeTopGain;
+    stage.cartridgeCoefficient = cartridgeSplitCoefficient();
+    return stage;
+}
+
+// Steady-state RMS of a 0.25 sine at `hz`, or of a 0.5 DC step when `hz` is 0 -
+// both measured over the second half of the render so only the settled response
+// is in the number.
+float voicedLevel (VinylStage& stage, float hz)
+{
+    std::uint32_t random = 12345u;
+    constexpr int samples = 96000;
+    double sum = 0.0;
+
+    for (int i = 0; i < samples; ++i)
+    {
+        const auto x = hz > 0.0f
+            ? 0.25f * std::sin (juce::MathConstants<float>::twoPi * hz
+                                * static_cast<float> (i) / kRate)
+            : 0.5f;
+        const auto y = stage.process (x, 0, 0.0f, 0.0f, 0.0f,
+                                      rumbleCoefficient, warmthCoefficient, random, 0.0f);
+
+        if (i >= samples / 2)
+            sum += static_cast<double> (y) * y;
+    }
+
+    return static_cast<float> (std::sqrt (sum / (samples / 2)));
+}
+
 } // namespace
 
 TEST_CASE ("VinylStage: a tone comes out finite and tilted")
@@ -103,4 +162,32 @@ TEST_CASE ("VinylStage: one non-finite frame does not poison the tilt or the rum
     }
 
     CHECK (testedEnergy == Catch::Approx (cleanEnergy).epsilon (2.0e-2));
+}
+
+TEST_CASE ("VinylStage: a cartridge reshapes the split's two bands")
+{
+    // GENERATION on its OFF entry ({1, 1}) - the documented reference state - with
+    // a moving-coil cartridge ({bottom 0.96, top 1.12}). The bottom gain belongs
+    // below the 1.2 kHz split and the top gain above it, so 60 Hz must come out at
+    // 0.96 and 8 kHz at 1.12. The split used to be advanced inside the generation
+    // branch, which returns early while that pair is flat: the low band stayed at
+    // zero, every sample went out through the TOP gain, and the BOTTOM gain did
+    // nothing. Measured before the fix, 48 kHz: 60 Hz at 1.120 (+0.98 dB instead of
+    // -0.35 dB - a 1.33 dB error) and DC 0.5 at 0.560 instead of 0.480. A user met
+    // this as "the cartridge is a volume knob", plus a constant offset on a signal
+    // that has one.
+    auto low = voicingStage (1.0f, 1.0f, 0.96f, 1.12f);
+    auto high = voicingStage (1.0f, 1.0f, 0.96f, 1.12f);
+    auto dc = voicingStage (1.0f, 1.0f, 0.96f, 1.12f);
+
+    constexpr float inputRms = 0.25f / 1.41421356f;
+
+    CHECK (voicedLevel (low, 60.0f) / inputRms == Catch::Approx (0.96).margin (0.01));
+    // The split is a one-pole, not a brick wall: an 8 kHz tone still has about 15 %
+    // of its level in the low band, so the settled top-band gain is 1.105 rather
+    // than 1.12. The margin allows for that slope, and this half of the test is the
+    // sanity guard (before the fix it read 1.120 as well - the top gain is what the
+    // whole signal got).
+    CHECK (voicedLevel (high, 8000.0f) / inputRms == Catch::Approx (1.12).margin (0.02));
+    CHECK (voicedLevel (dc, 0.0f) == Catch::Approx (0.48).margin (0.005));
 }
