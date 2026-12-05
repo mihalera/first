@@ -314,6 +314,32 @@ void testTrackerIsRateIndependent()
     }
 }
 
+void testTrackerResolvesTheTopOfItsRange()
+{
+    std::printf ("\nthe reading does not fold down above the search floor\n");
+
+    // The autotune stage accepts readings from 45 to 1400 Hz and leaves
+    // everything above untouched (autoTuneReadingIsUsable). The detector must
+    // therefore not answer an octave-down reading for a higher note: that lands
+    // INSIDE the accepted band and is corrected. With the search floor at 8
+    // lags (1500 Hz) every note above it read half its frequency at full
+    // confidence - 1760 Hz read 880.16 Hz at 0.94, 2000 read 1002.77 at 1.00,
+    // 2350 read 1182.03 at 0.97. This is the negative control: putting 8 back
+    // fails all three with a -1200 cent reading.
+    for (const auto frequency : { 1568.0, 1760.0, 2000.0 })
+    {
+        const auto reading = readNote (48000.0, frequency, 1.5);
+        const auto error = std::abs (cents (reading.frequency, frequency));
+
+        check (error < 50.0,
+               "a " + std::to_string (frequency) + " Hz tone reads "
+                   + std::to_string (reading.frequency) + " Hz ("
+                   + std::to_string (static_cast<int> (error))
+                   + " cents off, not an octave)");
+        check (reading.confidence > 0.7f, "  ... and it is confident about it");
+    }
+}
+
 void testTrackerHoldsTheOctave()
 {
     std::printf ("\na strong octave partial does not move the reading an octave\n");
@@ -1102,6 +1128,7 @@ int main()
 
     testTrackerFollowsNotes();
     testTrackerIsRateIndependent();
+    testTrackerResolvesTheTopOfItsRange();
     testTrackerHoldsTheOctave();
     testTrackerRejectsNoise();
     testTrackerFollowsThroughNoise();
