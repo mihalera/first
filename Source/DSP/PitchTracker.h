@@ -49,7 +49,19 @@ struct PitchTracker
     // overlap for lags up to 256 frames: 47 Hz at the 12 kHz analysis rate.
     static constexpr int analysisSize = 512;
     static constexpr int maxTau = 256;
-    static constexpr int minTau = 8;
+    // THE SEARCH FLOOR is the shortest lag the difference function is asked
+    // about, and therefore the top of the range the tracker can resolve:
+    // 3000 Hz at the 12 kHz analysis rate. It is 4 rather than 8 because 8
+    // folded every note above 1500 Hz down an octave and reported it with the
+    // confidence of a real reading - a 1760 Hz tone read 880.16 Hz at 0.94
+    // confidence, 2000 Hz read 1002.77 at 1.00 and 2350 Hz read 1182.03 at
+    // 0.97. Those readings land INSIDE the band the autotune stage accepts
+    // (45 to 1400 Hz, see autoTuneReadingIsUsable), so the corrector pulled
+    // material it exists to leave alone. At 4 those three read 1769, 2022 and
+    // 2392 Hz, and every reading from 55 Hz to 880 Hz is unchanged to the last
+    // printed cent at 44.1, 48, 96 and 192 kHz, harmonic cases included -
+    // tests/pitch pins both halves of that.
+    static constexpr int minTau = 4;
     static constexpr int tauCount = maxTau;
     static constexpr int differenceSize = analysisSize - maxTau;
     static constexpr float analysisTargetRate = 12000.0f;

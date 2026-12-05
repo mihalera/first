@@ -314,6 +314,32 @@ void testTrackerIsRateIndependent()
     }
 }
 
+void testTrackerResolvesTheTopOfItsRange()
+{
+    std::printf ("\nthe reading does not fold down above the search floor\n");
+
+    // The autotune stage accepts readings from 45 to 1400 Hz and leaves
+    // everything above untouched (autoTuneReadingIsUsable). The detector must
+    // therefore not answer an octave-down reading for a higher note: that lands
+    // INSIDE the accepted band and is corrected. With the search floor at 8
+    // lags (1500 Hz) every note above it read half its frequency at full
+    // confidence - 1760 Hz read 880.16 Hz at 0.94, 2000 read 1002.77 at 1.00,
+    // 2350 read 1182.03 at 0.97. This is the negative control: putting 8 back
+    // fails all three with a -1200 cent reading.
+    for (const auto frequency : { 1568.0, 1760.0, 2000.0 })
+    {
+        const auto reading = readNote (48000.0, frequency, 1.5);
+        const auto error = std::abs (cents (reading.frequency, frequency));
+
+        check (error < 50.0,
+               "a " + std::to_string (frequency) + " Hz tone reads "
+                   + std::to_string (reading.frequency) + " Hz ("
+                   + std::to_string (static_cast<int> (error))
+                   + " cents off, not an octave)");
+        check (reading.confidence > 0.7f, "  ... and it is confident about it");
+    }
+}
+
 void testTrackerHoldsTheOctave()
 {
     std::printf ("\na strong octave partial does not move the reading an octave\n");
@@ -595,6 +621,52 @@ CorrectorRender renderCorrector (double sampleRate, float ratio, int periodHint,
     return render;
 }
 
+#if J37_HAS_SIGNALSMITH
+void checkCorrectorBypassDelay()
+{
+    std::array<float, 2> frame {};
+    // The bypassed path's delay: one block of lookahead, and the channels a caller
+    // does NOT supply stay the caller's. A stage of its own, because the one above
+    // runs a single active channel and can show neither half of that claim.
+    CorrectorStage delayStage;
+    delayStage.prepare (48000.0, 2);
+
+    std::vector<float> fed (static_cast<std::size_t> (CorrectorStage::blockFrames * 3));
+    for (std::size_t n = 0; n < fed.size(); ++n)
+        fed[n] = 0.001f * static_cast<float> (n + 1);
+
+    // A block is handed over on the call that completes it, and that same call
+    // serves its first frame - so what comes out is the input blockFrames - 1
+    // frames behind, wholesale, across every wrap of the ring.
+    const auto lag = static_cast<std::size_t> (CorrectorStage::blockFrames - 1);
+    auto worstDelayError = 0.0f;
+
+    for (std::size_t n = 0; n < fed.size(); ++n)
+    {
+        frame = { fed[n], -fed[n] };
+        delayStage.delayFrame (frame.data(), 2);
+
+        const auto expected = n < lag ? 0.0f : fed[n - lag];
+        worstDelayError = std::max (worstDelayError, std::abs (frame[0] - expected));
+    }
+
+    check (worstDelayError < 1.0e-6f,
+           "the delay's output is its input one block behind, aligned across every wrap");
+
+    // One channel in: the second sample of the caller's own frame is not the
+    // stage's to write, and the stereo channel that was absent does not come back
+    // as the block it held before the layout changed.
+    frame = { 0.5f, 987.0f };
+    delayStage.delayFrame (frame.data(), 1);
+    check (frame[1] == 987.0f, "a mono call leaves the caller's second sample untouched");
+
+    frame = { 0.5f, -123.0f };
+    delayStage.delayFrame (frame.data(), 2);
+    check (frame[1] == 0.0f,
+           "the channel that was absent returns as silence, not as its stale block");
+}
+#endif
+
 void testCorrectorUsesBlockAlignedRatio()
 {
     std::printf ("\nthe corrector captures the ratio belonging to its input block\n");
@@ -685,45 +757,7 @@ void testCorrectorUsesBlockAlignedRatio()
                "mid-block mono transition discards stale stereo output");
     }
 
-    // The bypassed path's delay: one block of lookahead, and the channels a caller
-    // does NOT supply stay the caller's. A stage of its own, because the one above
-    // runs a single active channel and can show neither half of that claim.
-    CorrectorStage delayStage;
-    delayStage.prepare (48000.0, 2);
-
-    std::vector<float> fed (static_cast<std::size_t> (CorrectorStage::blockFrames * 3));
-    for (std::size_t n = 0; n < fed.size(); ++n)
-        fed[n] = 0.001f * static_cast<float> (n + 1);
-
-    // A block is handed over on the call that completes it, and that same call
-    // serves its first frame - so what comes out is the input blockFrames - 1
-    // frames behind, wholesale, across every wrap of the ring.
-    const auto lag = static_cast<std::size_t> (CorrectorStage::blockFrames - 1);
-    auto worstDelayError = 0.0f;
-
-    for (std::size_t n = 0; n < fed.size(); ++n)
-    {
-        frame = { fed[n], -fed[n] };
-        delayStage.delayFrame (frame.data(), 2);
-
-        const auto expected = n < lag ? 0.0f : fed[n - lag];
-        worstDelayError = std::max (worstDelayError, std::abs (frame[0] - expected));
-    }
-
-    check (worstDelayError < 1.0e-6f,
-           "the delay's output is its input one block behind, aligned across every wrap");
-
-    // One channel in: the second sample of the caller's own frame is not the
-    // stage's to write, and the stereo channel that was absent does not come back
-    // as the block it held before the layout changed.
-    frame = { 0.5f, 987.0f };
-    delayStage.delayFrame (frame.data(), 1);
-    check (frame[1] == 987.0f, "a mono call leaves the caller's second sample untouched");
-
-    frame = { 0.5f, -123.0f };
-    delayStage.delayFrame (frame.data(), 2);
-    check (frame[1] == 0.0f,
-           "the channel that was absent returns as silence, not as its stale block");
+    checkCorrectorBypassDelay();
 #endif
 }
 
@@ -898,7 +932,11 @@ void printDiagnostics()
 //  pull rather than the zone, the grip never exceeds RANGE, and OCTAVE moves the
 //  corrected note without moving the zone.
 // =============================================================================
-void testCorrectionDeadZone()
+// =============================================================================
+//  The grip and the octave: RANGE clamps the pull, OCTAVE transposes what is
+//  left of it, and the two compose. Split from the dead-zone scenarios above so
+//  each half reads as the one claim it checks.
+void checkCorrectionGripAndOctave()
 {
     using j37dsp::PitchCorrectionRule;
 
@@ -908,78 +946,6 @@ void testCorrectionDeadZone()
     };
 
     constexpr float target = 440.0f;
-
-    check (PitchCorrectionRule::deadZoneCents == 10.0f,
-           "the dead zone is the documented +-10 cents");
-    const auto invalid = std::numeric_limits<float>::quiet_NaN();
-    const auto infinite = std::numeric_limits<float>::infinity();
-    check (PitchCorrectionRule::cents (invalid, target) == 0.0f
-           && PitchCorrectionRule::cents (target, infinite) == 0.0f
-           && PitchCorrectionRule::ratio (invalid, target, 1.0f) == 1.0f
-           && PitchCorrectionRule::ratio (target, infinite, 1.0f) == 1.0f,
-           "non-finite pitch inputs produce neutral correction");
-
-    // --- inside the zone: no correction at all ------------------------------
-    for (const auto cents : { 0.0, 3.0, -3.0, 9.9, -9.9, 10.0, -10.0 })
-    {
-        const auto detected = atCents (cents);
-        check (PitchCorrectionRule::ratio (detected, target, 1.0f) == 1.0f,
-               "  " + std::to_string (cents) + " cents is left alone (ratio exactly 1)");
-    }
-
-    constexpr double boundarySlack = 1.0e-3;
-    for (const auto sign : { -1.0, 1.0 })
-    {
-        const auto withinSlack = atCents (sign * (10.0 + boundarySlack * 0.5));
-        const auto beyondSlack = atCents (sign * (10.0 + boundarySlack * 2.0));
-
-        check (PitchCorrectionRule::inDeadZone (withinSlack, target)
-               && PitchCorrectionRule::ratio (withinSlack, target, 1.0f) == 1.0f,
-               "a reading within tolerance stays in the dead zone on both sides");
-        check (! PitchCorrectionRule::inDeadZone (beyondSlack, target)
-               && PitchCorrectionRule::ratio (beyondSlack, target, 1.0f) != 1.0f,
-               "a reading beyond tolerance is corrected on both sides");
-    }    check (PitchCorrectionRule::inDeadZone (atCents (10.0), target)
-           && ! PitchCorrectionRule::inDeadZone (atCents (10.5), target),
-           "the boundary itself is inside the zone and half a cent past it is not");
-
-    // --- TOLERANCE is the caller's dead zone, not a fixed constant -----------
-    check (PitchCorrectionRule::inDeadZone (atCents (24.0), target, 25.0f)
-           && ! PitchCorrectionRule::inDeadZone (atCents (26.0), target, 25.0f),
-           "a 25 cent tolerance leaves 24 cents alone and corrects 26");
-    check (PitchCorrectionRule::ratio (atCents (24.0), target, 1.0f, 25.0f) == 1.0f
-           && PitchCorrectionRule::ratio (atCents (30.0), target, 1.0f, 25.0f) != 1.0f,
-           "and the ratio follows that tolerance rather than the documented default");
-
-    // --- outside it: the interval the reading asked for ---------------------
-    {
-        const auto detected = atCents (-10.5);            // a hair flat
-        const auto expected = std::pow (2.0, 10.5 / 1200.0);
-        const auto ratio = PitchCorrectionRule::ratio (detected, target, 1.0f);
-
-        check (ratio > 1.0f && std::abs (ratio - static_cast<float> (expected)) < 2.0e-4f,
-               "10.5 cents flat is pulled up by the interval it is off by");
-    }
-    {
-        const auto detected = atCents (-37.0);            // a third of a semitone flat
-        const auto expected = std::pow (2.0, 37.0 / 1200.0);
-        const auto ratio = PitchCorrectionRule::ratio (detected, target, 1.0f);
-
-        check (std::abs (ratio - static_cast<float> (expected)) < 2.0e-4f,
-               "and a third of a semitone is pulled the whole way at full amount");
-    }
-
-    // --- TUNE AMOUNT scales the PULL, not the zone --------------------------
-    {
-        const auto detected = atCents (-50.0);
-        const auto full = PitchCorrectionRule::ratio (detected, target, 1.0f);
-        const auto half = PitchCorrectionRule::ratio (detected, target, 0.5f);
-        const auto none = PitchCorrectionRule::ratio (detected, target, 0.0f);
-
-        check (std::abs (half - (1.0f + (full - 1.0f) * 0.5f)) < 2.0e-5f,
-               "half amount is half the pull on a note outside the zone");
-        check (none == 1.0f, "and zero amount is no pull at all");
-    }
 
     // --- RANGE is the grip: one semitone by default, twelve at most --------
     {
@@ -1088,6 +1054,93 @@ void testCorrectionDeadZone()
                                                      1) - 1.5f) < 1.0e-6f,
                "half amount is half the octave in ratio space");
     }
+}
+
+void testCorrectionDeadZone()
+{
+    using j37dsp::PitchCorrectionRule;
+
+    const auto atCents = [] (double cents)
+    {
+        return static_cast<float> (440.0 * std::pow (2.0, cents / 1200.0));
+    };
+
+    constexpr float target = 440.0f;
+
+    check (PitchCorrectionRule::deadZoneCents == 10.0f,
+           "the dead zone is the documented +-10 cents");
+    const auto invalid = std::numeric_limits<float>::quiet_NaN();
+    const auto infinite = std::numeric_limits<float>::infinity();
+    check (PitchCorrectionRule::cents (invalid, target) == 0.0f
+           && PitchCorrectionRule::cents (target, infinite) == 0.0f
+           && PitchCorrectionRule::ratio (invalid, target, 1.0f) == 1.0f
+           && PitchCorrectionRule::ratio (target, infinite, 1.0f) == 1.0f,
+           "non-finite pitch inputs produce neutral correction");
+
+    // --- inside the zone: no correction at all ------------------------------
+    for (const auto cents : { 0.0, 3.0, -3.0, 9.9, -9.9, 10.0, -10.0 })
+    {
+        const auto detected = atCents (cents);
+        check (PitchCorrectionRule::ratio (detected, target, 1.0f) == 1.0f,
+               "  " + std::to_string (cents) + " cents is left alone (ratio exactly 1)");
+    }
+
+    constexpr double boundarySlack = 1.0e-3;
+    for (const auto sign : { -1.0, 1.0 })
+    {
+        const auto withinSlack = atCents (sign * (10.0 + boundarySlack * 0.5));
+        const auto beyondSlack = atCents (sign * (10.0 + boundarySlack * 2.0));
+
+        check (PitchCorrectionRule::inDeadZone (withinSlack, target)
+               && PitchCorrectionRule::ratio (withinSlack, target, 1.0f) == 1.0f,
+               "a reading within tolerance stays in the dead zone on both sides");
+        check (! PitchCorrectionRule::inDeadZone (beyondSlack, target)
+               && PitchCorrectionRule::ratio (beyondSlack, target, 1.0f) != 1.0f,
+               "a reading beyond tolerance is corrected on both sides");
+    }    check (PitchCorrectionRule::inDeadZone (atCents (10.0), target)
+           && ! PitchCorrectionRule::inDeadZone (atCents (10.5), target),
+           "the boundary itself is inside the zone and half a cent past it is not");
+
+    // --- TOLERANCE is the caller's dead zone, not a fixed constant -----------
+    check (PitchCorrectionRule::inDeadZone (atCents (24.0), target, 25.0f)
+           && ! PitchCorrectionRule::inDeadZone (atCents (26.0), target, 25.0f),
+           "a 25 cent tolerance leaves 24 cents alone and corrects 26");
+    check (PitchCorrectionRule::ratio (atCents (24.0), target, 1.0f, 25.0f) == 1.0f
+           && PitchCorrectionRule::ratio (atCents (30.0), target, 1.0f, 25.0f) != 1.0f,
+           "and the ratio follows that tolerance rather than the documented default");
+
+    // --- outside it: the interval the reading asked for ---------------------
+    {
+        const auto detected = atCents (-10.5);            // a hair flat
+        const auto expected = std::pow (2.0, 10.5 / 1200.0);
+        const auto ratio = PitchCorrectionRule::ratio (detected, target, 1.0f);
+
+        check (ratio > 1.0f && std::abs (ratio - static_cast<float> (expected)) < 2.0e-4f,
+               "10.5 cents flat is pulled up by the interval it is off by");
+    }
+    {
+        const auto detected = atCents (-37.0);            // a third of a semitone flat
+        const auto expected = std::pow (2.0, 37.0 / 1200.0);
+        const auto ratio = PitchCorrectionRule::ratio (detected, target, 1.0f);
+
+        check (std::abs (ratio - static_cast<float> (expected)) < 2.0e-4f,
+               "and a third of a semitone is pulled the whole way at full amount");
+    }
+
+    // --- TUNE AMOUNT scales the PULL, not the zone --------------------------
+    {
+        const auto detected = atCents (-50.0);
+        const auto full = PitchCorrectionRule::ratio (detected, target, 1.0f);
+        const auto half = PitchCorrectionRule::ratio (detected, target, 0.5f);
+        const auto none = PitchCorrectionRule::ratio (detected, target, 0.0f);
+
+        check (std::abs (half - (1.0f + (full - 1.0f) * 0.5f)) < 2.0e-5f,
+               "half amount is half the pull on a note outside the zone");
+        check (none == 1.0f, "and zero amount is no pull at all");
+    }
+
+    checkCorrectionGripAndOctave();
+
 
     // --- nonsense in, unity out --------------------------------------------
     check (PitchCorrectionRule::ratio (0.0f, target, 1.0f) == 1.0f
@@ -1102,6 +1155,7 @@ int main()
 
     testTrackerFollowsNotes();
     testTrackerIsRateIndependent();
+    testTrackerResolvesTheTopOfItsRange();
     testTrackerHoldsTheOctave();
     testTrackerRejectsNoise();
     testTrackerFollowsThroughNoise();
