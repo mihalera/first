@@ -541,7 +541,6 @@ void writeCabIrWav (const char* path)
     constexpr int irFrames = 4800;
     std::vector<std::int16_t> ir (static_cast<std::size_t> (irFrames), 0);
     std::uint32_t state = 0x1234567u;
-    double energyScale = 0.0;
 
     for (int i = 0; i < irFrames; ++i)
     {
@@ -549,7 +548,6 @@ void writeCabIrWav (const char* path)
         const auto noise = static_cast<double> ((state >> 9) & 0xFFFFu) / 32767.5 - 1.0;
         const auto envelope = std::exp (-static_cast<double> (i) / 900.0);
         ir[static_cast<std::size_t> (i)] = static_cast<std::int16_t> (noise * envelope * 12000.0);
-        energyScale += 1.0;
     }
 
     std::ofstream f (path, std::ios::binary);
@@ -2176,7 +2174,7 @@ static const Row table[] = {
                     // The decode is JUCE's background job: the second tap in
                     // 1200..2400 only appears once the IR is installed, so this waits
                     // for the slot instead of racing it.
-                    for (int attempt = 0; attempt < 64; ++attempt)
+                    for (int irAttempt = 0; irAttempt < 64; ++irAttempt)
                     {
                         const auto noise = whiteNoise (framesPerSecond, 0.05f, 11u);
                         levelEngine.run (noise, noise);
@@ -2187,13 +2185,13 @@ static const Row table[] = {
 
                         const auto tone = sine (1000.0, framesPerSecond, 0.05f);
                         levelEngine.set ("ir_mix", 0.0f);
-                        const auto dry = levelEngine.run (tone, tone);
+                        const auto dryTone = levelEngine.run (tone, tone);
                         levelEngine.set ("ir_mix", 100.0f);
-                        const auto wet = levelEngine.run (tone, tone);
+                        const auto wetTone = levelEngine.run (tone, tone);
 
                         const auto from = framesPerSecond / 2;
-                        const auto dryRms = rmsRange (dry.left, from, framesPerSecond);
-                        const auto wetRms = rmsRange (wet.left, from, framesPerSecond);
+                        const auto dryRms = rmsRange (dryTone.left, from, framesPerSecond);
+                        const auto wetRms = rmsRange (wetTone.left, from, framesPerSecond);
                         return 20.0 * std::log10 (std::max (wetRms, 1.0e-12)
                                                   / std::max (dryRms, 1.0e-12));
                     }
