@@ -297,10 +297,10 @@
     "language": "language=.cpp"
   },
   "Source/DSP/IrStage.h": {
-    "mtime": 1793533184.5545382,
-    "seen": 1794648118.5707452,
-    "ast_hash": "7f4edfc9d868900e0a2333f0c189f0ea",
-    "semantic_hash": "7f4edfc9d868900e0a2333f0c189f0ea",
+    "mtime": 1796563264.9146116,
+    "seen": 1796563299.5980096,
+    "ast_hash": "3fb9834963eb6510db78ea25774fcfa2",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/DSP/J37Math.h": {
@@ -1042,9 +1042,9 @@
     "language": "language=.cpp"
   },
   "Source/PluginProcessor.cpp": {
-    "mtime": 1795685383.6055741,
-    "seen": 1795688946.6438465,
-    "ast_hash": "3b3702673acacffb9fef6964f9bef4b4",
+    "mtime": 1796563264.9156096,
+    "seen": 1796563299.5987585,
+    "ast_hash": "65319427c69f0c4009443fb8f9fa41bf",
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
@@ -1521,9 +1521,9 @@
     "semantic_hash": "1e29e1b3a9327c96c9e1fbd1a6aa8716"
   },
   "tests/dsp/check_headers_juce.sh": {
-    "mtime": 1794935105.0163562,
-    "seen": 1794936264.648359,
-    "ast_hash": "afd4f727494b11bfa8f95de9384793e3",
+    "mtime": 1796563264.9166117,
+    "seen": 1796563299.5993054,
+    "ast_hash": "54daaf043f376c12ef3df06aec9b6960",
     "semantic_hash": ""
   },
   "tests/dsp/extract.py": {
@@ -2941,9 +2941,9 @@
     "semantic_hash": ""
   },
   "tests/parameter_audio.cpp": {
-    "mtime": 1795685101.0757966,
-    "seen": 1795688946.6447155,
-    "ast_hash": "eafb7a29749087042543ec20a868716e",
+    "mtime": 1796563264.9176095,
+    "seen": 1796563299.5996008,
+    "ast_hash": "311cd2178139c2b2aa307548aa9e808d",
     "semantic_hash": ""
   },
   "tests/parameters/check_mix_wiring.py": {
@@ -2965,8 +2965,8 @@
     "semantic_hash": ""
   },
   "tests/CMakeLists.txt": {
-    "mtime": 1795377004.7674665,
-    "seen": 1795378064.7133057,
+    "mtime": 1796560747.504346,
+    "seen": 1796563299.6014016,
     "ast_hash": "b6c7c6c01483cc6be66a7d786f4aa9d1",
     "semantic_hash": ""
   },
