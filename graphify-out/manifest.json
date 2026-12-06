@@ -1042,15 +1042,15 @@
     "language": "language=.cpp"
   },
   "Source/PluginProcessor.cpp": {
-    "mtime": 1796563264.9156096,
-    "seen": 1796563299.5987585,
-    "ast_hash": "65319427c69f0c4009443fb8f9fa41bf",
+    "mtime": 1796576977.481934,
+    "seen": 1796578605.1901143,
+    "ast_hash": "00b24240a9e45ca4d0faf72b69a9c51f",
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
-    "mtime": 1795684667.0184379,
-    "seen": 1795688946.6438534,
-    "ast_hash": "dd77e903002e8f75566986380d83556b",
+    "mtime": 1796576977.4809337,
+    "seen": 1796578605.1901207,
+    "ast_hash": "a08784c188aee119ff0bcf9c90c705b0",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -1278,9 +1278,9 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1796393629.0830982,
-    "seen": 1796396465.966665,
-    "ast_hash": "718ef8f01d70a8f7675efd125c86cb37",
+    "mtime": 1796576977.4844491,
+    "seen": 1796578605.1903632,
+    "ast_hash": "378996926edd541c4d92a8d73fd935fd",
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
@@ -1789,15 +1789,15 @@
     "language": "language=.cpp"
   },
   "tests/pitch/extract.py": {
-    "mtime": 1792836337.6040874,
-    "seen": 1794648118.5985765,
-    "ast_hash": "de9c6dee8fac6b9f5eec950b261ac367",
-    "semantic_hash": "de9c6dee8fac6b9f5eec950b261ac367"
+    "mtime": 1796577284.4072704,
+    "seen": 1796578605.1910005,
+    "ast_hash": "b8877557fd7499a6e3281e77a2c84869",
+    "semantic_hash": ""
   },
   "tests/pitch/pitch_test.cpp": {
-    "mtime": 1796491434.7398968,
-    "seen": 1796495863.3246653,
-    "ast_hash": "5930c4a96a00d9f73e9c98655a329ba3",
+    "mtime": 1796577355.3671565,
+    "seen": 1796578605.1910064,
+    "ast_hash": "f363c8ac4661e996ba2a7e60a64b3d5a",
     "semantic_hash": ""
   },
   "tests/pitch/run.sh": {
@@ -2719,9 +2719,9 @@
     "semantic_hash": ""
   },
   "docs/architecture.md": {
-    "mtime": 1795366551.6102018,
-    "seen": 1795375070.2904546,
-    "ast_hash": "0730b32e09ed22b758e34657c7ed7a69",
+    "mtime": 1796577508.3709736,
+    "seen": 1796578605.192576,
+    "ast_hash": "115e06df75bf00d797f049500b6afeeb",
     "semantic_hash": ""
   },
   "docs/asset-plan.md": {
@@ -2791,15 +2791,15 @@
     "semantic_hash": ""
   },
   "docs/signal-path.md": {
-    "mtime": 1795350931.2012148,
-    "seen": 1795359787.928555,
-    "ast_hash": "3968a4dfde7a273b72ddae0fa2eb0183",
+    "mtime": 1796577508.3699365,
+    "seen": 1796578605.1926503,
+    "ast_hash": "a211e94a38705e60feca14634eb093a8",
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1796398291.4854884,
-    "seen": 1796400827.9631402,
-    "ast_hash": "ff80fea6a25db8a6dae1dee6e9836591",
+    "mtime": 1796577508.371977,
+    "seen": 1796578605.1926749,
+    "ast_hash": "35237159b69e202b9519a1a060bcdf3d",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -2965,9 +2965,9 @@
     "semantic_hash": ""
   },
   "tests/CMakeLists.txt": {
-    "mtime": 1796560747.504346,
-    "seen": 1796563299.6014016,
-    "ast_hash": "b6c7c6c01483cc6be66a7d786f4aa9d1",
+    "mtime": 1796577416.0414872,
+    "seen": 1796578605.192669,
+    "ast_hash": "5c6f0dc07b803bf7bd46bb81a3be6289",
     "semantic_hash": ""
   },
   "tests/IR.wav": {
@@ -3954,5 +3954,12 @@
     "seen": 1796412769.6935594,
     "ast_hash": "7407f2d91e918886648c6dcfdb905e82",
     "semantic_hash": ""
+  },
+  "Source/DSP/AutoTuneInputDelay.h": {
+    "mtime": 1796576870.9330695,
+    "seen": 1796578605.1892326,
+    "ast_hash": "f9bd3f80a23ff9585704b1a2757d8106",
+    "semantic_hash": "",
+    "language": "language=.cpp"
   }
 }

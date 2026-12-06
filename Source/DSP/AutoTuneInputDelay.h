@@ -1,0 +1,142 @@
+// =============================================================================
+//  The delay that lines the corrector's audio up with the reading it is
+//  corrected by.
+//
+//  Autotune computes a ratio from a reading of the note and applies that ratio
+//  to the audio arriving NOW. The reading does not describe the audio arriving
+//  now: it describes a window that ended about half a detector window plus half
+//  a refresh interval ago (PitchTracker: 512-frame window, one analysis every
+//  256 frames, at the decimated rate). So the stage corrects the current sample
+//  towards a target measured from a sample tens of milliseconds OLDER, and what
+//  comes out is
+//
+//      out(t) = in(t) + (target - in(t - tau))
+//
+//  which is the input plus its own delayed negative. On a steady note both
+//  terms are constants and the result is right. On a note whose pitch MOVES -
+//  vibrato, a trill, a fast slide - the two terms disagree by the motion across
+//  tau, and the disagreement is heard as the movement being AMPLIFIED: a +-30
+//  cent vibrato at 5.5 Hz came out 94 cents peak to peak through the shipping
+//  plugin (measured through processBlock, see tests/pitch).
+//
+//  The fix is not a filter. It is to apply the ratio to the audio the reading
+//  was taken from: delay the frame by the detector's group delay before the
+//  shifter sees it, so the ratio and the sample it lands on describe the same
+//  instant. Then out(t) = in(t - tau) * target / in(t - tau) = target while the
+//  gate is open, and the vibrato is corrected rather than magnified. Measured
+//  through the same processBlock harness the 5.5 Hz figure falls from 94 to 54
+//  cents peak to peak, and 8 Hz from 102 to 68, with the static note and the
+//  glissando unchanged apart from the delay itself.
+//
+//  The delay is REAL latency and the plugin reports it: a corrector that
+//  silently added 32 ms would put every other track in the session early, which
+//  is a worse defect than the one being fixed. It is reported only while TUNE
+//  AMOUNT is above zero, like the corrector's own lookahead, so a session that
+//  does not use the stage still pays nothing.
+//
+//  The conventions of Source/DSP/ are stated in J37Math.h: this header includes
+//  what it needs and names nothing of JUCE, so a harness can compile it against
+//  a shim with no JUCE on its include path.
+// =============================================================================
+#pragma once
+
+#include "PitchTracker.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+//==============================================================================
+/**
+    A fixed frame delay whose length is the pitch detector's group delay.
+
+    One ring per channel, each exactly `delayFrames + 1` long, so the read and
+    write cursors can never be the same cell. prepare() is the only allocating
+    call; process() is a store, an index and a load.
+*/
+class AutoTuneInputDelay
+{
+public:
+    static constexpr int maxChannels = 2;
+
+    /** The detector's group delay in seconds, for a tracker analysing at
+        `analysisRateHz`.
+
+        Half the analysis window is the delay from the middle of the window to
+        its end; half a refresh interval is the average staleness of a reading
+        held between analyses. Together they are the lag measured on a moving
+        tone, and they are derived from the tracker's own constants rather than
+        written in twice.
+    */
+    static double detectorDelaySeconds (float analysisRateHz) noexcept
+    {
+        if (! (analysisRateHz > 0.0f))
+            return 0.0;
+
+        const auto window = static_cast<double> (PitchTracker::analysisSize);
+        const auto refresh = static_cast<double> (PitchTracker::maxTau);
+        return 0.5 * (window + refresh) / static_cast<double> (analysisRateHz);
+    }
+
+    /** Prepares the rings for a rate and a channel count. Allocates - so this is
+        a prepareToPlay call, never an audio-thread one. */
+    void prepare (double sampleRate, int channels, double delaySeconds)
+    {
+        const auto rate = sampleRate > 1.0 ? sampleRate : 48000.0;
+        activeChannels = std::max (1, std::min (maxChannels, channels));
+        delayFrames = std::max (1, static_cast<int> (
+                                       std::lround (std::max (0.0, delaySeconds) * rate)));
+
+        for (auto& ring : rings)
+            ring.assign (static_cast<std::size_t> (delayFrames) + 1, 0.0f);
+
+        write.fill (0);
+    }
+
+    void reset() noexcept
+    {
+        for (auto& ring : rings)
+            std::fill (ring.begin(), ring.end(), 0.0f);
+
+        write.fill (0);
+    }
+
+    bool isPrepared() const noexcept { return delayFrames > 0; }
+
+    /** The delay in frames of the rate this was prepared at. The plugin adds it
+        to the latency it reports while the stage is engaged. */
+    int frames() const noexcept { return delayFrames; }
+
+    /** One frame in, the same frame `frames()` earlier out. A channel outside the
+        prepared set passes through untouched, so a caller that hands a mono frame
+        to a prepared stereo delay does not read a stale second ring. */
+    float process (int channel, float input) noexcept
+    {
+        if (delayFrames <= 0 || channel < 0 || channel >= activeChannels)
+            return input;
+
+        const auto index = static_cast<std::size_t> (channel);
+        auto& ring = rings[index];
+        const auto size = static_cast<int> (ring.size());
+        const auto cursor = write[index];
+
+        ring[static_cast<std::size_t> (cursor)] = std::isfinite (input) ? input : 0.0f;
+
+        auto read = cursor - delayFrames;
+        if (read < 0)
+            read += size;
+
+        const auto delayed = ring[static_cast<std::size_t> (read)];
+
+        write[index] = (cursor + 1) % size;
+        return delayed;
+    }
+
+private:
+    std::array<std::vector<float>, maxChannels> rings;
+    std::array<int, maxChannels> write { 0, 0 };
+    int activeChannels = 1;
+    int delayFrames = 0;
+};
