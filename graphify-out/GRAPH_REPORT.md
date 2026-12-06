@@ -1,17 +1,17 @@
 # Graph Report - first  (2026-12-06)
 
 ## Corpus Check
-- 413 files · ~1,079,635 words
+- 413 files · ~1,080,310 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 54 file(s) not represented in the graph (top: .toml 22, (none) 9, .cmake 8)
 
 ## Summary
-- 7728 nodes · 14751 edges · 510 communities (261 shown, 249 thin omitted)
+- 7730 nodes · 14753 edges · 499 communities (254 shown, 245 thin omitted)
 - Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 1039 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4c0ee7ea`
+- Built from commit: `c8e840da`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -34,17 +34,16 @@
 - VinylStage
 - ChainReplica
 - PluginEditor.h
-- cmath
 - TransportRig
 - initGlobalBar
-- HarmonicAnalyser
+- .prepareToPlay
 - ValueTree
 - SafetyLimiter
 - D3D12Renderer
 - ProcessorPresets.cpp
 - SaturationCore
 - NativeRenderer
-- J37LookAndFeel.cpp
+- Component
 - DattorroRoom
 - SokolRenderer
 - CorrectorStage
@@ -76,13 +75,13 @@
 - .prepare
 - SubharmonicGenerator
 - os
-- cstdio
+- NamCoreRegistration.cpp
 - Osc.h
 - json
 - DeckBands
 - UiSoundEngine.cpp
 - showToast
-- .getWidth
+- SceneMesh
 - .claude/skills/real-sound/scripts/mux.mjs
 - FirstAudioProcessor
 - ShutdownWatchdog.h
@@ -105,12 +104,12 @@
 - reverb_test.cpp
 - sys
 - BlockRateCoefficients
-- WaveWriter
+- noise_loader_test.cpp
 - NeuralStage.h
 - argparse
 - TapeCondition
 - ModalVoice
-- addQuad
+- Point
 - onAnnotDown
 - build-cpp23.yml
 - Sheet
@@ -126,18 +125,19 @@
 - .prepareToPlay
 - PhoneLayout.h
 - TipDwell
+- vector
 - SpectralGate
 - HelpSheet
 - jobs
-- PanelAssets.h
+- Slot
 - Phaser
 - stage_test.cpp
 - FirstAudioProcessor
 - IrStage
 - SceneDraw
-- ShutdownWatchdog
+- transient_shaper_test.cpp
 - SpectrumAnalyser.h
-- SceneModelError
+- SceneModelFormat.h
 - steps
 - name
 - GlueOperatingPoints
@@ -151,7 +151,7 @@
 - renovate.json
 - Orb
 - LoudnessMeter
-- EditorPreferences.h
+- testRepitchBendsByThePlatter
 - Vocoder
 - steps
 - FsUniforms
@@ -164,7 +164,7 @@
 - CpuRenderer
 - delay_time_test.cpp
 - RepitchStage
-- vector
+- SceneModelHeader
 - loudness_oracle_test.cpp
 - FxStutter
 - VulkanSceneUniforms
@@ -173,11 +173,11 @@
 - Overdrive
 - Mesh
 - build.yml
-- RenderBackend.h
+- EditorPreferences.h
 - TapeSceneFrame.cpp
-- SaturationCore.h
+- ModelTypeList.h
 - FirstAudioProcessor
-- string
+- MixBar
 - check_compiler_warnings.py
 - RangedAudioParameter
 - ShutdownWatchdog.cpp
@@ -192,7 +192,7 @@
 - measureToneAmplitude
 - ChainSettings
 - rate_test.cpp
-- .prepareToPlay
+- SampleSmoother
 - settings.json
 - ControlGeometry
 - with
@@ -206,36 +206,32 @@
 - MeshBinding
 - main
 - .process
-- var
+- lofi_stereo_test.cpp
 - AutoTuneInputDelay
 - build-linux-debug
 - AmpVoicing
 - DeckDust.h
-- TapeScene::newOpenGLContextCreated
+- TrailPoint
 - Drive
 - updates
 - SafeFileChooser
 - .processFrame
 - transistorBiasSettle
-- equaliser_test.cpp
 - dsp/shim.h
 - OscRingMetrics.h
 - ControlPlacement
 - LiveSelector
 - Config
-- FileDropButton
 - bench.cpp
 - parameters/run.sh
 - TapeVoicing
 - live-browser-ignores.js
 - mix_crossfader_test.cpp
 - Java_com_mcsmes_mibox_Diag_setLogPath
-- NoiseDecodeOutcome
 - check_assets.py
 - NoiseDecodeOutcome
 - PluginEditor.cpp
 - ScaleDegrees.h
-- Mesh
 - ModeState
 - Rect
 - line
@@ -244,7 +240,6 @@
 - check_editor_juce.sh
 - interface
 - deck_dust_test.cpp
-- audioReport
 - Expect
 - .clear
 - check_translations.py
@@ -252,9 +247,8 @@
 - chip_captions.cpp
 - interface
 - manifest.json
-- cstdio
+- simd_tanh_test.cpp
 - StereoWidth.h
-- TapeScene::uniformRevision
 - harness.sh
 - InputStage
 - array
@@ -290,28 +284,24 @@
 - build-windows-arm64
 - dsp-tests
 - MeterRun
-- .wetAt
 - check_shaders.py
 - delay_feedback_test.cpp
 - ModelSlot
 - models/manifest.json
 - .process
-- ThreadSlot
-- TrackBleed.h
+- track_bleed_test.cpp
 - Argument
 - Coverage
 - KnobMetrics
 - AutoGainCompensator
 - Band
-- VirtualViewport
 - render.sh
-- Sample
 - RateCrusher
 - DeckRect
 - checkGateTracksTheAmounts
 - Rect
 - ModulationDepths
-- checkCache
+- UniformCache
 - TapeTransportFrame
 - Crossings
 - scene_models/run.sh
@@ -350,7 +340,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (510 total, 249 thin omitted)
+## Communities (499 total, 245 thin omitted)
 
 ### Community 0 - "FirstAudioProcessor"
 Cohesion: 0.00
@@ -374,7 +364,7 @@ Nodes (75): abortSvelteComponentInjection(), applySavedSessionMeta(), checkpoint
 
 ### Community 5 - "ProcessorSignalPath.cpp"
 Cohesion: 0.05
-Nodes (35): BlockContext, channels, sampleRate, samples, OversamplingFactor, off, x2, x4 (+27 more)
+Nodes (36): BlockContext, channels, sampleRate, samples, OversamplingFactor, off, x2, x4 (+28 more)
 
 ### Community 6 - "VulkanRenderer"
 Cohesion: 0.03
@@ -382,23 +372,23 @@ Nodes (50): VulkanRenderer, acquiredSemaphorePending, activeImage, activeSlot, c
 
 ### Community 7 - "TapeScene"
 Cohesion: 0.03
-Nodes (44): TapeScene, attachAttemptsLeft, backgroundColour, bankBody, bankDrive, bankGlow, bankInteractiveIndex, bankKey (+36 more)
+Nodes (75): ControlPlacement, isKey, x, ControlTable, addBox(), addDisc(), addKnurl(), addQuad() (+67 more)
 
 ### Community 8 - "layout_test.cpp"
 Cohesion: 0.05
-Nodes (56): computeKnobMetrics(), ActiveTabStub, controls, count, buildPage(), Built, areaHeight, cells (+48 more)
+Nodes (57): computeKnobMetrics(), ActiveTabStub, controls, count, buildPage(), Built, areaHeight, cells (+49 more)
 
 ### Community 9 - "el"
 Cohesion: 0.07
 Nodes (61): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+53 more)
 
 ### Community 10 - "EditorSetup.cpp"
-Cohesion: 0.05
-Nodes (37): FirstAudioProcessorEditor::rebuildPanelTextureLayers(), configureControlSlider(), FirstAudioProcessorEditor::applyUiScaleToLabels(), FirstAudioProcessorEditor::createDecorativePhysics(), FirstAudioProcessorEditor::setUpControlStrip(), FirstAudioProcessorEditor::setUpDelayRow(), FirstAudioProcessorEditor::setUpEqCornerSwitches(), FirstAudioProcessorEditor::setUpInlineLists() (+29 more)
+Cohesion: 0.04
+Nodes (42): FirstAudioProcessorEditor::rebuildPanelTextureLayers(), configureControlSlider(), FirstAudioProcessorEditor::applyUiScaleToLabels(), FirstAudioProcessorEditor::createDecorativePhysics(), FirstAudioProcessorEditor::setUpControlStrip(), FirstAudioProcessorEditor::setUpDelayRow(), FirstAudioProcessorEditor::setUpInlineLists(), FirstAudioProcessorEditor::setUpLanguageAndTuning() (+34 more)
 
 ### Community 11 - "pitch_test.cpp"
 Cohesion: 0.06
-Nodes (60): cents(), check(), checkCorrectionGripAndOctave(), checkCorrectorBypassDelay(), CorrectorRender, latency, output, dominantFrequency() (+52 more)
+Nodes (62): cents(), check(), checkCorrectionGripAndOctave(), checkCorrectorBypassDelay(), CorrectorRender, latency, output, dominantFrequency() (+54 more)
 
 ### Community 12 - "modern-screenshot.umd.js"
 Cohesion: 0.09
@@ -421,12 +411,8 @@ Cohesion: 0.04
 Nodes (54): ChainReplica, biasAmount, dcBlockR, dcX, dcY, driveAmount, finalOutputGain, generator (+46 more)
 
 ### Community 17 - "PluginEditor.h"
-Cohesion: 0.05
-Nodes (40): FirstAudioProcessorEditor::setUpModeSwitches(), FirstAudioProcessorEditor::refreshModeButtonCaption(), AsyncFileChooser, active, chooser, EditorLayout, controls, deck (+32 more)
-
-### Community 18 - "cmath"
-Cohesion: 0.06
-Nodes (4): curve(), levelToY(), main(), sameFrame()
+Cohesion: 0.04
+Nodes (43): FirstAudioProcessorEditor::CompressorMeter::CompressorMeter(), FirstAudioProcessorEditor::LevelMeter::LevelMeter(), available(), BackgroundChoice, materialIndex, name, symbol, backgroundChoiceFor() (+35 more)
 
 ### Community 19 - "TransportRig"
 Cohesion: 0.07
@@ -436,13 +422,13 @@ Nodes (26): State, play, start, stop, TransportRig, advancedToPlay, armedForHost
 Cohesion: 0.07
 Nodes (48): agentStatusText(), barPaletteForTheme(), brandMarkSvg(), buildDesignHeader(), buildParamsPanel(), cursorForInsertAxis(), designPanelCss(), detectPageTheme() (+40 more)
 
-### Community 21 - "HarmonicAnalyser"
-Cohesion: 0.10
-Nodes (13): HarmonicAnalyser, evenRatio, fundamentalLevel, lastMagnitude, oddRatio, previous1, previous2, previousPositive (+5 more)
+### Community 21 - ".prepareToPlay"
+Cohesion: 0.05
+Nodes (23): GlueCompressor, Coefficients, attack, release, slow, envelope, slowEnvelope, HarmonicAnalyser (+15 more)
 
 ### Community 22 - "ValueTree"
-Cohesion: 0.12
-Nodes (8): main(), ValueTree::ValueTree(), escape(), ValueTree, writeTree(), XmlElement, name, payload
+Cohesion: 0.08
+Nodes (19): main(), ValueTree::ValueTree(), ValueTreeData, depthOf(), escape(), Reader, position, text (+11 more)
 
 ### Community 23 - "SafetyLimiter"
 Cohesion: 0.13
@@ -464,17 +450,17 @@ Nodes (48): SaturationCore, ampBiasAmount, digitalCorner, digitalDepth, digitalH
 Cohesion: 0.10
 Nodes (8): submitSceneFrame(), createBgfxRenderer(), createNativeRenderer(), createD3D11Renderer(), createD3D12Renderer(), NativeRenderer, createSokolRenderer(), createVulkanRenderer()
 
-### Community 28 - "J37LookAndFeel.cpp"
+### Community 28 - "Component"
 Cohesion: 0.11
-Nodes (14): comboTextInset(), J37InlineLookAndFeel::drawButtonBackground(), J37InlineLookAndFeel::getComboBoxFont(), J37InlineLookAndFeel::getPopupMenuFont(), J37InlineLookAndFeel::positionComboBoxText(), J37LookAndFeel::drawComboBox(), J37LookAndFeel::drawLabel(), J37LookAndFeel::getComboBoxFont() (+6 more)
+Nodes (13): CompressorMeter, active, activity, caption, darkTheme, displayedDb, lastUpdate, title (+5 more)
 
 ### Community 29 - "DattorroRoom"
 Cohesion: 0.04
-Nodes (39): DattorroRoom, active, controlCoefficient, currentDamping, currentLowCut, currentSize, currentWidth, lastDamping (+31 more)
+Nodes (40): DattorroRoom, active, controlCoefficient, currentDamping, currentLowCut, currentSize, currentWidth, lastDamping (+32 more)
 
 ### Community 30 - "SokolRenderer"
 Cohesion: 0.06
-Nodes (22): reportCapabilities(), reset(), SokolRenderer, appliedPipeline, context, deviceReady, deviceSetupFailed, drawFailure (+14 more)
+Nodes (21): reset(), SokolRenderer, appliedPipeline, context, deviceReady, deviceSetupFailed, drawFailure, failure (+13 more)
 
 ### Community 31 - "CorrectorStage"
 Cohesion: 0.05
@@ -489,7 +475,7 @@ Cohesion: 0.06
 Nodes (32): AntiSpike, detector, filled, historyLeft, historyRight, lastLeft, lastRight, rate (+24 more)
 
 ### Community 35 - "NoiseLoader"
-Cohesion: 0.08
+Cohesion: 0.09
 Nodes (14): NoiseLoader, activePrint, controlLock, engineRate, generation, lastErrorMessage, loadedFileNameText, loadingFlag (+6 more)
 
 ### Community 36 - "TapeBlockState"
@@ -497,12 +483,12 @@ Cohesion: 0.03
 Nodes (76): TapeBlockState, activeChannels, antiPhaseGuardOn, autoGainEnabled, autoTuneStrength, channelData, clippingThisBlock, compensationCoefficient (+68 more)
 
 ### Community 37 - "String"
-Cohesion: 0.05
-Nodes (21): AudioParameterBool, defaultValue, value, AudioParameterChoice, choices, defaultIndex, index, AudioParameterFloatAttributes (+13 more)
+Cohesion: 0.04
+Nodes (33): AudioParameterBool, defaultValue, value, AudioParameterChoice, choices, defaultIndex, index, AudioParameterFloatAttributes (+25 more)
 
 ### Community 38 - "PluginProcessor.cpp"
 Cohesion: 0.05
-Nodes (25): makeBlockRateCoefficients(), onePoleCoefficientHz(), adoptPendingModel(), TransientShaper, appliedGain, fastEnvelope, slowEnvelope, FirstAudioProcessor::acceptsMidi() (+17 more)
+Nodes (25): makeBlockRateCoefficients(), onePoleCoefficientHz(), TransientShaper, appliedGain, fastEnvelope, slowEnvelope, FirstAudioProcessor::acceptsMidi(), FirstAudioProcessor::cacheRawParameterPointers() (+17 more)
 
 ### Community 39 - "FirstAudioProcessor"
 Cohesion: 0.13
@@ -517,8 +503,8 @@ Cohesion: 0.05
 Nodes (24): D3D11Renderer, childWindow, clearColour, constantBuffer, context, depthStencilView, device, failure (+16 more)
 
 ### Community 42 - "Rectangle"
-Cohesion: 0.09
-Nodes (8): checkGuideSheet(), checkHeaderClearances(), J37HeaderRenderProbe, Rectangle, StubLabel, bounds, StubSlider, bounds
+Cohesion: 0.08
+Nodes (13): FirstAudioProcessorEditor::setUpEqCornerSwitches(), checkCompactPhone(), checkGuideSheet(), checkHeaderClearances(), checkMeterRow(), expect(), J37HeaderRenderProbe, TypeCell (+5 more)
 
 ### Community 43 - "Rotary"
 Cohesion: 0.07
@@ -553,16 +539,16 @@ Cohesion: 0.08
 Nodes (46): burstTrain(), channelLag(), check(), correlation(), dbOf(), dcMean(), DiffPeak, level (+38 more)
 
 ### Community 51 - "FirstAudioProcessor::processOneSample"
-Cohesion: 0.06
-Nodes (24): GlueCompressor, Coefficients, attack, release, slow, envelope, slowEnvelope, softClip() (+16 more)
+Cohesion: 0.09
+Nodes (14): softClip(), softKneeReductionDb(), StereoOffsetBuffer, baseLength, baseRate, capacity, length, samples (+6 more)
 
 ### Community 52 - "UiPalette"
-Cohesion: 0.07
-Nodes (40): FirstAudioProcessorEditor::MixBar::paint(), FirstAudioProcessorEditor::paint(), FirstAudioProcessorEditor::toggleHelpSheet(), FirstAudioProcessorEditor::toggleParameterSheet(), FirstAudioProcessorEditor::applyTheme(), J37InlineLookAndFeel::drawButtonText(), J37InlineLookAndFeel::drawComboBox(), J37InlineLookAndFeel::drawToggleButton() (+32 more)
+Cohesion: 0.10
+Nodes (22): drawPanel(), panelFaceTop(), UiPalette, accent, background, border, gaugeFace, gaugeInk (+14 more)
 
 ### Community 53 - "header_render.cpp"
-Cohesion: 0.14
-Nodes (37): badgeBox(), badgeIsAfterLevels(), badgeRow(), captionIsMeasuredFromItsWords(), checkBadge(), checkCompactPhone(), checkMeterRow(), clipCaption() (+29 more)
+Cohesion: 0.20
+Nodes (27): badgeBox(), badgeIsAfterLevels(), badgeRow(), captionIsMeasuredFromItsWords(), checkBadge(), clipCaption(), drawnByBadge(), glyphsFit() (+19 more)
 
 ### Community 54 - "generate_asset_pack.py"
 Cohesion: 0.09
@@ -570,11 +556,11 @@ Nodes (33): add_defs(), atlas_image(), brand_atlas(), category_definitions(), co
 
 ### Community 55 - "J37LookAndFeel"
 Cohesion: 0.04
-Nodes (36): J37LookAndFeel::drawRotarySlider(), J37LookAndFeel::drawToggleButton(), J37LookAndFeel::offsetToTopLevel(), J37LookAndFeel::perspectiveFor(), J37LookAndFeel::setPanelCamera(), ThemeChoice, charcoal, darkMetal (+28 more)
+Nodes (52): FirstAudioProcessorEditor::MixBar::paint(), FirstAudioProcessorEditor::toggleHelpSheet(), comboTextInset(), J37InlineLookAndFeel::drawButtonBackground(), J37InlineLookAndFeel::drawButtonText(), J37InlineLookAndFeel::drawComboBox(), J37InlineLookAndFeel::drawLabel(), J37InlineLookAndFeel::drawToggleButton() (+44 more)
 
 ### Community 56 - "OscRing"
-Cohesion: 0.05
-Nodes (27): OscRing, ball, currentGain, currentSector, darkTheme, impactAge, impactLife, impactX (+19 more)
+Cohesion: 0.06
+Nodes (23): OscRing, ball, currentGain, currentSector, darkTheme, impactAge, impactLife, impactX (+15 more)
 
 ### Community 57 - "state/extract.py"
 Cohesion: 0.18
@@ -605,32 +591,32 @@ Cohesion: 0.11
 Nodes (15): DeckBands, badgeHeight, bottomInset, captionHeight, controlHeight, gap, headingHeight, height (+7 more)
 
 ### Community 66 - "UiSoundEngine.cpp"
-Cohesion: 0.22
-Nodes (3): FirstAudioProcessorEditor::UiSoundEngine::audioDeviceAboutToStart(), FirstAudioProcessorEditor::UiSoundEngine::audioDeviceIOCallbackWithContext(), FirstAudioProcessorEditor::UiSoundEngine::trigger()
+Cohesion: 0.13
+Nodes (8): FirstAudioProcessorEditor::UiSoundEngine::audioDeviceAboutToStart(), FirstAudioProcessorEditor::UiSoundEngine::audioDeviceIOCallbackWithContext(), FirstAudioProcessorEditor::UiSoundEngine::trigger(), hotPathProbeSnapshot(), HotPathProbeStats, activeSamples, lastBlockActive, totalSamples
 
 ### Community 67 - "showToast"
 Cohesion: 0.11
 Nodes (27): abandonForeignSession(), abandonSupersededGo(), applyOriginalAttrsToSvelteAnchor(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), describeMountFailure(), detectDevServerBase(), discardOrphanedSession() (+19 more)
 
-### Community 68 - ".getWidth"
-Cohesion: 0.09
-Nodes (24): FirstAudioProcessorEditor::CompressorMeter::CompressorMeter(), FirstAudioProcessorEditor::CompressorMeter::paint(), FirstAudioProcessorEditor::LevelMeter::LevelMeter(), FirstAudioProcessorEditor::LevelMeter::paint(), FirstAudioProcessorEditor::LevelMeter::preferredHeightForWidth(), FirstAudioProcessorEditor::PresetArtworkBadge::paint(), FirstAudioProcessorEditor::applyRenderBackend(), FirstAudioProcessorEditor::applyUiScale() (+16 more)
+### Community 68 - "SceneMesh"
+Cohesion: 0.30
+Nodes (10): SceneMesh, indices, vertices, decodeSceneModel(), validateTriangles(), decode(), expectRefusal(), main() (+2 more)
 
 ### Community 69 - ".claude/skills/real-sound/scripts/mux.mjs"
 Cohesion: 0.11
 Nodes (13): abr, args, argv, audio, fail(), out, pa, po (+5 more)
 
 ### Community 71 - "FirstAudioProcessor"
-Cohesion: 0.10
+Cohesion: 0.12
 Nodes (11): FirstAudioProcessor, activeSlot, compareDirty, compareSlots, currentPresetName, dirtyBadgeParameters, lastPresetIndex, parameters (+3 more)
 
 ### Community 72 - "ShutdownWatchdog.h"
-Cohesion: 0.15
-Nodes (14): logLock(), TeardownScope, BlockedThread, label, letGo, mutex, released, thread (+6 more)
+Cohesion: 0.07
+Nodes (23): logLock(), ScopedPhase, ShutdownWatchdog, armed, began, finished, fired, limit (+15 more)
 
 ### Community 73 - "ParameterTable.cpp"
-Cohesion: 0.25
-Nodes (26): addAmpVoicingControls(), addColourControls(), addCompressorControls(), addDeckControls(), addDelaySyncControls(), addDiBoxControls(), addEffectsRackControls(), addEqualiserControls() (+18 more)
+Cohesion: 0.11
+Nodes (40): digitalTypeNameList(), pentodeTypeNameList(), transformerTypeNameList(), transistorTypeNameList(), triodeTypeNameList(), valveTypeNameList(), FirstAudioProcessorEditor::setUpDeckSelectors(), addAmpVoicingControls() (+32 more)
 
 ### Community 74 - "PitchShifter"
 Cohesion: 0.12
@@ -653,8 +639,8 @@ Cohesion: 0.13
 Nodes (19): blocks(), bus_comp(), edge_fades(), finish(), gate(), glue(), integrated(), _kw() (+11 more)
 
 ### Community 79 - "NoisePrint"
-Cohesion: 0.20
-Nodes (8): NoisePrint, left, length, right, sampleRate, sourceFrames, sourceRate, resamplePrint()
+Cohesion: 0.16
+Nodes (10): decodeWavMemory(), NoisePrint, left, length, right, sampleRate, sourceFrames, sourceRate (+2 more)
 
 ### Community 80 - "subprocess"
 Cohesion: 0.14
@@ -665,7 +651,7 @@ Cohesion: 0.08
 Nodes (26): Amounts, antiSpike, bitcrusher, chorus, comb, deEsser, dynamicEq, flanger (+18 more)
 
 ### Community 82 - "Surface"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (11): Hit, normalised, slot, ParameterSlot, id, maximum, minimum, path (+3 more)
 
 ### Community 83 - "handleManualEditActivity"
@@ -681,12 +667,12 @@ Cohesion: 0.04
 Nodes (33): fail(), main(), method_body(), cpp_string_array(), main(), png_has_alpha(), png_size(), slot_table() (+25 more)
 
 ### Community 86 - "NeuralStage"
-Cohesion: 0.10
-Nodes (21): NeuralStage, FirstAudioProcessor::clearNeuralModel(), check(), drive(), main(), readFixture(), buildAndAdopt(), check() (+13 more)
+Cohesion: 0.14
+Nodes (15): NeuralStage, check(), drive(), main(), readFixture(), buildAndAdopt(), check(), fixtureShapeSupported() (+7 more)
 
 ### Community 87 - "SpectrumAnalyser"
 Cohesion: 0.09
-Nodes (27): SpectrumAnalyser, bandCount, bandsDb, compiledIn, edgesHz, fftSize, fill, floorDb (+19 more)
+Nodes (28): SpectrumAnalyser, bandCount, bandsDb, compiledIn, edgesHz, fftSize, fill, floorDb (+20 more)
 
 ### Community 88 - "SceneFrame"
 Cohesion: 0.10
@@ -701,12 +687,16 @@ Cohesion: 0.09
 Nodes (8): decode(), default_arc(), fit_grid(), flux(), local_phases(), main(), transient_phase(), snap()
 
 ### Community 91 - "BlockRateCoefficients"
-Cohesion: 0.17
+Cohesion: 0.09
 Nodes (12): BlockRateCoefficients, antiPhase, cabinetLow, cabinetPeak, limiterCatch, limiterCeiling, limiterDetectorAttack, limiterDetectorRelease (+4 more)
 
+### Community 92 - "noise_loader_test.cpp"
+Cohesion: 0.19
+Nodes (12): check(), main(), makeTestPrint(), ramp(), silentStage(), testBuildShape(), testDecodeShapes(), testRateConversion() (+4 more)
+
 ### Community 93 - "NeuralStage.h"
-Cohesion: 0.15
-Nodes (12): AudioCallScope, buildFromNam(), buildWithNamCore(), convertLstm(), InferenceModel, isLstm(), publish(), reclaimRetiredModel() (+4 more)
+Cohesion: 0.11
+Nodes (15): adoptPendingModel(), AudioCallScope, buildFromNam(), buildWithNamCore(), convertLstm(), InferenceModel, isLstm(), NamCoreModel (+7 more)
 
 ### Community 94 - "argparse"
 Cohesion: 0.14
@@ -720,9 +710,9 @@ Nodes (11): TapeCondition, driftCountdown, driftState, driftTarget, fluxLowL, fl
 Cohesion: 0.14
 Nodes (13): ModalVoice, excitation, modeCount, modes, modeSpecs, outputTrim, sampleRate, ModeSpec (+5 more)
 
-### Community 97 - "addQuad"
-Cohesion: 0.15
-Nodes (18): addBox(), addDisc(), addKnurl(), addQuad(), addSpoke(), addTriangle(), addVertex(), addVertexReturningIndex() (+10 more)
+### Community 97 - "Point"
+Cohesion: 0.18
+Nodes (10): J37LookAndFeel::offsetToTopLevel(), curve(), levelToY(), Point, x, y, RenderOrb, colour (+2 more)
 
 ### Community 98 - "onAnnotDown"
 Cohesion: 0.15
@@ -734,7 +724,7 @@ Nodes (20): name, runs-on, steps, timeout-minutes, env, BUILD_TYPE, J37_BUILD_JO
 
 ### Community 100 - "Sheet"
 Cohesion: 0.05
-Nodes (27): ParameterSheet, available, closeButton, palette, ParameterSheet::ParameterSheet(), sheet, ParameterSheet::Sheet::appendGroup(), ParameterSheet::Sheet::appendParameter() (+19 more)
+Nodes (24): ParameterSheet, available, closeButton, palette, ParameterSheet::ParameterSheet(), sheet, ParameterSheet::Sheet::appendGroup(), ParameterSheet::Sheet::buildTree() (+16 more)
 
 ### Community 101 - "character_test.cpp"
 Cohesion: 0.14
@@ -766,39 +756,43 @@ Nodes (17): createLiveBrowserSessionState(), clearHandled(), clearScrollY(), cle
 
 ### Community 108 - "equaliser_test.cpp"
 Cohesion: 0.03
-Nodes (58): "AntiPhaseDetector: energy envelopes move by the supplied one-pole", "AntiPhaseDetector: frame energy separates sum and difference", "AntiPhaseDetector: guard engagement follows opposition or relaxes smoothly", "AntiPhaseDetector: opposition is normalized and bounded", "GlueCompressor: a tone reads a level rather than the floor", "GlueCompressor: one non-finite detector frame does not latch the stage at full reduction", "GlueOperatingPoints: faster speed and hotter stock shorten attack constants", "GlueOperatingPoints: input and output trims affect only their own stage" (+50 more)
+Nodes (52): "AntiPhaseDetector: energy envelopes move by the supplied one-pole", "AntiPhaseDetector: frame energy separates sum and difference", "AntiPhaseDetector: guard engagement follows opposition or relaxes smoothly", "AntiPhaseDetector: opposition is normalized and bounded", Case, poles, slope, "ThreeBandEq: a neutral stage is off by the addition's rounding and nothing else" (+44 more)
 
 ### Community 109 - "LevelMeter"
-Cohesion: 0.04
-Nodes (31): CompressorMeter, active, activity, caption, darkTheme, displayedDb, lastUpdate, title (+23 more)
+Cohesion: 0.09
+Nodes (18): LevelMeter, active, clipping, combinedDb, darkTheme, displayedCombined, displayedLufs, displayedRms (+10 more)
 
 ### Community 110 - ".prepareToPlay"
-Cohesion: 0.18
-Nodes (11): StateSwapAction, after, before, checkStateAcrossLifecycle(), isGuard(), main(), parameterEquals(), processEmptyBlock() (+3 more)
+Cohesion: 0.15
+Nodes (12): PresetArtworkBadge, StateSwapAction, after, before, checkStateAcrossLifecycle(), isGuard(), main(), parameterEquals() (+4 more)
 
 ### Community 111 - "PhoneLayout.h"
-Cohesion: 0.16
-Nodes (19): computePhoneEditorLayout(), computePhoneLandscapeTabStrip(), computePhoneOscRingBounds(), isPhoneLandscape(), nonNegative(), PhoneEditorLayout, controls, deck (+11 more)
+Cohesion: 0.15
+Nodes (20): computePhoneEditorLayout(), computePhoneLandscapeTabStrip(), computePhoneOscRingBounds(), isPhoneLandscape(), nonNegative(), PhoneEditorLayout, controls, deck (+12 more)
 
 ### Community 112 - "TipDwell"
 Cohesion: 0.13
 Nodes (8): DwellTooltipWindow, dwell, TipDwell, allowedAtMs, control, dwellMs, check(), main()
+
+### Community 113 - "vector"
+Cohesion: 0.06
+Nodes (4): finite(), isValid(), main(), makeFrameForMaterial()
 
 ### Community 114 - "SpectralGate"
 Cohesion: 0.08
 Nodes (20): FormantFilter, leftBands, rate, rightBands, vowelFormants, vowelGains, vowels, SpectralGate (+12 more)
 
 ### Community 115 - "HelpSheet"
-Cohesion: 0.19
+Cohesion: 0.16
 Nodes (6): HelpSheet, closeButton, HelpSheet::HelpSheet(), palette, subtitleLabel, titleLabel
 
 ### Community 116 - "jobs"
 Cohesion: 0.12
 Nodes (17): name, runs-on, timeout-minutes, runs-on, runs-on, name, runs-on, timeout-minutes (+9 more)
 
-### Community 117 - "PanelAssets.h"
-Cohesion: 0.11
-Nodes (17): available(), BackgroundChoice, materialIndex, name, symbol, backgroundChoiceFor(), cachedImage(), loadDrawable() (+9 more)
+### Community 117 - "Slot"
+Cohesion: 0.25
+Nodes (8): findSlot(), Slot, file, height, name, purpose, symbol, width
 
 ### Community 118 - "Phaser"
 Cohesion: 0.07
@@ -809,8 +803,8 @@ Cohesion: 0.18
 Nodes (14): check(), install(), loggedInputs(), main(), minimalNamFile(), parseJson(), resetCount(), run() (+6 more)
 
 ### Community 120 - "FirstAudioProcessor"
-Cohesion: 0.11
-Nodes (10): FirstAudioProcessor, activeSlot, compareDirty, compareSlots, currentPresetName, dirtyBadgeParameters, lastPresetIndex, parameters (+2 more)
+Cohesion: 0.10
+Nodes (13): dropSavedInputChannelsWithoutPermission(), JUCE_CALLTYPE createPluginFilter(), FirstAudioProcessor, activeSlot, compareDirty, compareSlots, currentPresetName, dirtyBadgeParameters (+5 more)
 
 ### Community 121 - "IrStage"
 Cohesion: 0.13
@@ -820,17 +814,17 @@ Nodes (8): IrStage, convolverL, convolverR, hasIr, lastLoadWasStereo, preparedCh
 Cohesion: 0.09
 Nodes (20): SceneDraw, baseColour, highlightColour, material, meshIndex, model, normalMatrix, parameters (+12 more)
 
-### Community 123 - "ShutdownWatchdog"
-Cohesion: 0.12
-Nodes (9): ScopedPhase, ShutdownWatchdog, armed, began, finished, fired, limit, ScopedPhase (+1 more)
+### Community 123 - "transient_shaper_test.cpp"
+Cohesion: 0.17
+Nodes (10): pluck(), "TransientShaper: ATTACK acts on the leading edge, in both directions", "TransientShaper: ATTACK leaves the tail where it was", "TransientShaper: both amounts at zero return the input bit for bit", "TransientShaper: one non-finite sample does not leave the detector dead", "TransientShaper: silence in, silence out, and no division by an empty envelope", "TransientShaper: SUSTAIN +1 lifts what follows the edge and -1 shortens it", "TransientShaper: SUSTAIN leaves the edge where it was" (+2 more)
 
 ### Community 124 - "SpectrumAnalyser.h"
 Cohesion: 0.22
 Nodes (10): PlanDeleter, process(), transform(), fftwf_complex, fftwf_destroy_plan(), fftwf_execute_dft_r2c(), fftwf_plan, fftwf_plan_dft_r2c_1d() (+2 more)
 
-### Community 125 - "SceneModelError"
-Cohesion: 0.15
-Nodes (25): SceneMesh, indices, vertices, checkBounds(), checkCounts(), decodeSceneModel(), encodeSceneModel(), meshBounds() (+17 more)
+### Community 125 - "SceneModelFormat.h"
+Cohesion: 0.29
+Nodes (10): encodeSceneModel(), meshBounds(), readF32(), readIndices(), readU16(), readU32(), readVertices(), writeF32() (+2 more)
 
 ### Community 126 - "steps"
 Cohesion: 0.08
@@ -841,11 +835,11 @@ Cohesion: 0.36
 Nodes (17): steps, steps, steps, steps, steps, steps, steps, steps (+9 more)
 
 ### Community 128 - "GlueOperatingPoints"
-Cohesion: 0.13
-Nodes (14): GlueOperatingPoints, inputCoefficients, inputCompressorRatio, inputKneeDb, inputMakeupFraction, inputReductionLimitDb, inputThresholdDb, outputCoefficients (+6 more)
+Cohesion: 0.09
+Nodes (17): GlueOperatingPoints, inputCoefficients, inputCompressorRatio, inputKneeDb, inputMakeupFraction, inputReductionLimitDb, inputThresholdDb, outputCoefficients (+9 more)
 
 ### Community 129 - "fuzz_noise_decoder.cpp"
-Cohesion: 0.22
+Cohesion: 0.20
 Nodes (15): Bytes, exercise(), failed(), LLVMFuzzerTestOneInput(), main(), makeWav(), randomBuffers(), report() (+7 more)
 
 ### Community 130 - "PitchCorrectionRule"
@@ -858,7 +852,7 @@ Nodes (9): brace_end(), editor_source(), function_bodies(), look_and_feel_member
 
 ### Community 132 - "UserThemeWindow.h"
 Cohesion: 0.08
-Nodes (37): panelFont(), applyBackdrop(), applyPatina(), applyPreset(), backdropAt(), backdropBounds(), closeBounds(), defaultWindowIcon() (+29 more)
+Nodes (40): panelFont(), applyBackdrop(), applyPatina(), applyPreset(), backdropAt(), backdropBounds(), closeBounds(), defaultWindowIcon() (+32 more)
 
 ### Community 133 - "EnvelopeFollower"
 Cohesion: 0.06
@@ -869,8 +863,8 @@ Cohesion: 0.07
 Nodes (27): StandardCompressor, Coefficients, attack, release, envelope, gain, Parameters, attackMs (+19 more)
 
 ### Community 135 - "NamBackend"
-Cohesion: 0.06
-Nodes (28): NamBackend, inputFrame, inputPointers, lastErrorMessage, maxFrames, model, modelRate, outputFrame (+20 more)
+Cohesion: 0.07
+Nodes (26): NamBackend, inputFrame, inputPointers, lastErrorMessage, maxFrames, model, modelRate, outputFrame (+18 more)
 
 ### Community 136 - "renovate.json"
 Cohesion: 0.12
@@ -884,9 +878,9 @@ Nodes (7): Orb, radius, vx, vy, x, y, World
 Cohesion: 0.11
 Nodes (16): LoudnessMeter, Biquad, a1, a2, b0, b1, b2, x1 (+8 more)
 
-### Community 139 - "EditorPreferences.h"
-Cohesion: 0.16
-Nodes (17): editorPreferences(), rememberBackground(), rememberedBackground(), rememberedEditorSize(), rememberEditorSize(), rememberedMetersVisible(), rememberedPatinaEnabled(), rememberedRenderBackend() (+9 more)
+### Community 139 - "testRepitchBendsByThePlatter"
+Cohesion: 0.33
+Nodes (5): testRepitchBendsByThePlatter(), testRepitchIsIdentityAtSpeed(), testRepitchReturnsToSyncAfterAGesture(), testRepitchSpindownBendsDeep(), testRepitchSurvivesANonFinitePlatter()
 
 ### Community 140 - "Vocoder"
 Cohesion: 0.10
@@ -897,24 +891,24 @@ Cohesion: 0.08
 Nodes (23): description, description, required, inputs, flavour, description, value, name (+15 more)
 
 ### Community 142 - "FsUniforms"
-Cohesion: 0.06
-Nodes (34): DrawUniforms, fragment, vertex, FsUniforms, arcAngle, baseColour, drive, glow (+26 more)
+Cohesion: 0.08
+Nodes (24): DrawUniforms, fragment, vertex, FsUniforms, arcAngle, baseColour, drive, glow (+16 more)
 
 ### Community 143 - "loudness_test.cpp"
-Cohesion: 0.44
-Nodes (13): check(), format(), format2(), main(), settledReading(), testCalibration(), testEbu3341(), testLinearity() (+5 more)
+Cohesion: 0.27
+Nodes (14): describeAddress(), check(), format(), format2(), main(), settledReading(), testCalibration(), testEbu3341() (+6 more)
 
 ### Community 144 - "SceneModelError"
-Cohesion: 0.11
-Nodes (20): describe(), SceneModelError, badMagic, boundsOutOfRange, degenerateTriangle, emptyMesh, indexCountNotTriangles, indexCountOutOfRange (+12 more)
+Cohesion: 0.13
+Nodes (15): describe(), SceneModelError, badMagic, boundsOutOfRange, degenerateTriangle, emptyMesh, indexCountNotTriangles, indexCountOutOfRange (+7 more)
 
 ### Community 146 - "osc_test.cpp"
-Cohesion: 0.33
+Cohesion: 0.30
 Nodes (12): asString(), bundleOf(), check(), checkAddressGrammar(), checkArgumentReader(), checkBallPhysics(), checkBundles(), checkEncoding() (+4 more)
 
 ### Community 147 - "MemoryBlock"
-Cohesion: 0.24
-Nodes (3): MemoryBlock, bytes, data
+Cohesion: 0.15
+Nodes (8): AudioProcessorValueTreeState, ParameterLayout, parameters, parameters, type, MemoryBlock, bytes, data
 
 ### Community 148 - "AudioParameterFloat"
 Cohesion: 0.12
@@ -933,12 +927,12 @@ Cohesion: 0.08
 Nodes (15): "DelayTime: a NaN synchronized tempo follows the one-BPM floor", "DelayTime: an infinite tempo produces a finite zero synchronized delay", "DelayTime: every note duration remains positive and finite at ordinary tempos", "DelayTime: every note has the same inverse tempo scaling", "DelayTime: every synchronized note choice maps to its musical duration", "DelayTime: free-running mode ignores sync-only inputs", "DelayTime: free-running mode returns the control unchanged", "DelayTime: note indices outside the table clamp to its nearest endpoint" (+7 more)
 
 ### Community 152 - "RepitchStage"
-Cohesion: 0.09
-Nodes (23): RepitchStage, bufferSeconds, consumeRate, hardCapSamples, hardCapSeconds, left, length, maxPullUp (+15 more)
+Cohesion: 0.11
+Nodes (18): RepitchStage, bufferSeconds, consumeRate, hardCapSamples, hardCapSeconds, left, length, maxPullUp (+10 more)
 
-### Community 153 - "vector"
-Cohesion: 0.14
-Nodes (8): finite(), isValid(), ControlPlacement, isKey, x, ControlTable, main(), makeFrameForMaterial()
+### Community 153 - "SceneModelHeader"
+Cohesion: 0.24
+Nodes (10): checkBounds(), checkCounts(), SceneModelHeader, boundsMax, boundsMin, indexCount, material, version (+2 more)
 
 ### Community 154 - "loudness_oracle_test.cpp"
 Cohesion: 0.24
@@ -972,44 +966,40 @@ Nodes (8): Mesh, indexBuffer, indexBufferView, indexCount, startSlot, vertexBuff
 Cohesion: 0.15
 Nodes (12): env, BUILD_TYPE, J37_BUILD_JOBS, name, on, pull_request, push, workflow_dispatch (+4 more)
 
-### Community 164 - "RenderBackend.h"
-Cohesion: 0.14
-Nodes (24): Backend, autoDetect, bgfx, cpu, directX11, directX12, metal, openGL (+16 more)
+### Community 164 - "EditorPreferences.h"
+Cohesion: 0.05
+Nodes (50): editorPreferences(), rememberBackground(), rememberedBackground(), rememberedEditorSize(), rememberEditorSize(), rememberedMetersVisible(), rememberedPatinaEnabled(), rememberedRenderBackend() (+42 more)
 
 ### Community 165 - "TapeSceneFrame.cpp"
-Cohesion: 0.32
+Cohesion: 0.29
 Nodes (5): colour3(), colour4(), matrix4(), TapeScene::appendDraw(), TapeScene::buildSceneFrame()
-
-### Community 166 - "SaturationCore.h"
-Cohesion: 0.25
-Nodes (11): namesAreComplete(), toStringArray(), digitalTypeNameList(), pentodeTypeNameList(), transformerTypeNameList(), transistorTypeNameList(), triodeTypeNameList(), valveTypeNameList() (+3 more)
 
 ### Community 167 - "FirstAudioProcessor"
 Cohesion: 0.11
 Nodes (10): FirstAudioProcessor, activeSlot, compareDirty, compareSlots, currentPresetName, dirtyBadgeParameters, lastPresetIndex, parameters (+2 more)
 
-### Community 169 - "string"
-Cohesion: 0.15
-Nodes (11): ValueTreeData, depthOf(), Reader, position, text, readNode(), splitTabs(), unescape() (+3 more)
+### Community 169 - "MixBar"
+Cohesion: 0.22
+Nodes (4): MixBar, darkTheme, shares, total
 
 ### Community 170 - "check_compiler_warnings.py"
 Cohesion: 0.29
 Nodes (6): classify(), main(), read_log(), report(), scan(), self_test()
 
 ### Community 171 - "RangedAudioParameter"
-Cohesion: 0.11
-Nodes (19): check(), checkBool(), checkChoice(), checkFloat(), idOf(), main(), check(), checkOne() (+11 more)
+Cohesion: 0.10
+Nodes (15): principleOf(), check(), checkBool(), checkChoice(), checkFloat(), idOf(), main(), check() (+7 more)
 
 ### Community 172 - "ShutdownWatchdog.cpp"
-Cohesion: 0.15
-Nodes (5): threadSlotName(), describeAddress(), dumpThread(), SymbolSession, ready
+Cohesion: 0.12
+Nodes (9): threadSlotName(), dumpThread(), SymbolSession, ready, check(), drive(), inputSample(), main() (+1 more)
 
 ### Community 173 - "BlockProbe"
 Cohesion: 0.24
 Nodes (4): BlockProbe, measuring, sampleRate, started
 
 ### Community 174 - "MixCrossfader"
-Cohesion: 0.23
+Cohesion: 0.25
 Nodes (6): Gains, dry, wet, MixCrossfader, halfPi, openThreshold
 
 ### Community 175 - "nam_shapes.h"
@@ -1048,29 +1038,29 @@ Nodes (13): ChainSettings, bias, brightness, character, drive, flutter, injectIn
 Cohesion: 0.08
 Nodes (31): check(), drive(), main(), measure(), Pair, engine, model, name (+23 more)
 
-### Community 185 - ".prepareToPlay"
-Cohesion: 0.06
-Nodes (16): LofiHoldClock, countdown, SampleClock, sample, SampleSmoother, invertOutput, lastSample, smoother (+8 more)
+### Community 185 - "SampleSmoother"
+Cohesion: 0.13
+Nodes (9): SampleClock, sample, SampleSmoother, invertOutput, lastSample, smoother, snapNextTarget, startsSample (+1 more)
 
 ### Community 187 - "settings.json"
 Cohesion: 0.20
 Nodes (9): source, enabledPlugins, clangd-lsp@claude-plugins-official, feature-dev@claude-plugins-official, extraKnownMarketplaces, claude-plugins-official, $schema, repo (+1 more)
 
 ### Community 188 - "ControlGeometry"
-Cohesion: 0.06
-Nodes (33): controlIsInTab(), index_of_tab_named(), tabsCoverAllControls(), TabSpec, controls, count, family, hint (+25 more)
+Cohesion: 0.05
+Nodes (33): controlIsInTab(), tabsCoverAllControls(), TabSpec, controls, count, family, hint, name (+25 more)
 
 ### Community 189 - "with"
 Cohesion: 0.20
 Nodes (10): with, build-dir, deps-hash, fetch-depth, flavour, if-no-files-found, name, path (+2 more)
 
 ### Community 190 - "DiagCore.cpp"
-Cohesion: 0.10
-Nodes (23): audioReportText(), beginRun(), currentProcessId(), currentThreadId(), enabled(), environmentSaysOn(), logPath(), mutableLogPath() (+15 more)
+Cohesion: 0.07
+Nodes (38): audioReport(), blocks, leftPeak, loudestPeak, nonFinitePeaks, nonFiniteSides, overBudget, rightPeak (+30 more)
 
 ### Community 191 - "String"
-Cohesion: 0.10
-Nodes (21): FirstAudioProcessorEditor::styleLabel(), J37InlineLookAndFeel::drawLabel(), captionNamesNoField(), captionRunsOntoField(), findSharedPixels(), furnitureOutsideBand(), MemberPair, caption (+13 more)
+Cohesion: 0.14
+Nodes (16): captionNamesNoField(), captionRunsOntoField(), findSharedPixels(), furnitureOutsideBand(), MemberPair, caption, field, PageItem (+8 more)
 
 ### Community 192 - "steps"
 Cohesion: 0.22
@@ -1096,12 +1086,12 @@ Nodes (7): MeshBinding, index, indexCount, indexMemory, vertex, vertexCount, ver
 Cohesion: 0.21
 Nodes (23): onePoleCoefficient(), check(), main(), makeTransientTrain(), peakToSustainRatio(), printChainSpectrum(), renderGenerator(), renderTransientShaper() (+15 more)
 
-### Community 200 - "var"
-Cohesion: 0.12
-Nodes (10): var, integer, Kind, boolean, integer, nothing, number, text (+2 more)
+### Community 200 - "lofi_stereo_test.cpp"
+Cohesion: 0.31
+Nodes (6): LofiHold, clock, held, holdFrames, main(), sameFrame()
 
 ### Community 201 - "AutoTuneInputDelay"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (6): AutoTuneInputDelay, activeChannels, delayFrames, maxChannels, rings, write
 
 ### Community 202 - "build-linux-debug"
@@ -1109,16 +1099,16 @@ Cohesion: 0.50
 Nodes (4): name, runs-on, timeout-minutes, build-linux-debug
 
 ### Community 203 - "AmpVoicing"
-Cohesion: 0.22
+Cohesion: 0.20
 Nodes (7): AmpVoicing, cabinetLow1, cabinetLow2, cabinetPeak, presenceHighState, sagEnvelope, sagGain
 
 ### Community 204 - "DeckDust.h"
 Cohesion: 0.23
 Nodes (11): Corridor, bottom, left, right, top, corridorForDeck(), drawnReach(), orbInvalidation() (+3 more)
 
-### Community 206 - "TapeScene::newOpenGLContextCreated"
-Cohesion: 0.17
-Nodes (4): TapeScene::newOpenGLContextCreated(), TapeScene::openGLContextClosing(), TapeScene::sharedSceneMeshes(), prepare()
+### Community 206 - "TrailPoint"
+Cohesion: 0.50
+Nodes (4): TrailPoint, age, x, y
 
 ### Community 207 - "Drive"
 Cohesion: 0.12
@@ -1136,13 +1126,9 @@ Nodes (7): Settings, damping, lowCutHz, mix, preDelayMs, size, width
 Cohesion: 0.40
 Nodes (3): settleMilliseconds(), transistorBiasSettle(), allPrinciples()
 
-### Community 212 - "equaliser_test.cpp"
-Cohesion: 0.13
-Nodes (14): Case, poles, slope, "ThreeBandEq: a neutral stage is off by the addition's rounding and nothing else", "ThreeBandEq: at neutral settings the stage is an identity to within a float step", "ThreeBandEq: HIGH lifts the top band and leaves the bottom alone", "ThreeBandEq: LOW is a shelf - it moves the low band and leaves the top alone", "ThreeBandEq: MID acts on its own band and only a little on the ends" (+6 more)
-
 ### Community 213 - "dsp/shim.h"
 Cohesion: 0.08
-Nodes (17): check(), main(), makeTestPrint(), ramp(), silentStage(), testBuildShape(), testDecodeShapes(), testRateConversion() (+9 more)
+Nodes (7): Decibels, MathConstants, halfPi, pi, twoPi, String, StringArray
 
 ### Community 214 - "OscRingMetrics.h"
 Cohesion: 0.42
@@ -1160,12 +1146,8 @@ Nodes (5): LiveSelector, onColour, PaletteField, name, UiPalette
 Cohesion: 0.20
 Nodes (9): FirstAudioProcessorEditor::nativeSceneConfig(), Config, framesInFlight, height, positionX, positionY, validation, vsyncInterval (+1 more)
 
-### Community 218 - "FileDropButton"
-Cohesion: 0.26
-Nodes (5): FileDropButton, acceptsFiles, dragActive, onFileDropped, tapeStockNameList()
-
 ### Community 219 - "bench.cpp"
-Cohesion: 0.24
+Cohesion: 0.21
 Nodes (4): main(), makeDetectorCoefficients(), makeSignal(), reportBudget()
 
 ### Community 221 - "TapeVoicing"
@@ -1177,32 +1159,24 @@ Cohesion: 0.52
 Nodes (6): globToRegex(), matchesScope(), normalizeIgnoreRule(), normalizeIgnoreValue(), pageCandidates(), resolveDetectIgnores()
 
 ### Community 223 - "mix_crossfader_test.cpp"
-Cohesion: 0.47
-Nodes (8): check(), main(), testBothLegsAreGated(), testClamp(), testEndpoints(), testEqualPower(), testLevelOnRenderedSignal(), testOpenThreshold()
-
-### Community 225 - "NoiseDecodeOutcome"
-Cohesion: 0.22
-Nodes (7): decodeWavMemory(), NoiseDecodeOutcome, fileChannels, frames, reason, status, riffChunksFitInBuffer()
+Cohesion: 0.23
+Nodes (12): check(), main(), testBothLegsAreGated(), testClamp(), testEndpoints(), testEqualPower(), testLevelOnRenderedSignal(), testOpenThreshold() (+4 more)
 
 ### Community 226 - "check_assets.py"
 Cohesion: 0.23
 Nodes (13): build_mesh(), _face_corner(), main(), ModelError, _normalise(), parse_obj(), _resolve(), write_model() (+5 more)
 
 ### Community 227 - "NoiseDecodeOutcome"
-Cohesion: 0.29
-Nodes (7): NoiseDecodeStatus, absent, noFrames, nonFinite, ok, tooLong, unreadable
+Cohesion: 0.17
+Nodes (12): NoiseDecodeOutcome, fileChannels, frames, reason, status, NoiseDecodeStatus, absent, noFrames (+4 more)
 
 ### Community 229 - "PluginEditor.cpp"
-Cohesion: 0.08
-Nodes (21): FirstAudioProcessorEditor::setUpTabButtons(), FirstAudioProcessorEditor::applyFrozenPage(), FirstAudioProcessorEditor::handleTabPress(), FirstAudioProcessorEditor::keyPressed(), FirstAudioProcessorEditor::loadIrFile(), FirstAudioProcessorEditor::loadIrFromFile(), FirstAudioProcessorEditor::loadNeuralModelFile(), FirstAudioProcessorEditor::loadNeuralModelFromFile() (+13 more)
+Cohesion: 0.05
+Nodes (46): FirstAudioProcessorEditor::CompressorMeter::paint(), FirstAudioProcessorEditor::LevelMeter::paint(), FirstAudioProcessorEditor::LevelMeter::preferredHeightForWidth(), FirstAudioProcessorEditor::PresetArtworkBadge::paint(), FirstAudioProcessorEditor::paint(), FirstAudioProcessorEditor::applyRenderBackend(), FirstAudioProcessorEditor::applyUiScale(), FirstAudioProcessorEditor::setUpNativeScene() (+38 more)
 
 ### Community 230 - "ScaleDegrees.h"
 Cohesion: 0.33
 Nodes (8): contains(), offsets(), ringNoteAt(), ringNoteCount(), ringSectorOfNote(), check(), checkMode(), main()
-
-### Community 232 - "Mesh"
-Cohesion: 0.33
-Nodes (4): Mesh, indexBuffer, indexCount, vertexBuffer
 
 ### Community 233 - "ModeState"
 Cohesion: 0.33
@@ -1213,8 +1187,8 @@ Cohesion: 0.14
 Nodes (5): Rect, h, w, x, y
 
 ### Community 236 - "line"
-Cohesion: 0.15
-Nodes (10): commitHook(), failBufferHook(), failPipelineHook(), failShaderHook(), install(), line(), GpuMesh, indexCount (+2 more)
+Cohesion: 0.13
+Nodes (11): commitHook(), failBufferHook(), failPipelineHook(), failShaderHook(), install(), line(), reportCapabilities(), GpuMesh (+3 more)
 
 ### Community 237 - "ControlBank"
 Cohesion: 0.33
@@ -1229,12 +1203,8 @@ Cohesion: 0.40
 Nodes (4): interface, default_prompt, display_name, short_description
 
 ### Community 243 - "deck_dust_test.cpp"
-Cohesion: 0.42
+Cohesion: 0.32
 Nodes (10): check(), checkDustCoverage(), checkDustInvalidation(), checkStatusBadge(), coversCorridor(), Deck, hugsCaption(), legacyCorridor() (+2 more)
-
-### Community 244 - "audioReport"
-Cohesion: 0.20
-Nodes (10): audioReport(), blocks, leftPeak, loudestPeak, nonFinitePeaks, nonFiniteSides, overBudget, rightPeak (+2 more)
 
 ### Community 245 - "Expect"
 Cohesion: 0.17
@@ -1260,9 +1230,9 @@ Nodes (3): interface, display_name, short_description
 Cohesion: 0.50
 Nodes (3): about, licence_policy, slots
 
-### Community 257 - "cstdio"
-Cohesion: 0.13
-Nodes (12): check(), format(), format2(), inputs(), main(), Principle, name, which (+4 more)
+### Community 257 - "simd_tanh_test.cpp"
+Cohesion: 0.27
+Nodes (10): check(), format(), format2(), inputs(), main(), Principle, name, which (+2 more)
 
 ### Community 259 - "StereoWidth.h"
 Cohesion: 0.18
@@ -1297,7 +1267,7 @@ Cohesion: 0.32
 Nodes (4): extract_sources(), read(), unescape(), without_comments()
 
 ### Community 344 - "delay_feedback_test.cpp"
-Cohesion: 0.48
+Cohesion: 0.43
 Nodes (4): StereoDelayFeedback, main(), near(), runRouting()
 
 ### Community 351 - "ModelSlot"
@@ -1308,21 +1278,17 @@ Nodes (6): ModelSlot, fallback, purpose, symbol, triangleBudget, modelTriangleBu
 Cohesion: 0.40
 Nodes (4): format, models, note, version
 
-### Community 393 - "ThreadSlot"
-Cohesion: 0.40
-Nodes (5): ThreadSlot, audio, count, gl, message
-
-### Community 394 - "TrackBleed.h"
-Cohesion: 0.50
-Nodes (4): TrackBleedFrame, trackBleedFrame(), left, right
+### Community 394 - "track_bleed_test.cpp"
+Cohesion: 0.22
+Nodes (8): TrackBleedFrame, trackBleedFrame(), left, right, "TrackBleed: cross-feed stays within the input-to-neighbour interval", "TrackBleed: each channel moves toward the opposite track symmetrically", "TrackBleed: layout tables preserve calibrated order and delay values", "TrackBleed: zero crosstalk preserves both channels"
 
 ### Community 395 - "Argument"
-Cohesion: 0.18
+Cohesion: 0.20
 Nodes (9): Argument, integer, real, text, type, Type, float32, int32 (+1 more)
 
 ### Community 396 - "Coverage"
-Cohesion: 0.17
-Nodes (10): Coverage, bottomHalf, leftHalf, maxX, maxY, minX, minY, rightHalf (+2 more)
+Cohesion: 0.14
+Nodes (13): Coverage, bottomHalf, leftHalf, maxX, maxY, minX, minY, rightHalf (+5 more)
 
 ### Community 398 - "KnobMetrics"
 Cohesion: 0.10
@@ -1335,10 +1301,6 @@ Nodes (4): AutoGainCompensator, maximumRestorationDb, minimumOutputPower, smooth
 ### Community 400 - "Band"
 Cohesion: 0.25
 Nodes (8): Band, badge, bandCount, heading, preset, readouts, transport, types
-
-### Community 405 - "Sample"
-Cohesion: 0.50
-Nodes (3): Sample, x, y
 
 ### Community 406 - "RateCrusher"
 Cohesion: 0.33
@@ -1353,12 +1315,12 @@ Cohesion: 0.40
 Nodes (5): Rect, bottom, left, right, top
 
 ### Community 442 - "ModulationDepths"
-Cohesion: 0.18
-Nodes (10): makeModulationDepths(), ModulationDepths, flutterDepth, speedBias, wowDepth, hotPathProbeSnapshot(), HotPathProbeStats, activeSamples (+2 more)
+Cohesion: 0.40
+Nodes (5): makeModulationDepths(), ModulationDepths, flutterDepth, speedBias, wowDepth
 
-### Community 448 - "checkCache"
-Cohesion: 0.61
-Nodes (8): makeDrawUniforms(), check(), checkCache(), checkMapping(), checkMaterials(), main(), makeDraw(), makeFrame()
+### Community 448 - "UniformCache"
+Cohesion: 0.14
+Nodes (18): makeDrawUniforms(), UniformCache, fragmentApplied, fragmentBlock, fragmentGeneration, generation, skippedBlocks, uploadedBlocks (+10 more)
 
 ### Community 458 - "TapeTransportFrame"
 Cohesion: 0.33
@@ -1397,24 +1359,24 @@ Cohesion: 0.17
 Nodes (14): check(), Control, j37dsp, name, neutral, main(), Result, finite (+6 more)
 
 ## Knowledge Gaps
-- **2380 isolated node(s):** `maxChannels`, `rings`, `write`, `activeChannels`, `delayFrames` (+2375 more)
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 3868 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **249 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **2382 isolated node(s):** `maxChannels`, `rings`, `write`, `activeChannels`, `delayFrames` (+2377 more)
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 3870 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **245 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `FirstAudioProcessor` connect `FirstAudioProcessor` to `ProcessorSignalPath.cpp`, `String`, `.active`, `InputStage`, `LoudnessMeter`, `EditorSetup.cpp`, `phase_test.cpp`, `AutoGainCompensator`, `VinylStage`, `cmath`, `TransportRig`, `.getBypassParameter`, `HarmonicAnalyser`, `.getUndoManager`, `SafetyLimiter`, `RepitchStage`, `ProcessorPresets.cpp`, `SaturationCore`, `NativeRenderer`, `ValueTree`, `DattorroRoom`, `CorrectorStage`, `MultibandCompressor`, `NoiseLoader`, `TapeBlockState`, `PluginProcessor.cpp`, `TelemetryFrame`, `RangedAudioParameter`, `PitchTracker`, `FxRack`, `ThreeBandEq`, `parameter_audio.cpp`, `FirstAudioProcessor::processOneSample`, `header_render.cpp`, `OscRing`, `.prepareToPlay`, `SubharmonicGenerator`, `AutoTuneInputDelay`, `ParameterTable.cpp`, `AmpVoicing`, `FxTargets`, `Surface`, `NeuralStage`, `SpectrumAnalyser`, `TapeCondition`, `ModalVoice`, `Sheet`, `.prepareToPlay`, `.clear`, `IrStage`?**
-  _High betweenness centrality (0.274) - this node is a cross-community bridge._
+- **Why does `FirstAudioProcessor` connect `FirstAudioProcessor` to `ProcessorSignalPath.cpp`, `String`, `.active`, `InputStage`, `LoudnessMeter`, `EditorSetup.cpp`, `phase_test.cpp`, `AutoGainCompensator`, `VinylStage`, `cmath`, `TransportRig`, `.getBypassParameter`, `.prepareToPlay`, `.getUndoManager`, `SafetyLimiter`, `RepitchStage`, `ProcessorPresets.cpp`, `SaturationCore`, `NativeRenderer`, `MemoryBlock`, `DattorroRoom`, `ValueTree`, `CorrectorStage`, `MultibandCompressor`, `NoiseLoader`, `TapeBlockState`, `PluginProcessor.cpp`, `TelemetryFrame`, `PitchTracker`, `FxRack`, `ThreeBandEq`, `parameter_audio.cpp`, `FirstAudioProcessor::processOneSample`, `header_render.cpp`, `OscRing`, `SampleSmoother`, `SubharmonicGenerator`, `ShutdownWatchdog.h`, `AutoTuneInputDelay`, `ParameterTable.cpp`, `AmpVoicing`, `FxTargets`, `Surface`, `NeuralStage`, `SpectrumAnalyser`, `TapeCondition`, `ModalVoice`, `.prepareToPlay`, `.clear`, `FirstAudioProcessor`, `IrStage`?**
+  _High betweenness centrality (0.256) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `FirstAudioProcessor` (e.g. with `.perform()` and `.undo()`) actually correct?**
   _`FirstAudioProcessor` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `maxChannels`, `rings`, `write` to the rest of the system?**
-  _2380 weakly-connected nodes found - possible missing edges._
+  _2382 weakly-connected nodes found - possible missing edges._
 - **Should `FirstAudioProcessor` be split into smaller, more focused modules?**
-  _Cohesion score 0.0037313432835820895 - nodes in this community are weakly interconnected._
-- **Why does `FxRack` connect `FxRack` to `FirstAudioProcessor`, `EnvelopeFollower`, `ProcessorSignalPath.cpp`, `Vocoder`, `cmath`, `RateCrusher`, `FxStutter`, `Overdrive`, `MultibandCompressor`, `checkGateTracksTheAmounts`, `Rotary`, `.processSample`, `DelayLine`, `.prepare`, `PitchShifter`, `FxTargets`, `Amounts`, `character_test.cpp`, `Granular`, `SpectralGate`, `Phaser`?**
+  _Cohesion score 0.003738317757009346 - nodes in this community are weakly interconnected._
+- **Why does `SaturationCore` connect `SaturationCore` to `FirstAudioProcessor`, `.process`, `ParameterTable.cpp`, `equaliser_test.cpp`, `ChainReplica`, `transistorBiasSettle`?**
   _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **Should `live-browser.js` be split into smaller, more focused modules?**
   _Cohesion score 0.028943278943278944 - nodes in this community are weakly interconnected._
-- **Why does `VulkanRenderer` connect `VulkanRenderer` to `.initialise`, `MeshBinding`, `.isPresentable`, `.clear`, `.createSceneResources`, `cmath`, `J37LookAndFeel`, `SceneFrame`, `NativeRenderer`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+- **Why does `FxRack` connect `FxRack` to `FirstAudioProcessor`, `EnvelopeFollower`, `ProcessorSignalPath.cpp`, `Vocoder`, `cmath`, `RateCrusher`, `FxStutter`, `Overdrive`, `MultibandCompressor`, `checkGateTracksTheAmounts`, `Rotary`, `.processSample`, `DelayLine`, `.prepare`, `PitchShifter`, `FxTargets`, `Amounts`, `character_test.cpp`, `Granular`, `SpectralGate`, `Phaser`?**
+  _High betweenness centrality (0.030) - this node is a cross-community bridge._

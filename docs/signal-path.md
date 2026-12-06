@@ -52,12 +52,18 @@ Consequences worth knowing before reading the table:
   the plugin has never reported.
   The autotune CONTROL adds one more reported number while the stage is engaged:
   `Source/DSP/AutoTuneInputDelay.h` delays the audio handed to the corrector by the detector's
-  own group delay - 1536 frames at 48 kHz, 32 ms - so the ratio computed from a reading lands
-  on the samples that reading was taken from. Without it a moving note was corrected towards a
-  pitch it had already left: a +-30 cent vibrato at 5.5 Hz came out 94 cents peak to peak, and
-  comes out 50 with the delay. It is reported for the same reason as the vocoder's lookahead -
-  a stage that added 32 ms silently would put every other track in the session early - and,
-  like it, it is zero while TUNE AMOUNT is zero.
+  own group delay - 1536 engine frames at 48 kHz, 32 ms - so the ratio computed from a reading
+  lands on the samples that reading was taken from. The length is derived from the rate the
+  tracker ACTUALLY analyses at, so it is 34.8 ms at 44.1 kHz (the decimation rounds to 11025 Hz)
+  and scales with OVERSAMPLING: 2688 engine frames at 44.1 kHz x2, 6144 at 96 kHz x4. The
+  invariant is 384 analysis frames (half the 512-frame window plus half the 256-frame refresh);
+  the engine frames scale with the session rate and factor, and the latency is reported in
+  session samples. Without it a moving note was corrected towards a pitch it had already left:
+  a +-30 cent vibrato at 5.5 Hz came out 94 cents peak to peak at 48 kHz, 84 at 96 kHz and 81
+  at 96 kHz x4, and comes out 50, 40 and 36 with the delay; a harmonic-rich vibrato improves by
+  the same amount. It is reported for the same reason as the vocoder's lookahead - a stage that
+  added that delay silently would put every other track in the session early - and, like it, it
+  is zero while TUNE AMOUNT is zero.
 - **The IR cabinet, SPACE reverb and VINYL stage are per BLOCK, not per sample**,
   and they run *after* the limiter and the soft clipper - so they are the only
   stages that can add level the protection chain never saw. They also run at the
