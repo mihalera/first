@@ -30,6 +30,7 @@ import sys
 # the next run, with no second place to remember.
 SOURCE_HEADERS = [
     "DSP/PitchTracker.h",
+    "DSP/AutoTuneInputDelay.h",
     "DSP/RealtimePitchShifter.h",
     "DSP/CorrectorStage.h",
 ]

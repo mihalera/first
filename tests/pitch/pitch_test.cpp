@@ -1147,6 +1147,320 @@ void testCorrectionDeadZone()
            && PitchCorrectionRule::ratio (target, 0.0f, 1.0f) == 1.0f,
            "a missing reading or target yields unity rather than a division");
 }
+
+// =============================================================================
+//  THE ALIGNMENT DELAY: the audio the correction lands on.
+//
+//  The corrector computes a ratio from a reading of the note and applies it to
+//  the audio arriving now, and the reading describes audio that is already the
+//  detector's group delay old. On a moving note that mismatch is heard as the
+//  movement being AMPLIFIED - a +-30 cent vibrato at 5.5 Hz came out about 94
+//  cents peak to peak through the shipping plugin. The delay below is the fix:
+//  the ratio is applied to the same audio the reading was taken from.
+//
+//  Three claims are asserted here rather than described:
+//
+//    * the delay is EXACTLY the detector's group delay, in frames, and it is a
+//      delay rather than a filter - one impulse in, one impulse out;
+//    * the control chain the plugin runs (detector -> dead-zone rule -> glide ->
+//      granular shifter) amplifies a fast vibrato when the audio is NOT aligned,
+//      and does not when it is; the numbers are printed either way;
+//    * a static note and a glissando are unchanged by the alignment (the
+//      glissando arrives one delay later, which is the latency the plugin
+//      reports, and it still lands on its note).
+// =============================================================================
+
+/** Peak-to-peak pitch excursion, in cents, from upward zero crossings. */
+double vibratoExcursionCents (const std::vector<float>& signal, double centreHz,
+                              double sampleRate, std::size_t skipFrames)
+{
+    std::vector<double> centsValues;
+    double previous = 0.0;
+    double lastCross = -1.0;
+
+    for (std::size_t i = 0; i < signal.size(); ++i)
+    {
+        const auto now = static_cast<double> (signal[i]);
+
+        if (previous < 0.0 && now >= 0.0 && i > 0)
+        {
+            const auto cross = static_cast<double> (i - 1) + (-previous / (now - previous));
+
+            if (lastCross >= 0.0 && i > skipFrames)
+            {
+                const auto delta = (cross - lastCross) / sampleRate;
+
+                if (delta > 0.0)
+                    centsValues.push_back (1200.0 * std::log2 (1.0 / delta / centreHz));
+            }
+
+            lastCross = cross;
+        }
+
+        previous = now;
+    }
+
+    if (centsValues.size() < 16)
+        return -1.0;
+
+    std::sort (centsValues.begin(), centsValues.end());
+    const auto at = [&] (double p)
+    {
+        return centsValues[std::min (centsValues.size() - 1,
+                                     static_cast<std::size_t> (p * static_cast<double> (centsValues.size() - 1)))];
+    };
+    return at (0.98) - at (0.02);
+}
+
+/** Mean pitch, in cents from `centreHz`, over a window of the signal. */
+double meanCents (const std::vector<float>& signal, double centreHz,
+                  double sampleRate, double fromSeconds, double toSeconds)
+{
+    const auto from = static_cast<std::size_t> (fromSeconds * sampleRate);
+    const auto to = std::min (signal.size(), static_cast<std::size_t> (toSeconds * sampleRate));
+    double previous = 0.0;
+    double lastCross = -1.0;
+    double sum = 0.0;
+    int count = 0;
+
+    for (std::size_t i = 1; i < signal.size(); ++i)
+    {
+        const auto now = static_cast<double> (signal[i]);
+
+        if (previous < 0.0 && now >= 0.0)
+        {
+            const auto cross = static_cast<double> (i - 1) + (-previous / (now - previous));
+
+            if (lastCross >= 0.0 && i >= from && i < to)
+            {
+                const auto delta = (cross - lastCross) / sampleRate;
+
+                if (delta > 0.0)
+                {
+                    sum += 1200.0 * std::log2 (1.0 / delta / centreHz);
+                    ++count;
+                }
+            }
+
+            lastCross = cross;
+        }
+
+        previous = now;
+    }
+
+    return count > 0 ? sum / static_cast<double> (count) : 0.0;
+}
+
+struct VibratoInput
+{
+    double sampleRate = 48000.0;
+    double centreHz = 440.0;
+    double depthCents = 30.0;
+    double rateHz = 5.5;
+    double phase = 0.0;
+    double lfo = 0.0;
+
+    float operator() (int)
+    {
+        lfo += kTwoPi * rateHz / sampleRate;
+        const auto hz = centreHz * std::pow (2.0, depthCents * std::sin (lfo) / 1200.0);
+        phase += kTwoPi * hz / sampleRate;
+        return static_cast<float> (0.25 * std::sin (phase));
+    }
+};
+
+struct GlideInput
+{
+    double sampleRate = 48000.0;
+    double fromHz = 440.0;
+    double toHz = 466.16;
+    double glideSeconds = 2.0;
+    int n = 0;
+    double phase = 0.0;
+
+    float operator() (int)
+    {
+        const auto glideFrames = std::max (1.0, glideSeconds * sampleRate);
+        const auto t = std::min (1.0, static_cast<double> (n++) / glideFrames);
+        const auto hz = fromHz * std::pow (toHz / fromHz, t);
+        phase += kTwoPi * hz / sampleRate;
+        return static_cast<float> (0.25 * std::sin (phase));
+    }
+};
+
+/** processAutoTuneSample's control loop, minus the tape machine: the shipping
+    detector, rule, SPEED glide and shifter, with or without the alignment delay
+    in front of the shifter. TUNE AMOUNT 1, TOLERANCE 0, GATE 0, chromatic. */
+template <typename Generator>
+std::vector<float> renderAutoTuneChain (double sampleRate, bool aligned,
+                                        double seconds, Generator&& nextInput)
+{
+    using j37dsp::PitchCorrectionRule;
+
+    PitchTracker tracker;
+    tracker.prepare (sampleRate);
+
+    RealtimePitchShifter shifter;
+    shifter.reset();
+
+    AutoTuneInputDelay delay;
+
+    if (aligned)
+        delay.prepare (sampleRate, 1,
+                       AutoTuneInputDelay::detectorDelaySeconds (tracker.analysisRateHz()));
+
+    const auto frames = static_cast<int> (seconds * sampleRate);
+
+    // SPEED 50 %, the plugin's default: retuneSeconds = 0.001 + 0.5^3 * 0.099.
+    const auto retuneSeconds = 0.001 + std::pow (0.5, 3.0) * 0.099;
+    const auto glide = static_cast<float> (1.0 - std::exp (-1.0 / (retuneSeconds * sampleRate)));
+
+    auto smoothed = 1.0f;
+    auto lastHint = 0;
+    std::vector<float> out (static_cast<std::size_t> (frames));
+
+    for (int n = 0; n < frames; ++n)
+    {
+        const auto input = nextInput (n);
+        tracker.push (input);
+
+        const auto detected = tracker.frequency();
+
+        if (tracker.confidence() >= 0.5f && detected >= 45.0f && detected <= 1400.0f)
+        {
+            const auto midi = 69.0f + 12.0f * std::log2 (detected / 440.0f);
+            const auto target = 440.0f * std::pow (2.0f, (static_cast<float> (std::lround (midi)) - 69.0f) / 12.0f);
+            const auto ratio = PitchCorrectionRule::ratio (detected, target, 1.0f, 0.0f);
+
+            smoothed += (ratio - smoothed) * glide;
+
+            const auto period = tracker.periodFrames() * static_cast<float> (sampleRate)
+                                    / tracker.analysisRateHz();
+            if (period > 0.0f)
+            {
+                lastHint = static_cast<int> (std::lround (period));
+                lastHint = std::max (0, lastHint);
+            }
+        }
+
+        out[static_cast<std::size_t> (n)] = shifter.process (aligned ? delay.process (0, input) : input,
+                                                             smoothed, lastHint);
+    }
+
+    return out;
+}
+
+void testAutoTuneInputDelayIsExact()
+{
+    std::printf ("\nthe alignment delay is exactly the detector's group delay\n");
+
+    AutoTuneInputDelay delay;
+    delay.prepare (48000.0, 2, AutoTuneInputDelay::detectorDelaySeconds (12000.0f));
+
+    // 512-frame window + 256-frame refresh, half of each, at 12 kHz.
+    check (delay.frames() == 1536,
+           "the delay is " + std::to_string (delay.frames())
+               + " frames at 48 kHz (32 ms of detector group delay)");
+
+    int impulseAt = -1;
+    int nonZero = 0;
+
+    for (int n = 0; n < 5000; ++n)
+    {
+        const auto out = delay.process (0, n == 0 ? 1.0f : 0.0f);
+
+        if (out != 0.0f)
+        {
+            impulseAt = n;
+            ++nonZero;
+        }
+    }
+
+    check (impulseAt == delay.frames() && nonZero == 1,
+           "one impulse in, one impulse out, " + std::to_string (impulseAt) + " frames later");
+
+    delay.reset();
+    check (delay.process (0, 0.5f) == 0.0f, "a reset ring is silent");
+}
+
+/** A constant note, corrected by the same chain, for the static-note claim. */
+std::vector<float> readConstantNote (double sampleRate, double hz, double seconds, bool aligned)
+{
+    struct ConstantInput
+    {
+        double sampleRate = 48000.0;
+        double hz = 440.0;
+        double phase = 0.0;
+        float operator() (int)
+        {
+            phase += kTwoPi * hz / sampleRate;
+            return static_cast<float> (0.25 * std::sin (phase));
+        }
+    };
+
+    ConstantInput input;
+    input.sampleRate = sampleRate;
+    input.hz = hz;
+    return renderAutoTuneChain (sampleRate, aligned, seconds, input);
+}
+
+void testAutoTuneDoesNotAmplifyVibrato()
+{
+    std::printf ("\nthe corrector does not amplify a fast vibrato\n");
+
+    const auto sampleRate = 48000.0;
+    const auto depth = 30.0;
+
+    for (const auto rate : { 2.0, 5.5, 8.0 })
+    {
+        VibratoInput freeInput;
+        freeInput.rateHz = rate;
+        const auto unaligned = renderAutoTuneChain (sampleRate, false, 4.0, freeInput);
+
+        VibratoInput alignedInput;
+        alignedInput.rateHz = rate;
+        const auto aligned = renderAutoTuneChain (sampleRate, true, 4.0, alignedInput);
+
+        const auto unalignedPp = vibratoExcursionCents (unaligned, 440.0, sampleRate, 48000);
+        const auto alignedPp = vibratoExcursionCents (aligned, 440.0, sampleRate, 48000);
+
+        check (unalignedPp > 40.0,
+               "at " + std::to_string (rate) + " Hz a +-" + std::to_string (static_cast<int> (depth))
+                   + " cent vibrato comes out " + std::to_string (static_cast<int> (unalignedPp))
+                   + " cents peak to peak without the alignment (the defect)");
+        check (alignedPp > 0.0 && alignedPp < unalignedPp * 0.8,
+               "  ... and " + std::to_string (static_cast<int> (alignedPp))
+                   + " cents with it (at least 20 % less)");
+    }
+
+    // A note that is not moving must not move because of the alignment either.
+    for (const auto aligned : { false, true })
+    {
+        const auto out = readConstantNote (sampleRate, 440.0, 2.0, aligned);
+        const auto mean = meanCents (out, 440.0, sampleRate, 1.0, 1.9);
+        const auto pp = vibratoExcursionCents (out, 440.0, sampleRate, 48000);
+
+        check (std::abs (mean) < 3.0 && pp < 3.0,
+               std::string ("a static 440 Hz note stays put (") + (aligned ? "aligned" : "unaligned")
+                   + "): " + std::to_string (mean) + " cents mean, "
+                   + std::to_string (pp) + " cents peak to peak");
+    }
+
+    // The glissando still lands, one delay later.
+    GlideInput glideInput;
+    const auto glideUnaligned = renderAutoTuneChain (sampleRate, false, 3.5, glideInput);
+    GlideInput glideAlignedInput;
+    const auto glideAligned = renderAutoTuneChain (sampleRate, true, 3.5, glideAlignedInput);
+
+    const auto lateUnaligned = meanCents (glideUnaligned, 466.16, sampleRate, 2.8, 3.4);
+    const auto lateAligned = meanCents (glideAligned, 466.16, sampleRate, 2.8, 3.4);
+
+    check (std::abs (lateUnaligned) < 10.0 && std::abs (lateAligned) < 10.0,
+           "a 440 -> 466 Hz glissando lands on its note either way (unaligned "
+               + std::to_string (lateUnaligned) + " cents, aligned "
+               + std::to_string (lateAligned) + " cents)");
+}
+
 } // namespace
 
 int main()
@@ -1168,6 +1482,8 @@ int main()
     testCorrectorShape();
     testCorrectorMovesThePitch();
     testCorrectorKeepsTheDuration();
+    testAutoTuneInputDelayIsExact();
+    testAutoTuneDoesNotAmplifyVibrato();
     printDiagnostics();
 
     std::printf ("\n%s (%d failure%s)\n", gFailures == 0 ? "PITCH CHECK PASSED" : "FAILURES PRESENT",

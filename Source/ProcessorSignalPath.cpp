@@ -284,7 +284,8 @@ namespace
 
     static void applyBypassAutoTuneDelay (juce::dsp::AudioBlock<float>& block,
                                           const FirstAudioProcessor::BlockContext& context,
-                                          CorrectorStage& corrector) noexcept
+                                          CorrectorStage& corrector,
+                                          AutoTuneInputDelay& inputDelay) noexcept
     {
         const auto frameChannels = juce::jmin (2, context.channels);
 
@@ -294,6 +295,13 @@ namespace
 
             for (int channel = 0; channel < frameChannels; ++channel)
                 frame[static_cast<std::size_t> (channel)] = block.getSample (channel, sample);
+
+            //  The same detector alignment the wet path gets: a bypassed plugin
+            //  still owes the host the delay it reports, or the dry signal would
+            //  arrive a detector window early against the corrected one.
+            for (int channel = 0; channel < frameChannels; ++channel)
+                frame[static_cast<std::size_t> (channel)]
+                    = inputDelay.process (channel, frame[static_cast<std::size_t> (channel)]);
 
             corrector.delayFrame (frame.data(), frameChannels);
 
@@ -445,7 +453,8 @@ bool FirstAudioProcessor::processBypassedBlock (juce::dsp::AudioBlock<float>& bl
     // session. With the stage off the delay is zero and none of this costs
     // anything: the loop below advances no ring at all.
     if (autoTuneAmountParam != nullptr && autoTuneAmountParam->load() > 1.0e-5f)
-        applyBypassAutoTuneDelay (block, context, activeCorrector());
+        applyBypassAutoTuneDelay (block, context, activeCorrector(),
+                                  activeAutoTuneInputDelay());
 
     const auto metrics = computeBypassPeakAndRms (block, context);
     const auto peak = metrics.peak;
@@ -790,6 +799,15 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
         auto& tracker = trackers[i];
 
         tracker.push (input);
+
+        //  The audio the corrector is about to shift is delayed by the
+        //  detector's own group delay, so the ratio computed from `detected`
+        //  lands on the samples that reading was taken from. Without it a note
+        //  whose pitch moves is corrected towards a pitch it has already left,
+        //  and the movement is AMPLIFIED - see Source/DSP/AutoTuneInputDelay.h.
+        //  The tracker itself still reads the undelayed frame, or its reading
+        //  would describe a sample even older than the delay accounts for.
+        samples[i] = activeAutoTuneInputDelay().process (channel, input);
 
         const auto detected = tracker.frequency();
         const auto confidence = tracker.confidence();
@@ -1393,8 +1411,13 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  factor before it joins the oversampler's own (base-rate) latency; without
     //  that division a 2x session reported twice the corrector delay it had, and
     //  a 4x one four times, which pulled every other track early.
+    //  The alignment delay is part of that number for the same reason: it is
+    //  real latency the wet path adds, and leaving it out would put every other
+    //  track in the session a detector window early.
     const auto correctorLatencyEngine = state.autoTuneStrength > 1.0e-5f
-                                            ? activeCorrector().latencyFrames() : 0;
+                                            ? activeCorrector().latencyFrames()
+                                                  + activeAutoTuneInputDelay().frames()
+                                            : 0;
     const auto correctorLatency = static_cast<int> (
         std::lround (static_cast<double> (correctorLatencyEngine)
                      / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))));

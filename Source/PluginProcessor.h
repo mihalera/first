@@ -275,6 +275,7 @@ inline juce::StringArray vinylTypeNameList() { return j37model::toStringArray (v
 // build has it, the granular shifter when it does not. Moved out for the same
 // reason as the tracker above.
 #include "DSP/CorrectorStage.h"
+#include "DSP/AutoTuneInputDelay.h"
 
 // The transport rig: one capstan, three keys and a power cut. Moved out of this
 // file, so tests/transport/ can include it directly instead of having its text cut
@@ -1787,6 +1788,16 @@ private:
     std::array<PitchTracker, 2>& activeAutoTuneTrackers() noexcept
     {
         return autoTuneTrackers[oversamplingSlot (currentOversampling)];
+    }
+    //  The delay that lines the corrector's audio up with the reading it is
+    //  corrected by - why it exists, and how long it is, is
+    //  Source/DSP/AutoTuneInputDelay.h. One per oversampling slot because its
+    //  length is measured in frames of the ENGINE's rate.
+    std::array<AutoTuneInputDelay, oversamplingFactorCount> autoTuneInputDelays;
+
+    AutoTuneInputDelay& activeAutoTuneInputDelay() noexcept
+    {
+        return autoTuneInputDelays[oversamplingSlot (currentOversampling)];
     }
     std::array<float, 2> autoTuneCorrectionSmoothed { 1.0f, 1.0f };
     std::array<float, 2> autoTuneRatiosForFrame { 1.0f, 1.0f };

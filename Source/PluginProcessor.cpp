@@ -940,6 +940,9 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     autoTuneCorrectionSmoothed.fill (1.0f);
     autoTuneGateOpen.fill (false);
     autoTuneLastPeriodHint.fill (0);
+
+    for (auto& delay : autoTuneInputDelays)
+        delay.reset();
     // AUTOTUNE's two rate-dependent halves - the trackers' decimation and the
     // corrector's analysis window - were prepared for every factor above, where
     // the ENGINE's rate is known. They are fed the engine's frames: the stage runs
@@ -1148,6 +1151,15 @@ void FirstAudioProcessor::prepareOversamplingStages (double sampleRateToUse, int
 
         for (auto& tracker : autoTuneTrackers[static_cast<std::size_t> (slot)])
             tracker.prepare (engineRate);
+
+        //  The alignment delay is the tracker's own group delay, taken from the
+        //  rate that tracker ended up analysing at rather than from the nominal
+        //  12 kHz: the decimation is rounded to an integer, so at 44.1 kHz the
+        //  analysis rate - and therefore the delay - is a little longer.
+        autoTuneInputDelays[static_cast<std::size_t> (slot)].prepare (
+            engineRate, 2,
+            AutoTuneInputDelay::detectorDelaySeconds (
+                autoTuneTrackers[static_cast<std::size_t> (slot)][0].analysisRateHz()));
     }
 }
 
@@ -1501,6 +1513,8 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
 
         for (auto& tracker : activeAutoTuneTrackers())
             tracker.reset();
+
+        activeAutoTuneInputDelay().reset();
 
         autoTuneCorrectionSmoothed.fill (1.0f);
         autoTuneGateOpen.fill (false);

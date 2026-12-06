@@ -65,6 +65,7 @@ by stage, with the rate domain of each - and the short version is
 | room reverb (SPACE), Dattorro's plate against `ThirdParty/dattorro-verb` | `Source/DSP/DattorroRoom.h` |
 | vinyl stage (surface, rumble, RIAA) | `Source/DSP/VinylStage.h` |
 | pitch tracking for autotune | `Source/DSP/PitchTracker.h` |
+| detector alignment delay for autotune | `Source/DSP/AutoTuneInputDelay.h` |
 | granular pitch shifting for repitch and autotune | `Source/DSP/RealtimePitchShifter.h` |
 | transport (stop / play / start, the power cut) | `Source/DSP/TransportRig.h` |
 | repitch (what the platter's speed does to the audio) | `Source/DSP/RepitchStage.h` |
