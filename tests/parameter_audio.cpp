@@ -532,6 +532,47 @@ void writeIrWav (const char* path)
     f.write (reinterpret_cast<const char*> (ir.data()), dataBytes);
 }
 
+/** A cabinet-like impulse response: a DETERMINISTIC decaying noise burst, the
+    shape a real cab or room capture has and the two-tap probe above does not.
+    The cabinet level test needs it because the level of a degenerate two-tap
+    response is not what a convolution stage is judged on. */
+void writeCabIrWav (const char* path)
+{
+    constexpr int irFrames = 4800;
+    std::vector<std::int16_t> ir (static_cast<std::size_t> (irFrames), 0);
+    std::uint32_t state = 0x1234567u;
+    double energyScale = 0.0;
+
+    for (int i = 0; i < irFrames; ++i)
+    {
+        state = state * 1664525u + 1013904223u;
+        const auto noise = static_cast<double> ((state >> 9) & 0xFFFFu) / 32767.5 - 1.0;
+        const auto envelope = std::exp (-static_cast<double> (i) / 900.0);
+        ir[static_cast<std::size_t> (i)] = static_cast<std::int16_t> (noise * envelope * 12000.0);
+        energyScale += 1.0;
+    }
+
+    std::ofstream f (path, std::ios::binary);
+    const std::int32_t dataBytes = irFrames * 2;
+    const std::int32_t riffSize = 36 + dataBytes;
+    f.write ("RIFF", 4);
+    f.write (reinterpret_cast<const char*> (&riffSize), 4);
+    f.write ("WAVE", 4);
+    f.write ("fmt ", 4);
+    const std::int32_t fmtSize = 16, format = 1, channels = 1, rate = 48000;
+    const std::int16_t blockAlign = 2, bits = 16;
+    f.write (reinterpret_cast<const char*> (&fmtSize), 4);
+    f.write (reinterpret_cast<const char*> (&format), 2);
+    f.write (reinterpret_cast<const char*> (&channels), 2);
+    f.write (reinterpret_cast<const char*> (&rate), 4);
+    const std::int32_t byteRate = rate * blockAlign;
+    f.write (reinterpret_cast<const char*> (&byteRate), 4);
+    f.write (reinterpret_cast<const char*> (&blockAlign), 2);
+    f.write (reinterpret_cast<const char*> (&bits), 2);
+    f.write ("data", 4);
+    f.write (reinterpret_cast<const char*> (&dataBytes), 4);
+    f.write (reinterpret_cast<const char*> (ir.data()), dataBytes);
+}
 double sidebandTotal (const std::vector<float>& s, double carrier, double spanHertz,
                       double stepHertz, double guardHertz, std::size_t from, std::size_t to)
 {
@@ -2106,7 +2147,65 @@ static const Row table[] = {
                 const auto fail0 = failures;
                 check (t2 > 5e-5, "IR second tap");
                 check (d > 1e-3, "IR mix changes output");
-                return failures == fail0;
+
+                // The cabinet is LINEAR: its level must not move when OVERSAMPLING
+                // changes the rate it convolves at. It did: JUCE normalised the
+                // RESAMPLED impulse response by its energy and left the rate ratio
+                // out, so the wet came out +10*log10(engine/file) dB hotter at every
+                // factor - measured on this processor with a 1 kHz, -26 dBFS tone at
+                // IR MIX 100 and a 48 kHz cab capture: -47.70 dB at 48 kHz against
+                // -44.54 at 96, -41.49 at 192 and -38.46 at 384. Source/DSP/IrStage.h
+                // now normalises the response at its own rate and leaves the rate
+                // compensation to the convolver, which puts the spread under 0.1 dB.
+                writeCabIrWav ("probe_cab.wav");
+
+                // Reports the cabinet gain itself: the wet level against the dry
+                // level of the same engine, so whatever the machine does at that
+                // rate cancels out and only the convolution is left.
+                const auto cabinetLevel = [] (float oversampling)
+                {
+                    Engine levelEngine;
+                    levelEngine.processor.loadIrFile (
+                        juce::File::getCurrentWorkingDirectory().getChildFile ("probe_cab.wav"));
+                    levelEngine.set ("mix", 100.0f);
+                    levelEngine.set ("drive", 0.0f);
+                    levelEngine.set ("oversampling", oversampling);
+
+                    const auto impulseProbe = impulseThenSilence (framesPerSecond, 240, 0.5f);
+
+                    // The decode is JUCE's background job: the second tap in
+                    // 1200..2400 only appears once the IR is installed, so this waits
+                    // for the slot instead of racing it.
+                    for (int attempt = 0; attempt < 64; ++attempt)
+                    {
+                        const auto noise = whiteNoise (framesPerSecond, 0.05f, 11u);
+                        levelEngine.run (noise, noise);
+                        const auto probed = levelEngine.run (impulseProbe, impulseProbe);
+
+                        if (rmsRange (probed.left, 1200, 2400) <= 1e-5)
+                            continue;
+
+                        const auto tone = sine (1000.0, framesPerSecond, 0.05f);
+                        levelEngine.set ("ir_mix", 0.0f);
+                        const auto dry = levelEngine.run (tone, tone);
+                        levelEngine.set ("ir_mix", 100.0f);
+                        const auto wet = levelEngine.run (tone, tone);
+
+                        const auto from = framesPerSecond / 2;
+                        const auto dryRms = rmsRange (dry.left, from, framesPerSecond);
+                        const auto wetRms = rmsRange (wet.left, from, framesPerSecond);
+                        return 20.0 * std::log10 (std::max (wetRms, 1.0e-12)
+                                                  / std::max (dryRms, 1.0e-12));
+                    }
+
+                    return -200.0;
+                };
+                const auto cabinetAtOne = cabinetLevel (0.0f);
+                const auto cabinetAtFour = cabinetLevel (2.0f);
+                note += " cabinet48k=" + std::to_string (cabinetAtOne)
+                      + " cabinet192k=" + std::to_string (cabinetAtFour);
+                check (std::abs (cabinetAtOne - cabinetAtFour) < 1.0,
+                       "the cabinet level does not move with OVERSAMPLING");                return failures == fail0;
             }
         }
         note = "IR never arrived";
