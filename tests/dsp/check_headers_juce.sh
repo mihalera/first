@@ -149,7 +149,7 @@ TU="${BUILD}/header_check.cpp"
     juce::AudioBuffer<float> irBuffer (2, 512);
     ir.process (irBuffer, 2, irBuffer.getNumSamples(), true);
     x += ir.hasIr ? 1.0f : 0.0f;
-    x += ir.loadFromFile (juce::File()) ? 1.0f : 0.0f;
+    x += ir.loadFromBuffer (irBuffer, 48000.0) ? 1.0f : 0.0f;
     ir.clear();
     ir.reset();
 

@@ -1904,18 +1904,44 @@ bool FirstAudioProcessor::loadIrFile (const juce::File& irFile)
         return false;
     }
 
-    // Load the file into every factor's slot. Each slot's convolvers were
-    // prepared for a different engine rate in prepareToPlay, and the active one
-    // can change while this IR is loaded; loading only the slot that happens to
-    // be active would leave the next factor silent. The decode itself is JUCE's
-    // background job, so this remains a message-thread call.
+    // Decode once, here, and hand the same response to every factor's slot: each
+    // slot's convolvers were prepared for a different engine rate in
+    // prepareToPlay, and the active one can change while this IR is loaded, so
+    // loading only the slot that happens to be active would leave the next factor
+    // silent. The decode is on this message-thread call because the stage
+    // normalises the response before the convolvers see it (see IrStage.h); it is
+    // one read of a file the user just picked, not the four a per-slot load would
+    // have made.
+    juce::AudioFormatManager formatManager;
+    formatManager.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (irFile));
+
     bool anyLoaded = false;
     bool allLoaded = true;
-    for (auto& stage : irStages)
+
+    if (reader != nullptr && reader->lengthInSamples > 0)
     {
-        const auto loaded = stage.loadFromFile (irFile);
-        anyLoaded = anyLoaded || loaded;
-        allLoaded = allLoaded && loaded;
+        const bool stereo = reader->numChannels >= 2;
+        juce::AudioBuffer<float> impulse (stereo ? 2 : 1,
+                                          static_cast<int> (reader->lengthInSamples));
+
+        if (reader->read (&impulse, 0, impulse.getNumSamples(), 0, true, stereo))
+        {
+            for (auto& stage : irStages)
+            {
+                const auto loaded = stage.loadFromBuffer (impulse, reader->sampleRate);
+                anyLoaded = anyLoaded || loaded;
+                allLoaded = allLoaded && loaded;
+            }
+        }
+        else
+        {
+            allLoaded = false;
+        }
+    }
+    else
+    {
+        allLoaded = false;
     }
 
     if (allLoaded)

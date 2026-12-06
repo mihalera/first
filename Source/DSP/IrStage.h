@@ -3,11 +3,12 @@
 //  response, blended by IR MIX exactly the way the neural stage is blended by
 //  NEURAL.
 //
-//  Moved out of PluginProcessor.h, prose and all. Nothing measures this stage - no
-//  harness renders it - so what it earns is the file, the convention, and the one
-//  automated look it does get: tests/dsp/check_headers_juce.sh compiles every header
-//  in Source/DSP/ against the real JUCE modules, which for this file meant the check
-//  had to grow two of them (see below).
+//  Moved out of PluginProcessor.h, prose and all. What measures this stage is the
+//  shipping processor itself: the ir_mix test in tests/parameter_audio.cpp renders
+//  through it, including the cabinet level across OVERSAMPLING, and
+//  tests/dsp/check_headers_juce.sh compiles every header in Source/DSP/ against the
+//  real JUCE modules, which for this file meant the check had to grow two of them
+//  (see below).
 //
 //  The conventions of Source/DSP/ are stated in J37Math.h, and this is the header
 //  that leans hardest on the second of them: these headers do not include JUCE
@@ -28,6 +29,8 @@
 //  anywhere that could quietly answer for juce::dsp::Convolution.
 // =============================================================================
 #pragma once
+
+#include <cmath>
 
 //==============================================================================
 /**
@@ -75,44 +78,69 @@ struct IrStage
         (the oversampling factor multiplies it), because the FFT plans and the
         internal buffers are per-rate state. */
     double preparedSampleRate = 0.0;
+
     int preparedMaxBlock = 0;
     int preparedChannels = 0;
 
     void clear() noexcept { hasIr = false; }
 
-    /** Reads a WAV/AIFF (anything JUCE's basic formats decode) and hands it
-        to the channel convolvers. Returns false without touching the previous
-        IR when the file has no readable audio. Called on the MESSAGE thread:
-        loadImpulseResponse is documented as wait-free and does the decoding on
-        its own background thread. */
-    bool loadFromFile (const juce::File& file)
+    /** Hands an already decoded impulse response to the channel convolvers.
+        Returns false without touching the previous IR when there is nothing to
+        load.
+
+        THE RESPONSE IS NORMALISED HERE, at its own rate, and handed over with
+        Normalise::no. That split is the fix for a rate-dependent cabinet: see
+        the measurement below. */
+    bool loadFromBuffer (const juce::AudioBuffer<float>& ir, double sampleRate)
     {
-        if (! file.existsAsFile())
+        if (ir.getNumSamples() <= 0 || ir.getNumChannels() <= 0 || sampleRate <= 0.0)
             return false;
 
-        // A first probe read decides mono vs stereo handling (and rejects
-        // undecodable files) without allocating the audio.
-        juce::AudioFormatManager manager;
-        manager.registerBasicFormats();
-        std::unique_ptr<juce::AudioFormatReader> probe (manager.createReaderFor (file));
-        if (probe == nullptr || probe->lengthInSamples <= 0)
-            return false;
+        const bool stereo = ir.getNumChannels() >= 2;
 
-        const bool stereo = probe->numChannels >= 2;
+        //  JUCE's Normalise::yes divides by the energy of the RESAMPLED response
+        //  and leaves the rate ratio out, so the energy it divides by follows how
+        //  the file happened to resample - and the cabinet's level followed the
+        //  rate the convolution runs at. Measured on the shipping processor, a
+        //  1 kHz tone at -26 dBFS with IR MIX 100 and a cab capture: -47.70 dB at
+        //  48 kHz against -44.54 at 96, -41.49 at 192 and -38.46 at 384, i.e.
+        //  +10 * log10 (engine / file) dB, so OVERSAMPLING Off -> 4x made the
+        //  cabinet 6 dB louder. Normalising the file at ITS OWN rate to the same
+        //  total energy (0.125 / sqrt (sum of squares), exactly the factor JUCE
+        //  applies) and asking for Normalise::no leaves JUCE its
+        //  originalRate / engineRate gain, which is the density of the resampled
+        //  taps. The same capture then reads -47.70 / -47.55 / -47.51 / -47.50 dB.
+        juce::AudioBuffer<float> normalised (ir);
 
-        // Stereo::no would MIX a stereo file down; a stereo IR must stay a
-        // stereo IR, so the flag follows the file and the TRIM/normalise
-        // defaults are the ones a cab/room capture wants.
-        convolverL.loadImpulseResponse (file,
-                                        stereo ? juce::dsp::Convolution::Stereo::yes
-                                               : juce::dsp::Convolution::Stereo::no,
-                                        juce::dsp::Convolution::Trim::yes, 0,
-                                        juce::dsp::Convolution::Normalise::yes);
-        convolverR.loadImpulseResponse (file,
-                                        stereo ? juce::dsp::Convolution::Stereo::yes
-                                               : juce::dsp::Convolution::Stereo::no,
-                                        juce::dsp::Convolution::Trim::yes, 0,
-                                        juce::dsp::Convolution::Normalise::yes);
+        float energy = 0.0f;
+
+        for (int channel = 0; channel < normalised.getNumChannels(); ++channel)
+        {
+            const auto* samples = normalised.getReadPointer (channel);
+            float sum = 0.0f;
+
+            for (int i = 0; i < normalised.getNumSamples(); ++i)
+                sum += samples[i] * samples[i];
+
+            energy = juce::jmax (energy, sum);
+        }
+
+        if (energy > 1.0e-8f)
+            normalised.applyGain (0.125f / std::sqrt (energy));
+
+        //  Stereo::no would MIX a stereo file down; a stereo IR must stay a
+        //  stereo IR, so the flag follows the file.
+        const auto stereoMode = stereo ? juce::dsp::Convolution::Stereo::yes
+                                       : juce::dsp::Convolution::Stereo::no;
+
+        convolverL.loadImpulseResponse (juce::AudioBuffer<float> (normalised), sampleRate,
+                                        stereoMode,
+                                        juce::dsp::Convolution::Trim::yes,
+                                        juce::dsp::Convolution::Normalise::no);
+        convolverR.loadImpulseResponse (juce::AudioBuffer<float> (normalised), sampleRate,
+                                        stereoMode,
+                                        juce::dsp::Convolution::Trim::yes,
+                                        juce::dsp::Convolution::Normalise::no);
 
         lastLoadWasStereo = stereo;
         hasIr = true;
