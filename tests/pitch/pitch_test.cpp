@@ -1257,6 +1257,8 @@ struct VibratoInput
     double centreHz = 440.0;
     double depthCents = 30.0;
     double rateHz = 5.5;
+    double second = 0.0; // harmonic amplitudes, relative to the fundamental
+    double third = 0.0;
     double phase = 0.0;
     double lfo = 0.0;
 
@@ -1265,7 +1267,9 @@ struct VibratoInput
         lfo += kTwoPi * rateHz / sampleRate;
         const auto hz = centreHz * std::pow (2.0, depthCents * std::sin (lfo) / 1200.0);
         phase += kTwoPi * hz / sampleRate;
-        return static_cast<float> (0.25 * std::sin (phase));
+        const auto value = std::sin (phase) + second * std::sin (2.0 * phase)
+                           + third * std::sin (3.0 * phase);
+        return static_cast<float> (0.25 * value / (1.0 + second + third));
     }
 };
 
@@ -1381,6 +1385,60 @@ void testAutoTuneInputDelayIsExact()
 
     delay.reset();
     check (delay.process (0, 0.5f) == 0.0f, "a reset ring is silent");
+
+    // The length follows the rate the tracker ACTUALLY analyses at, not a fixed
+    // 32 ms. The decimation is rounded to an integer, so 44.1 kHz analyses at
+    // 11025 Hz and its delay is longer in seconds than 48 kHz's; the invariant is
+    // in ANALYSIS frames (half the 512-frame window plus half the 256-frame
+    // refresh = 384), and it is the engine frames that scale with the session's
+    // rate and OVERSAMPLING factor. That is the number the plugin divides by the
+    // factor to report latency in session samples, so a delay that did not scale
+    // would report the wrong latency AND leave the vibrato amplified.
+    for (const auto engineRate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0,
+                                   192000.0, 384000.0 })
+    {
+        PitchTracker tracker;
+        tracker.prepare (engineRate);
+        const auto analysisRate = tracker.analysisRateHz();
+
+        AutoTuneInputDelay rateDelay;
+        rateDelay.prepare (engineRate, 1,
+                           AutoTuneInputDelay::detectorDelaySeconds (analysisRate));
+
+        const auto analysisFrames = static_cast<double> (rateDelay.frames())
+                                    * static_cast<double> (analysisRate)
+                                    / engineRate;
+        check (std::abs (analysisFrames - 384.0) < 1e-3,
+               "at " + std::to_string (static_cast<int> (engineRate)) + " Hz (analysis "
+                   + std::to_string (analysisRate) + " Hz) the delay is "
+                   + std::to_string (rateDelay.frames()) + " engine frames = "
+                   + std::to_string (analysisFrames) + " analysis frames");
+    }
+
+    // And it still moves exactly one impulse by its own frame count, at an
+    // oversampled rate.
+    PitchTracker oversampled;
+    oversampled.prepare (176400.0);
+    AutoTuneInputDelay oversampledDelay;
+    oversampledDelay.prepare (176400.0, 1,
+                              AutoTuneInputDelay::detectorDelaySeconds (
+                                  oversampled.analysisRateHz()));
+
+    int oversampledImpulse = -1;
+    int oversampledNonZero = 0;
+    for (int n = 0; n < 12000; ++n)
+    {
+        const auto out = oversampledDelay.process (0, n == 0 ? 1.0f : 0.0f);
+        if (out != 0.0f)
+        {
+            oversampledImpulse = n;
+            ++oversampledNonZero;
+        }
+    }
+
+    check (oversampledImpulse == oversampledDelay.frames() && oversampledNonZero == 1,
+           "at 4x of 44.1 kHz the impulse arrives once, "
+               + std::to_string (oversampledImpulse) + " frames later");
 }
 
 /** A constant note, corrected by the same chain, for the static-note claim. */
@@ -1431,6 +1489,36 @@ void testAutoTuneDoesNotAmplifyVibrato()
         check (alignedPp > 0.0 && alignedPp < unalignedPp * 0.8,
                "  ... and " + std::to_string (static_cast<int> (alignedPp))
                    + " cents with it (at least 20 % less)");
+    }
+
+    // A voice or a string is not a sine. The detector sees a harmonic series and
+    // the shifter moves all of it, and the alignment has to hold there too - and
+    // at a session rate whose decimation differs (96 kHz analyses at 12000 Hz,
+    // 44.1 kHz at 11025), because the delay length comes from that rate.
+    for (const auto sessionRate : { 48000.0, 96000.0 })
+    {
+        VibratoInput freeInput;
+        freeInput.sampleRate = sessionRate;
+        freeInput.second = 0.45;
+        freeInput.third = 0.2;
+        const auto unaligned = renderAutoTuneChain (sessionRate, false, 4.0, freeInput);
+
+        VibratoInput alignedInput;
+        alignedInput.sampleRate = sessionRate;
+        alignedInput.second = 0.45;
+        alignedInput.third = 0.2;
+        const auto aligned = renderAutoTuneChain (sessionRate, true, 4.0, alignedInput);
+
+        const auto skip = static_cast<std::size_t> (sessionRate);
+        const auto unalignedPp = vibratoExcursionCents (unaligned, 440.0, sessionRate, skip);
+        const auto alignedPp = vibratoExcursionCents (aligned, 440.0, sessionRate, skip);
+
+        check (unalignedPp > 40.0 && alignedPp > 0.0 && alignedPp < unalignedPp * 0.8,
+               "a harmonic-rich 5.5 Hz vibrato at "
+                   + std::to_string (static_cast<int> (sessionRate)) + " Hz comes out "
+                   + std::to_string (static_cast<int> (unalignedPp))
+                   + " cents without the alignment and "
+                   + std::to_string (static_cast<int> (alignedPp)) + " with it");
     }
 
     // A note that is not moving must not move because of the alignment either.
