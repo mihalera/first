@@ -133,26 +133,14 @@ bool checkStateAcrossLifecycle() {
 //  on material that never stopped. The new slot's ring is now primed from the
 //  old one's history, so the switch may click with the oversampler's own filter
 //  flush (it does, with AUTOTUNE off as well) but it must not MUTE.
-bool checkSwitchWhileEngagedKeepsTheStageFed() {
-    constexpr double rate = 48000.0;
-    constexpr int block = 512;
-
+struct ToneRenderer {
     FirstAudioProcessor processor;
-    processor.setPlayConfigDetails(2, 2, rate, block);
-    processor.prepareToPlay(rate, block);
-
-    if (!setParameter(processor, "bypass", 0.0f) || !setParameter(processor, "mix", 100.0f) ||
-        !setParameter(processor, "autotune_amount", 100.0f) ||
-        !setParameter(processor, "autotune_gate", 30.0f) ||
-        !setParameter(processor, "autotune_tolerance", 0.0f) ||
-        !setParameter(processor, "autotune_speed", 100.0f))
-        return false;
-
     juce::MidiBuffer midi;
-    double phase = 0.0;
     std::vector<float> rendered;
+    double phase = 0.0;
+    double rate = 48000.0;
 
-    const auto render = [&](int samples) {
+    void render(int samples) {
         juce::AudioBuffer<float> buffer(2, samples);
 
         for (int n = 0; n < samples; ++n) {
@@ -165,37 +153,64 @@ bool checkSwitchWhileEngagedKeepsTheStageFed() {
         processor.processBlock(buffer, midi);
         rendered.insert(rendered.end(), buffer.getReadPointer(0),
                         buffer.getReadPointer(0) + samples);
-    };
+    }
+};
+
+/** The longest run of samples below -80 dBFS from `from` on. `finite` reports
+    whether every sample in the window was a number at all. */
+int longestSilentRun(const std::vector<float>& signal, std::size_t from, bool& finite) {
+    int run = 0;
+    int longest = 0;
+
+    for (std::size_t n = from; n < signal.size(); ++n) {
+        if (!std::isfinite(signal[n])) {
+            finite = false;
+            return longest;
+        }
+
+        run = std::abs(signal[n]) < 1.0e-4f ? run + 1 : 0;
+        longest = std::max(longest, run);
+    }
+
+    return longest;
+}
+
+bool checkSwitchWhileEngagedKeepsTheStageFed() {
+    constexpr int block = 512;
+
+    ToneRenderer rig;
+    rig.processor.setPlayConfigDetails(2, 2, rig.rate, block);
+    rig.processor.prepareToPlay(rig.rate, block);
+
+    if (!setParameter(rig.processor, "bypass", 0.0f) ||
+        !setParameter(rig.processor, "mix", 100.0f) ||
+        !setParameter(rig.processor, "autotune_amount", 100.0f) ||
+        !setParameter(rig.processor, "autotune_gate", 30.0f) ||
+        !setParameter(rig.processor, "autotune_tolerance", 0.0f) ||
+        !setParameter(rig.processor, "autotune_speed", 100.0f))
+        return false;
 
     // Settle: the stage's own delay is real, so the first block's worth of output
     // is the line filling up, which is not what this check is about.
     for (int b = 0; b < 40; ++b)
-        render(block);
+        rig.render(block);
 
-    const auto settled = rendered.size();
+    const auto settled = rig.rendered.size();
 
     for (const auto factor : {1.0f, 2.0f, 3.0f}) {
-        if (!setParameter(processor, "oversampling", factor))
+        if (!setParameter(rig.processor, "oversampling", factor))
             return false;
 
         for (int b = 0; b < 40; ++b)
-            render(block);
+            rig.render(block);
     }
 
-    int silent = 0;
-    int longestSilence = 0;
-
-    for (std::size_t n = settled; n < rendered.size(); ++n) {
-        if (!std::isfinite(rendered[n]))
-            return false;
-
-        silent = std::abs(rendered[n]) < 1.0e-4f ? silent + 1 : 0;
-        longestSilence = std::max(longestSilence, silent);
-    }
+    bool finite = true;
+    const auto longestSilence = longestSilentRun(rig.rendered, settled, finite);
 
     // The old slot left an empty 1536-frame ring; a mute of one host block or
     // more is the defect coming back.
-    if (longestSilence >= block) {
+    if (!finite || longestSilence >= block) {
         std::cerr << "oversampling switch muted the engaged corrector for " << longestSilence
                   << " frames\n";
         return false;

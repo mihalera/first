@@ -110,8 +110,9 @@ struct RealtimePitchShifter
             targetRatio = 1.0f;
 
         buffer[static_cast<std::size_t> (writePosition)] = input;
-        if (++writePosition >= bufferSize)
-            writePosition = 0;
+        //  The ring is a power of two, so the next-write wrap is a mask: a
+        //  branchless increment that stays off this function's complexity.
+        writePosition = (writePosition + 1) & (bufferSize - 1);
 
         period = juce::jlimit (minPeriod, maxPeriod,
                                periodHint > 0 ? periodHint : fallbackPeriod);
