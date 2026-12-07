@@ -1,6 +1,7 @@
 // Processor-level boundary checks against the real MiBoX processor and signal path.
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -124,6 +125,85 @@ bool checkStateAcrossLifecycle() {
 }
 } // namespace
 
+//  OVERSAMPLING is a host parameter and AUTOTUNE is a host parameter, so the
+//  two can move in any order - including while a note is playing. A factor
+//  change selects a different engine slot, and the alignment delay that slot
+//  owns used to start empty: the corrector was handed a detector window of
+//  zeros and the plugin went silent for 33-37 ms (measured through processBlock)
+//  on material that never stopped. The new slot's ring is now primed from the
+//  old one's history, so the switch may click with the oversampler's own filter
+//  flush (it does, with AUTOTUNE off as well) but it must not MUTE.
+bool checkSwitchWhileEngagedKeepsTheStageFed() {
+    constexpr double rate = 48000.0;
+    constexpr int block = 512;
+
+    FirstAudioProcessor processor;
+    processor.setPlayConfigDetails(2, 2, rate, block);
+    processor.prepareToPlay(rate, block);
+
+    if (!setParameter(processor, "bypass", 0.0f) || !setParameter(processor, "mix", 100.0f) ||
+        !setParameter(processor, "autotune_amount", 100.0f) ||
+        !setParameter(processor, "autotune_gate", 30.0f) ||
+        !setParameter(processor, "autotune_tolerance", 0.0f) ||
+        !setParameter(processor, "autotune_speed", 100.0f))
+        return false;
+
+    juce::MidiBuffer midi;
+    double phase = 0.0;
+    std::vector<float> rendered;
+
+    const auto render = [&](int samples) {
+        juce::AudioBuffer<float> buffer(2, samples);
+
+        for (int n = 0; n < samples; ++n) {
+            phase += juce::MathConstants<double>::twoPi * 440.0 / rate;
+            const auto value = static_cast<float>(0.2 * std::sin(phase));
+            buffer.setSample(0, n, value);
+            buffer.setSample(1, n, value);
+        }
+
+        processor.processBlock(buffer, midi);
+        rendered.insert(rendered.end(), buffer.getReadPointer(0),
+                        buffer.getReadPointer(0) + samples);
+    };
+
+    // Settle: the stage's own delay is real, so the first block's worth of output
+    // is the line filling up, which is not what this check is about.
+    for (int b = 0; b < 40; ++b)
+        render(block);
+
+    const auto settled = rendered.size();
+
+    for (const auto factor : {1.0f, 2.0f, 3.0f}) {
+        if (!setParameter(processor, "oversampling", factor))
+            return false;
+
+        for (int b = 0; b < 40; ++b)
+            render(block);
+    }
+
+    int silent = 0;
+    int longestSilence = 0;
+
+    for (std::size_t n = settled; n < rendered.size(); ++n) {
+        if (!std::isfinite(rendered[n]))
+            return false;
+
+        silent = std::abs(rendered[n]) < 1.0e-4f ? silent + 1 : 0;
+        longestSilence = std::max(longestSilence, silent);
+    }
+
+    // The old slot left an empty 1536-frame ring; a mute of one host block or
+    // more is the defect coming back.
+    if (longestSilence >= block) {
+        std::cerr << "oversampling switch muted the engaged corrector for " << longestSilence
+                  << " frames\n";
+        return false;
+    }
+
+    return true;
+}
+
 int main() {
     FirstAudioProcessor processor;
     juce::MidiBuffer midi;
@@ -167,7 +247,13 @@ int main() {
         return 1;
     }
 
+    if (!checkSwitchWhileEngagedKeepsTheStageFed()) {
+        std::cerr << "an OVERSAMPLING switch while AUTOTUNE is engaged did not keep the stage fed\n";
+        return 1;
+    }
+
     std::cout << "processor boundaries: empty, 1/257/509-frame blocks, 48->96 kHz, "
-                 "prepare/release without playback, and restored state across lifecycle passed\n";
+                 "prepare/release without playback, restored state across lifecycle, and an "
+                 "OVERSAMPLING switch under an engaged AUTOTUNE passed\n";
     return 0;
 }

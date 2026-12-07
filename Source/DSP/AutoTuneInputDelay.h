@@ -105,6 +105,84 @@ public:
 
     bool isPrepared() const noexcept { return delayFrames > 0; }
 
+    /** The sample `framesAgo` frames before the newest one written, interpolated
+        between the two nearest cells. A read accessor for priming another ring
+        (primeFrom below): it advances nothing and writes nothing. */
+    float sampleAgo (int channel, double framesAgo) const noexcept
+    {
+        if (channel < 0 || channel >= activeChannels)
+            return 0.0f;
+
+        const auto& ring = rings[static_cast<std::size_t> (channel)];
+        const auto size = static_cast<int> (ring.size());
+        const auto span = static_cast<double> (size);
+
+        // write[] is the cell the NEXT store goes to, so write - 1 is age zero.
+        auto position = static_cast<double> (write[static_cast<std::size_t> (channel)])
+                        - 1.0 - framesAgo;
+        position -= std::floor (position / span) * span;
+
+        const auto index = static_cast<int> (position);
+        const auto fraction = position - static_cast<double> (index);
+        const auto next = (index + 1) % size;
+
+        return static_cast<float> (static_cast<double> (ring[static_cast<std::size_t> (index)]) * (1.0 - fraction)
+                                   + static_cast<double> (ring[static_cast<std::size_t> (next)]) * fraction);
+    }
+
+    /** Fills this ring with another one's history, resampled in time.
+
+        A factor change selects a different slot, and its ring starts empty - so
+        the corrector is handed a detector window of zeros and the stage goes
+        silent for one window (measured through processBlock: 33-37 ms of dropout
+        at every switch, on material that never stopped). The two rings hold the
+        same SPAN of history at different rates, so copying one into the other is
+        a time resample, not a scale: at age a in frames of this ring the value is
+        the other ring's sample at age a * (other.frames / this.frames).
+
+        Allocation-free and O(delayFrames) - a hair under a millisecond even at
+        the 8x engine rate - so it is safe in the audio callback that a host's
+        OVERSAMPLING automation arrives on.
+    */
+    void primeFrom (const AutoTuneInputDelay& other, int channels) noexcept
+    {
+        if (delayFrames <= 0 || other.delayFrames <= 0)
+        {
+            reset();
+            return;
+        }
+
+        const auto copyChannels = std::max (1, std::min (activeChannels,
+                                                          std::min (channels, other.activeChannels)));
+        const auto ratio = static_cast<double> (other.delayFrames)
+                           / static_cast<double> (delayFrames);
+
+        for (int channel = 0; channel < static_cast<int> (rings.size()); ++channel)
+        {
+            auto& ring = rings[static_cast<std::size_t> (channel)];
+
+            if (channel >= copyChannels)
+            {
+                std::fill (ring.begin(), ring.end(), 0.0f);
+                write[static_cast<std::size_t> (channel)] = 0;
+                continue;
+            }
+
+            //  Cell j (j >= 1) is the sample that will be read `delayFrames`
+            //  frames from now, i.e. the one from delayFrames - j + 1 frames ago.
+            //  Cell 0 is the OLDEST sample: the cursor reaches it last, after
+            //  delayFrames calls, which is exactly when it is due.
+            for (int j = 1; j <= delayFrames; ++j)
+            {
+                const auto age = static_cast<double> (delayFrames - j + 1);
+                ring[static_cast<std::size_t> (j)] = other.sampleAgo (channel, age * ratio);
+            }
+
+            ring[0] = other.sampleAgo (channel, static_cast<double> (delayFrames) * ratio);
+            write[static_cast<std::size_t> (channel)] = 0;
+        }
+    }
+
     /** The delay in frames of the rate this was prepared at. The plugin adds it
         to the latency it reports while the stage is engaged. */
     int frames() const noexcept { return delayFrames; }

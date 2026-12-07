@@ -8,9 +8,11 @@
 // =============================================================================
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <vector>
 
 //==============================================================================
 /**
@@ -43,13 +45,41 @@
 */
 struct RealtimePitchShifter
 {
-    static constexpr int bufferSize = 8192;          // 170 ms at 48 kHz
     static constexpr int fallbackPeriod = 512;       // no pitch known: the old grain
     static constexpr int minPeriod = 48;
-    static constexpr int maxPeriod = 1024;
+    /** The grain length this stage used to stop at, and still starts from when
+        nothing has called prepare(). It is a FLOOR, not a limit: prepare() sizes
+        the ring for the longest period the caller's rate can carry, because a
+        grain shorter than the note's period is not phase-locked to it at all.
+        The fixed 1024 already cut off every note below 47 Hz at 48 kHz, and at
+        the 8x engine rate of a 192 kHz session (1.536 MHz) a 440 Hz note is
+        3491 frames: the clamp broke every splice and autotune stopped correcting.
+    */
+    static constexpr int defaultMaxPeriod = 1024;
     static constexpr float ratioSmoothing = 0.0025f;
 
-    std::array<float, bufferSize> buffer {};
+    RealtimePitchShifter() { prepare (defaultMaxPeriod); }
+
+    /** Sizes the delay line for a longest period, in FRAMES of the rate this is
+        fed at, and clears it. Allocates - a prepare call, never an audio-thread
+        one. Four periods, rounded up to a power of two so the wrap is a mask.
+    */
+    void prepare (int maxPeriodFrames)
+    {
+        maxPeriod = std::max (minPeriod * 2, maxPeriodFrames);
+
+        auto size = 1;
+        while (size < 4 * maxPeriod + 4)
+            size <<= 1;
+
+        bufferSize = size;
+        buffer.assign (static_cast<std::size_t> (size), 0.0f);
+        reset();
+    }
+
+    std::vector<float> buffer;
+    int bufferSize = 0;
+    int maxPeriod = defaultMaxPeriod;
     int writePosition = 0;
     std::array<float, 2> tapPosition {};
     std::array<float, 2> tapPhase { 0.0f, 0.5f };
@@ -58,7 +88,7 @@ struct RealtimePitchShifter
 
     void reset() noexcept
     {
-        buffer.fill (0.0f);
+        std::fill (buffer.begin(), buffer.end(), 0.0f);
         writePosition = 0;
         tapPosition = { 0.0f, 0.0f };
         tapPhase = { 0.0f, 0.5f };
@@ -80,7 +110,8 @@ struct RealtimePitchShifter
             targetRatio = 1.0f;
 
         buffer[static_cast<std::size_t> (writePosition)] = input;
-        writePosition = (writePosition + 1) % bufferSize;
+        if (++writePosition >= bufferSize)
+            writePosition = 0;
 
         period = juce::jlimit (minPeriod, maxPeriod,
                                periodHint > 0 ? periodHint : fallbackPeriod);

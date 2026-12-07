@@ -64,6 +64,28 @@ Consequences worth knowing before reading the table:
   the same amount. It is reported for the same reason as the vocoder's lookahead - a stage that
   added that delay silently would put every other track in the session early - and, like it, it
   is zero while TUNE AMOUNT is zero.
+
+  At 192 kHz the same invariant is 6144 session frames at x1, and 6144 at 4x and 8x as well
+  (24576 and 49152 engine frames, divided by the factor) - measured through `processBlock`, the
+  reported latency minus the idle value was exactly 384 x the tracker's decimation divided by
+  the factor at every configuration tried, 44.1 kHz through 192 kHz x8. Two ceilings used to
+  stop the corrector there, and both are now pinned by tests/pitch. The tracker refused any
+  engine rate above 768 kHz (8x of 192 kHz is 1.536 MHz) and fell back to a 48 kHz analysis, so
+  the reading described a 0.33 ms window: autotune simply stopped correcting (59.9 cents peak to
+  peak, the uncorrected figure). The granular shifter's grain was capped at 1024 ENGINE frames
+  while a 440 Hz period is 1745 frames at 768 kHz and 3491 at 1.536 MHz, so the splices stopped
+  being phase-locked and the vibrato came out 312 cents at 192 kHz x4 and 59.9 at x8, against
+  30-36 everywhere else. Its ring is now sized for the longest period the stage accepts at the
+  rate it runs at, which also covers notes below 47 Hz at every rate. A factor change while
+  TUNE AMOUNT is engaged used to select an empty alignment ring - 33-37 ms of silence at every
+  switch, measured through `processBlock` on a tone that never stopped. The new slot's ring is
+  primed from the old one's history, resampled to its own rate, and the correction is carried
+  across rather than restarted at unity; after the switch the vibrato is corrected again
+  (30-36 cents at 48 and 96 kHz, 36 at 192 kHz x8). The switch itself still steps the output:
+  the oversampler flushes its filters (the same step appears with TUNE AMOUNT at zero) and the
+  granular shifter's phase restarts in the new slot. Neither is a dropout, and the reported
+  latency moves only by the oversampler's own filter delay (+4 frames off -> 2x, +2 2x -> 4x,
+  0 4x -> 8x).
 - **The IR cabinet, SPACE reverb and VINYL stage are per BLOCK, not per sample**,
   and they run *after* the limiter and the soft clipper - so they are the only
   stages that can add level the protection chain never saw. They also run at the
