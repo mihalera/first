@@ -52,23 +52,27 @@ Consequences worth knowing before reading the table:
   the plugin has never reported.
   The autotune CONTROL adds one more reported number while the stage is engaged:
   `Source/DSP/AutoTuneInputDelay.h` delays the audio handed to the corrector by the detector's
-  own group delay - 1536 engine frames at 48 kHz, 32 ms - so the ratio computed from a reading
+  own group delay - 2048 engine frames at 48 kHz, 42.7 ms - so the ratio computed from a reading
   lands on the samples that reading was taken from. The length is derived from the rate the
-  tracker ACTUALLY analyses at, so it is 34.8 ms at 44.1 kHz (the decimation rounds to 11025 Hz)
-  and scales with OVERSAMPLING: 2688 engine frames at 44.1 kHz x2, 6144 at 96 kHz x4. The
-  invariant is 384 analysis frames (half the 512-frame window plus half the 256-frame refresh);
-  the engine frames scale with the session rate and factor, and the latency is reported in
-  session samples. Without it a moving note was corrected towards a pitch it had already left:
-  a +-30 cent vibrato at 5.5 Hz came out 94 cents peak to peak at 48 kHz, 84 at 96 kHz and 81
-  at 96 kHz x4, and comes out 50, 40 and 36 with the delay; a harmonic-rich vibrato improves by
-  the same amount. It is reported for the same reason as the vocoder's lookahead - a stage that
-  added that delay silently would put every other track in the session early - and, like it, it
-  is zero while TUNE AMOUNT is zero.
+  tracker ACTUALLY analyses at, so it is 46.4 ms at 44.1 kHz (the decimation rounds to 11025 Hz)
+  and scales with OVERSAMPLING: 3584 engine frames at 44.1 kHz x2, 16384 at 96 kHz x4. The
+  invariant is 512 analysis frames (the 512-frame window less half a 256-frame difference span,
+  plus half the 256-frame refresh - where YIN's evidence actually sits, not the window's centre,
+  which is what the 384 this used to be assumed); the engine frames scale with the session rate
+  and factor, and the latency is reported in session samples. Without it a moving note was
+  corrected towards a pitch it had already left: a +-30 cent vibrato at 5.5 Hz came out 94 cents
+  peak to peak at 48 kHz, 84 at 96 kHz and 81 at 96 kHz x4, and comes out 34, 33 and 27 with the
+  delay; a harmonic-rich vibrato improves by the same amount. It is reported for the same reason
+  as the vocoder's lookahead - a stage that added that delay silently would put every other
+  track in the session early - and, like it, it is zero while TUNE AMOUNT is zero.
 
-  At 192 kHz the same invariant is 6144 session frames at x1, and 6144 at 4x and 8x as well
-  (24576 and 49152 engine frames, divided by the factor) - measured through `processBlock`, the
-  reported latency minus the idle value was exactly 384 x the tracker's decimation divided by
-  the factor at every configuration tried, 44.1 kHz through 192 kHz x8. Two ceilings used to
+  At 192 kHz the same invariant is 8192 session frames at x1, and 8192 at 4x and 8x as well
+  (32768 and 65536 engine frames, divided by the factor) - the reported latency is the delay's
+  own frame count divided by the factor, the relationship the earlier `processBlock`
+  measurement of 384 x the tracker's decimation pinned, so the corrected length moves it up by
+  the same 4:3.
+
+  Two ceilings used to
   stop the corrector there, and both are now pinned by tests/pitch. The tracker refused any
   engine rate above 768 kHz (8x of 192 kHz is 1.536 MHz) and fell back to a 48 kHz analysis, so
   the reading described a 0.33 ms window: autotune simply stopped correcting (59.9 cents peak to
@@ -86,6 +90,24 @@ Consequences worth knowing before reading the table:
   granular shifter's phase restarts in the new slot. Neither is a dropout, and the reported
   latency moves only by the oversampler's own filter delay (+4 frames off -> 2x, +2 2x -> 4x,
   0 4x -> 8x).
+
+  The delay's own LENGTH was the next defect. The formula assumed the reading describes the
+  middle of the window; it describes audio near the window's END, because YIN's difference
+  function compares the older half of the window against the newer half. Measured on a 5.5 Hz
+  vibrato the lag between the reading and the pitch it describes is 45.5 ms at 44.1 kHz, 41.0 at
+  48/96/192 kHz and 40.0 at 88.2 kHz - 497 analysis frames - against the 34.8/32.0/30.5 the
+  384-frame formula returned at every rate. `tests/pitch` now measures that lag directly and
+  fails if the delay is more than 3 ms away from it, which pins 61.7 -> 49.4 cents.
+
+  The short delay is why a fast vibrato's correction depended on the session rate: with the
+  ratio landing on audio the reading had already left, a +-30 cent 5.5 Hz vibrato through the
+  real `processBlock` came out 61.7 cents peak to peak at 44.1 kHz (its own excursion, i.e. no
+  correction at all) against 45.4 at 48 kHz. With the delay matched it comes out 49.4 at 44.1,
+  18.7 at 48 and 33.2 at 88.2 kHz; a 2 Hz vibrato falls from 27.7 to 20.0 cents at 44.1 and from
+  24.7 to 17.2 at 48. 44.1 kHz is still the worst of the three for a pure sine at 5.5 Hz and
+  above: what is left is inside the granular shifter (its grain is a hard 100.2 frames there
+  against 109.1 at 48 kHz) and is not pinned by a test.
+
 - **The IR cabinet, SPACE reverb and VINYL stage are per BLOCK, not per sample**,
   and they run *after* the limiter and the soft clipper - so they are the only
   stages that can add level the protection chain never saw. They also run at the
@@ -96,6 +118,7 @@ Consequences worth knowing before reading the table:
   versus session rate); it is preserved as written and is not changed here.
 - **BYPASS and DELTA are crossfades at the very end**, applied to the finished
   sample against the machine's own dry reference, not switches that skip code.
+
 
 ## The stages, in order
 

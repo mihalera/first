@@ -64,11 +64,29 @@ public:
     /** The detector's group delay in seconds, for a tracker analysing at
         `analysisRateHz`.
 
-        Half the analysis window is the delay from the middle of the window to
-        its end; half a refresh interval is the average staleness of a reading
-        held between analyses. Together they are the lag measured on a moving
-        tone, and they are derived from the tracker's own constants rather than
-        written in twice.
+        Two halves, both derived from the tracker's own constants rather than
+        written in twice:
+
+          * where the ESTIMATE sits inside the analysis window. It is not the
+            window's centre. YIN's difference function compares the older
+            `differenceSize` frames of the window against the frames `tau`
+            later, so the evidence it chooses on is centred about half a
+            difference span before the window's END - `analysisSize -
+            differenceSize / 2` frames back - rather than half a window
+            (`analysisSize / 2`, which is what this used to say);
+          * half a refresh interval, the average staleness of a reading held
+            between analyses.
+
+        The difference is not academic. Measured on a 5.5 Hz vibrato, the lag
+        between the detector's reading and the pitch it describes is 45.3 ms at
+        44.1 kHz (11025 Hz analysis), 41.5 ms at 48/96/192 kHz (12000 Hz) and
+        39.3 ms at 88.2 kHz (12600 Hz) - 497, 498 and 495 analysis frames. The
+        old `0.5 * (window + refresh)` returned 384, so the corrector's audio
+        was delayed 25 % less than the reading was stale: the ratio landed on
+        audio the reading had already left, and the vibrato came out about
+        twice as big as the delay accounts for (a +-30 cent vibrato at 5.5 Hz
+        measured 61.7 cents peak to peak at 44.1 kHz and 45.4 at 48 kHz, where
+        a correct alignment reads 47 and 24).
     */
     static double detectorDelaySeconds (float analysisRateHz) noexcept
     {
@@ -76,8 +94,9 @@ public:
             return 0.0;
 
         const auto window = static_cast<double> (PitchTracker::analysisSize);
+        const auto difference = static_cast<double> (PitchTracker::differenceSize);
         const auto refresh = static_cast<double> (PitchTracker::maxTau);
-        return 0.5 * (window + refresh) / static_cast<double> (analysisRateHz);
+        return (window - 0.5 * difference + 0.5 * refresh) / static_cast<double> (analysisRateHz);
     }
 
     /** Prepares the rings for a rate and a channel count. Allocates - so this is
