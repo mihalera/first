@@ -175,6 +175,113 @@ int longestSilentRun(const std::vector<float>& signal, std::size_t from, bool& f
     return longest;
 }
 
+/** Peak-to-peak pitch excursion in cents, from upward zero crossings. */
+double excursionCents(const std::vector<float> &signal, double sampleRate, std::size_t skip) {
+    std::vector<double> values;
+    double previous = 0.0;
+    double lastCross = -1.0;
+
+    for (std::size_t i = 1; i < signal.size(); ++i) {
+        const auto now = static_cast<double>(signal[i]);
+
+        if (previous < 0.0 && now >= 0.0) {
+            const auto cross = static_cast<double>(i - 1) + (-previous / (now - previous));
+
+            if (lastCross >= 0.0 && i > skip) {
+                const auto delta = (cross - lastCross) / sampleRate;
+                if (delta > 0.0)
+                    values.push_back(1200.0 * std::log2(1.0 / delta / 440.0));
+            }
+
+            lastCross = cross;
+        }
+
+        previous = now;
+    }
+
+    if (values.size() < 16)
+        return -1.0;
+
+    std::sort(values.begin(), values.end());
+    const auto at = [&](double p) {
+        return values[std::min(values.size() - 1,
+                               static_cast<std::size_t>(p * static_cast<double>(values.size() - 1)))];
+    };
+    return at(0.98) - at(0.02);
+}
+
+/** A +-30 cent 5.5 Hz vibrato on a 440 Hz sine, through the real processBlock with
+    TUNE AMOUNT up or down, and the excursion that comes out. */
+double vibratoExcursion(double sampleRate, float amount) {
+    constexpr int block = 512;
+    FirstAudioProcessor processor;
+    juce::MidiBuffer midi;
+    processor.setPlayConfigDetails(2, 2, sampleRate, block);
+    processor.prepareToPlay(sampleRate, block);
+
+    setParameter(processor, "bypass", 0.0f);
+    setParameter(processor, "mix", 100.0f);
+    setParameter(processor, "autotune_amount", amount);
+    setParameter(processor, "autotune_gate", 30.0f);
+    setParameter(processor, "autotune_tolerance", 0.0f);
+    setParameter(processor, "autotune_speed", 100.0f);
+
+    const auto total = static_cast<int>(2.5 * sampleRate);
+    std::vector<float> rendered;
+    rendered.reserve(static_cast<std::size_t>(total));
+
+    double lfo = 0.0;
+    double phase = 0.0;
+
+    for (int start = 0; start < total; start += block) {
+        const auto count = std::min(block, total - start);
+        juce::AudioBuffer<float> buffer(2, count);
+
+        for (int i = 0; i < count; ++i) {
+            lfo += juce::MathConstants<double>::twoPi * 5.5 / sampleRate;
+            const auto hz = 440.0 * std::pow(2.0, 30.0 * std::sin(lfo) / 1200.0);
+            phase += juce::MathConstants<double>::twoPi * hz / sampleRate;
+            const auto value = static_cast<float>(0.25 * std::sin(phase));
+            buffer.setSample(0, i, value);
+            buffer.setSample(1, i, value);
+        }
+
+        processor.processBlock(buffer, midi);
+        rendered.insert(rendered.end(), buffer.getReadPointer(0), buffer.getReadPointer(0) + count);
+    }
+
+    return excursionCents(rendered, sampleRate, static_cast<std::size_t>(sampleRate));
+}
+
+/** The vibration of a note must come out SMALLER than it went in, at every session
+    rate - not only at the ones whose analysis rate happens to line up.
+
+    The stage delays the audio it corrects by the detector's group delay so the ratio
+    lands on the samples the reading was taken from. That delay was 25 % shorter than
+    the lag the detector actually has (384 analysis frames against a measured 497),
+    so the ratio landed on audio the reading had already left - and a +-30 cent 5.5 Hz
+    vibrato came out 61.7 cents peak to peak at 44.1 kHz (no reduction at all, the
+    input's own excursion) while 48 kHz read 45.4 by luck of where its analysis rate
+    put the mismatch. With the delay matched to the measured lag: 49.6 and 26.9.
+*/
+bool checkVibratoIsCorrectedAtEverySessionRate() {
+    for (const auto sampleRate : {44100.0, 48000.0, 88200.0}) {
+        const auto free = vibratoExcursion(sampleRate, 0.0f);
+        const auto engaged = vibratoExcursion(sampleRate, 100.0f);
+
+        std::cout << "  " << static_cast<int>(sampleRate) << " Hz: a +-30 cent 5.5 Hz vibrato "
+                  << free << " ct free, " << engaged << " ct with TUNE AMOUNT at 100 %\n";
+
+        if (!(free > 40.0 && engaged > 0.0 && engaged < free * 0.9)) {
+            std::cerr << "the engaged corrector did not reduce the vibrato at "
+                      << static_cast<int>(sampleRate) << " Hz\n";
+            return false;
+        }
+    }
+
+    return true;
+}
+
 bool checkSwitchWhileEngagedKeepsTheStageFed() {
     constexpr int block = 512;
 
@@ -262,13 +369,19 @@ int main() {
         return 1;
     }
 
+    if (!checkVibratoIsCorrectedAtEverySessionRate()) {
+        std::cerr << "vibrato is not corrected at every session rate\n";
+        return 1;
+    }
+
     if (!checkSwitchWhileEngagedKeepsTheStageFed()) {
         std::cerr << "an OVERSAMPLING switch while AUTOTUNE is engaged did not keep the stage fed\n";
         return 1;
     }
 
     std::cout << "processor boundaries: empty, 1/257/509-frame blocks, 48->96 kHz, "
-                 "prepare/release without playback, restored state across lifecycle, and an "
-                 "OVERSAMPLING switch under an engaged AUTOTUNE passed\n";
+                 "prepare/release without playback, restored state across lifecycle, an "
+                 "OVERSAMPLING switch under an engaged AUTOTUNE, and a vibrato corrected at "
+                 "every session rate passed\n";
     return 0;
 }

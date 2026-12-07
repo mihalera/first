@@ -1361,10 +1361,11 @@ void testAutoTuneInputDelayIsExact()
     AutoTuneInputDelay delay;
     delay.prepare (48000.0, 2, AutoTuneInputDelay::detectorDelaySeconds (12000.0f));
 
-    // 512-frame window + 256-frame refresh, half of each, at 12 kHz.
-    check (delay.frames() == 1536,
+    // 512 frames back to the difference function's evidence, plus half the
+    // 256-frame refresh, at 12 kHz: 42.7 ms.
+    check (delay.frames() == 2048,
            "the delay is " + std::to_string (delay.frames())
-               + " frames at 48 kHz (32 ms of detector group delay)");
+               + " frames at 48 kHz (42.7 ms of detector group delay)");
 
     int impulseAt = -1;
     int nonZero = 0;
@@ -1389,11 +1390,12 @@ void testAutoTuneInputDelayIsExact()
     // The length follows the rate the tracker ACTUALLY analyses at, not a fixed
     // 32 ms. The decimation is rounded to an integer, so 44.1 kHz analyses at
     // 11025 Hz and its delay is longer in seconds than 48 kHz's; the invariant is
-    // in ANALYSIS frames (half the 512-frame window plus half the 256-frame
-    // refresh = 384), and it is the engine frames that scale with the session's
-    // rate and OVERSAMPLING factor. That is the number the plugin divides by the
-    // factor to report latency in session samples, so a delay that did not scale
-    // would report the wrong latency AND leave the vibrato amplified.
+    // in ANALYSIS frames (the window less half a difference span, plus half the
+    // 256-frame refresh = 512), and it is the engine frames that scale with the
+    // session's rate and OVERSAMPLING factor. That is the number the plugin
+    // divides by the factor to report latency in session samples, so a delay that
+    // did not scale would report the wrong latency AND leave the vibrato
+    // amplified.
     for (const auto engineRate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0,
                                    192000.0, 384000.0, 768000.0, 1536000.0 })
     {
@@ -1408,7 +1410,7 @@ void testAutoTuneInputDelayIsExact()
         const auto analysisFrames = static_cast<double> (rateDelay.frames())
                                     * static_cast<double> (analysisRate)
                                     / engineRate;
-        check (std::abs (analysisFrames - 384.0) < 1e-3,
+        check (std::abs (analysisFrames - 512.0) < 1e-3,
                "at " + std::to_string (static_cast<int> (engineRate)) + " Hz (analysis "
                    + std::to_string (analysisRate) + " Hz) the delay is "
                    + std::to_string (rateDelay.frames()) + " engine frames = "
@@ -1439,6 +1441,84 @@ void testAutoTuneInputDelayIsExact()
     check (oversampledImpulse == oversampledDelay.frames() && oversampledNonZero == 1,
            "at 4x of 44.1 kHz the impulse arrives once, "
                + std::to_string (oversampledImpulse) + " frames later");
+}
+
+/** The alignment delay has to be the detector's REAL group delay, and the
+    detector's real group delay is not the one the shape of the window suggests.
+
+    This drives the shipping tracker with a +-30 cent 5.5 Hz vibrato and finds the
+    lag that puts the reading on top of the pitch it describes - the number the
+    audio delay must match. Measured that way it is 497 analysis frames at 11025 Hz
+    (45.3 ms), 498 at 12000 Hz (41.5 ms) and 495 at 12600 Hz (39.3 ms): the estimate
+    sits near the END of the analysis window, because YIN's evidence is the older
+    half of it, not its centre.
+
+    The alignment used to be 0.5 * (window + refresh) = 384 analysis frames - 25 %
+    short at every rate. That is the defect this pins: the ratio then lands on audio
+    the reading has already left, and a +-30 cent vibrato came out 61.7 cents peak to
+    peak at 44.1 kHz and 45.4 at 48 kHz through the real processBlock, against 49.6
+    and 26.9 once the delay is the lag the detector actually has. */
+void testAlignmentDelayMatchesTheDetectorsLag()
+{
+    std::printf ("\nthe alignment delay is the lag the detector actually has\n");
+
+    for (const auto engineRate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+    {
+        PitchTracker tracker;
+        tracker.prepare (engineRate);
+        const auto analysisRate = tracker.analysisRateHz();
+
+        const auto frames = static_cast<int> (1.2 * engineRate);
+        std::vector<double> trueHz (static_cast<std::size_t> (frames), 0.0);
+        std::vector<double> reading (static_cast<std::size_t> (frames), 0.0);
+        double lfo = 0.0;
+        double phase = 0.0;
+
+        for (int n = 0; n < frames; ++n)
+        {
+            lfo += kTwoPi * 5.5 / engineRate;
+            const auto hz = 440.0 * std::pow (2.0, 30.0 * std::sin (lfo) / 1200.0);
+            trueHz[static_cast<std::size_t> (n)] = hz;
+            phase += kTwoPi * hz / engineRate;
+            tracker.push (static_cast<float> (0.25 * std::sin (phase)));
+            reading[static_cast<std::size_t> (n)] = static_cast<double> (tracker.frequency());
+        }
+
+        auto bestLag = 0.0;
+        auto bestError = 1.0e9;
+
+        for (auto lag = 0.0; lag < 0.06; lag += 0.0005)
+        {
+            const auto shift = static_cast<int> (lag * engineRate);
+            auto error = 0.0;
+            auto count = 0;
+
+            for (int n = static_cast<int> (0.6 * engineRate); n < frames - shift; ++n)
+            {
+                const auto said = reading[static_cast<std::size_t> (n)];
+
+                if (said <= 0.0)
+                    continue;
+
+                error += std::abs (1200.0 * std::log2 (said / trueHz[static_cast<std::size_t> (n - shift)]));
+                ++count;
+            }
+
+            if (count > 0 && error / static_cast<double> (count) < bestError)
+            {
+                bestError = error / static_cast<double> (count);
+                bestLag = lag;
+            }
+        }
+
+        const auto assumed = AutoTuneInputDelay::detectorDelaySeconds (analysisRate);
+
+        check (std::abs (bestLag - assumed) < 0.003,
+               "at " + std::to_string (static_cast<int> (engineRate)) + " Hz (analysis "
+                   + std::to_string (analysisRate) + " Hz) the reading describes audio "
+                   + std::to_string (bestLag * 1000.0) + " ms old and the delay is "
+                   + std::to_string (assumed * 1000.0) + " ms");
+    }
 }
 
 /** A constant note, corrected by the same chain, for the static-note claim. */
@@ -1602,9 +1682,9 @@ void testAutoTuneDelaySurvivesAFactorSwitch()
     AutoTuneInputDelay at192k;
     at192k.prepare (192000.0, 1, AutoTuneInputDelay::detectorDelaySeconds (12000.0f));
 
-    check (at48k.frames() == 1536 && at192k.frames() == 6144,
+    check (at48k.frames() == 2048 && at192k.frames() == 8192,
            "the rings are " + std::to_string (at48k.frames()) + " and "
-               + std::to_string (at192k.frames()) + " frames (32 ms at each rate)");
+               + std::to_string (at192k.frames()) + " frames (42.7 ms at each rate)");
 
     //  Fill the 48 kHz ring with a 440 Hz tone whose last sample is `now` = 0.
     const auto toneAt = [] (double t) { return static_cast<float> (0.4 * std::sin (kTwoPi * 440.0 * t)); };
@@ -1669,6 +1749,7 @@ int main()
     testCorrectorMovesThePitch();
     testCorrectorKeepsTheDuration();
     testAutoTuneInputDelayIsExact();
+    testAlignmentDelayMatchesTheDetectorsLag();
     testAutoTuneDelaySurvivesAFactorSwitch();
     testShifterHoldsTheEngineRatesPeriod();
     testAutoTuneDoesNotAmplifyVibrato();
