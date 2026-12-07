@@ -53,13 +53,12 @@ Consequences worth knowing before reading the table:
   The autotune CONTROL adds one more reported number while the stage is engaged:
   `Source/DSP/AutoTuneInputDelay.h` delays the audio handed to the corrector by the detector's
   own group delay - 2048 engine frames at 48 kHz, 42.7 ms - so the ratio computed from a reading
-  lands on the samples that reading was taken from. The length is derived from the rate the
-  tracker ACTUALLY analyses at, so it is 46.4 ms at 44.1 kHz (the decimation rounds to 11025 Hz)
-  and scales with OVERSAMPLING: 3584 engine frames at 44.1 kHz x2, 16384 at 96 kHz x4. The
-  invariant is 512 analysis frames (the 512-frame window less half a 256-frame difference span,
-  plus half the 256-frame refresh - where YIN's evidence actually sits, not the window's centre,
-  which is what the 384 this used to be assumed); the engine frames scale with the session rate
-  and factor, and the latency is reported in session samples. Without it a moving note was
+  lands on the samples that reading was taken from. The tracker's window and refresh are stated
+  in SECONDS - 42.7 ms and 21.3 ms - so the delay is the same 42.7 ms at every analysis rate,
+  and it is the frame count that follows the rounded decimation: 470 analysis frames at 44.1 kHz
+  (11025 Hz), 512 at 12 kHz, 538 at 88.2 kHz (12600 Hz). The engine frames then scale with the
+  session rate and OVERSAMPLING (3584 engine frames at 44.1 kHz x2, 16384 at 96 kHz x4), and the
+  latency is reported in session samples. Without it a moving note was
   corrected towards a pitch it had already left: a +-30 cent vibrato at 5.5 Hz came out 94 cents
   peak to peak at 48 kHz, 84 at 96 kHz and 81 at 96 kHz x4, and comes out 34, 33 and 27 with the
   delay; a harmonic-rich vibrato improves by the same amount. It is reported for the same reason
@@ -94,19 +93,20 @@ Consequences worth knowing before reading the table:
   The delay's own LENGTH was the next defect. The formula assumed the reading describes the
   middle of the window; it describes audio near the window's END, because YIN's difference
   function compares the older half of the window against the newer half. Measured on a 5.5 Hz
-  vibrato the lag between the reading and the pitch it describes is 45.5 ms at 44.1 kHz, 41.0 at
-  48/96/192 kHz and 40.0 at 88.2 kHz - 497 analysis frames - against the 34.8/32.0/30.5 the
-  384-frame formula returned at every rate. `tests/pitch` now measures that lag directly and
-  fails if the delay is more than 3 ms away from it, which pins 61.7 -> 49.4 cents.
+  vibrato the lag between the reading and the pitch it describes is 41.5 ms at 44.1 kHz and 41.0
+  at 48/88.2/96/192 kHz, against the 42.7 ms the window gives and the 34.8/32.0/30.5 the old
+  384-frame formula returned at every rate. `tests/pitch` measures that lag directly and fails if
+  the delay is more than 3 ms away from it.
 
   The short delay is why a fast vibrato's correction depended on the session rate: with the
   ratio landing on audio the reading had already left, a +-30 cent 5.5 Hz vibrato through the
   real `processBlock` came out 61.7 cents peak to peak at 44.1 kHz (its own excursion, i.e. no
-  correction at all) against 45.4 at 48 kHz. With the delay matched it comes out 49.4 at 44.1,
-  18.7 at 48 and 33.2 at 88.2 kHz; a 2 Hz vibrato falls from 27.7 to 20.0 cents at 44.1 and from
-  24.7 to 17.2 at 48. 44.1 kHz is still the worst of the three for a pure sine at 5.5 Hz and
-  above: what is left is inside the granular shifter (its grain is a hard 100.2 frames there
-  against 109.1 at 48 kHz) and is not pinned by a test.
+  correction at all) against 45.4 at 48 kHz. Matching the delay alone gave 49.4 at 44.1, 18.7 at
+  48 and 33.2 at 88.2 kHz, and stating the detector's window and refresh in seconds - rather than
+  the 512 and 256 frames that are 42.7 and 21.3 ms only at the 12 kHz target - took the two rates
+  whose analysis rate is not 12 kHz down with it: 35.6 at 44.1 and 19.3 at 88.2 kHz, unchanged at
+  48 (18.7), 96 (17.0) and 192 (23.1). 44.1 kHz is still the worst of the five for a pure sine at
+  5.5 Hz; what is left there is not attributed, and 192 kHz is the other rate above 20 cents.
 
 - **The IR cabinet, SPACE reverb and VINYL stage are per BLOCK, not per sample**,
   and they run *after* the limiter and the soft clipper - so they are the only

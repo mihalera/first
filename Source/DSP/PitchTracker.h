@@ -38,17 +38,31 @@
     The analysis runs at the nearest supported integer decimation to 12 kHz.
     Rounding makes the actual rate vary slightly with the input rate, so the
     effective pitch limits are tested over session and oversampled rates; the
-    tracker does not claim an identical analysis rate for every host rate. The estimate is refreshed every 256 analysis frames - about
-    20 ms - which is fast enough to follow a note and slow enough that the
-    difference function is a few percent of one core, and it is only ever paid
-    while the stage is switched on.
+    tracker does not claim an identical analysis rate for every host rate.
+
+    The WINDOW and the REFRESH are stated in SECONDS, not in frames, because
+    they are what the correction's timing is made of: 42.7 ms of window and
+    21.3 ms between analyses are those numbers at the 12 kHz target, and a
+    session that analyses at 11.025 kHz would otherwise get a longer window and
+    a longer refresh for no reason but its decimation. The frames are therefore
+    derived from the seconds in prepare(). The estimate is refreshed every
+    21.3 ms - fast enough to follow a note and slow enough that the difference
+    function is a few percent of one core - and it is only ever paid while the
+    stage is switched on.
 */
 struct PitchTracker
 {
-    // A 512-frame analysis window gives the difference function 256 frames of
-    // overlap for lags up to 256 frames: 47 Hz at the 12 kHz analysis rate.
-    static constexpr int analysisSize = 512;
-    static constexpr int maxTau = 256;
+    // 42.7 ms of window gives the difference function 21.3 ms of overlap for
+    // lags up to 21.3 ms: 47 Hz at the 12 kHz analysis rate, and the same 47 Hz
+    // at any rate once the frames follow the seconds.
+    static constexpr double windowSeconds = 512.0 / 12000.0;
+    static constexpr double refreshSeconds = 256.0 / 12000.0;
+    // The buffers are sized for the highest analysis rate prepare() can produce.
+    // That is not the 12 kHz target: the decimation is an integer divider, so a
+    // session rate just under 1.5x the target analyses with no decimation at all
+    // and lands at about 1.5x the target - 1.5x this window and this refresh.
+    static constexpr int maxAnalysisFrames = 768;
+    static constexpr int maxRefreshFrames = 384;
     // THE SEARCH FLOOR is the shortest lag the difference function is asked
     // about, and therefore the top of the range the tracker can resolve:
     // 3000 Hz at the 12 kHz analysis rate. It is 4 rather than 8 because 8
@@ -62,8 +76,6 @@ struct PitchTracker
     // printed cent at 44.1, 48, 96 and 192 kHz, harmonic cases included -
     // tests/pitch pins both halves of that.
     static constexpr int minTau = 4;
-    static constexpr int tauCount = maxTau;
-    static constexpr int differenceSize = analysisSize - maxTau;
     static constexpr float analysisTargetRate = 12000.0f;
     static constexpr float threshold = 0.15f;
     static constexpr float silentRms = 1.0e-4f;
@@ -94,7 +106,28 @@ struct PitchTracker
         // session and oversampled rates.
         decimation = juce::jmax (1, juce::roundToInt (sampleRate / analysisTargetRate));
         analysisRate = static_cast<float> (sampleRate) / static_cast<float> (decimation);
+
+        maxLag = refreshFramesFor (analysisRate);
+        analysisFrames = juce::jmax (analysisFramesFor (analysisRate), maxLag + 1);
+        differenceFrames = analysisFrames - maxLag;
         reset();
+    }
+
+    /** The analysis window in frames at an analysis rate: the seconds above, not
+        a constant frame count. Public so that AutoTuneInputDelay can derive the
+        delay it applies from the same geometry the tracker actually runs. */
+    static int analysisFramesFor (float analysisRateHz) noexcept
+    {
+        return juce::jlimit (2 * minTau, maxAnalysisFrames,
+                             juce::roundToInt (windowSeconds * analysisRateHz));
+    }
+
+    /** The refresh interval in frames at an analysis rate; also the longest lag,
+        which is the window's second half. */
+    static int refreshFramesFor (float analysisRateHz) noexcept
+    {
+        return juce::jlimit (minTau, maxRefreshFrames,
+                             juce::roundToInt (refreshSeconds * analysisRateHz));
     }
 
     void reset() noexcept
@@ -130,10 +163,10 @@ struct PitchTracker
                                                        / static_cast<float> (decimation);
         decimationCounter = 0;
         decimationSum = 0.0f;
-        writeIndex = (writeIndex + 1) % analysisSize;
+        writeIndex = (writeIndex + 1) % analysisFrames;
         ++framesSinceReset;
 
-        if (++sinceAnalysis >= maxTau)
+        if (++sinceAnalysis >= maxLag)
         {
             sinceAnalysis = 0;
             analyse();
@@ -173,7 +206,7 @@ private:
         // frames have gone in, part of what the difference function reads is
         // still zeros, and a difference against zeros reads as a very confident
         // pitch at the length of the gap.
-        if (framesSinceReset < analysisSize)
+        if (framesSinceReset < analysisFrames)
         {
             clearReading();
             return;
@@ -181,17 +214,17 @@ private:
 
         const auto at = [this] (int index) noexcept
         {
-            return window[static_cast<std::size_t> ((writeIndex + index) % analysisSize)];
+            return window[static_cast<std::size_t> ((writeIndex + index) % analysisFrames)];
         };
 
         auto energy = 0.0f;
-        for (int frame = 0; frame < differenceSize; ++frame)
+        for (int frame = 0; frame < differenceFrames; ++frame)
         {
             const auto value = at (frame);
             energy += value * value;
         }
 
-        if (std::sqrt (std::max (0.0f, energy) / static_cast<float> (differenceSize)) < silentRms)
+        if (std::sqrt (std::max (0.0f, energy) / static_cast<float> (differenceFrames)) < silentRms)
         {
             clearReading();
             return;
@@ -200,10 +233,10 @@ private:
         // The difference function, over every lag the normalisation needs - 
         // including the very short ones, because it is the MEAN over all shorter
         // lags that makes the normalisation mean what it means.
-        for (int tau = 1; tau <= maxTau; ++tau)
+        for (int tau = 1; tau <= maxLag; ++tau)
         {
             auto sum = 0.0f;
-            for (int frame = 0; frame < differenceSize; ++frame)
+            for (int frame = 0; frame < differenceFrames; ++frame)
             {
                 const auto delta = at (frame) - at (frame + tau);
                 sum += delta * delta;
@@ -214,7 +247,7 @@ private:
 
         // Cumulative mean normalisation: d'(tau) = d(tau) * tau / sum(d(1..tau)).
         auto running = 0.0f;
-        for (int tau = 1; tau <= maxTau; ++tau)
+        for (int tau = 1; tau <= maxLag; ++tau)
         {
             const auto index = static_cast<std::size_t> (tau - 1);
             running += difference[index];
@@ -228,13 +261,13 @@ private:
         // period rather than on the first lag that squeaked under the line.
         auto tau = -1;
 
-        for (int candidate = minTau; candidate <= maxTau; ++candidate)
+        for (int candidate = minTau; candidate <= maxLag; ++candidate)
         {
             const auto index = static_cast<std::size_t> (candidate - 1);
 
             if (normalised[index] < threshold)
             {
-                while (candidate < maxTau
+                while (candidate < maxLag
                        && normalised[static_cast<std::size_t> (candidate)] < normalised[index])
                     ++candidate;
 
@@ -251,7 +284,7 @@ private:
             // candidate left, and it is only a pitch if it is deep at all.
             auto deepest = minTau;
 
-            for (int candidate = minTau; candidate <= maxTau; ++candidate)
+            for (int candidate = minTau; candidate <= maxLag; ++candidate)
                 if (normalised[static_cast<std::size_t> (candidate - 1)]
                         < normalised[static_cast<std::size_t> (deepest - 1)])
                     deepest = candidate;
@@ -274,7 +307,7 @@ private:
         // same curve the choice was made on.
         auto refined = static_cast<float> (tau);
 
-        if (tau > minTau && tau < maxTau)
+        if (tau > minTau && tau < maxLag)
         {
             const auto before = normalised[static_cast<std::size_t> (tau - 2)];
             const auto here = normalised[static_cast<std::size_t> (tau - 1)];
@@ -292,7 +325,7 @@ private:
         }
 
         refined = juce::jlimit (static_cast<float> (minTau),
-                                static_cast<float> (maxTau), refined);
+                                static_cast<float> (maxLag), refined);
         auto hz = analysisRate / refined;
 
         if (! std::isfinite (hz) || hz <= 0.0f)
@@ -315,7 +348,7 @@ private:
             for (const auto candidate : { hz * 0.5f, hz * 2.0f })
             {
                 if (! std::isfinite (candidate) || candidate <= 0.0f
-                    || candidate < analysisRate / static_cast<float> (maxTau)
+                    || candidate < analysisRate / static_cast<float> (maxLag)
                     || candidate > analysisRate / static_cast<float> (minTau))
                     continue;
 
@@ -349,9 +382,12 @@ private:
         lastConfidence = confidence;
     }
 
-    std::array<float, analysisSize> window {};
-    std::array<float, tauCount> difference {};
-    std::array<float, tauCount> normalised {};
+    std::array<float, maxAnalysisFrames> window {};
+    std::array<float, maxRefreshFrames> difference {};
+    std::array<float, maxRefreshFrames> normalised {};
+    int analysisFrames = 512;
+    int maxLag = 256;
+    int differenceFrames = 256;
     int writeIndex = 0;
     int sinceAnalysis = 0;
     int framesSinceReset = 0;
