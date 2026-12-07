@@ -1454,6 +1454,11 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
                        ? factor : OversamplingFactor::off;
     const auto clampedIndex = static_cast<int> (clamped);
 
+    //  The slot this switch is leaving, captured before currentOversampling moves:
+    //  its alignment ring holds the last detector window of real audio, and the
+    //  slot being selected has an empty one.
+    const auto previousSlot = oversamplingSlot (currentOversampling);
+
     lastBlockSize = juce::jmax (1, samplesPerBlock);
     if (clamped == OversamplingFactor::x2)
         oversamplingRateFactor = 2.0f;
@@ -1514,9 +1519,26 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
         for (auto& tracker : activeAutoTuneTrackers())
             tracker.reset();
 
-        activeAutoTuneInputDelay().reset();
+        //  A factor change lands in a different slot whose alignment ring is
+        //  empty. Resetting it leaves the corrector handing back a detector
+        //  window of zeros - a 33-37 ms dropout at every switch on material that
+        //  never stopped - so the new ring is primed from the old one's history
+        //  instead, resampled to its own rate. With the stage off there is no
+        //  history worth carrying (and a later engagement must not replay it), so
+        //  the ring is cleared as before.
+        const auto stageEngaged = autoTuneAmountParam != nullptr
+                                  && autoTuneAmountParam->load() > 1.0e-5f;
 
-        autoTuneCorrectionSmoothed.fill (1.0f);
+        if (previousSlot != static_cast<std::size_t> (clampedIndex) && stageEngaged)
+            activeAutoTuneInputDelay().primeFrom (autoTuneInputDelays[previousSlot], 2);
+        else
+            activeAutoTuneInputDelay().reset();
+
+        //  The correction itself is rate-independent, so it is CARRIED across the
+        //  switch rather than restarted at unity: snapping to 1.0 and gliding back
+        //  is a pitch step of up to the ratio the switch interrupted. The gate's
+        //  hysteresis and the last period hint do belong to the slot, and are
+        //  reset with it.
         autoTuneGateOpen.fill (false);
         autoTuneLastPeriodHint.fill (0);
         autoTuneRatiosForFrame = { 1.0f, 1.0f };

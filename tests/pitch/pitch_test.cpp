@@ -1395,7 +1395,7 @@ void testAutoTuneInputDelayIsExact()
     // factor to report latency in session samples, so a delay that did not scale
     // would report the wrong latency AND leave the vibrato amplified.
     for (const auto engineRate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0,
-                                   192000.0, 384000.0 })
+                                   192000.0, 384000.0, 768000.0, 1536000.0 })
     {
         PitchTracker tracker;
         tracker.prepare (engineRate);
@@ -1495,7 +1495,7 @@ void testAutoTuneDoesNotAmplifyVibrato()
     // the shifter moves all of it, and the alignment has to hold there too - and
     // at a session rate whose decimation differs (96 kHz analyses at 12000 Hz,
     // 44.1 kHz at 11025), because the delay length comes from that rate.
-    for (const auto sessionRate : { 48000.0, 96000.0 })
+    for (const auto sessionRate : { 44100.0, 48000.0, 88200.0, 96000.0 })
     {
         VibratoInput freeInput;
         freeInput.sampleRate = sessionRate;
@@ -1549,6 +1549,104 @@ void testAutoTuneDoesNotAmplifyVibrato()
                + std::to_string (lateAligned) + " cents)");
 }
 
+/** The granular shifter has to hold a whole period of the note it splices, and
+    the period is measured in ENGINE frames - the session's rate times
+    OVERSAMPLING. The fixed 1024-frame grain cap this stage used to have cut off
+    every note below 47 Hz at 48 kHz and, far worse, every note at all once the
+    engine reached 8x of a 192 kHz session (1.536 MHz), where a 440 Hz period is
+    3491 frames: the splices stopped being phase-locked and the corrector went
+    from halving a vibrato to doing nothing (measured through processBlock: 59.87
+    cents peak to peak against 30-31 corrected at lower engine rates). */
+void testShifterHoldsTheEngineRatesPeriod()
+{
+    std::printf ("\nthe shifter phase-locks at every engine rate autotune runs at\n");
+
+    for (const auto engineRate : { 48000.0, 192000.0, 384000.0, 768000.0, 1536000.0 })
+    {
+        RealtimePitchShifter shifter;
+        shifter.prepare (static_cast<int> (std::ceil (engineRate / 45.0)));
+
+        const auto periodHint = static_cast<int> (std::lround (engineRate / 440.0));
+        const auto seconds = 0.5;
+        const auto frames = static_cast<int> (seconds * engineRate);
+        std::vector<float> output (static_cast<std::size_t> (frames), 0.0f);
+
+        for (int n = 0; n < frames; ++n)
+        {
+            const auto t = static_cast<double> (n) / engineRate;
+            output[static_cast<std::size_t> (n)] = shifter.process (
+                static_cast<float> (0.4 * std::sin (kTwoPi * 440.0 * t)), 1.0f, periodHint);
+        }
+
+        const auto cents = meanCents (output, 440.0, engineRate, 0.1, 0.45);
+        const auto hintFits = periodHint <= shifter.maxPeriod;
+
+        check (hintFits && std::abs (cents) < 5.0,
+               "engine " + std::to_string (static_cast<int> (engineRate)) + " Hz: a 440 Hz period is "
+                   + std::to_string (periodHint) + " frames and comes out "
+                   + std::to_string (cents) + " cents off");
+    }
+}
+
+/** A factor change selects another oversampling slot, whose alignment ring is
+    empty. Copied from the old slot it must hand the corrector the history it
+    owed - the same 32 ms of audio at the new engine rate - instead of the window
+    of zeros that muted the stage for 33-37 ms at every switch. */
+void testAutoTuneDelaySurvivesAFactorSwitch()
+{
+    std::printf ("\nthe alignment delay is carried across an oversampling switch\n");
+
+    AutoTuneInputDelay at48k;
+    at48k.prepare (48000.0, 1, AutoTuneInputDelay::detectorDelaySeconds (12000.0f));
+
+    AutoTuneInputDelay at192k;
+    at192k.prepare (192000.0, 1, AutoTuneInputDelay::detectorDelaySeconds (12000.0f));
+
+    check (at48k.frames() == 1536 && at192k.frames() == 6144,
+           "the rings are " + std::to_string (at48k.frames()) + " and "
+               + std::to_string (at192k.frames()) + " frames (32 ms at each rate)");
+
+    //  Fill the 48 kHz ring with a 440 Hz tone whose last sample is `now` = 0.
+    const auto toneAt = [] (double t) { return static_cast<float> (0.4 * std::sin (kTwoPi * 440.0 * t)); };
+
+    for (int n = -2 * at48k.frames(); n <= 0; ++n)
+        at48k.process (0, toneAt (static_cast<double> (n) / 48000.0));
+
+    at192k.primeFrom (at48k, 1);
+
+    //  Now run the new ring at 192 kHz, the same tone continuing, and compare the
+    //  output with the delay it promises: sample n of the output is the tone at
+    //  (n - frames) / rate.
+    std::vector<float> output (static_cast<std::size_t> (at192k.frames()), 0.0f);
+    double errorSquares = 0.0;
+    int silent = 0, longestSilence = 0;
+
+    for (int n = 0; n < at192k.frames(); ++n)
+    {
+        const auto input = toneAt (static_cast<double> (n) / 192000.0);
+        const auto out = at192k.process (0, input);
+        output[static_cast<std::size_t> (n)] = out;
+
+        const auto expected = toneAt (static_cast<double> (n - at192k.frames()) / 192000.0);
+        errorSquares += static_cast<double> (out - expected) * (out - expected);
+
+        silent = std::abs (out) < 1.0e-4f ? silent + 1 : 0;
+        longestSilence = std::max (longestSilence, silent);
+    }
+
+    const auto rmsError = std::sqrt (errorSquares / static_cast<double> (output.size()));
+    const auto cents = meanCents (output, 440.0, 192000.0, 0.0, 0.03);
+
+    check (longestSilence < 64,
+           "the primed ring hands back audio from its first frame (longest silent run "
+               + std::to_string (longestSilence) + " frames)");
+    check (rmsError < 0.01,
+           "the resampled history matches the tone delayed by " + std::to_string (at192k.frames())
+               + " frames (RMS error " + std::to_string (rmsError) + ")");
+    check (std::abs (cents) < 2.0, "the primed audio is still 440 Hz ("
+                                       + std::to_string (cents) + " cents)");
+}
+
 } // namespace
 
 int main()
@@ -1571,6 +1669,8 @@ int main()
     testCorrectorMovesThePitch();
     testCorrectorKeepsTheDuration();
     testAutoTuneInputDelayIsExact();
+    testAutoTuneDelaySurvivesAFactorSwitch();
+    testShifterHoldsTheEngineRatesPeriod();
     testAutoTuneDoesNotAmplifyVibrato();
     printDiagnostics();
 

@@ -161,6 +161,19 @@ struct CorrectorStage
         preparedRate = rate;
         prepared = true;
 
+        //  The granular fallback's ring is sized for the longest period this
+        //  stage can be handed, at the rate it will be handed it. 45 Hz is the
+        //  lowest reading the corrector accepts (see autoTuneReadingIsUsable), so
+        //  at 48 kHz that is 1067 frames - already past the old fixed 1024 - and
+        //  at the engine rate of an 8x 192 kHz session it is 34133. A grain that
+        //  cannot hold one whole period cannot splice phase-locked, so the ring
+        //  has to follow the rate. See RealtimePitchShifter::prepare().
+        constexpr double lowestNoteHz = 45.0;
+        const auto maxPeriodFrames = static_cast<int> (std::ceil (rate / lowestNoteHz));
+
+        for (auto& shifter : fallbackShifters)
+            shifter.prepare (maxPeriodFrames);
+
        #if J37_HAS_SIGNALSMITH
         const auto window = static_cast<int> (rate * windowSeconds);
         const auto interval = static_cast<int> (rate * intervalSeconds);

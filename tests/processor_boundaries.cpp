@@ -1,6 +1,7 @@
 // Processor-level boundary checks against the real MiBoX processor and signal path.
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -124,6 +125,100 @@ bool checkStateAcrossLifecycle() {
 }
 } // namespace
 
+//  OVERSAMPLING is a host parameter and AUTOTUNE is a host parameter, so the
+//  two can move in any order - including while a note is playing. A factor
+//  change selects a different engine slot, and the alignment delay that slot
+//  owns used to start empty: the corrector was handed a detector window of
+//  zeros and the plugin went silent for 33-37 ms (measured through processBlock)
+//  on material that never stopped. The new slot's ring is now primed from the
+//  old one's history, so the switch may click with the oversampler's own filter
+//  flush (it does, with AUTOTUNE off as well) but it must not MUTE.
+struct ToneRenderer {
+    FirstAudioProcessor processor;
+    juce::MidiBuffer midi;
+    std::vector<float> rendered;
+    double phase = 0.0;
+    double rate = 48000.0;
+
+    void render(int samples) {
+        juce::AudioBuffer<float> buffer(2, samples);
+
+        for (int n = 0; n < samples; ++n) {
+            phase += juce::MathConstants<double>::twoPi * 440.0 / rate;
+            const auto value = static_cast<float>(0.2 * std::sin(phase));
+            buffer.setSample(0, n, value);
+            buffer.setSample(1, n, value);
+        }
+
+        processor.processBlock(buffer, midi);
+        rendered.insert(rendered.end(), buffer.getReadPointer(0),
+                        buffer.getReadPointer(0) + samples);
+    }
+};
+
+/** The longest run of samples below -80 dBFS from `from` on. `finite` reports
+    whether every sample in the window was a number at all. */
+int longestSilentRun(const std::vector<float>& signal, std::size_t from, bool& finite) {
+    int run = 0;
+    int longest = 0;
+
+    for (std::size_t n = from; n < signal.size(); ++n) {
+        if (!std::isfinite(signal[n])) {
+            finite = false;
+            return longest;
+        }
+
+        run = std::abs(signal[n]) < 1.0e-4f ? run + 1 : 0;
+        longest = std::max(longest, run);
+    }
+
+    return longest;
+}
+
+bool checkSwitchWhileEngagedKeepsTheStageFed() {
+    constexpr int block = 512;
+
+    ToneRenderer rig;
+    rig.processor.setPlayConfigDetails(2, 2, rig.rate, block);
+    rig.processor.prepareToPlay(rig.rate, block);
+
+    if (!setParameter(rig.processor, "bypass", 0.0f) ||
+        !setParameter(rig.processor, "mix", 100.0f) ||
+        !setParameter(rig.processor, "autotune_amount", 100.0f) ||
+        !setParameter(rig.processor, "autotune_gate", 30.0f) ||
+        !setParameter(rig.processor, "autotune_tolerance", 0.0f) ||
+        !setParameter(rig.processor, "autotune_speed", 100.0f))
+        return false;
+
+    // Settle: the stage's own delay is real, so the first block's worth of output
+    // is the line filling up, which is not what this check is about.
+    for (int b = 0; b < 40; ++b)
+        rig.render(block);
+
+    const auto settled = rig.rendered.size();
+
+    for (const auto factor : {1.0f, 2.0f, 3.0f}) {
+        if (!setParameter(rig.processor, "oversampling", factor))
+            return false;
+
+        for (int b = 0; b < 40; ++b)
+            rig.render(block);
+    }
+
+    bool finite = true;
+    const auto longestSilence = longestSilentRun(rig.rendered, settled, finite);
+
+    // The old slot left an empty 1536-frame ring; a mute of one host block or
+    // more is the defect coming back.
+    if (!finite || longestSilence >= block) {
+        std::cerr << "oversampling switch muted the engaged corrector for " << longestSilence
+                  << " frames\n";
+        return false;
+    }
+
+    return true;
+}
+
 int main() {
     FirstAudioProcessor processor;
     juce::MidiBuffer midi;
@@ -167,7 +262,13 @@ int main() {
         return 1;
     }
 
+    if (!checkSwitchWhileEngagedKeepsTheStageFed()) {
+        std::cerr << "an OVERSAMPLING switch while AUTOTUNE is engaged did not keep the stage fed\n";
+        return 1;
+    }
+
     std::cout << "processor boundaries: empty, 1/257/509-frame blocks, 48->96 kHz, "
-                 "prepare/release without playback, and restored state across lifecycle passed\n";
+                 "prepare/release without playback, restored state across lifecycle, and an "
+                 "OVERSAMPLING switch under an engaged AUTOTUNE passed\n";
     return 0;
 }

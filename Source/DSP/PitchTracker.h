@@ -76,7 +76,15 @@ struct PitchTracker
     {
         constexpr double defaultRate = 48000.0;
         constexpr double minimumSupportedRate = 8000.0;
-        constexpr double maxSupportedRate = 768000.0;
+        //  The highest rate the plugin can hand this detector. It is the ENGINE's
+        //  rate, which is the session's times OVERSAMPLING, so 8x of a 192 kHz
+        //  session is 1.536 MHz. The old 768 kHz ceiling was below that, and a
+        //  rate above it fell back to 48 kHz - the decimation then averaged four
+        //  engine frames instead of 128, the window became 0.33 ms instead of
+        //  42.7 ms, and autotune simply stopped reading the note. 4 MHz leaves
+        //  room for 8x of a 384 kHz session without making the decimation
+        //  anything but an integer divider (4 MHz / 12 kHz = 333).
+        constexpr double maxSupportedRate = 4000000.0;
         const auto sampleRate = std::isfinite (sampleRateIn)
                                   && sampleRateIn >= minimumSupportedRate
                                   && sampleRateIn <= maxSupportedRate
