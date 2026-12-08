@@ -263,16 +263,27 @@ double vibratoExcursion(double sampleRate, float amount) {
     vibrato came out 61.7 cents peak to peak at 44.1 kHz (no reduction at all, the
     input's own excursion) while 48 kHz read 45.4 by luck of where its analysis rate
     put the mismatch. With the delay matched to the measured lag: 49.6 and 26.9.
+
+    The next rate-dependent defect was the detector's own WINDOW: 512 analysis
+    frames and a 256-frame refresh is 42.7 ms and 21.3 ms only at the 12 kHz
+    target. At 44.1 kHz the decimation lands at 11025 Hz, so the same frame counts
+    were a 46.4 ms window and a 23.2 ms refresh, and at 88.2 kHz (12600 Hz) a
+    40.6 ms window and a 20.3 ms refresh - and those two are exactly the rates
+    that read worse than the rest. Stating both in seconds makes the geometry
+    rate-independent: the same test reads 35.6 at 44.1 kHz and 19.3 at 88.2 kHz
+    against 49.4 and 33.2, with 48, 96 and 192 unchanged because those analyse at
+    exactly 12 kHz. The threshold below is 0.75 of the free excursion rather than
+    0.9, so the frames-based geometry (49.4 at 44.1 kHz, 0.83) fails this check.
 */
 bool checkVibratoIsCorrectedAtEverySessionRate() {
-    for (const auto sampleRate : {44100.0, 48000.0, 88200.0}) {
+    for (const auto sampleRate : {44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
         const auto free = vibratoExcursion(sampleRate, 0.0f);
         const auto engaged = vibratoExcursion(sampleRate, 100.0f);
 
         std::cout << "  " << static_cast<int>(sampleRate) << " Hz: a +-30 cent 5.5 Hz vibrato "
                   << free << " ct free, " << engaged << " ct with TUNE AMOUNT at 100 %\n";
 
-        if (!(free > 40.0 && engaged > 0.0 && engaged < free * 0.9)) {
+        if (!(free > 40.0 && engaged > 0.0 && engaged < free * 0.75)) {
             std::cerr << "the engaged corrector did not reduce the vibrato at "
                       << static_cast<int>(sampleRate) << " Hz\n";
             return false;

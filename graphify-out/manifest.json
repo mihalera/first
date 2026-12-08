@@ -192,8 +192,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/CorrectorStage.h": {
-    "mtime": 1796643250.255971,
-    "seen": 1796656489.0109537,
+    "mtime": 1796661786.8060014,
+    "seen": 1796663742.2640505,
     "ast_hash": "d98311aa800c8030ddde9439898580ff",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -401,9 +401,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/PitchTracker.h": {
-    "mtime": 1796643250.2564707,
-    "seen": 1796656489.0111728,
-    "ast_hash": "9e41137d1b926895450c1fc8c08cb74d",
+    "mtime": 1796662982.2718146,
+    "seen": 1796663742.2642636,
+    "ast_hash": "3e2b9dc6cbcd953531436db7bb6ef1fa",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -415,8 +415,8 @@
     "language": "language=.cpp"
   },
   "Source/DSP/RealtimePitchShifter.h": {
-    "mtime": 1796643250.2569706,
-    "seen": 1796656489.011188,
+    "mtime": 1796661786.8085043,
+    "seen": 1796663742.2642772,
     "ast_hash": "ce68a5c180ed8a51c51ff6ae2acd8202",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1042,14 +1042,14 @@
     "language": "language=.cpp"
   },
   "Source/PluginProcessor.cpp": {
-    "mtime": 1796655881.1029253,
-    "seen": 1796656489.0119214,
-    "ast_hash": "5fe280ce708b0757ff5bbc99aa7fe7c1",
+    "mtime": 1796663603.5584328,
+    "seen": 1796663742.264977,
+    "ast_hash": "026faa17c7f1454fc5ae26cafcad245a",
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
-    "mtime": 1796641074.8390336,
-    "seen": 1796641345.0592644,
+    "mtime": 1796661786.8110788,
+    "seen": 1796663742.264984,
     "ast_hash": "a08784c188aee119ff0bcf9c90c705b0",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -1278,8 +1278,8 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1796655881.1054237,
-    "seen": 1796656489.012209,
+    "mtime": 1796661786.8135898,
+    "seen": 1796663742.2652462,
     "ast_hash": "378996926edd541c4d92a8d73fd935fd",
     "semantic_hash": ""
   },
@@ -1795,9 +1795,9 @@
     "semantic_hash": ""
   },
   "tests/pitch/pitch_test.cpp": {
-    "mtime": 1796655970.3369515,
-    "seen": 1796656489.012955,
-    "ast_hash": "88e70c4b1cfe9d5c82378b653ddcfc94",
+    "mtime": 1796663560.3404105,
+    "seen": 1796663742.2659504,
+    "ast_hash": "033196bfbdf59177989d85566b13ef19",
     "semantic_hash": ""
   },
   "tests/pitch/run.sh": {
@@ -2125,9 +2125,9 @@
     "semantic_hash": ""
   },
   "tests/processor_boundaries.cpp": {
-    "mtime": 1796656066.9619746,
-    "seen": 1796656489.0130072,
-    "ast_hash": "391c13470d3919abdc8f513dc8afeaeb",
+    "mtime": 1796663603.0195987,
+    "seen": 1796663742.2660007,
+    "ast_hash": "e772c2a62c266e1f4739229c72ca09a6",
     "semantic_hash": ""
   },
   "tests/unit/stutter_test.cpp": {
@@ -2791,15 +2791,15 @@
     "semantic_hash": ""
   },
   "docs/signal-path.md": {
-    "mtime": 1796656471.6867933,
-    "seen": 1796656489.0147562,
-    "ast_hash": "c96205b2c06765901f01dfc98106b8fc",
+    "mtime": 1796663624.9997718,
+    "seen": 1796663742.267938,
+    "ast_hash": "50c02002bb476a2a715252211f38ea2e",
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1796656471.7386396,
-    "seen": 1796656489.014782,
-    "ast_hash": "aec752afe1314521abc800026554e358",
+    "mtime": 1796663625.5708656,
+    "seen": 1796663742.2679646,
+    "ast_hash": "bac16b2de9f81bcfcb3aaef91fab8e5e",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -3956,9 +3956,9 @@
     "semantic_hash": ""
   },
   "Source/DSP/AutoTuneInputDelay.h": {
-    "mtime": 1796656136.5633707,
-    "seen": 1796656489.0109396,
-    "ast_hash": "32a7da5c5e5b9c1c5bb14236b2e232f5",
+    "mtime": 1796663562.1465042,
+    "seen": 1796663742.2640357,
+    "ast_hash": "65b9d4033293b976c915a1f0acc91e41",
     "semantic_hash": "",
     "language": "language=.cpp"
   }

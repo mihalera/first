@@ -5,8 +5,8 @@
 //  Autotune computes a ratio from a reading of the note and applies that ratio
 //  to the audio arriving NOW. The reading does not describe the audio arriving
 //  now: it describes a window that ended about half a detector window plus half
-//  a refresh interval ago (PitchTracker: 512-frame window, one analysis every
-//  256 frames, at the decimated rate). So the stage corrects the current sample
+//  a refresh interval ago (PitchTracker: a 42.7 ms window, one analysis every
+//  21.3 ms, at the decimated rate). So the stage corrects the current sample
 //  towards a target measured from a sample tens of milliseconds OLDER, and what
 //  comes out is
 //
@@ -78,24 +78,27 @@ public:
             between analyses.
 
         The difference is not academic. Measured on a 5.5 Hz vibrato, the lag
-        between the detector's reading and the pitch it describes is 45.3 ms at
-        44.1 kHz (11025 Hz analysis), 41.5 ms at 48/96/192 kHz (12000 Hz) and
-        39.3 ms at 88.2 kHz (12600 Hz) - 497, 498 and 495 analysis frames. The
-        old `0.5 * (window + refresh)` returned 384, so the corrector's audio
-        was delayed 25 % less than the reading was stale: the ratio landed on
-        audio the reading had already left, and the vibrato came out about
-        twice as big as the delay accounts for (a +-30 cent vibrato at 5.5 Hz
-        measured 61.7 cents peak to peak at 44.1 kHz and 45.4 at 48 kHz, where
-        a correct alignment reads 47 and 24).
+        between the detector's reading and the pitch it describes is 41.5 ms at
+        44.1 kHz (11025 Hz analysis) and 41.0 ms at 12000 Hz. Both halves of the
+        window are stated in SECONDS, so this delay is the same 42.7 ms at every
+        rate - 470 analysis frames at 44.1 kHz, 512 at 12 kHz, 538 at 88.2 kHz -
+        rather than 46.4 ms at 44.1 kHz and 40.6 at 88.2 kHz, which is what a
+        fixed 512-frame window and 256-frame refresh gave when the decimation
+        moved the analysis rate. The old `0.5 * (window + refresh)` returned 384,
+        so the corrector's audio was delayed 25 % less than the reading was
+        stale: the ratio landed on audio the reading had already left, and the
+        vibrato came out about twice as big as the delay accounts for (a +-30
+        cent vibrato at 5.5 Hz measured 61.7 cents peak to peak at 44.1 kHz and
+        45.4 at 48 kHz, where a correct alignment reads 47 and 24).
     */
     static double detectorDelaySeconds (float analysisRateHz) noexcept
     {
         if (! (analysisRateHz > 0.0f))
             return 0.0;
 
-        const auto window = static_cast<double> (PitchTracker::analysisSize);
-        const auto difference = static_cast<double> (PitchTracker::differenceSize);
-        const auto refresh = static_cast<double> (PitchTracker::maxTau);
+        const auto window = static_cast<double> (PitchTracker::analysisFramesFor (analysisRateHz));
+        const auto refresh = static_cast<double> (PitchTracker::refreshFramesFor (analysisRateHz));
+        const auto difference = window - refresh;
         return (window - 0.5 * difference + 0.5 * refresh) / static_cast<double> (analysisRateHz);
     }
 

@@ -1387,15 +1387,14 @@ void testAutoTuneInputDelayIsExact()
     delay.reset();
     check (delay.process (0, 0.5f) == 0.0f, "a reset ring is silent");
 
-    // The length follows the rate the tracker ACTUALLY analyses at, not a fixed
-    // 32 ms. The decimation is rounded to an integer, so 44.1 kHz analyses at
-    // 11025 Hz and its delay is longer in seconds than 48 kHz's; the invariant is
-    // in ANALYSIS frames (the window less half a difference span, plus half the
-    // 256-frame refresh = 512), and it is the engine frames that scale with the
-    // session's rate and OVERSAMPLING factor. That is the number the plugin
-    // divides by the factor to report latency in session samples, so a delay that
-    // did not scale would report the wrong latency AND leave the vibrato
-    // amplified.
+    // The length follows the rate the tracker ACTUALLY analyses at, and the
+    // window and refresh are SECONDS rather than frames: the invariant is the
+    // same 42.7 ms at every one of those rates - 470 analysis frames at 44.1 kHz
+    // (11025 Hz), 512 at 12 kHz, 538 at 88.2 kHz (12600 Hz) - and it is the
+    // ENGINE frames that scale with the session's rate and OVERSAMPLING factor.
+    // That is the number the plugin divides by the factor to report latency in
+    // session samples, so a delay that did not scale would report the wrong
+    // latency AND leave the vibrato amplified.
     for (const auto engineRate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0,
                                    192000.0, 384000.0, 768000.0, 1536000.0 })
     {
@@ -1410,11 +1409,15 @@ void testAutoTuneInputDelayIsExact()
         const auto analysisFrames = static_cast<double> (rateDelay.frames())
                                     * static_cast<double> (analysisRate)
                                     / engineRate;
-        check (std::abs (analysisFrames - 512.0) < 1e-3,
+        const auto expectedFrames = static_cast<double> (
+            PitchTracker::analysisFramesFor (analysisRate));
+        check (std::abs (analysisFrames - expectedFrames) < 1e-3,
                "at " + std::to_string (static_cast<int> (engineRate)) + " Hz (analysis "
                    + std::to_string (analysisRate) + " Hz) the delay is "
                    + std::to_string (rateDelay.frames()) + " engine frames = "
-                   + std::to_string (analysisFrames) + " analysis frames");
+                   + std::to_string (analysisFrames) + " analysis frames ("
+                   + std::to_string (1000.0 * analysisFrames / static_cast<double> (analysisRate))
+                   + " ms of window)");
     }
 
     // And it still moves exactly one impulse by its own frame count, at an
@@ -1448,10 +1451,10 @@ void testAutoTuneInputDelayIsExact()
 
     This drives the shipping tracker with a +-30 cent 5.5 Hz vibrato and finds the
     lag that puts the reading on top of the pitch it describes - the number the
-    audio delay must match. Measured that way it is 497 analysis frames at 11025 Hz
-    (45.3 ms), 498 at 12000 Hz (41.5 ms) and 495 at 12600 Hz (39.3 ms): the estimate
-    sits near the END of the analysis window, because YIN's evidence is the older
-    half of it, not its centre.
+    audio delay must match. Measured that way it is 41.5 ms at 44.1 kHz (11025 Hz
+    analysis) and 41.0 ms at 12000 Hz, against the 42.7 ms the window gives: the
+    estimate sits near the END of the analysis window, because YIN's evidence is
+    the older half of it, not its centre.
 
     The alignment used to be 0.5 * (window + refresh) = 384 analysis frames - 25 %
     short at every rate. That is the defect this pins: the ratio then lands on audio

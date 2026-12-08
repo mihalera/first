@@ -1154,8 +1154,9 @@ void FirstAudioProcessor::prepareOversamplingStages (double sampleRateToUse, int
 
         //  The alignment delay is the tracker's own group delay, taken from the
         //  rate that tracker ended up analysing at rather than from the nominal
-        //  12 kHz: the decimation is rounded to an integer, so at 44.1 kHz the
-        //  analysis rate - and therefore the delay - is a little longer.
+        //  12 kHz. The tracker's window is stated in seconds, so the delay is the
+        //  same 42.7 ms at every analysis rate; it is the frame count that follows
+        //  the rounded decimation, and this is what converts it to engine frames.
         autoTuneInputDelays[static_cast<std::size_t> (slot)].prepare (
             engineRate, 2,
             AutoTuneInputDelay::detectorDelaySeconds (
