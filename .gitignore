@@ -17,6 +17,7 @@
 # explicit `build/` entry catches the one the CI and the README use.
 build/
 build-tests/
+build-hiir/
 build-clangd/
 cmake-build-*/
 CMakeFiles/

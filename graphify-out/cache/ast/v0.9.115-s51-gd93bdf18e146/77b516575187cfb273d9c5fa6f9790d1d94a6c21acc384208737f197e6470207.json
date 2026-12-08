@@ -1,0 +1,1 @@
+{"nodes": [{"id": "$graphify-root$_build_hiir_deps_melatonin_inspector_copy_cmake_assets_rb", "label": "copy_cmake_assets.rb", "file_type": "code", "source_file": "build-hiir/deps/melatonin_inspector/copy_cmake_assets.rb", "source_location": "L1", "metadata": {"ruby_resolution_schema": 1}}], "edges": [], "raw_calls": []}

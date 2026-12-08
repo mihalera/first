@@ -34,6 +34,7 @@
 #include "DSP/SafetyLimiter.h"
 #include "DSP/StereoOffsetBuffer.h"
 #include "DSP/OptionalLibraries.h"
+#include "DSP/Oversampler.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -1532,7 +1533,10 @@ private:
     // combo can always call setOversamplingFactor with an OwnedArray index without
     // special-casing; the dummy stage passes audio through bit-for-bit (and its
     // latency is zero, so no host compensation is needed).
-    juce::OwnedArray<juce::dsp::Oversampling<float>> oversamplers;
+    //  Every slot has the same surface the JUCE oversampler had; which filter
+    //  chain is behind it is a build switch (`J37_OVERSAMPLER`) or, for the
+    //  profile harness, a constructor argument. See Source/DSP/Oversampler.h.
+    juce::OwnedArray<j37::Oversampler> oversamplers;
     OversamplingFactor currentOversampling = OversamplingFactor::off;
 
     // Every rate-dependent stage below exists once per factor, all prepared in

@@ -301,6 +301,37 @@
 #endif
 
 // ------------------------------------------------------------------------------
+//  HIIR (ThirdParty/hiir, Laurent de Soras's polyphase IIR library, WTFPL).
+//
+//  The alternative oversampling filter chain: the same two-path polyphase
+//  allpass design `juce::dsp::Oversampling` builds, in the library's own SIMD
+//  classes rather than JUCE's scalar loop. The plugin's default backend is still
+//  JUCE - `J37_OVERSAMPLER=HIIR` is the switch that selects this one - so the
+//  probe answers "is the header here and can this target run it", not "is it in
+//  use". tests/processor_profile.cpp reads it and measures both.
+//
+//  The class set is chosen by architecture because the library ships one per
+//  instruction set and none of them is portable to the others: SSE on x86,
+//  NEON on AArch64, the FPU classes everywhere else. A target with neither SSE2
+//  nor NEON still gets `J37_HAS_HIIR` 0 and builds the JUCE chain, which is why
+//  the probe tests the header the class would come from rather than only the
+//  include path.
+// ------------------------------------------------------------------------------
+#if ! defined (J37_HAS_HIIR)
+ #if (defined (__SSE2__) || defined (_M_X64) || (defined (_M_IX86_FP) && _M_IX86_FP >= 2)) \
+     && __has_include (<hiir/Upsampler2xSse.h>)
+  #define J37_HAS_HIIR 1
+ #elif (defined (__ARM_NEON) || defined (__aarch64__)) \
+     && __has_include (<hiir/Upsampler2xNeon.h>)
+  #define J37_HAS_HIIR 1
+ #elif __has_include (<hiir/Upsampler2xFpu.h>)
+  #define J37_HAS_HIIR 1
+ #else
+  #define J37_HAS_HIIR 0
+ #endif
+#endif
+
+// ------------------------------------------------------------------------------
 //  dr_wav (mackron/dr_libs, vendored under ThirdParty/dr_libs as the one header
 //  dr_wav.h, with the implementation compiled by Source/DSP/NoiseDecoder.cpp).
 //

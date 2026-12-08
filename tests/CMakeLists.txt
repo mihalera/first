@@ -93,6 +93,15 @@ function(j37_add_harness_target target)
         "${J37_TESTS_BINARY_DIR}/generated"
         $<TARGET_PROPERTY:first,INCLUDE_DIRECTORIES>)
 
+    #  HIIR's include path reaches this target the same way it reaches the plugin:
+    #  through a linked INTERFACE library. `$<TARGET_PROPERTY:first,INCLUDE_DIRECTORIES>`
+    #  carries the plugin's OWN directories, not the ones its dependencies
+    #  propagate, so without this line J37_HAS_HIIR answered 0 here and the profile
+    #  harness compiled the stand-in instead of the chain it exists to measure.
+    if(TARGET hiir)
+        target_link_libraries(${target} PRIVATE hiir)
+    endif()
+
     target_link_libraries(${target} PRIVATE
         first
         juce::juce_recommended_config_flags
@@ -108,6 +117,13 @@ add_test(NAME processor_boundaries COMMAND j37_processor_boundary_tests)
 #  driven through the real processor's processBlock the way a host calls it.
 j37_add_harness_target(j37_parameter_audio_tests parameter_audio.cpp)
 add_test(NAME parameter_audio COMMAND j37_parameter_audio_tests)
+
+#  The processBlock profile: the real processor driven at every oversampling
+#  factor, with the bare juce::dsp::Oversampling engine beside it so the filter's
+#  share of a block is measured rather than assumed. It prints numbers and is
+#  deliberately NOT registered with add_test: a wall-clock threshold says more
+#  about the runner than about the plugin. See docs/library-candidates.md.
+j37_add_harness_target(j37_process_block_profile processor_profile.cpp)
 
 #  The header render harness: the real editor painted into a juce::Image at real
 #  window widths, so the state badge's claims - no plate behind the words, no

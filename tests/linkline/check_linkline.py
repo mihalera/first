@@ -74,6 +74,11 @@ SPELLINGS = {
     # the build through namcore's INTERFACE include path, and no file under
     # Source/ includes it by name.
     "namcore": ("NAM/dsp.h", "NAM/get_dsp.h"),
+    # HIIR, the alternative oversampling chain: header-only, and selected per
+    # object or per build (`J37_OVERSAMPLER=HIIR`). Source/DSP/Oversampler.h
+    # includes the class set for the platform behind the J37_HAS_HIIR probe, so
+    # the include is the caller even in a build whose default chain is JUCE.
+    "hiir": ("hiir/",),
     # The shutdown report walks thread stacks with DbgHelp, and the file that does
     # it includes the header by the name the platform SDK publishes. Windows only,
     # beside the rest of the backend SDKs, but it has a real caller and says so.
