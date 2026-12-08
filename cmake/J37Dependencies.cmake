@@ -604,7 +604,7 @@ if(J37_NAMCORE)
         # OBJECT does not make the problem disappear, and this comment used to
         # claim it did. The plugin's own target IS a static library
         # (libMiBoX_SharedCode.a) - juce_add_plugin makes it one - so the objects
-        #  below are archived into it and the VST3/CLAP/AUv3 wrapper scans that
+        #  below are archived into it and the VST3/CLAP wrapper scans that
         # archive at the end. The registration-only objects are then pruned
         # there: the plugin links, and every valid model is refused at run time
         # with "No config parser registered for architecture: WaveNet". That is

@@ -2,7 +2,7 @@
 
 ## Project
 
-MiBoX is a JUCE 9.0.5 audio effect plugin built with CMake and C++20. It ships VST3, AUv3, CLAP, and standalone targets across desktop platforms and Android. JUCE is a pinned git submodule; the remaining dependencies are vendored under `ThirdParty/`.
+MiBoX is a JUCE 9.0.5 audio effect plugin built with CMake and C++20. It ships VST3, CLAP, and standalone targets across desktop platforms and Android. JUCE is a pinned git submodule; the remaining dependencies are vendored under `ThirdParty/`.
 
 Start with the narrowest useful reference:
 

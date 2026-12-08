@@ -75,7 +75,7 @@ namespace j37dsp
 
     That is exactly the layout CMake builds here: `namcore` is an OBJECT library,
     JUCE's plugin target collects every object into libMiBoX_SharedCode.a, and
-    the archive is what the final VST3/CLAP/AUv3 link scans. The harnesses under
+    the archive is what the final VST3/CLAP link scans. The harnesses under
     tests/ never saw it because they put the objects on the command line - the
     whole-program link prunes nothing - which is why the fixtures and the
     archives' own models passed while the shipped plugin refused every file.

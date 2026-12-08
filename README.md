@@ -6,7 +6,7 @@
 
 | | |
 | --- | --- |
-| **Formats** | VST3, AUv3, CLAP, Standalone (Android) |
+| **Formats** | VST3, CLAP, Standalone (Android) |
 | **Platforms** | Windows x64 + arm64, macOS universal (arm64 + x86_64), Linux x64 + arm64, Android arm64-v8a |
 | **Framework** | JUCE `9.0.5`, pinned as a git submodule |
 | **Build** | CMake 3.22+, MSVC on Windows, Xcode on macOS |
@@ -1469,25 +1469,25 @@ Supported rates are **44.1, 48, 88.2, 96, 176.4 and 192 kHz**.
 
 ## Project type
 
-- Audio plugin: **VST3**, **AUv3** and **CLAP**
+- Audio plugin: **VST3** and **CLAP**
 - Framework: JUCE 9.0.5 (pinned as a git submodule)
 - Target platforms: Windows (x64 and arm64), macOS (universal: arm64 + x86_64), Linux (x64 and arm64), Android (arm64-v8a, Standalone)
 - Build system: **CMake** (3.22+), driving MSVC on Windows and Xcode on macOS
 
-AUv3 is an Apple-only format. JUCE compiles it to nothing on Windows and Linux, which is why
-the Windows build produces VST3 and CLAP only - those are the formats that exist there. The
-single `FORMATS` list in `CMakeLists.txt` is shared by both platforms and JUCE selects what
-each one can build.
+The single `FORMATS` list in `CMakeLists.txt` is shared by the desktop platforms and JUCE
+selects what each one can build, so VST3 is produced on Windows, macOS and Linux alike.
+Neither AU (v2) nor AUv3 is built: those are Apple-only formats, and the plugin ships VST3
+and CLAP on macOS. **Logic Pro and GarageBand load nothing but Audio Units**, so MiBoX does
+not appear in them.
 
 On VST3 the plugin is categorised **`Fx|Instrument`**: it remains the audio effect it
 has always been (its identity, bus layout and saved sessions are the effect's, and
 `IS_SYNTH` stays `FALSE`), and hosts that keep a separate instrument list offer the same
 binary there as well. `NEEDS_MIDI_INPUT` is declared for those instrument instances. As
 with every VST3 category, `Fx|Instrument` means an **effect that can also be loaded as an
-instrument**, not a replacement for the FX entry. AUv3 has one main type per plugin and
-stays `kAudioUnitType_Effect`; CLAP keeps its `audio-effect` feature, because CLAP has no
-equivalent "effect that is also an instrument" category and a host would otherwise offer
-it as a synth with no note input.
+instrument**, not a replacement for the FX entry. CLAP keeps its `audio-effect` feature,
+because CLAP has no equivalent "effect that is also an instrument" category and a host
+would otherwise offer it as a synth with no note input.
 
 **CLAP is not in that list, and cannot be.** JUCE 9.0.5's plugin kinds are AAX, AU, LV2,
 Standalone, Unity and VST3; a `FORMATS CLAP` entry is silently intersected away, leaving a
@@ -1570,23 +1570,15 @@ rather have the availability checks dropped for newer systems. The macOS CI job 
 floor back out of the CMake cache and checks it against every slice's `minos`, so the
 setting and the artefacts cannot drift apart.
 
-`-G Xcode` is **required** for the AUv3 build. JUCE only adds the AUv3 target when the
-generator is Xcode (see `_juce_get_platform_plugin_kinds` in
-`JUCE/extras/Build/CMake/JUCEModuleSupport.cmake`); with the default Unix Makefiles
-generator the AUv3 format is silently dropped and a "build all" run produces VST3 and
-Standalone only. If you are unsure, run `cmake --build build --target help | grep AUv3` and
-switch generators if the target is absent.
-
-Three formats are produced, one per format subfolder under `build/first_artefacts/Release/`:
+Two formats are produced, one per format subfolder under `build/first_artefacts/Release/`:
 
 | Artefact | Format | Hosts that load it |
 | --- | --- | --- |
 | `VST3/MiBoX.vst3` | VST3 | Reaper, Cubase, Studio One, Bitwig |
-| `AUv3/MiBoX.appex` | AUv3 | Logic Pro, GarageBand, iOS hosts |
 | `CLAP/MiBoX.clap` | CLAP | Bitwig Studio, Reaper, FL Studio |
 
-AUv3 matters for Mac users because **Logic and GarageBand cannot load VST3 at all**.
-Shipping only VST3 means the plugin does not exist for them.
+**Logic Pro, GarageBand and Final Cut load only Audio Units, and this build produces none**,
+so MiBoX does not appear in those hosts; use a VST3/CLAP host on macOS.
 
 CLAP is a single file (`MiBoX.clap`) on Windows and Linux and a bundle with the same name on
 macOS, which is each platform's own convention for a loadable module. Its identity to a host
@@ -1642,9 +1634,6 @@ Windows : C:\Program Files\Common Files\VST3\
 macOS   : ~/Library/Audio/Plug-Ins/VST3/MiBoX.vst3
 ```
 
-AUv3 is discovered through its containing app rather than copied by hand; run the app that
-wraps the extension once so the system registers it.
-
 ## Інструкція для користувачів macOS 🍏
 
 Оскільки плагін є безкоштовним та open-source, він не має платного підпису Apple
@@ -1675,15 +1664,15 @@ Apple Silicon, але цього недостатньо, щоб минати п�
 сканер просто відкидає плагін без жодного слова. `xattr -cr` вище прибирає мітку.
 
 Друге, що варто перевірити тим, для кого VST3 «не працює»: **Logic Pro, GarageBand і
-Final Cut не вантажать VST3 взагалі** - тільки AUv3. Якщо DAW - одна з них, то
-VST3 там і не має працювати; використовуйте `.appex` з
-`build/first_artefacts/Release/AUv3`.
+Final Cut вантажать лише Audio Units** - формат AUv3, якого ця збірка більше не
+виробляє. У цих DAW плагіна немає; на macOS він працює у VST3- або
+CLAP-хостах (Reaper, Cubase, Studio One, Bitwig та інші).
 
 ## Android 🤖
 
-JUCE's CMake layer reduces to the **Standalone** format on Android: the plugin
-kinds VST3 / AUv3 are desktop-host formats and are excluded there
-(`_juce_get_platform_plugin_kinds`), and CLAP is excluded by the guard around
+JUCE's CMake layer reduces to the **Standalone** format on Android: VST3 is a
+desktop-host format and is excluded there (`_juce_get_platform_plugin_kinds`),
+and CLAP is excluded by the guard around
 `clap_juce_extensions_plugin`, which has no Android host to be loaded by. The
 plugin's whole engine - DSP, editor and every third-party library in the build -
 cross-compiles for the Android NDK as the Standalone wrapper, a shared library
@@ -1905,10 +1894,6 @@ This needs a paid Apple Developer account and the certificate stored as a CI sec
 
 ### macOS-specific notes
 
-- **AUv3 is sandboxed.** The app extension needs `com.apple.security.app-sandbox` in its
-  entitlements or the host refuses to load it. `CMakeLists.txt` writes
-  `Builds/AUv3Support/AUv3_AppExtension.entitlements` if it is not present and attaches it
-  to the AUv3 target.
 - **Display scaling needs nothing from the plugin.** JUCE component coordinates are logical
   and the host multiplies them by the display scale, so `setSize()` must **not** be
   pre-multiplied by `Display::scale`. Doing so applies the scale twice and the window opens
@@ -1920,9 +1905,9 @@ This needs a paid Apple Developer account and the certificate stored as a CI sec
   favour of Metal but still functional.
 - **Signatures are verified on every CI run.** `codesign --verify --deep --strict` checks
   each bundle's signature, which a host is entitled to require and which a nested
-  executable missed by the parent-only signing would fail. No step now LOADS the macOS
-  plug-in in a host: the AU component was the one format Apple's `auval` could validate,
-  and it is no longer built.
+  executable missed by the parent-only signing would fail. No step LOADS the macOS
+  plug-in in a host: the AU component was the one format Apple's `auval` could
+  validate, and it is no longer built.
 - **No platform-specific code in `Source/`.** There are no `_WIN32` guards and no
   Windows-only APIs; the only platform branches are JUCE's own macros. The one
   Objective-C file is `Source/GUI/NativeRenderer_Metal.mm`, and it exists on every Apple
