@@ -127,3 +127,4 @@ ThirdParty/*
 ThirdParty/dr_libs/*
 ThirdParty/libebur128/*
 ThirdParty/sokol/*
+build-hiir/*
