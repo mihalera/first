@@ -2797,9 +2797,9 @@
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1796751790.3531842,
-    "seen": 1796751961.3276005,
-    "ast_hash": "6fb78bf4422ac1a82ff0796fedcfd477",
+    "mtime": 1796753137.0565474,
+    "seen": 1796753227.6074803,
+    "ast_hash": "c57a5b8296c0c76077f7a68220a1d052",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -7000,9 +7000,9 @@
     "semantic_hash": ""
   },
   "tests/unit/hot_path_math_test.cpp": {
-    "mtime": 1796748334.9553578,
-    "seen": 1796748594.9374914,
-    "ast_hash": "5714823f7371ed60bd2e48282a23dfbe",
+    "mtime": 1796752405.3685825,
+    "seen": 1796753227.6034305,
+    "ast_hash": "353751ba22a7215f8671a7697e089817",
     "semantic_hash": ""
   },
   "tests/unit/j37_math_test.cpp": {
@@ -7028,6 +7028,12 @@
     "mtime": 1796751766.1833937,
     "seen": 1796751961.3227127,
     "ast_hash": "b92a96b4d0326d2dbaf34376d788219e",
+    "semantic_hash": ""
+  },
+  "tests/unit/auto_gain_compensator_test.cpp": {
+    "mtime": 1796753173.7730274,
+    "seen": 1796753227.6034021,
+    "ast_hash": "d1cb448f420df6208c8477edcd67790e",
     "semantic_hash": ""
   }
 }
