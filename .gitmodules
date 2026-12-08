@@ -61,3 +61,4 @@
 [submodule "ThirdParty/hiir"]
 	path = ThirdParty/hiir
 	url = https://github.com/LostRobotMusic/hiir
+	branch = main
