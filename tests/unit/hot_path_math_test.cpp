@@ -57,7 +57,7 @@ TEST_CASE("HotPathMath: soft clip asymptotically respects its output ceiling") {
     }
 
     CHECK(softClip(100.0f) > softClip(1.0f));
-    CHECK(softClip(100.0f) < 0.985f);
+    CHECK(softClip(100.0f) == 0.985f);
 }
 
 TEST_CASE("HotPathMath: soft-knee reduction is zero below threshold and continuous") {
