@@ -124,6 +124,8 @@ ghtoken
 !.codex/prompts/**
 ThirdParty/eigen/*
 build-rel/*
+build-rel/
+ThirdParty/
 ThirdParty/*
 ThirdParty/dr_libs/*
 ThirdParty/libebur128/*

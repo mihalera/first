@@ -688,13 +688,25 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DJ37_BUILD_TESTS=ON
 
-      - name: Run the DSP unit tests
+      - name: List all Catch2 unit test sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_sources=(tests/unit/*_test.cpp)
+          if [ ! -e "${test_sources[0]}" ]; then
+            echo "No Catch2 unit test sources found."
+            exit 1
+          fi
+          printf 'Catch2 sources compiled by tests/unit/run.sh:\n'
+          printf '  %s\n' "${test_sources[@]}"
+
+      - name: Run all DSP unit tests
         run: bash tests/unit/run.sh
 
       # -fno-sanitize-recover=all inside the script makes any finding fail this
       # step rather than printing and carrying on, and the binary's exit status
       # is the script's - a failed assertion cannot be filtered away.
-      - name: Run the DSP unit tests under ASan and UBSan
+      - name: Run all DSP unit tests under ASan and UBSan
         run: J37_SANITIZE=address,undefined bash tests/unit/run.sh
 
       - name: Build and run processor boundary tests
