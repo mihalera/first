@@ -58,3 +58,6 @@
 	path = ThirdParty/signalsmith-linear
 	url = https://github.com/Signalsmith-Audio/linear.git
 	branch = main
+[submodule "ThirdParty/hiir"]
+	path = ThirdParty/hiir
+	url = https://github.com/LostRobotMusic/hiir

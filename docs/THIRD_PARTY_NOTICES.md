@@ -35,6 +35,7 @@ column names the file in the tree that carries the text.
 | **dr_libs** (`dr_wav.h`) - mackron | `wav-0.14.5` | Unlicense **or** MIT-0, the user's choice | `ThirdParty/dr_libs/LICENSE` |
 | **farbot** - Fabian Renn | `d8f132c2` | MIT, Copyright (c) 2019 Fabian Renn | `ThirdParty/farbot/LICENSE` |
 | **glm** (OpenGL Mathematics) - G-Truc Creation | `1.0.3` | The Happy Bunny License **or** the MIT License, by the user's choice | `ThirdParty/glm/copying.txt` |
+| **hiir** - Laurent de Soras | `1.50` | **WTFPL** (Do What The Fuck You Want To Public License, Version 2, Copyright (C) 2004 Sam Hocevar) | `ThirdParty/hiir/license.txt` |
 | **nlohmann/json** - Niels Lohmann | `v3.12.0` | MIT, Copyright (c) 2013-2025 Niels Lohmann | `ThirdParty/nlohmann_json/LICENSE.MIT` |
 | **pocketfft** - Max-Planck-Society | `c90e55b3` | BSD 3-Clause, Copyright (C) 2010-2018 Max-Planck-Society | `ThirdParty/pocketfft/LICENSE.md` |
 | **signalsmith-stretch** - Signalsmith Audio | `1.4.0` | MIT, Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd. | `ThirdParty/signalsmith-stretch/LICENSE.txt` |
