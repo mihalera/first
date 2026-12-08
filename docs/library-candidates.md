@@ -141,7 +141,7 @@ rejections rather than backlog.
 
 | Option | Where it is | What it would cost | Verdict |
 | --- | --- | --- | --- |
-| **LV2 format** | `JUCE/modules/juce_audio_plugin_client/LV2` is already in the submodule; `J37_PLUGIN_FORMATS` is `AU AUv3 VST3` (CLAP is a separate wrapper target, not a JUCE format) | One word in the format list plus a bundle to test | **Consider for Linux.** VST3 covers most Linux hosts; LV2 is the Ardour/Mixbus path. Gate: a bundle that loads in Ardour and passes the same state round-trip |
+| **LV2 format** | `JUCE/modules/juce_audio_plugin_client/LV2` is already in the submodule; `J37_PLUGIN_FORMATS` is `AUv3 VST3` (CLAP is a separate wrapper target, not a JUCE format) | One word in the format list plus a bundle to test | **Consider for Linux.** VST3 covers most Linux hosts; LV2 is the Ardour/Mixbus path. Gate: a bundle that loads in Ardour and passes the same state round-trip |
 | **`juce_animation`** | in `JUCE/modules`, not linked | One module on the link line, no new dependency | **Not now.** The editor already interpolates against its own clock in `EditorTimer.cpp`; `AnimatedAppComponent` would be a second timing model for the same ticks. Revisit only if hand-driven animation becomes a maintenance problem |
 | **`juce::dsp::Oversampling`** | `juce_dsp`, already linked | Nothing | **In use.** The oversampled stages run through it, which is why r8brain and soxr are not needed |
 | **`juce::dsp::Convolution`** | `juce_dsp`, already linked | Nothing | **In use.** `IrStage` holds two, one per channel, and relies on JUCE's wait-free `loadImpulseResponse`; this is why `fftconvolver` is not needed |

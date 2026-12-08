@@ -271,8 +271,10 @@ Listed here rather than left to be discovered, because each one is a proposal in
   by nothing here. `glslangValidator` (glslang-tools) would close that, and it is
   the one addition worth making to this suite that needs a tool outside it.
 - **What the plugin will load on.** The macOS workflow reads the built binaries'
-  `minos` and the AU's own plist, and validates the AU with Apple's `auval` - but
-  those run on GitHub's runner, not here, and none of them is a DAW.
+  `minos` and checks each bundle's signature - but those run on GitHub's runner,
+  not here, and none of them is a DAW. Nothing in CI loads the macOS plug-in in a
+  host: Apple's `auval` validates an AU component, and that format is no longer
+  built.
 - **Anything that needs a host.** Whether a VST3 loads, whether the editor opens,
   whether a real session recalls - that is what the platform build jobs and a
   human are for.

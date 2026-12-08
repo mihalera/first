@@ -40,14 +40,12 @@ function(j37_apply_macos_settings target)
 
     # JUCE names the plugin targets ${target}_${kind}: the shared code is the
     # bare `first` target (a STATIC library) and each format gets its own suffix
-    # - first_VST3, first_AU, first_AUv3. There is no `first_SharedCode` target;
-    # the `_SharedCode` suffix only appears in the output file name.
+    # - first_VST3, first_AUv3. There is no `first_SharedCode` target; the
+    # `_SharedCode` suffix only appears in the output file name.
     #
-    # Only the AUv3 app extension is sandboxed. A plain AU component is loaded
-    # directly by the host process and must NOT carry the app-sandbox
-    # entitlement: an Audio Unit that declares com.apple.security.app-sandbox is
-    # rejected by the AU validation step and silently disappears from Logic's
-    # plug-in list.
+    # Only the AUv3 app extension exists as an Apple plug-in target, and it is
+    # sandboxed: the extension is loaded as an XPC service, so an appex without
+    # the app-sandbox entitlement is refused by the host.
     # Xcode warns unless PRODUCT_BUNDLE_IDENTIFIER is byte-for-byte the
     # CFBundleIdentifier already in the target's Info.plist. AUv3 is TWO targets
     # and JUCE gives them two different ids, both derived from the plugin bundle

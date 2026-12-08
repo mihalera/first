@@ -9,7 +9,7 @@
 //  NO symbol anyone references. A linker that is handed those objects inside an
 //  archive (which is how CMake wires an OBJECT library into JUCE's plugin
 //  target: every object goes into libMiBoX_SharedCode.a, and the final
-//  VST3/CLAP/AU link scans that archive) therefore pulls none of them, the
+//  VST3/CLAP/AUv3 link scans that archive) therefore pulls none of them, the
 //  registry comes up empty, and every `.nam` file is refused at run time with
 //  "No config parser registered for architecture: WaveNet" - shown on the panel
 //  as INVALID MODEL (BAD SHAPE) for a file that is perfectly valid.

@@ -9,7 +9,7 @@
 //
 //  The plugin is not linked that way. `juce_add_plugin` makes its target a STATIC
 //  library, so NAM Core's objects are archived into libMiBoX_SharedCode.a, and
-//  the VST3/CLAP/AU wrapper then scans that archive. An archive member is pulled
+//  the VST3/CLAP/AUv3 wrapper then scans that archive. An archive member is pulled
 //  only when something references a symbol it defines - and nothing references
 //  `nam::wavenet::create_config`, because `get_dsp()` reaches the parsers through
 //  a run-time registry. The registration objects are pruned, their initialisers

@@ -308,7 +308,7 @@ table says *what*, this says *why*.
 - **clap-juce-extensions** is a wrapper, not a format. It has to move with
   JUCE's wrapper API and CLAP's ABI. Vendoring it would freeze it at a
   revision and make every JUCE bump a manual merge; CPM at a commit is the
-  right cost. The `first_CLAP` target links the same shared code as VST3/AU,
+  right cost. The `first_CLAP` target links the same shared code as VST3,
   so there is no second processor to drift.
 - **Intel IPP** and **ArmPL** are machine SDKs. The only sane integration is
   discovery, an opt-out, and a CI job that installs them when the path must be

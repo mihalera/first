@@ -6,7 +6,7 @@
 
 | | |
 | --- | --- |
-| **Formats** | VST3, Audio Unit, AUv3, CLAP, Standalone (Android) |
+| **Formats** | VST3, AUv3, CLAP, Standalone (Android) |
 | **Platforms** | Windows x64 + arm64, macOS universal (arm64 + x86_64), Linux x64 + arm64, Android arm64-v8a |
 | **Framework** | JUCE `9.0.5`, pinned as a git submodule |
 | **Build** | CMake 3.22+, MSVC on Windows, Xcode on macOS |
@@ -1469,12 +1469,12 @@ Supported rates are **44.1, 48, 88.2, 96, 176.4 and 192 kHz**.
 
 ## Project type
 
-- Audio plugin: **VST3**, **Audio Unit**, **AUv3** and **CLAP**
+- Audio plugin: **VST3**, **AUv3** and **CLAP**
 - Framework: JUCE 9.0.5 (pinned as a git submodule)
 - Target platforms: Windows (x64 and arm64), macOS (universal: arm64 + x86_64), Linux (x64 and arm64), Android (arm64-v8a, Standalone)
 - Build system: **CMake** (3.22+), driving MSVC on Windows and Xcode on macOS
 
-AU and AUv3 are macOS-only formats. JUCE compiles them to nothing on Windows, which is why
+AUv3 is an Apple-only format. JUCE compiles it to nothing on Windows and Linux, which is why
 the Windows build produces VST3 and CLAP only - those are the formats that exist there. The
 single `FORMATS` list in `CMakeLists.txt` is shared by both platforms and JUCE selects what
 each one can build.
@@ -1484,7 +1484,7 @@ has always been (its identity, bus layout and saved sessions are the effect's, a
 `IS_SYNTH` stays `FALSE`), and hosts that keep a separate instrument list offer the same
 binary there as well. `NEEDS_MIDI_INPUT` is declared for those instrument instances. As
 with every VST3 category, `Fx|Instrument` means an **effect that can also be loaded as an
-instrument**, not a replacement for the FX entry. AU has one main type per plugin and
+instrument**, not a replacement for the FX entry. AUv3 has one main type per plugin and
 stays `kAudioUnitType_Effect`; CLAP keeps its `audio-effect` feature, because CLAP has no
 equivalent "effect that is also an instrument" category and a host would otherwise offer
 it as a synth with no note input.
@@ -1493,7 +1493,7 @@ it as a synth with no note input.
 Standalone, Unity and VST3; a `FORMATS CLAP` entry is silently intersected away, leaving a
 build one wrapper short with nothing in the log to say so. The build therefore wraps the
 plugin with `clap-juce-extensions`, which compiles CLAP's own entry point into a `first_CLAP`
-MODULE target linked against the same shared code as the VST3 and AU wrappers. It is
+MODULE target linked against the same shared code as the VST3 wrapper. It is
 produced on every desktop platform (not Android, where the build is Standalone-only); see
 the artefact table under [macOS](#macos), which is the same layout on every platform.
 
@@ -1573,20 +1573,19 @@ setting and the artefacts cannot drift apart.
 `-G Xcode` is **required** for the AUv3 build. JUCE only adds the AUv3 target when the
 generator is Xcode (see `_juce_get_platform_plugin_kinds` in
 `JUCE/extras/Build/CMake/JUCEModuleSupport.cmake`); with the default Unix Makefiles
-generator the AUv3 format is silently dropped and a "build all" run produces VST3 and AU
-only. If you are unsure, run `cmake --build build --target help | grep AUv3` and switch
-generators if the target is absent.
+generator the AUv3 format is silently dropped and a "build all" run produces VST3 and
+Standalone only. If you are unsure, run `cmake --build build --target help | grep AUv3` and
+switch generators if the target is absent.
 
-Four formats are produced, one per format subfolder under `build/first_artefacts/Release/`:
+Three formats are produced, one per format subfolder under `build/first_artefacts/Release/`:
 
 | Artefact | Format | Hosts that load it |
 | --- | --- | --- |
 | `VST3/MiBoX.vst3` | VST3 | Reaper, Cubase, Studio One, Bitwig |
-| `AU/MiBoX.component` | Audio Unit | Logic Pro, GarageBand, Final Cut |
 | `AUv3/MiBoX.appex` | AUv3 | Logic Pro, GarageBand, iOS hosts |
 | `CLAP/MiBoX.clap` | CLAP | Bitwig Studio, Reaper, FL Studio |
 
-AU and AUv3 matter for Mac users because **Logic and GarageBand cannot load VST3 at all**.
+AUv3 matters for Mac users because **Logic and GarageBand cannot load VST3 at all**.
 Shipping only VST3 means the plugin does not exist for them.
 
 CLAP is a single file (`MiBoX.clap`) on Windows and Linux and a bundle with the same name on
@@ -1641,7 +1640,6 @@ Or copy by hand:
 ```
 Windows : C:\Program Files\Common Files\VST3\
 macOS   : ~/Library/Audio/Plug-Ins/VST3/MiBoX.vst3
-          ~/Library/Audio/Plug-Ins/Components/MiBoX.component
 ```
 
 AUv3 is discovered through its containing app rather than copied by hand; run the app that
@@ -1667,33 +1665,24 @@ xattr -cr "MiBoX.vst3"
 
 Будьте обачні, використовуючи код.
 
-(Аналогічно для папки `Components` та розширення `.component`, якщо ви використовуєте
-формат Audio Unit.)
-
 Артефакти CI мають ad-hoc підпис: цього достатньо, щоб збірка запускалась на
 Apple Silicon, але цього недостатньо, щоб минати перевірку Gatekeeper, тому
 команда вище потрібна для завантажених копій.
 
-Якщо VST3 не з'являється у списку плагінів, а AU працює - це майже завжди та сама
-мітка карантину. Більшість DAW сканують VST3 в **окремому процесі**, і діалог
+Якщо VST3 не з'являється у списку плагінів, це майже завжди та сама мітка
+карантину. Більшість DAW сканують VST3 в **окремому процесі**, і діалог
 «Open anyway», який macOS показує при першому завантаженні, там не з'являється:
-сканер просто відкидає плагін без жодного слова, а AU вантажиться в самому процесі
-DAW, де діалог видно. `xattr -cr` вище прибирає мітку з обох форматів:
-
-```bash
-xattr -cr ~/Library/Audio/Plug-Ins/VST3/MiBoX.vst3
-xattr -cr ~/Library/Audio/Plug-Ins/Components/MiBoX.component
-```
+сканер просто відкидає плагін без жодного слова. `xattr -cr` вище прибирає мітку.
 
 Друге, що варто перевірити тим, для кого VST3 «не працює»: **Logic Pro, GarageBand і
-Final Cut не вантажать VST3 взагалі** - тільки AU та AUv3. Якщо DAW - одна з них, то
-VST3 там і не має працювати; використовуйте `.component` або `.appex` з
-`build/first_artefacts/Release/AU` та `.../AUv3`.
+Final Cut не вантажать VST3 взагалі** - тільки AUv3. Якщо DAW - одна з них, то
+VST3 там і не має працювати; використовуйте `.appex` з
+`build/first_artefacts/Release/AUv3`.
 
 ## Android 🤖
 
 JUCE's CMake layer reduces to the **Standalone** format on Android: the plugin
-kinds VST3 / AU / AUv3 are desktop-host formats and are excluded there
+kinds VST3 / AUv3 are desktop-host formats and are excluded there
 (`_juce_get_platform_plugin_kinds`), and CLAP is excluded by the guard around
 `clap_juce_extensions_plugin`, which has no Android host to be loaded by. The
 plugin's whole engine - DSP, editor and every third-party library in the build -
@@ -1929,13 +1918,11 @@ This needs a paid Apple Developer account and the certificate stored as a CI sec
   `isAttached()`; if no context can be created the panel falls back to the normal component
   renderer with no visual difference. This matters on macOS, where OpenGL is deprecated in
   favour of Metal but still functional.
-- **The AU is loaded and validated on every CI run, and the signatures are verified.**
-  `auval` - Apple's own Audio Unit host - instantiates the built component, walks its
-  parameter tree and renders through it, under the identity read out of the bundle's own
-  `AudioComponents` entry; `codesign --verify --deep --strict` checks each bundle's
-  signature, which a host is entitled to require and which a nested executable missed by
-  the parent-only signing would fail. Until these steps existed, CI built the macOS plugin
-  and never once ran it.
+- **Signatures are verified on every CI run.** `codesign --verify --deep --strict` checks
+  each bundle's signature, which a host is entitled to require and which a nested
+  executable missed by the parent-only signing would fail. No step now LOADS the macOS
+  plug-in in a host: the AU component was the one format Apple's `auval` could validate,
+  and it is no longer built.
 - **No platform-specific code in `Source/`.** There are no `_WIN32` guards and no
   Windows-only APIs; the only platform branches are JUCE's own macros. The one
   Objective-C file is `Source/GUI/NativeRenderer_Metal.mm`, and it exists on every Apple
