@@ -329,7 +329,7 @@ CPMAddPackage(
 #  is not a value juce_add_plugin accepts - it intersects the unknown name away
 #  and leaves the build with one format fewer and no message. The wrapper is a
 #  separate MODULE target (<target>_CLAP) that compiles CLAP's entry point
-#  against the same shared code the VST3/AU wrappers use, which is why it is
+#  against the same shared code the VST3 wrapper uses, which is why it is
 #  added here rather than in the FORMATS list: it is an extension of the plugin
 #  target, not a format JUCE knows.
 #
@@ -604,7 +604,7 @@ if(J37_NAMCORE)
         # OBJECT does not make the problem disappear, and this comment used to
         # claim it did. The plugin's own target IS a static library
         # (libMiBoX_SharedCode.a) - juce_add_plugin makes it one - so the objects
-        # below are archived into it and the VST3/CLAP/AU wrapper scans that
+        #  below are archived into it and the VST3/CLAP/AUv3 wrapper scans that
         # archive at the end. The registration-only objects are then pruned
         # there: the plugin links, and every valid model is refused at run time
         # with "No config parser registered for architecture: WaveNet". That is

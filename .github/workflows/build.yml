@@ -1427,7 +1427,7 @@ jobs:
           if-no-files-found: error
 
   # ============================================================================
-  #  macOS - VST3 + AU + AUv3, universal (arm64 + x86_64)
+  #  macOS - VST3 + AUv3, universal (arm64 + x86_64)
   # ============================================================================
   build-macos:
     name: build-macos (${{ matrix.arch }})
@@ -1440,10 +1440,10 @@ jobs:
         #  work is now two jobs that do, on a runner of each architecture.
         #
         #  A native runner per architecture rather than cross-compiling both
-        #  slices on one machine: only the native job can run auval against the
-        #  slice it just built (a universal auval loads arm64 on an arm runner and
-        #  cannot load an x86_64-only bundle). macos-15-intel is the label GitHub
-        #  documents for x86_64, available through 2027; macos-latest is arm64.
+        #  slices on one machine: a slice only runs on a runner of its own
+        #  architecture, and the x86_64 job's ccache only pays off natively.
+        #  macos-15-intel is the label GitHub documents for x86_64, available
+        #  through 2027; macos-latest is arm64.
         include:
           - arch: arm64
             os: macos-latest
@@ -1468,15 +1468,15 @@ jobs:
           ls JUCE/modules | head -n 5
 
       # One architecture per job, requested through CMAKE_OSX_ARCHITECTURES so
-      # that every target in the build - plugin, AU wrapper and the AUv3 app
-      # extension - carries it. Passing -arch at the xcodebuild level would only
-      # affect the top-level target.
+      # that every target in the build - plugin and the AUv3 app extension -
+      # carries it. Passing -arch at the xcodebuild level would only affect the
+      # top-level target.
       #
       # The Xcode generator is required, not merely preferred: JUCE only adds the
       # AUv3 target when the generator is Xcode (JUCEModuleSupport.cmake,
       # _juce_get_platform_plugin_kinds). With the default Unix Makefiles
       # generator the AUv3 format is silently dropped from the build, so a
-      # "Build all" run produces VST3 and AU only and first.appex never appears.
+      # "Build all" run produces VST3 only and first.appex never appears.
       #
       # Code signing is disabled: this is a CI build with no Developer ID
       # certificate. See README "Signing and notarisation" for what a
@@ -1596,8 +1596,8 @@ jobs:
       # loading (README, the macOS user section). --deep is deprecated for
       # signing *distributable* products but is the right tool here: it reaches
       # the nested executables (the AUv3 appex) that a parent-only signing
-      # would leave unsigned. Paths: JUCE lays the AU bundle under the AU/
-      # format folder - "Components" is the name of the INSTALLED folder under
+      # would leave unsigned. Paths: each bundle sits under its own format
+      # folder - "Components" is the name of the INSTALLED folder under
       # ~/Library/Audio/Plug-Ins, not of the build tree - and the bundle name
       # ends .vst3, not .vstizer. Each bundle is located by pattern rather than
       # by name so a PRODUCT_NAME change cannot silently break the step.
@@ -1616,21 +1616,20 @@ jobs:
           }
 
           sign VST3 vst3
-          sign AU component
           sign AUv3 appex
           # CLAP is a MODULE target of its own (cmake/J37Dependencies.cmake), so
-          # it is a fourth bundle in the same tree and needs the same signature:
+          # it is a third bundle in the same tree and needs the same signature:
           # a .clap whose arm64 slice is unsigned is one macOS refuses to load.
           sign CLAP clap
 
       # JUCE's CMake build lays the bundles out as
       #   <build>/first_artefacts/<Config>/<FORMAT>/<PRODUCT_NAME>.<extension>
-      # so the paths are Release/VST3/*.vst3, Release/AU/*.component,
-      # Release/AUv3/*.appex and Release/CLAP/*.clap - not first.vst3 directly
+      # so the paths are Release/VST3/*.vst3, Release/AUv3/*.appex and
+      # Release/CLAP/*.clap - not first.vst3 directly
       # inside Release/. They are located by pattern so a future PRODUCT_NAME
       # change cannot silently break the check. Each located bundle is exported to
       # $RUNNER_TEMP/bundles.txt for the following steps.
-      - name: Verify all four formats were produced
+      - name: Verify all three formats were produced
         run: |
           set -euo pipefail
           BASE="build/first_artefacts/${{ env.BUILD_TYPE }}"
@@ -1651,7 +1650,6 @@ jobs:
           }
 
           locate VST3 vst3
-          locate AU component
           locate AUv3 appex
           locate CLAP clap
 
@@ -1789,87 +1787,8 @@ jobs:
             codesign -dv "$bundle" 2>&1 | sed -n '1,4p'
           done < "$RUNNER_TEMP/bundles.txt"
 
-      # The AU, actually LOADED.
-      #
-      # Everything above this line is a statement about files. This is the first
-      # step in the whole workflow that RUNS the macOS plugin: auval is Apple's own
-      # Audio Unit host, and it instantiates the component, walks the parameter
-      # tree, exercises the state and renders audio through it. That is the closest
-      # thing to "does the plugin work on a Mac" a machine with no DAW and no
-      # console can ask - and until this step existed, nothing in CI had ever
-      # loaded the macOS binary it had just built. The component is installed where
-      # a host looks for one, because that is the only way auval sees it: it
-      # validates registered components, not a path.
-      #
-      # What a failure here means: the AU does not instantiate, or its parameters
-      # or its rendering do not satisfy the AU contract, so Logic and GarageBand
-      # will not host it either. The identity it is validated under is read from
-      # the BUILT plist - not restated from the codes in CMakeLists.txt - so the
-      # check also covers the plist a host reads to find the component.
-      - name: Validate the Audio Unit (auval)
-        run: |
-          set -euo pipefail
-
-          AU="$(grep -E '\.component$' "$RUNNER_TEMP/bundles.txt" | head -n 1)"
-          if [ -z "$AU" ]; then
-            echo "no .component bundle was found by the format check above" >&2
-            exit 1
-          fi
-
-          PLIST="$AU/Contents/Info.plist"
-          pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$PLIST" 2>/dev/null; }
-
-          TYPE="$(pb AudioComponents:0:type)"
-          SUBTYPE="$(pb AudioComponents:0:subtype)"
-          MANU="$(pb AudioComponents:0:manufacturer)"
-          if [ -z "$TYPE" ] || [ -z "$SUBTYPE" ] || [ -z "$MANU" ]; then
-            echo "$PLIST has no AudioComponents entry with a type, a subtype and a" >&2
-            echo "manufacturer: a host discovers the component through that entry." >&2
-            exit 1
-          fi
-          echo "AU identity, read from the built plist: $TYPE / $SUBTYPE / $MANU"
-
-          COMPONENTS="$HOME/Library/Audio/Plug-Ins/Components"
-          mkdir -p "$COMPONENTS"
-          rm -rf "$COMPONENTS"/*.component
-          cp -R "$AU" "$COMPONENTS/"
-
-          # The component registry caches what it found when the session started;
-          # a component copied in afterwards is invisible until it is made to look
-          # again. killall is reported as failure when no registrar is running,
-          # which is not a fault.
-          killall -9 AudioComponentRegistrar 2>/dev/null || true
-          sleep 3
-
-          echo "--- what auval can see"
-          auval -a 2>&1 | sed -n '1,20p'
-
-          # auval has no timeout of its own, and a plugin that deadlocks inside
-          # its own validation would otherwise hold a macOS runner until the job's
-          # six-hour limit. The watchdog is what turns a hang into a failure with a
-          # line in the log.
-          echo "--- auval -v $TYPE $SUBTYPE $MANU"
-          auval -v "$TYPE" "$SUBTYPE" "$MANU" &
-          AU_PID=$!
-          # The watchdog's own streams are closed: a background process holding
-          # the step's output open is how a CI step waits out a timer nobody is
-          # reading.
-          ( sleep 300; kill -9 "$AU_PID" 2>/dev/null ) > /dev/null 2>&1 &
-          WATCHDOG=$!
-
-          STATUS=0
-          wait "$AU_PID" || STATUS=$?
-          kill "$WATCHDOG" 2>/dev/null || true
-          wait "$WATCHDOG" 2>/dev/null || true
-
-          if [ "$STATUS" -ne 0 ]; then
-            echo "auval did not validate the Audio Unit (exit $STATUS)" >&2
-            exit 1
-          fi
-          echo "auval: the Audio Unit passed validation"
-
-      # AU and AUv3 are what Logic, GarageBand and Final Cut can actually load -
-      # those hosts do not see VST3 at all.
+      # AUv3 is what Logic, GarageBand and Final Cut can actually load - those
+      # hosts do not see VST3 at all.
       - name: Package artifacts
         run: |
           set -euo pipefail
