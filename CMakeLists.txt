@@ -10,14 +10,13 @@
 #
 #   Supported configurations
 #     Windows : Visual Studio / x64                -> VST3, CLAP
-#     macOS   : Xcode / universal (arm64 + x86_64) -> VST3, AUv3, CLAP
-#     iOS     : Xcode / arm64 device + simulator    -> AUv3
+#     macOS   : Xcode / universal (arm64 + x86_64) -> VST3, CLAP
 #     Linux   : GCC / Clang x64                    -> VST3
 #     Android : NDK (arm64-v8a)                    -> Standalone (the only format
 #                                                    JUCE's CMake layer produces there)
 #
-#   AUv3 is an Apple-only format. JUCE compiles it to nothing on Windows and
-#   Linux, so the FORMATS list below is safe to share between platforms.
+#   The FORMATS list below is shared by the desktop platforms; JUCE selects what
+#   each one can build.
 #
 # ==============================================================================
 
@@ -56,7 +55,7 @@ set(J37_MACOS_DEPLOYMENT_TARGET "11.0" CACHE STRING
 
 # CMAKE_HOST_SYSTEM_NAME rather than APPLE: `APPLE` is not defined until project()
 # has run, and the variable has to be set before it. The host test also keeps this
-# from applying a macOS floor to an Android or iOS cross build, where the minimum
+# from applying a macOS floor to an Android cross build, where the minimum
 # version is the platform's own business.
 if(NOT CMAKE_OSX_DEPLOYMENT_TARGET
    AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin"
@@ -297,9 +296,9 @@ elseif(J37_RENDER_BACKEND STREQUAL "VULKAN")
 endif()
 
 # The bundle id lives in a variable rather than inline in the juce_add_plugin call
-# because the AUv3 app extension needs it a second time, with ".internal" appended (see
-# the Apple block below). Written twice, the two copies drift and Xcode starts warning
-# that the Info.plist and the PRODUCT_BUNDLE_IDENTIFIER build setting disagree.
+# so that anything else that has to agree with it reads the one copy. Written twice,
+# the two copies drift and Xcode starts warning that the Info.plist and the
+# PRODUCT_BUNDLE_IDENTIFIER build setting disagree.
 set(J37_BUNDLE_ID "com.MCsmes.first")
 
 # The CLAP identity, in a variable for the same reason and for one more: it is
@@ -313,16 +312,17 @@ set(J37_BUNDLE_ID "com.MCsmes.first")
 set(J37_CLAP_ID "com.mcsmes.mibox")
 
 # The format list is platform-conditional because JUCE exposes different plugin
-# kinds on Android and iOS. An unsupported FORMATS entry is intersected away;
-# leaving Android with no active format would produce no wrapper to link. On iOS
-# only AUv3 is a host-loadable plugin format, so do not build a Standalone app.
+# kinds on Android. An unsupported FORMATS entry is intersected away; leaving
+# Android with no active format would produce no wrapper to link.
 # Standalone is included on desktop so the plugin can run without a host - it is
 # a self-contained app over the same SharedCode, not an extra format.
-set(J37_PLUGIN_FORMATS AUv3 VST3 Standalone)
+#
+# AU and AUv3 are deliberately absent: they are Apple-only formats, and adding
+# one back is a single word here - JUCE builds the wrapper on macOS, and the CI
+# job that verifies it has to be extended in the same change.
+set(J37_PLUGIN_FORMATS VST3 Standalone)
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     set(J37_PLUGIN_FORMATS Standalone)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    set(J37_PLUGIN_FORMATS AUv3)
 endif()
 
 juce_add_plugin(first
@@ -365,8 +365,8 @@ juce_add_plugin(first
     #  These are the plugin target's properties, not the wrapper's, and that is
     #  deliberate: JUCE's _juce_configure_bundle() reads JUCE_ICON_BIG from the
     #  SOURCE target when it configures every wrapper's bundle, so one pair here
-    #  covers the VST3/AUv3/CLAP bundles and the Standalone app alike. Writing it
-    #  per wrapper would be four more places to forget.
+    #  covers the VST3/CLAP bundles and the Standalone app alike. Writing it per
+    #  wrapper would be more places to forget.
     #
     #  ICON_BIG is the brand mark - the reel face, 256 x 256, which is the
     #  largest square the asset pack carries and the size Windows and macOS want
@@ -386,17 +386,13 @@ juce_add_plugin(first
     # VSTi entries offer MiBoX there as well as under FX. The second category is
     # additive: FX stays the main one and no FX entry goes away. NEEDS_MIDI_INPUT
     # is what an instrument instance needs to be offered at all.
-    #
-    # AUv3 has ONE main type per plugin and no way to be both an effect and a music
-    # device, so it stays kAudioUnitType_Effect; VSTi is a VST3 category.
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            TRUE
     NEEDS_MIDI_OUTPUT           FALSE
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     ${COPY_PLUGIN_AFTER_BUILD}
-    VST3_CATEGORIES             Fx Instrument
-    AU_MAIN_TYPE                kAudioUnitType_Effect)
+    VST3_CATEGORIES             Fx Instrument)
 
 if(J37_ENABLE_AAP)
     # Called after JUCE and this plugin target exist. Adds the AAP JUCE module,
@@ -477,12 +473,12 @@ j37_apply_thirdparty_warnings(first)
 #  What that means for the build:
 #
 #    * `cmake --build build` builds it too, because the target is part of ALL.
-#      There is no separate switch to forget.
-#    * its artefact is first_CLAP, a file on Linux and Windows and a .clap
-#      bundle on macOS - the platform's own convention, which is what a host
-#      expects to find in its CLAP folder.
-#    * Android and iOS are excluded. Android is Standalone-only and iOS ships
-#      AUv3; neither platform can load a CLAP module.
+    #      There is no separate switch to forget.
+    #    * its artefact is first_CLAP, a file on Linux and Windows and a .clap
+    #      bundle on macOS - the platform's own convention, which is what a host
+    #      expects to find in its CLAP folder.
+    #    * Android is excluded. It is Standalone-only and cannot load a CLAP
+    #      module.
 #
 #  CLAP_ID is the plugin's reverse-DNS identity to a CLAP host and is the key a
 #  host saves session state under, so it is as load-bearing as PLUGIN_CODE is to
@@ -496,8 +492,7 @@ j37_apply_thirdparty_warnings(first)
 #  a host that offered this one as a synth would be offering a channel with no
 #  note input. The dual listing above is VST3's, where Steinberg defines it.
 # ------------------------------------------------------------------------------
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android"
-   AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
     clap_juce_extensions_plugin(TARGET first
         CLAP_ID         "${J37_CLAP_ID}"
         CLAP_FEATURES   audio-effect distortion stereo)
@@ -901,7 +896,7 @@ if(J37_NAMCORE)
 
     #  The one source that has to exist because of HOW the plugin is linked, not
     #  because of what it does. `first` is a STATIC library (libMiBoX_SharedCode.a)
-    #  and the VST3/CLAP/AUv3 wrappers scan that archive, so every NAM Core object
+    #  and the VST3/CLAP wrappers scan that archive, so every NAM Core object
     #  that only carries a file-scope registration - no symbol anyone names - is
     #  pruned before its initialiser can run. This translation unit takes the
     #  address of each architecture's config parser, which gives the linker a
@@ -1028,7 +1023,6 @@ j37_apply_build_identity(first)
 #  Platform specifics. See cmake/J37Platform.cmake.
 # ------------------------------------------------------------------------------
 include(J37Platform)
-j37_apply_macos_settings(first)
 j37_apply_windows_settings(first)
 
 # ------------------------------------------------------------------------------
@@ -1076,12 +1070,10 @@ message(STATUS "  Generator   : ${CMAKE_GENERATOR}")
 message(STATUS "  Build type  : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  Renderer    : requested ${J37_RENDER_BACKEND}")
 message(STATUS "  Build commit: ${J37_BUILD_COMMIT}")
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    message(STATUS "  Formats     : AUv3 (iOS)")
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     message(STATUS "  Archs       : ${CMAKE_OSX_ARCHITECTURES}")
     message(STATUS "  macOS floor : ${CMAKE_OSX_DEPLOYMENT_TARGET}")
-    message(STATUS "  Formats     : VST3, AUv3, CLAP")
+    message(STATUS "  Formats     : VST3, CLAP")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
     message(STATUS "  Formats     : Standalone")
 else()

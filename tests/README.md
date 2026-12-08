@@ -116,7 +116,7 @@ it reads a build log, keeps every compiler warning whose path is under `Source/`
 or `tests/`, and ignores `JUCE/`, `ThirdParty/` and fetched `deps/` trees with a
 count so a silent break in the filter is visible. CI runs it on every job that
 compiles the project - the six platform builds, both CMake harnesses in
-`dsp-unit`, the C++23 and C++26 builds and iOS - and `tests/lib/harness.sh` runs
+`dsp-unit` and the C++23 and C++26 builds - and `tests/lib/harness.sh` runs
 it at the end of every harness, with the compiler wrapped so its output is what
 gets read.
 

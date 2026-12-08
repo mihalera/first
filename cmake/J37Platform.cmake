@@ -2,71 +2,18 @@
 #
 #   J37 platform specifics.
 #
-#   Everything that is Apple-only or Windows-only, in one file, so the
+#   Everything that is Windows-only or Android-only, in one file, so the
 #   top-level CMakeLists.txt reads as the build's shape rather than as its
 #   platform patchwork.
 #
 #   Each block is a function taking the target name, so this file never has to
 #   know what the plugin target is called; the top-level file calls them once.
 #
+#   macOS needs no block of its own: the plugin ships VST3 and CLAP there, and
+#   neither wrapper asks for a platform setting the JUCE modules do not already
+#   carry. The AUv3 app extension this file used to sandbox is no longer built.
+#
 # ==============================================================================
-
-# ------------------------------------------------------------------------------
-#  macOS
-# ------------------------------------------------------------------------------
-function(j37_apply_macos_settings target)
-    if(NOT APPLE)
-        return()
-    endif()
-
-    # AUv3 is delivered as an app extension and must be sandboxed. JUCE ships a
-    # default entitlements file for exactly this; without it the extension is
-    # rejected when the host tries to load it.
-    set(appex_support_target "${CMAKE_CURRENT_SOURCE_DIR}/Builds/AUv3Support")
-
-    if(NOT EXISTS "${appex_support_target}/AUv3_AppExtension.entitlements")
-        file(MAKE_DIRECTORY "${appex_support_target}")
-        file(WRITE "${appex_support_target}/AUv3_AppExtension.entitlements"
-"<?xml version=\"1.0\" encoding=\"UTF-8\"?>
-<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
-<plist version=\"1.0\">
-<dict>
-	<key>com.apple.security.app-sandbox</key>
-	<true/>
-</dict>
-</plist>
-")
-    endif()
-
-    # JUCE names the plugin targets ${target}_${kind}: the shared code is the
-    # bare `first` target (a STATIC library) and each format gets its own suffix
-    # - first_VST3, first_AUv3. There is no `first_SharedCode` target; the
-    # `_SharedCode` suffix only appears in the output file name.
-    #
-    # Only the AUv3 app extension exists as an Apple plug-in target, and it is
-    # sandboxed: the extension is loaded as an XPC service, so an appex without
-    # the app-sandbox entitlement is refused by the host.
-    # Xcode warns unless PRODUCT_BUNDLE_IDENTIFIER is byte-for-byte the
-    # CFBundleIdentifier already in the target's Info.plist. AUv3 is TWO targets
-    # and JUCE gives them two different ids, both derived from the plugin bundle
-    # id: the extension itself gets ".firstAUv3" and the helper framework it
-    # embeds gets ".internal". Setting only one just trades one warning for
-    # another, so both are set here, from the same J37_BUNDLE_ID the Info.plists
-    # were generated from.
-    if(TARGET ${target}_AUv3)
-        set_target_properties(${target}_AUv3 PROPERTIES
-            XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS
-            "${appex_support_target}/AUv3_AppExtension.entitlements"
-            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER
-            "${J37_BUNDLE_ID}.firstAUv3")
-    endif()
-
-    if(TARGET ${target}_AUv3_Framework)
-        set_target_properties(${target}_AUv3_Framework PROPERTIES
-            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER
-            "${J37_BUNDLE_ID}.internal")
-    endif()
-endfunction()
 
 # ------------------------------------------------------------------------------
 #  Windows
@@ -312,7 +259,7 @@ endfunction()
 #   That is the wrong trade for CI, and this project had half made it already -
 #   J37_FAST_WINDOWS_BUILD defaults to ON in the Windows block above, so Windows
 #   CI has not linked with LTO for a while. This is the same decision for the
-#   platforms that were still paying: Linux, macOS, iOS and Android.
+#   platforms that were still paying: Linux, macOS and Android.
 #
 #   It is a build-shape flag, not a behaviour flag. The artifact is the same
 #   plugin, built without cross-TU optimisation; nothing in the source, the

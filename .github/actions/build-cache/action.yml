@@ -7,9 +7,9 @@ description: >
 inputs:
   build-dir:
     description: >
-      The build directory of THIS job (build, build-android, build-ios-iphoneos,
-      ...). Only its deps/ subtree is cached: CPM puts the foleys, melatonin and
-      blur checkouts under ${CMAKE_BINARY_DIR}/deps.
+      The build directory of THIS job (build, build-android, ...). Only its
+      deps/ subtree is cached: CPM puts the foleys, melatonin and blur checkouts
+      under ${CMAKE_BINARY_DIR}/deps.
     required: false
     default: build
   flavour:

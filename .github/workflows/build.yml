@@ -1427,7 +1427,7 @@ jobs:
           if-no-files-found: error
 
   # ============================================================================
-  #  macOS - VST3 + AUv3, universal (arm64 + x86_64)
+  #  macOS - VST3 + CLAP, one job per architecture (arm64, x86_64)
   # ============================================================================
   build-macos:
     name: build-macos (${{ matrix.arch }})
@@ -1468,15 +1468,13 @@ jobs:
           ls JUCE/modules | head -n 5
 
       # One architecture per job, requested through CMAKE_OSX_ARCHITECTURES so
-      # that every target in the build - plugin and the AUv3 app extension -
-      # carries it. Passing -arch at the xcodebuild level would only affect the
-      # top-level target.
+      # that every target in the build - the VST3 and CLAP bundles and the
+      # Standalone app - carries it. Passing -arch at the xcodebuild level would
+      # only affect the top-level target.
       #
-      # The Xcode generator is required, not merely preferred: JUCE only adds the
-      # AUv3 target when the generator is Xcode (JUCEModuleSupport.cmake,
-      # _juce_get_platform_plugin_kinds). With the default Unix Makefiles
-      # generator the AUv3 format is silently dropped from the build, so a
-      # "Build all" run produces VST3 only and first.appex never appears.
+      # The Xcode generator is what the macOS bundles are produced with, which is
+      # the platform's own convention: a .vst3 and a .clap are bundles there, not
+      # single files as they are on Windows and Linux.
       #
       # Code signing is disabled: this is a CI build with no Developer ID
       # certificate. See README "Signing and notarisation" for what a
@@ -1595,7 +1593,7 @@ jobs:
       # arm64 requirement and keeps a downloaded build one "xattr -cr" away from
       # loading (README, the macOS user section). --deep is deprecated for
       # signing *distributable* products but is the right tool here: it reaches
-      # the nested executables (the AUv3 appex) that a parent-only signing
+      # the executables nested inside each bundle that a parent-only signing
       # would leave unsigned. Paths: each bundle sits under its own format
       # folder - "Components" is the name of the INSTALLED folder under
       # ~/Library/Audio/Plug-Ins, not of the build tree - and the bundle name
@@ -1616,20 +1614,18 @@ jobs:
           }
 
           sign VST3 vst3
-          sign AUv3 appex
           # CLAP is a MODULE target of its own (cmake/J37Dependencies.cmake), so
-          # it is a third bundle in the same tree and needs the same signature:
+          # it is a second bundle in the same tree and needs the same signature:
           # a .clap whose arm64 slice is unsigned is one macOS refuses to load.
           sign CLAP clap
 
       # JUCE's CMake build lays the bundles out as
       #   <build>/first_artefacts/<Config>/<FORMAT>/<PRODUCT_NAME>.<extension>
-      # so the paths are Release/VST3/*.vst3, Release/AUv3/*.appex and
-      # Release/CLAP/*.clap - not first.vst3 directly
-      # inside Release/. They are located by pattern so a future PRODUCT_NAME
-      # change cannot silently break the check. Each located bundle is exported to
-      # $RUNNER_TEMP/bundles.txt for the following steps.
-      - name: Verify all three formats were produced
+      # so the paths are Release/VST3/*.vst3 and Release/CLAP/*.clap - not
+      # first.vst3 directly inside Release/. They are located by pattern so a
+      # future PRODUCT_NAME change cannot silently break the check. Each located
+      # bundle is exported to $RUNNER_TEMP/bundles.txt for the following steps.
+      - name: Verify both formats were produced
         run: |
           set -euo pipefail
           BASE="build/first_artefacts/${{ env.BUILD_TYPE }}"
@@ -1650,7 +1646,6 @@ jobs:
           }
 
           locate VST3 vst3
-          locate AUv3 appex
           locate CLAP clap
 
           if [ "$missing" -ne 0 ]; then
@@ -1774,7 +1769,7 @@ jobs:
       # signing, a file copied into the bundle afterwards - is one a host is
       # entitled to refuse to load, and the refusal reads as "the plugin does not
       # work" with nothing on screen to say why. --strict is what makes this more
-      # than a presence test, and --deep reaches the appex inside AUv3.
+      # than a presence test, and --deep reaches each bundle's nested binaries.
       - name: Verify each bundle's signature
         run: |
           set -euo pipefail
@@ -1787,8 +1782,6 @@ jobs:
             codesign -dv "$bundle" 2>&1 | sed -n '1,4p'
           done < "$RUNNER_TEMP/bundles.txt"
 
-      # AUv3 is what Logic, GarageBand and Final Cut can actually load - those
-      # hosts do not see VST3 at all.
       - name: Package artifacts
         run: |
           set -euo pipefail
@@ -1808,9 +1801,6 @@ jobs:
           path: ${{ runner.temp }}/artifacts
           if-no-files-found: error
 
-  # ============================================================================
-  #  iOS - AUv3 for device and simulator
-  # ============================================================================
   # ============================================================================
   #  Linux - VST3
   # ============================================================================

@@ -12,7 +12,7 @@ was measured, and the command that measures it is in
 
 ## The whole thing in one paragraph
 
-`first` is a VST3 / AUv3 / CLAP / Standalone audio effect: **one** `AudioProcessor`
+`first` is a VST3 / CLAP / Standalone audio effect: **one** `AudioProcessor`
 (`FirstAudioProcessor`) and **one** editor (`FirstAudioProcessorEditor`). The
 processor owns a parameter tree of **147** parameters, a tape-machine signal path
 that runs entirely on the audio thread, and a saved state of its own format with
@@ -143,7 +143,7 @@ gap: those files are compiled by the platform builds and checked by nothing else
 CMakeLists.txt              the target, its sources, its definitions, its formats
 cmake/J37Dependencies.cmake everything fetched, in the order it must be configured
 cmake/J37VendorLibraries.cmake  IPP / Accelerate discovery, and the switch that makes JUCE's own FFT use IPP
-cmake/J37Platform.cmake     the Apple, Windows and Android specifics
+cmake/J37Platform.cmake     the Windows and Android specifics
 cmake/J37ThirdPartyWarnings.cmake  warning suppression for vendored code
 cmake/J37Tests.cmake        Catch2 + nanobench, off by default
 cmake/J37BuildIdentity.cmake  the git hash the editor prints
