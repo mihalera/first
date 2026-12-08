@@ -108,6 +108,8 @@ answer is not re-derived next time.
 | **chowdsp_plugin_state / presets_v2** | `v2.4.0` | BSD | **Trigger: the state schema needs a migration the hand-written code cannot express.** Today `tests/state` and `check_presets.py` pin the format and the 35 factory presets; replacing that with a framework trades tested code for a dependency. `chowdsp_wdf` (BSD-3) is the other side of the same coin: it is the right tool only if a circuit-level model replaces a curve, which is an audio decision, not a library one |
 | **moodycamel::ConcurrentQueue** | no release tags; pin a commit | BSD-2 (simplified) | **Trigger: telemetry gains a second producer.** `readerwriterqueue` is SPSC by design and is the correct shape for one audio thread feeding one editor |
 | **magic_enum** | `0.9.8` | MIT | **Trigger: none foreseen.** Enum-to-string is already product copy in translation tables, checked by `check_translations.py` and `check_parameters.py`; reflection would compile slowly to produce words this project wants to author by hand |
+| **CHOC** | no tagged releases; pin a commit (`VERSION.txt` in the tree) | ISC | **Trigger: a header with a caller.** Tracktion's header-only grab-bag (`choc::text`, `choc::value`, `choc::midi`, `choc::buffer`) is permissively licensed, compiles with no dependency and adds nothing to a link line - the lowest-cost utility library on this list. It is still not adopted: `std::format`, `std::span` and `std::bit_cast` plus `juce::String`, `juce::JSON` and `juce::MidiBuffer` cover every use this plugin has, and `tests/linkline` counts an include without a caller as the dishonesty it is. When one header does gain a caller, copy that header or pin the commit - not the tree |
+| **Faust** | `2.79.x` (compiler) | LGPL-2.1+ for the compiler; the generated C++ carries no licence obligation | **Trigger: a stage's arithmetic needs an independent reference.** Faust compiles its DSP language to C++ offline, so a generated file can sit in `tests/` as an oracle while the compiler stays absent from the build, the link line and CI - the same boundary libebur128 crossed as a dev-only binary, and the reason a generated file may be committed without a licence question. It is not a runtime option: the compiler is a build-time tool the release path cannot depend on, and no stage here is in doubt. `faust` is not installed on the machine this was checked on, so nothing was generated |
 | **simdjson** | `5.0.5` | Apache-2.0 OR MIT | **Trigger: model load time becomes a complaint.** Parsing happens once, off the audio thread, in a loader that already hands the stage an immutable model; `nlohmann/json` is shared with RTNeural and NAM Core, and a second parser would mean a second JSON type at that ABI boundary |
 
 ### 3c. Reject, and why
@@ -116,6 +118,12 @@ answer is not re-derived next time.
 | --- | --- | --- | --- |
 | **ONNX Runtime** | `1.31.0` | MIT | A second inference engine for a model format this product does not ship. Upstream's mobile documentation for ORT 1.18 puts an uncompressed arm64 `libonnxruntime.so` at 16.3 MB before any execution provider; NAM Core is the reference implementation of the format the plugin actually loads, and it is already vendored |
 | **XNNPACK** | no releases; pin a commit | BSD-3 | Built for convolutional networks over images, and it fetches `cpuinfo` and `pthreadpool` to do it. The neural stage runs a 1-in/1-out model per channel with tiny tensors; the gate would be `tests/neural`, and nothing there suggests the GEMM is the bottleneck |
+| **HIIR** | `1.50` (2024-08-09), submodule `ThirdParty/hiir` | WTFPL | **Implemented as a build option; the default is still JUCE.** This row used to be a rejection resting on the profile: at 8x the two halfband filters are ~2.5 % of the block, so even a free filter could save only that much. The implementation measures the rest of the sentence instead of arguing it. `Source/DSP/Oversampler.h` is one seam with two chains behind it, both fed the same specifications `isMaxQuality` designs (`90 + 10n` dB up / `75 + 10n` dB down, 0.10 / 0.12 transition), and `tests/processor_profile.cpp` times both in ONE binary on the same programme: **2x 6.1 us against JUCE's 17.5, 4x 17.1 against 37.8, 8x 40.4 against 73.8 - a 45 to 65 % cut**, which takes the filters from 2.4 % of the 8x block to about 1.3 %. Real, and small; that is why it is opt-in (`-DJ37_OVERSAMPLER=HIIR`, or `j37::OversamplingBackend::hiir` per object) rather than the shipping default. Two things a user of the option should know: the chain's delay is fractional - 2.637 / 3.941 / 4.722 samples, the design formula and the measured 30 Hz phase delay agreeing to three decimals, against JUCE's integer 4 / 6 / 6 - so a session that switches between the two builds is off by at most one sample; and the coefficients are the same class of filter, not the same numbers, so the two backends are not sample-identical. HIIR's own readme is still right that a low-order filter gains least, which is why the cut shrinks from 65 % at 2x to 45 % at 8x |
+| **DPF (DISTRHO)** | master, no tagged releases | ISC | **Reject.** A second plugin framework that would replace the JUCE processor, editor and parameter layer to gain LV2 - a format §3d already reaches with one word in `J37_PLUGIN_FORMATS`. Two state formats, two parameter trees and two editors for one plugin is the expense; DPF's ISC licence does not change that |
+| **Visage** | master, no tagged releases | MIT | **Reject.** A second windowing and rendering stack (D3D11, Metal, Vulkan through bgfx) where the editor is a JUCE component with a hand-painted panel, and `J37_RENDER_BACKEND` already stages Sokol and bgfx behind `Source/GUI/RenderBackend.h`. Adopting it would make the look and the input handling a second product to maintain |
+| **Skia** | `chrome/m###` snapshots | BSD-3 | **Reject.** GN/Ninja instead of CMake, tens of megabytes of build, and a canvas the panel does not need: the tape scene is a handful of meshes drawn through `SceneFrame`, and the rest of the interface is `juce::Graphics` |
+| **Gin** | commits only; pin a commit | BSD-3 | **Reject.** A second set of JUCE modules that pins JUCE itself as a submodule, overlapping the equaliser, the compressor, the module set and the utilities this tree already owns and tests. A second JUCE in the same build is also the two-JSON-types problem in a larger form |
+| **NanoVG** | `1.0`; README says it is not actively maintained | zlib | **Reject.** OpenGL only, and unmaintained. The scene path already has Sokol GL/GLES and a staged bgfx adapter, so a vector renderer with no Metal or D3D12 path would narrow the renderer story rather than widen it |
 | **ARM Compute Library** | `v53.3.1` | MIT | ARM-only, no Windows support, and several to tens of MB for a broad build. The Android build would be the only beneficiary, and it already runs the same Eigen code |
 | **Google Highway** | `1.4.0` | Apache-2.0 OR BSD-3 | A second portable-SIMD layer beside xsimd and `chowdsp_simd`. The repository's rule is one layer, not two: `j37Tanh` goes through the xsimd path that `chowdsp_simd` already wraps |
 | **Rubber Band** | `4.0.0` | GPL-2.0+ or commercial | `signalsmith-stretch` (MIT) already carries the vocoder engine, and it is off by default because the measurements did not earn it. Taking on GPL for a second stretcher would undo WP4's licence cleanup for no new capability |
@@ -172,6 +180,46 @@ rejections rather than backlog.
 3. **README's licence row still says the binary links "a GPLv3 module".** It did until WP1;
    the only GPLv3 module, `chowdsp_dsp_utils`, came off the link line and `LICENSE` says so.
    The row is corrected here.
+
+4. **The 8x oversampling cost is now measured, and the filter is not it.**
+   `tests/processor_profile.cpp` drives the shipping `processBlock` with a 512-sample
+   stereo block at 48 kHz and prints the median of 1 500 blocks per factor, then times
+   the bare `juce::dsp::Oversampling` engine beside it on the same run:
+
+   | Factor | Median block | Share of one 48 kHz core | Real time | Filters alone |
+   | --- | --- | --- | --- | --- |
+   | OFF | 376.2 us | 3.53 % | 28.4x | - |
+   | 2x | 764.7 us | 7.17 % | 13.9x | 18.0 us (2.4 %) |
+   | 4x | 1539.0 us | 14.43 % | 6.9x | 38.6 us (2.5 %) |
+   | 8x | 3065.5 us | 28.74 % | 3.5x | 75.6 us (2.5 %) |
+   | 8x at 96 kHz | 3060.6 us | 57.39 % | 1.7x | - |
+
+   One run on the authoring machine; repeating it moves the columns by a few percent,
+   which is why the conclusion is the ratio (filters against the whole block) rather
+   than any single microsecond figure.
+
+   The engine's cost is linear in the engine rate - the 8x block is eight times the OFF
+   block to within the filters' 2.5 % - so the factor buys the harmonics it is asked for
+   and the resampler is the cheapest part of the deal. That is the number HIIR was
+   waiting for, and it is why HIIR started as a rejection in §3c rather than an adoption
+   in §3b: the ceiling is 2.5 %, not 25 %.
+
+   It is now implemented anyway, because the ceiling turned out to be reachable in part.
+   `Source/DSP/Oversampler.h` puts Laurent de Soras's SSE/NEON kernels behind the same five
+   calls as `juce::dsp::Oversampling`, designed to the same specifications, and the harness
+   times both in one run: 17.5 us against 6.1 at 2x, 37.8 against 17.1 at 4x, 73.8 against
+   40.4 at 8x. That is 2.4 % of the 8x block becoming about 1.3 %, which is worth an
+   option and not worth a default - the tape engine still owns the other 98.7 %.
+   `-DJ37_OVERSAMPLER=HIIR` selects it for a build; the measured delay of the chain
+   (2.637 / 3.941 / 4.722 samples) matches the design formula to three decimals, and it is
+   fractional where JUCE's `integer latency` argument makes its chain whole.
+
+   The 96 kHz row is the honest limit: one 8x instance at 96 kHz already uses most of a
+   core, which is a property of running the tape engine at 768 kHz, not of the filter.
+
+   The harness deliberately does not gate: a wall-clock threshold reports the runner's
+   mood. It fails only on a broken assumption - a parameter that routes to the wrong
+   factor, an unmeasurable block - and leaves the timings for a human.
 
 ## 5. Order of work
 

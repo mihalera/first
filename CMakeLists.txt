@@ -591,6 +591,55 @@ if(WIN32)
     # which is DbgHelp's StackWalk64 and its symbol handler.
     target_link_libraries(first PRIVATE dbghelp)
 endif()
+# ------------------------------------------------------------------------------
+#  HIIR: the alternative oversampling chain.
+#
+#  Header-only, WTFPL, vendored under ThirdParty/hiir as a submodule like every
+#  other library there. It is linked whenever the checkout has it, because
+#  Source/DSP/Oversampler.h includes it: the link line is the include path, and a
+#  target that is linked only in one configuration would make
+#  tests/linkline/check_linkline.py's two questions disagree with each other.
+#
+#  J37_OVERSAMPLER decides which chain the BUILD uses. JUCE is the default
+#  because it is the one the plugin shipped with - the same polyphase IIR family,
+#  designed by HIIR's author - and the measurement behind switching is in
+#  docs/library-candidates.md §4. HIIR is selected here for a whole-build A/B:
+#
+#      cmake -B build-hiir -DJ37_OVERSAMPLER=HIIR -DJ37_BUILD_TESTS=ON
+#      cmake --build build-hiir --target j37_process_block_profile
+#
+#  tests/processor_profile.cpp also times both chains inside ONE binary, so the
+#  per-filter comparison does not need a second build tree at all.
+# ------------------------------------------------------------------------------
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/hiir/Upsampler2xSse.h")
+    #  The include root is ThirdParty, not ThirdParty/hiir: every HIIR header
+    #  includes its siblings as "hiir/def.h", so the folder has to be found BY
+    #  THAT NAME. This is the same arrangement signalsmith-linear gets, and it is
+    #  also what makes the probe's __has_include(<hiir/Upsampler2xSse.h>) true.
+    j37_declare_header_only_library(hiir "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty")
+    target_link_libraries(first PRIVATE hiir)
+endif()
+
+#  A STRING, not an option(): option() reads its third argument as a boolean, so
+#  "JUCE" would have become OFF and the HIIR branch would have looked selected
+#  while the switch said default. The guard below also repairs a cache entry left
+#  as a BOOL by that first version, which would otherwise keep winning.
+set(J37_OVERSAMPLER "JUCE" CACHE STRING
+    "Oversampling filter chain: JUCE (polyphase IIR, default) or HIIR (the library's SIMD classes)")
+set_property(CACHE J37_OVERSAMPLER PROPERTY STRINGS JUCE HIIR)
+
+if(NOT J37_OVERSAMPLER STREQUAL "JUCE" AND NOT J37_OVERSAMPLER STREQUAL "HIIR")
+    set(J37_OVERSAMPLER "JUCE" CACHE STRING
+        "Oversampling filter chain: JUCE (polyphase IIR, default) or HIIR (the library's SIMD classes)" FORCE)
+endif()
+
+if(J37_OVERSAMPLER STREQUAL "HIIR")
+    target_compile_definitions(first PRIVATE J37_OVERSAMPLING_HIIR=1)
+    message(STATUS "Oversampling filter chain: HIIR (SIMD polyphase IIR)")
+else()
+    message(STATUS "Oversampling filter chain: JUCE (polyphase IIR)")
+endif()
+
 if(TARGET Vulkan::Vulkan)
     target_link_libraries(first PRIVATE Vulkan::Vulkan)
 endif()

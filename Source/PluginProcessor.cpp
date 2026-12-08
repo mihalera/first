@@ -237,13 +237,10 @@ FirstAudioProcessor::FirstAudioProcessor()
     // Four fixed oversampling engines (off / 2x / 4x / 8x). Each owns its own filter
     // state, so switching between them is glitch-free even mid-render, and the
     // host is told the latency of whichever one is active.
-    oversamplers.add (new juce::dsp::Oversampling<float> (2)); // dummy, factor 1
-    oversamplers.add (new juce::dsp::Oversampling<float> (2, 1,
-                        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true));
-    oversamplers.add (new juce::dsp::Oversampling<float> (2, 2,
-                        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true));
-    oversamplers.add (new juce::dsp::Oversampling<float> (2, 3,
-                        juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true));
+    oversamplers.add (new j37::Oversampler (2));       // dummy, factor 1
+    oversamplers.add (new j37::Oversampler (2, 2));    // the ratio, not the stage count
+    oversamplers.add (new j37::Oversampler (2, 4));
+    oversamplers.add (new j37::Oversampler (2, 8));
 
     for (auto& rack : fxRacks)
         rack = std::make_unique<j37dsp::FxRack>();
