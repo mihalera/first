@@ -1,9 +1,10 @@
 // =============================================================================
 //  The harmonic analyser: live readout of a nonlinear stage.
 //
-//  Moved out of PluginProcessor.h, where it was the display's numbers, measured on the shaper's own input and output. The conventions of
-//  Source/DSP/ are stated in J37Math.h, and tests/dsp/check_headers_juce.sh
-//  compiles this header against real JUCE along with the rest of the directory.
+//  Moved out of PluginProcessor.h, where it was the display's numbers, measured
+//  on the shaper's own input and output. The conventions of Source/DSP/ are
+//  stated in J37Math.h, and tests/dsp/check_headers_juce.sh compiles this header
+//  against real JUCE along with the rest of the directory.
 // =============================================================================
 #pragma once
 
@@ -25,9 +26,15 @@
     warmth, odd content is what the symmetric tanh contributes and reads as edge. Measuring
     more bins would cost more for no extra insight into that balance.
 
-    Two things make this usable as a live meter: it runs only every N samples so the cost is
-    negligible, and it uses the shaper's own input and output, so what it reports is the
-    distortion that was actually produced, not a prediction.
+    Two things make this usable as a live meter: the readout updates at a fixed rate rather
+    than every sample, and it uses the shaper's own input and output, so what it reports is
+    the distortion that was actually produced, not a prediction.
+
+    Each bin keeps its own recurrence and is fed EVERY sample. A Goertzel filter is a
+    recurrence over a continuous stream: feeding it one sample in sixty-eight does not
+    decimate the signal, it aliases it, and three bins sharing one recurrence return the
+    same magnitude whatever the signal carries. Both mistakes were here, and the readout
+    showed an even/odd ratio of 1.0 for every signal because of them.
 
     This lives in the header rather than in an anonymous namespace in the .cpp because the
     processor holds one by value as a member, and a member's type has to be visible where
@@ -44,10 +51,8 @@ struct HarmonicAnalyser
         samplesSinceCrossing = 1;
         sampleCounter = 0;
         previousPositive = true;
-        previous1 = 0.0f;
-        previous2 = 0.0f;
-        lastMagnitude = 0.0f;
-        windowCounter = 0;
+        previousInput = 0.0f;
+        bins.reset();
     }
 
     /**
@@ -78,44 +83,40 @@ struct HarmonicAnalyser
         // The fundamental is taken from the zero-crossing rate of the input, which is cheap
         // and needs no FFT. The estimate is heavily smoothed because it only has to be in
         // the right region for the harmonic bins to line up.
+        //
+        // Only RISING crossings are counted. A sine crosses zero twice per cycle, so
+        // counting every polarity change measures a half period and reports twice the
+        // frequency - which puts every harmonic bin an octave high and makes the even/odd
+        // split meaningless.
         const auto absInput = std::abs (shaperInput);
-        if ((shaperInput >= 0.0f) != previousPositive && absInput > 1.0e-4f)
+        if (shaperInput >= 0.0f && ! previousPositive && absInput > 1.0e-4f)
         {
-            // samplesSinceCrossing is a period in SAMPLES, so it is converted to a frequency
-            // by dividing the rate. It used to be passed through a jlimit with frequency
-            // bounds, which was dimensionally wrong: clamping a sample count against a Hz
-            // range silently picked the wrong branch and the estimate only worked because
-            // the bounds happened to be wide. The period itself is what needs guarding, so
-            // it is clamped to a sane sample range and the resulting frequency is bounded
-            // separately below.
-            const auto periodSamples = static_cast<float> (
-                juce::jlimit (2, juce::jmax (2, static_cast<int> (sampleRate)), samplesSinceCrossing));
-            const auto instantFrequency = sampleRate / periodSamples;
+            // The crossing falls between the last sample and this one, so it is placed
+            // inside the sample by linear interpolation: without that the period is
+            // quantised to whole samples, which is a few percent of a 440 Hz cycle.
+            const auto span = shaperInput - previousInput;
+            const auto intoSample = span > 0.0f ? -previousInput / span : 0.0f;
+            const auto period = static_cast<float> (
+                                   juce::jlimit (2, juce::jmax (2, static_cast<int> (sampleRate)),
+                                                 samplesSinceCrossing))
+                              - 1.0f + juce::jlimit (0.0f, 1.0f, intoSample);
+
+            const auto instantFrequency = sampleRate / juce::jmax (2.0f, period);
             trackedFrequency += (instantFrequency - trackedFrequency) * 0.05f;
             samplesSinceCrossing = 0;
         }
 
+        previousInput = shaperInput;
         previousPositive = shaperInput >= 0.0f;
         if (samplesSinceCrossing < std::numeric_limits<int>::max())
             ++samplesSinceCrossing;
 
-        // Only measure while there is real signal, and only occasionally.
+        // Only measure while there is real signal.
         if (absInput < 1.0e-3f)
         {
             fundamentalLevel += (0.0f - fundamentalLevel) * 0.05f;
             return false;
         }
-
-        // Measure at a fixed RATE rather than every fixed number of samples, so the update
-        // frequency of the readout is the same at 44.1 kHz and 192 kHz. At a fixed stride
-        // the analyser would run four times more often per second on a 192 kHz session,
-        // costing four times as much for a display that updates at 30 Hz regardless.
-        const auto stride = juce::jmax (16, juce::roundToInt (sampleRate / 700.0f));
-
-        if (++sampleCounter < stride)
-            return true;
-
-        sampleCounter = 0;
 
         // Bound the tracked frequency to a range that is valid at any sample rate. The lower
         // edge is a musical floor and the upper edge is kept clear of Nyquist, and the
@@ -123,21 +124,25 @@ struct HarmonicAnalyser
         // bounds to jlimit would return an undefined value rather than the nearest limit.
         const auto maxFrequency = juce::jmax (60.0f, sampleRate * 0.45f);
         const auto frequency = juce::jlimit (30.0f, maxFrequency, trackedFrequency);
+        bins.tune (frequency, sampleRate, maxFrequency);
 
-        // The output is captured explicitly: a lambda has no access to the enclosing
-        // function's parameters unless they are named in the capture list.
-        const auto ratioAt = [this, shaperOutput, frequency, sampleRate, maxFrequency] (float bin)
-        {
-            if (bin * frequency >= maxFrequency)
-                return 0.0f;
+        // Every sample goes into the recurrences; only the readout is throttled. The filter's
+        // own window decides when a magnitude is fresh, so the ratios below are the last
+        // completed window rather than a value from a decimated stream.
+        bins.feed (shaperInput, shaperOutput);
 
-            return std::abs (goertzel (shaperOutput, bin * frequency, sampleRate));
-        };
+        // Measure at a fixed RATE rather than every fixed number of samples, so the update
+        // frequency of the readout is the same at 44.1 kHz and 192 kHz.
+        const auto stride = juce::jmax (16, juce::roundToInt (sampleRate / 700.0f));
 
-        const auto fundamental = juce::jmax (1.0e-6f, std::abs (goertzel (shaperInput,
-                                                                         frequency, sampleRate)));
-        const auto second = ratioAt (2.0f);
-        const auto third = ratioAt (3.0f);
+        if (++sampleCounter < stride)
+            return true;
+
+        sampleCounter = 0;
+
+        const auto fundamental = juce::jmax (1.0e-6f, bins.fundamentalMagnitude());
+        const auto second = bins.secondMagnitude();
+        const auto third = bins.thirdMagnitude();
 
         // Relative to the fundamental, so the reading is meaningful at any level: this is a
         // distortion ratio, not an absolute power.
@@ -162,47 +167,59 @@ struct HarmonicAnalyser
     float getFundamentalLevel() const noexcept { return fundamentalLevel; }
 
 private:
-    /**
-        Single-bin magnitude estimate, evaluated over the most recent window so it is
-        independent of the block size. Used instead of an FFT because only a couple of bins
-        are needed and this costs a fraction of a full transform.
-    */
     void resetMeasurementWindow() noexcept
     {
-        previous1 = 0.0f;
-        previous2 = 0.0f;
-        lastMagnitude = 0.0f;
-        windowCounter = 0;
+        bins.reset();
     }
 
-    float goertzel (float sample, float frequency, float sampleRate) noexcept
+    /**
+        One Goertzel recurrence.
+
+        The window length is a fixed TIME, not a fixed number of samples, so the bin width
+        stays the same at every supported rate. A fixed sample count would make the window
+        shrink with the sample rate - at 192 kHz 512 samples is only 2.7 ms and the bin
+        width balloons to 375 Hz, which is wider than the 1 kHz gap between harmonics and
+        makes the even/odd split meaningless.
+    */
+    struct GoertzelBin
     {
-        const auto omega = juce::MathConstants<float>::twoPi * frequency / sampleRate;
-        const auto coefficient = 2.0f * std::cos (omega);
-
-        // The window length is a fixed TIME, not a fixed number of samples, so the bin width
-        // stays the same at every supported rate. A fixed sample count would make the window
-        // shrink with the sample rate - at 192 kHz 512 samples is only 2.7 ms and the bin
-        // width balloons to 375 Hz, which is wider than the 1 kHz gap between harmonics and
-        // makes the even/odd split meaningless.
-        //
-        // 11.6 ms is the window that 512 samples gives at 44.1 kHz, so the behaviour at the
-        // lower rates is unchanged and the higher ones now match it.
-        const auto samplesPerWindow = juce::jmax (64, juce::roundToInt (0.0116 * sampleRate));
-
-        const auto current = sample + coefficient * previous1 - previous2;
-        if (! std::isfinite (current))
+        void reset() noexcept
         {
-            resetMeasurementWindow();
-            return 0.0f;
+            previous1 = 0.0f;
+            previous2 = 0.0f;
+            lastMagnitude = 0.0f;
+            windowCounter = 0;
         }
-        previous2 = previous1;
-        previous1 = current;
 
-        // The window is reset periodically rather than run forever, which keeps the
-        // recurrence from accumulating numerical error over a long session.
-        if (++windowCounter >= samplesPerWindow)
+        void tune (float frequency, float sampleRate) noexcept
         {
+            if (std::abs (frequency - tunedFrequency) < 0.5f
+                && std::abs (sampleRate - tunedSampleRate) < 0.5f)
+                return;
+
+            tunedFrequency = frequency;
+            tunedSampleRate = sampleRate;
+            coefficient = 2.0f * std::cos (juce::MathConstants<float>::twoPi * frequency / sampleRate);
+            windowLength = juce::jmax (64, juce::roundToInt (0.0116 * sampleRate));
+        }
+
+        void feed (float sample) noexcept
+        {
+            const auto current = sample + coefficient * previous1 - previous2;
+            if (! std::isfinite (current))
+            {
+                reset();
+                return;
+            }
+
+            previous2 = previous1;
+            previous1 = current;
+
+            // The window is reset periodically rather than run forever, which keeps the
+            // recurrence from accumulating numerical error over a long session.
+            if (++windowCounter < windowLength)
+                return;
+
             // Power at the bin, from the final two states of the recurrence.
             const auto power = previous1 * previous1 + previous2 * previous2
                              - coefficient * previous1 * previous2;
@@ -211,27 +228,73 @@ private:
             previous2 = 0.0f;
             windowCounter = 0;
 
-            lastMagnitude = std::isfinite (power)
-                                ? std::sqrt (static_cast<float> (juce::jmax (0.0f, power)))
-                                      / static_cast<float> (samplesPerWindow)
-                                : 0.0f;
+            lastMagnitude =
+                std::isfinite (power)
+                    ? std::sqrt (static_cast<float> (juce::jmax (0.0f, power)))
+                          / static_cast<float> (windowLength)
+                    : 0.0f;
             lastMagnitude = juce::jlimit (0.0f, 4.0f, lastMagnitude);
         }
 
-        return lastMagnitude;
-    }
+        float magnitude() const noexcept { return lastMagnitude; }
+
+        float previous1 = 0.0f;
+        float previous2 = 0.0f;
+        float lastMagnitude = 0.0f;
+        float coefficient = 0.0f;
+        float tunedFrequency = -1.0f;
+        float tunedSampleRate = -1.0f;
+        int windowCounter = 0;
+        int windowLength = 64;
+    };
+
+    /** The fundamental and the two harmonics, each with its own recurrence. */
+    struct GoertzelBins
+    {
+        void reset() noexcept
+        {
+            fundamental.reset();
+            second.reset();
+            third.reset();
+        }
+
+        void tune (float frequency, float sampleRate, float maxFrequency) noexcept
+        {
+            fundamental.tune (frequency, sampleRate);
+            second.tune (2.0f * frequency < maxFrequency ? 2.0f * frequency : maxFrequency,
+                         sampleRate);
+            third.tune (3.0f * frequency < maxFrequency ? 3.0f * frequency : maxFrequency,
+                        sampleRate);
+            secondActive = 2.0f * frequency < maxFrequency;
+            thirdActive = 3.0f * frequency < maxFrequency;
+        }
+
+        void feed (float shaperInput, float shaperOutput) noexcept
+        {
+            fundamental.feed (shaperInput);
+            second.feed (secondActive ? shaperOutput : 0.0f);
+            third.feed (thirdActive ? shaperOutput : 0.0f);
+        }
+
+        float fundamentalMagnitude() const noexcept { return fundamental.magnitude(); }
+        float secondMagnitude() const noexcept { return secondActive ? second.magnitude() : 0.0f; }
+        float thirdMagnitude() const noexcept { return thirdActive ? third.magnitude() : 0.0f; }
+
+        GoertzelBin fundamental;
+        GoertzelBin second;
+        GoertzelBin third;
+        bool secondActive = true;
+        bool thirdActive = true;
+    };
+
+    GoertzelBins bins;
 
     float trackedFrequency = 220.0f;
     float evenRatio = 0.0f;
     float oddRatio = 0.0f;
     float fundamentalLevel = 0.0f;
+    float previousInput = 0.0f;
     int samplesSinceCrossing = 1;
     int sampleCounter = 0;
     bool previousPositive = true;
-
-    // Goertzel recurrence state and its measurement window.
-    float previous1 = 0.0f;
-    float previous2 = 0.0f;
-    float lastMagnitude = 0.0f;
-    int windowCounter = 0;
 };
