@@ -504,6 +504,10 @@ public:
                                       float irMix, bool irActive);
     void processPostEffectsSafetyLimiter (juce::dsp::AudioBlock<float>&, int channels, int samples);
     void processAutoTuneSample (float* stereoSamples, int channels, float rate) noexcept;
+    void updateAutoTuneChannel (float* samples, int channel, PitchTracker& tracker,
+                                int tonic, int mode, float amount, float tolerance,
+                                float gateThreshold, float glide, float releaseGlide,
+                                float stageRate);
     void publishBlockTelemetry (const BlockContext& context,
                                 float inputPeak, float inputRms,
                                 float outputPeak, float outputRms,
@@ -1131,6 +1135,21 @@ private:
 
     /** Seeds restored parameter-backed smoothers after a rate reset. */
     void seedControlSmoothers();
+
+    /** Initializes the OSC voice and selects the prepared oversampling engine. */
+    void prepareOscillatorAndOversampling (double sampleRateToUse, int samplesPerBlock);
+
+    /** Resets block telemetry before a new stream starts. */
+    void resetPreparedMachineState();
+
+    /** Resets tape history and autotune state before the rate-dependent setup. */
+    void resetPreparedTapeState();
+
+    /** Resets convolution tails, rate-dependent buffers, and transport timing. */
+    void prepareRateDependentPlaybackState (double sampleRateToUse, int samplesPerBlock);
+
+    /** Resets the remaining per-rate DSP stages and parameter-backed smoothers. */
+    void resetPreparedSignalStages (double sampleRateToUse);
 
     /** Prepares every engine-rate stage for each supported oversampling slot. */
     void prepareOversamplingStages (double sampleRateToUse, int preparedBlockSize);

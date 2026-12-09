@@ -94,7 +94,8 @@ misplaced on the deck.
 ## The pipeline
 
 ```
-Blender (or any DCC) ──export OBJ──▶ part.obj
+Forma / Sculta (parametric) ──eval --strict──▶ part.obj (+ preview.png / .svg)
+  or Blender / DCC          ──export OBJ────▶ part.obj
         │
         │  python Assets/models/export_model.py part.obj Assets/models/model_reel_flange.j37mesh
         ▼
@@ -112,12 +113,28 @@ j37::render::SceneMesh  ──▶  sharedSceneMeshes()  ──▶  every backend
 The exporter is authoring-only, like `Assets/generate_asset_pack.py`: Python 3
 and its standard library, no Pillow, no CMake, no runtime dependency.
 
+### Parametric authoring with Forma (Sculta)
+
+Models can be authored directly as code-defined Forma-Pipe scripts (`npx -y forma-3d`
+or the `forma` MCP server) instead of hand-modeling in a GUI DCC:
+
+- **Strict watertightness:** run `eval --strict` so every exported mesh is
+  verified (`WT=ok`, `NM=0`, `B=0`) before `export_model.py` converts it.
+- **Coordinate conversion:** Forma is Z-up by default; rotate (`rot(-90, 0, 0)`)
+  or author directly in MiBoX's +Y-up, +Z-toward-eye scene units (not `mm`,
+  unless scaled to scene units before OBJ export).
+- **Visual review before embedding:** render a 4-view studio preview (`--render`)
+  and dimensioned blueprint (`--draw`) to inspect silhouette, spokes, and pivot
+  alignment before adding the `.j37mesh` to `CMakeLists.txt`.
+
 ### Adding a model
 
-1. Author the part about its origin, in scene units, with normals.
-2. Export it and run the exporter; the printed triangle count must be inside the
-   slot's budget in `SceneModelSlots.h`.
-3. Drop the file in `Assets/models/` under its slot's symbol.
+1. Author the part about its origin, in scene units, with normals (if using
+   Forma, verify `eval --strict` passes with `WT=ok`, `NM=0`, `B=0` and
+   inspect the 4-view `.png` preview).
+2. Export it to `.obj` and run `export_model.py`; the printed triangle count
+   must be inside the slot's budget in `SceneModelSlots.h`.
+3. Drop the `.j37mesh` file in `Assets/models/` under its slot's symbol.
 4. Add the file to the `juce_add_binary_data` list in `CMakeLists.txt`.
 5. Add one decode site: `decodeSceneModel(BinaryData::<symbol>, BinaryData::<symbol>Size, mesh)`
    and use the result **in place of** the builder named by the fallback - not

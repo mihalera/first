@@ -864,123 +864,71 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
 
     sampleRate = static_cast<float> (sampleRateToUse);
 
-    // The OSC voice is tuned at the engine rate. Preparing it here also clears
-    // any tail from the previous session, so a host that changes rate does not
-    // carry a resonator tuned to the old one into the first block. The pulse
-    // counter is marked as seen: nothing that happened before this point is a
-    // strike the new session should sound.
+    prepareOscillatorAndOversampling (sampleRateToUse, samplesPerBlock);
+    // All 64 per-sample smoothers run on sampleClock at the active engine rate;
+    // resetSampleRateDependentState() times and seeds them once the factor is set.
+
+    resetPreparedMachineState();
+
+    resetPreparedTapeState();
+    prepareRateDependentPlaybackState (sampleRateToUse, samplesPerBlock);
+    resetPreparedSignalStages (sampleRateToUse);
+}
+
+void FirstAudioProcessor::prepareOscillatorAndOversampling (double sampleRateToUse,
+                                                            int samplesPerBlock)
+{
+    // The OSC voice is tuned at the engine rate. Preparing it here clears its
+    // previous tail before the first block at the new rate.
     oscVoice.prepare (sampleRateToUse);
     oscGate = 0.0f;
     oscSeenPulse = oscPulse.load (std::memory_order_relaxed);
-
-    // The oversampling engines only depend on rate and block size, so they are
-    // (re)built here. The parameter (if restored by a session) picks which one runs.
     const auto requestedOversampling = oversamplingParam != nullptr
         ? static_cast<OversamplingFactor> (static_cast<int> (oversamplingParam->load()))
         : currentOversampling;
     const auto preparedBlockSize = juce::jmax (1, samplesPerBlock);
-
-    // Every slot is ready before the host-visible factor is selected: switching
-    // factors in processBlock only routes to an already prepared engine.
     prepareOversamplingStages (sampleRateToUse, preparedBlockSize);
     setOversamplingFactor (requestedOversampling, preparedBlockSize);
-    // All 64 per-sample smoothers run on sampleClock at the active engine rate;
-    // resetSampleRateDependentState() times and seeds them once the factor is set.
+}
 
-    inputPeakLevel.store (0.0f, std::memory_order_relaxed);
-    inputRmsLevel.store (0.0f, std::memory_order_relaxed);
-    inputPeakDb.store (-70.0f, std::memory_order_relaxed);
-    inputRmsDb.store (-70.0f, std::memory_order_relaxed);
-    inputLufs.store (-70.0f, std::memory_order_relaxed);
-    inputVuDb.store (-70.0f, std::memory_order_relaxed);
-    inputCombinedDb.store (-70.0f, std::memory_order_relaxed);
-    inputClipping.store (false, std::memory_order_relaxed);
-    outputPeakLevel.store (0.0f, std::memory_order_relaxed);
-    outputRmsLevel.store (0.0f, std::memory_order_relaxed);
-    outputPeakDb.store (-70.0f, std::memory_order_relaxed);
-    outputRmsDb.store (-70.0f, std::memory_order_relaxed);
-    outputLufs.store (-70.0f, std::memory_order_relaxed);
-    outputVuDb.store (-70.0f, std::memory_order_relaxed);
-    outputCombinedDb.store (-70.0f, std::memory_order_relaxed);
-    outputClipping.store (false, std::memory_order_relaxed);
-    inputGainReductionDb.store (0.0f, std::memory_order_relaxed);
-    outputGainReductionDb.store (0.0f, std::memory_order_relaxed);
-    inputCompressorActivity.store (0.0f, std::memory_order_relaxed);
-    outputCompressorActivity.store (0.0f, std::memory_order_relaxed);
-    compressorActivity.store (0.0f, std::memory_order_relaxed);
-    transportDrift.store (0.5f, std::memory_order_relaxed);
-    harmonicCharacter.store (0.0f, std::memory_order_relaxed);
-    bypassActive.store (false, std::memory_order_relaxed);
+void FirstAudioProcessor::prepareRateDependentPlaybackState (double sampleRateToUse,
+                                                             int samplesPerBlock)
+{
+    for (auto& stage : irStages)
+        stage.reset();
+    prepareRateDependentBuffers (sampleRateToUse, samplesPerBlock);
+    transport.prepare (static_cast<double> (sampleRate) * oversamplingRateFactor);
+}
 
+void FirstAudioProcessor::resetPreparedTapeState()
+{
     hystL.fill (0.0f);
     hystR.fill (0.0f);
     highFreqL.fill (0.0f);
     highFreqR.fill (0.0f);
-
-    // The hiss band-limit state is per channel and must start empty, or a rate switch would
-    // carry a stale filter state into the first block and produce a click.
-    hissLowPassL = 0.0f;
-    hissLowPassR = 0.0f;
-
-    wowPhaseL = 0.0f;
-    wowPhaseR = 0.0f;
-    flutterPhaseL = 0.0f;
-    flutterPhaseR = 0.0f;
-    previousTone = -1.0f;
-    previousCharacter = -1.0f;
+    hissLowPassL = hissLowPassR = 0.0f;
+    wowPhaseL = wowPhaseR = flutterPhaseL = flutterPhaseR = 0.0f;
+    previousTone = previousCharacter = -1.0f;
     toneLpAc = 0.0f;
     toneShelfSplit.fill (0.0f);
     headGapHz = 24000.0f;
-    preDriveGain = 1.0f;
-    flutterScale = 1.0f;
-
+    preDriveGain = flutterScale = 1.0f;
     autoTuneCorrectionSmoothed.fill (1.0f);
     autoTuneGateOpen.fill (false);
     autoTuneLastPeriodHint.fill (0);
-
     for (auto& delay : autoTuneInputDelays)
         delay.reset();
-    // AUTOTUNE's two rate-dependent halves - the trackers' decimation and the
-    // corrector's analysis window - were prepared for every factor above, where
-    // the ENGINE's rate is known. They are fed the engine's frames: the stage runs
-    // at the end of processTapeEngine, on the block the oversampler expanded. A
-    // prepare from `sampleRate` here would be off by one factor of two - the
-    // tracker would read a 440 Hz note as 880 - so this method only starts every
-    // slot clean.
     for (auto& corrector : correctors)
         corrector.reset();
-
-    // The sample rate changed, so every time-domain constant has to be rebuilt.
-    // The tone filters are cached rather than recomputed per block, and their
-    // coefficients depend on the rate, so there is exactly one place that is
-    // allowed to own them: this method. Phase accumulators are reset as well,
-    // otherwise a rate switch would leave wow/flutter at a stale phase and click.
     resetSampleRateDependentState();
+}
 
-    //  The IR convolvers are NOT prepared here: they run inside the oversampled
-    //  engine, and the per-factor prepare loop above already handed every slot its
-    //  own rate and block. Preparing them again from the session's numbers here
-    //  was the defect - see the call site for the whole of it.
-    //
-    //  What is left for this method is the part of a prepare that is not about
-    //  sizing: the convolution's own tail. The old prepare used to clear it as a
-    //  side effect of rebuilding the engine, and the stage's prepare now returns
-    //  early on an unchanged spec (it is reached from a parameter change too), so
-    //  the clear has to be asked for. A new session must not start with the
-    //  previous one's reverb in the buffer.
-
-    // The noise print, if one is loaded, is converted to this rate HERE - a
-    // prepare may allocate, an audio callback may not - and the print stays in
-    // its decoded form so a later rate switch costs arithmetic rather than
-    // another read of the file.
-    for (auto& stage : irStages)
-        stage.reset();
-
-    // -----------------------------------------------------------------------
-    //  Playback head delay line.
-    //
-    //  Sized once, here, for the longest delay the control can ask for at the
-    //  highest rate the engine can run at: 250 ms at 8x oversampling of 192 kHz is
+void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
+{
+    // The delay's damping is tied to the machine's own low-pass so a dark tape
+    // gives dark repeats without a second control to keep in sync.
+    delayDampCoefficient = juce::jlimit (0.02f, 0.9f, toneLpAc + 0.08f);
+    // 384000 samples at the maximum supported engine rate is the playback-delay capacity.
     //  384000 samples. Allocating it in prepareToPlay and never resizing it is
     //  what keeps the audio thread free of allocation - the DELAY control only
     //  moves a read offset inside this buffer, it never changes its size.
@@ -988,21 +936,60 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     //  Two channels at 4 bytes each is about 3 MB, which is the cost of having a
     //  head spacing that can be swept to a quarter of a second.
     // -----------------------------------------------------------------------
+    resetPreparedSignalStages (sampleRateToUse);
+}
+
+void FirstAudioProcessor::prepareOscillatorAndOversampling (double sampleRateToUse,
+                                                            int samplesPerBlock)
+{
+    // The OSC voice is tuned at the engine rate. Preparing it here clears any
+    // tail from the previous session before the first block at the new rate.
+    oscVoice.prepare (sampleRateToUse);
+    oscGate = 0.0f;
+    oscSeenPulse = oscPulse.load (std::memory_order_relaxed);
+
+    const auto requestedOversampling = oversamplingParam != nullptr
+        ? static_cast<OversamplingFactor> (static_cast<int> (oversamplingParam->load()))
+        : currentOversampling;
+    const auto preparedBlockSize = juce::jmax (1, samplesPerBlock);
+    prepareOversamplingStages (sampleRateToUse, preparedBlockSize);
+    setOversamplingFactor (requestedOversampling, preparedBlockSize);
+}
+
+void FirstAudioProcessor::prepareRateDependentPlaybackState (double sampleRateToUse,
+                                                             int samplesPerBlock)
+{
+    for (auto& stage : irStages)
+        stage.reset();
     prepareRateDependentBuffers (sampleRateToUse, samplesPerBlock);
-
-    // The transport starts at speed and lets the first block decide what it should
-    // actually be doing: the rig re-arms on its first beginBlock() (it keeps
-    // `lastState` at -1), so a session saved at STOP or mid-hold comes back the
-    // way it was saved rather than silent until the user touches the switch. The
-    // rate is the ENGINE's, because the ramps advance per engine frame and the
-    // gesture durations are wall-clock seconds.
     transport.prepare (static_cast<double> (sampleRate) * oversamplingRateFactor);
+}
 
-    // The repitch stage is prepared at each ENGINE rate for the same reason the
-    // rig is: it advances once per engine frame, so its seconds and its samples
-    // belong to the oversampled rate, not the host's. All four slots were
-    // prepared above; the active one was reset when the factor was selected.
+void FirstAudioProcessor::resetPreparedTapeState()
+{
+    hystL.fill (0.0f);
+    hystR.fill (0.0f);
+    highFreqL.fill (0.0f);
+    highFreqR.fill (0.0f);
+    hissLowPassL = hissLowPassR = 0.0f;
+    wowPhaseL = wowPhaseR = flutterPhaseL = flutterPhaseR = 0.0f;
+    previousTone = previousCharacter = -1.0f;
+    toneLpAc = 0.0f;
+    toneShelfSplit.fill (0.0f);
+    headGapHz = 24000.0f;
+    preDriveGain = flutterScale = 1.0f;
+    autoTuneCorrectionSmoothed.fill (1.0f);
+    autoTuneGateOpen.fill (false);
+    autoTuneLastPeriodHint.fill (0);
+    for (auto& delay : autoTuneInputDelays)
+        delay.reset();
+    for (auto& corrector : correctors)
+        corrector.reset();
+    resetSampleRateDependentState();
+}
 
+void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
+{
     // The delay's damping is tied to the machine's own low-pass so a dark tape
     // gives dark repeats without a second control to keep in sync.
     delayDampCoefficient = juce::jlimit (0.02f, 0.9f, toneLpAc + 0.08f);
@@ -1113,6 +1100,34 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     // that correction now - Source/DSP/AutoGainCompensator.h - so this is its own
     // reset rather than a float written from here.
     autoGainCompensator.reset();
+}
+
+void FirstAudioProcessor::resetPreparedMachineState()
+{
+    inputPeakLevel.store (0.0f, std::memory_order_relaxed);
+    inputRmsLevel.store (0.0f, std::memory_order_relaxed);
+    inputPeakDb.store (-70.0f, std::memory_order_relaxed);
+    inputRmsDb.store (-70.0f, std::memory_order_relaxed);
+    inputLufs.store (-70.0f, std::memory_order_relaxed);
+    inputVuDb.store (-70.0f, std::memory_order_relaxed);
+    inputCombinedDb.store (-70.0f, std::memory_order_relaxed);
+    inputClipping.store (false, std::memory_order_relaxed);
+    outputPeakLevel.store (0.0f, std::memory_order_relaxed);
+    outputRmsLevel.store (0.0f, std::memory_order_relaxed);
+    outputPeakDb.store (-70.0f, std::memory_order_relaxed);
+    outputRmsDb.store (-70.0f, std::memory_order_relaxed);
+    outputLufs.store (-70.0f, std::memory_order_relaxed);
+    outputVuDb.store (-70.0f, std::memory_order_relaxed);
+    outputCombinedDb.store (-70.0f, std::memory_order_relaxed);
+    outputClipping.store (false, std::memory_order_relaxed);
+    inputGainReductionDb.store (0.0f, std::memory_order_relaxed);
+    outputGainReductionDb.store (0.0f, std::memory_order_relaxed);
+    inputCompressorActivity.store (0.0f, std::memory_order_relaxed);
+    outputCompressorActivity.store (0.0f, std::memory_order_relaxed);
+    compressorActivity.store (0.0f, std::memory_order_relaxed);
+    transportDrift.store (0.5f, std::memory_order_relaxed);
+    harmonicCharacter.store (0.0f, std::memory_order_relaxed);
+    bypassActive.store (false, std::memory_order_relaxed);
 }
 
 void FirstAudioProcessor::prepareOversamplingStages (double sampleRateToUse, int preparedBlockSize)
