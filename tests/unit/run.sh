@@ -90,12 +90,31 @@ echo "catch2: ${CATCH2_SRC}"
 # unit tests are where a one-function numerical mistake is cheapest to see, and
 # they run in the sanitizer pass for the same reason the harnesses do.
 
+# J37_OVERSAMPLER=HIIR compiles the suite in the shape a HIIR build has, the
+# same switch the CMake configure takes: the define the plugin's target carries,
+# and the include root the library's headers are found by. The checkout is
+# tested FIRST, because OptionalLibraries.h answers "absent" on a tree without
+# it - the plugin would then quietly run the JUCE chain, and a suite that
+# reported green would have tested the other configuration.
+oversampler_flags=()
+if [ "${J37_OVERSAMPLER:-JUCE}" = "HIIR" ]; then
+    if [ ! -f "${REPO}/ThirdParty/hiir/Upsampler2xSse.h" ]; then
+        echo "J37_OVERSAMPLER=HIIR, but ThirdParty/hiir is not checked out."
+        echo
+        echo "Run: git submodule update --init ThirdParty/hiir"
+        exit 1
+    fi
+
+    oversampler_flags=(-DJ37_OVERSAMPLING_HIIR=1 -I "$(j37_path thirdparty)")
+    echo "oversampler: HIIR"
+fi
+
 # -I tests/dsp for the same shim.h the regression harness compiles against: these
 # tests include the SHIPPING headers from Source/DSP/, and the shim is what lets
 # them do that with no JUCE, no audio device and no host. -I Source is where
 # those headers are found by the name the plugin uses for them.
 "${CXX}" "${J37_CXX_STD}" -O2 "${J37_WARNINGS[@]}" \
-    "${sanitize_flags[@]}" \
+    "${sanitize_flags[@]}" "${oversampler_flags[@]}" \
     -I "${HERE}" -I "${REPO}/tests/dsp" -I "$(j37_path source)" -I "${CATCH2_INC}" \
     "${HERE}"/*_test.cpp "${CATCH2_INC}/catch_amalgamated.cpp" \
     -o "${BUILD}/unit_tests"

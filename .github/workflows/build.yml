@@ -749,6 +749,154 @@ jobs:
         uses: ./.github/actions/ccache-report
 
   # ============================================================================
+  #  The HIIR oversampling chain - a configuration, not a feature
+  #
+  #  `J37_OVERSAMPLER=HIIR` compiles the plugin against ThirdParty/hiir instead of
+  #  juce::dsp::Oversampling. No other job in this file sets it, so until this job
+  #  existed the HIIR half of Source/DSP/Oversampler.h was compiled by nothing in
+  #  CI: a change to it - or a re-pin of the submodule, or a compiler that stops
+  #  accepting the SSE kernels - would have reached main with every job green.
+  #  The chain is not the default (docs/library-candidates.md §4 records why), so
+  #  no shipping build covers it either. That is exactly the shape of code that
+  #  rots: off by default, on by request, and compiled by nobody.
+  #
+  #  Two things are asserted, in the order that makes each believable:
+  #    * the CONFIGURE LOG says HIIR was selected. The switch has a silent
+  #      failure mode - a tree without the submodule still prints "HIIR" while
+  #      Oversampler.h answers J37_HAS_HIIR 0 and builds the JUCE chain - so the
+  #      checkout below takes submodules and the log is checked, not assumed.
+  #    * the plugin COMPILES, and the VST3 bundle is produced. This is the one
+  #      place the library's template-heavy SIMD headers meet this project's
+  #      warning set, and the log is scanned by the same gate as every other
+  #      build here.
+  #  The unit suite then runs with the same define and include root, so a DSP
+  #  header that reads J37_OVERSAMPLING_HIIR is compiled in the shape this job
+  #  exists to cover rather than in the default one only.
+  #
+  #  -DJ37_FAST_CI_BUILD=ON because this is a compile check: the harnesses that
+  #  read rendered audio do not run here, and LTO would only make the gate slower.
+  # ============================================================================
+  dsp-unit-hiir:
+    name: DSP unit tests (HIIR)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      #  Before anything expensive: the directory CMake looks for, by the name it
+      #  looks for it. A missing submodule is a broken checkout, not a build to
+      #  wait fifteen minutes for.
+      - name: Verify the HIIR submodule is present
+        run: |
+          if [ ! -f "ThirdParty/hiir/Upsampler2xSse.h" ]; then
+            echo "ThirdParty/hiir missing - the HIIR chain has no headers."
+            echo "Run: git submodule update --init --recursive"
+            exit 1
+          fi
+
+      - name: Cache the CMake dependency trees
+        uses: ./.github/actions/build-cache
+        with:
+          build-dir: build-hiir
+          flavour: harness
+          deps-hash: ${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', '.gitmodules') }}
+
+      - name: Cache compiler output with ccache
+        uses: ./.github/actions/ccache
+        with:
+          flavour: harness
+
+      - name: Put ccache in front of the harness compiler
+        run: |
+          #  tests/unit/run.sh runs "$CXX", so the launcher has to BE a compiler
+          #  it can call. See the same step in the dsp-unit job above.
+          bindir="$RUNNER_TEMP/harness-compiler"
+          mkdir -p "$bindir"
+          cxx=$(command -v "${CXX:-g++}")
+          cc=$(command -v "${CC:-${cxx%++}}" || command -v cc)
+
+          printf '#!/bin/sh\nexec "%s" %s "$@"\n' \
+            "$J37_COMPILER_LAUNCHER" "$cxx" > "$bindir/c++"
+          printf '#!/bin/sh\nexec "%s" %s "$@"\n' \
+            "$J37_COMPILER_LAUNCHER" "$cc" > "$bindir/cc"
+          chmod +x "$bindir/c++" "$bindir/cc"
+          echo "CXX=$bindir/c++" >> "$GITHUB_ENV"
+          echo "CC=$bindir/cc" >> "$GITHUB_ENV"
+
+      - name: Install Linux audio and GUI dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libjack-jackd2-dev libfreetype6-dev \
+            libfontconfig1-dev libcurl4-openssl-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libgl1-mesa-dev libglu1-mesa-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Configure with the HIIR oversampler
+        run: |
+          set -o pipefail
+          cmake -S . -B build-hiir \
+            -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
+            -DJ37_BUILD_TESTS=ON \
+            -DJ37_OVERSAMPLER=HIIR \
+            -DJ37_FAST_CI_BUILD=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER="${J37_COMPILER_LAUNCHER}" \
+            -DCMAKE_CXX_COMPILER_LAUNCHER="${J37_COMPILER_LAUNCHER}" \
+            2>&1 | tee "$RUNNER_TEMP/hiir-configure.log"
+
+          #  The switch is a STRING, so a build that fell back to the default
+          #  would still configure - and still be green. This line is what makes
+          #  "the HIIR chain was built" a claim about the log.
+          if ! grep -F "Oversampling filter chain: HIIR" "$RUNNER_TEMP/hiir-configure.log"; then
+            echo "Configure did not select the HIIR chain."
+            exit 1
+          fi
+
+      - name: Build the plugin with HIIR
+        run: |
+          status=0
+          cmake --build build-hiir --config "${{ env.BUILD_TYPE }}" --target first_VST3 \
+            --parallel "$J37_BUILD_JOBS" > "$RUNNER_TEMP/hiir-build.log" 2>&1 || status=$?
+
+          grep -E 'error|warning|Error|FAILED|Building' "$RUNNER_TEMP/hiir-build.log" || true
+
+          if [ "$status" -ne 0 ]; then
+            echo "HIIR build failed with exit code $status - full log follows:"
+            cat "$RUNNER_TEMP/hiir-build.log"
+            exit "$status"
+          fi
+
+          python3 tests/lib/check_compiler_warnings.py "$RUNNER_TEMP/hiir-build.log"
+
+      - name: Verify the VST3 bundle was produced
+        run: |
+          set -euo pipefail
+          BASE="build-hiir/first_artefacts/${{ env.BUILD_TYPE }}/VST3"
+          bundle=$(find "$BASE" -maxdepth 1 -name "*.vst3" -print -quit 2>/dev/null || true)
+          if [ -z "$bundle" ]; then
+            echo "No .vst3 bundle found under $BASE"
+            find build-hiir/first_artefacts -maxdepth 4 2>/dev/null || true
+            exit 1
+          fi
+          echo "Found bundle: $bundle"
+
+      - name: Run all DSP unit tests with the HIIR switch
+        run: J37_OVERSAMPLER=HIIR bash tests/unit/run.sh
+
+      #  The job's last step, so the numbers cover everything it compiled, and
+      #  the counters were zeroed before the build: these are this job's own.
+      - name: Report the compiler cache position
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/ccache-report
+
+  # ============================================================================
   #  DSP micro-benchmarks - measurement, never a gate
   #
   #  Runs after the regression harness and is allowed to fail the job only if it
