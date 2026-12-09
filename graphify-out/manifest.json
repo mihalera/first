@@ -276,10 +276,10 @@
     "language": "language=.cpp"
   },
   "Source/DSP/HarmonicAnalyser.h": {
-    "mtime": 1794237380.5610466,
-    "seen": 1794648118.5703423,
-    "ast_hash": "249c2cfa05cd5863b00c8c62a589a840",
-    "semantic_hash": "249c2cfa05cd5863b00c8c62a589a840",
+    "mtime": 1796827087.364297,
+    "seen": 1796827318.003437,
+    "ast_hash": "0c037dae1c7483d5188bc4b57eb1a2f9",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/DSP/HotPathMath.h": {
@@ -1042,14 +1042,14 @@
     "language": "language=.cpp"
   },
   "Source/PluginProcessor.cpp": {
-    "mtime": 1796810951.6373813,
-    "seen": 1796811992.0617115,
-    "ast_hash": "d3fe34bb736d0840013eda6103ff3e15",
+    "mtime": 1796823358.398935,
+    "seen": 1796824048.805668,
+    "ast_hash": "a8d17dceb3025295b4b90a0ff2b40668",
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
-    "mtime": 1796811344.4734538,
-    "seen": 1796811992.0617192,
+    "mtime": 1796816632.9762957,
+    "seen": 1796824048.8056757,
     "ast_hash": "fa4e36f929aa649fa588686eb12ebe97",
     "semantic_hash": "",
     "language": "language=.cpp"
@@ -3964,8 +3964,8 @@
     "language": "language=.cpp"
   },
   "tests/processor_profile.cpp": {
-    "mtime": 1796746549.4801686,
-    "seen": 1796747306.4809926,
+    "mtime": 1796823617.8113809,
+    "seen": 1796824048.8066554,
     "ast_hash": "200e088fb0736d51137c633cf28379f2",
     "semantic_hash": ""
   },
@@ -7083,6 +7083,42 @@
     "mtime": 1796813774.075172,
     "seen": 1796814934.3446236,
     "ast_hash": "4eb2687f980062bfb5b7b91a10a70ee5",
+    "semantic_hash": ""
+  },
+  "tests/host-latency/host_test.lua": {
+    "mtime": 1796823898.5454407,
+    "seen": 1796824048.8063233,
+    "ast_hash": "93a6b82bd874ddbca003722855d50fce",
+    "semantic_hash": ""
+  },
+  "tests/host-latency/make_noise.py": {
+    "mtime": 1796824453.4356968,
+    "seen": 1796827318.0055394,
+    "ast_hash": "2e7f86ef6872b03780ecfbb36447c513",
+    "semantic_hash": ""
+  },
+  "tests/host-latency/run_all.sh": {
+    "mtime": 1796823964.6080654,
+    "seen": 1796824048.8063362,
+    "ast_hash": "cebd6c08618e63bee97feab5747eafea",
+    "semantic_hash": ""
+  },
+  "tests/host-latency/xcorr.py": {
+    "mtime": 1796824486.6327834,
+    "seen": 1796827318.0055556,
+    "ast_hash": "76bec1f911be71ef26da2c345df64625",
+    "semantic_hash": ""
+  },
+  "docs/oversampler-latency.md": {
+    "mtime": 1796823864.765027,
+    "seen": 1796824048.8111966,
+    "ast_hash": "c257fe0c2537b10f67d3c2989bf47bbe",
+    "semantic_hash": ""
+  },
+  "tests/host-latency/README.md": {
+    "mtime": 1796823866.4029956,
+    "seen": 1796824048.8112707,
+    "ast_hash": "49658a2f23ba24fe0e2fc1b077f98a66",
     "semantic_hash": ""
   }
 }
