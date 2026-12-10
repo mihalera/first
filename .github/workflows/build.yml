@@ -769,9 +769,13 @@ jobs:
   #      place the library's template-heavy SIMD headers meet this project's
   #      warning set, and the log is scanned by the same gate as every other
   #      build here.
-  #  The unit suite then runs with the same define and include root, so a DSP
-  #  header that reads J37_OVERSAMPLING_HIIR is compiled in the shape this job
-  #  exists to cover rather than in the default one only.
+  #  The unit suite then runs with the same define and include root, and
+  #  tests/unit/oversampler_backend_test.cpp is the test that reads both: it
+  #  includes Source/DSP/Oversampler.h, asserts the seam chose HIIR, builds the
+  #  real chain, checks the latency it reports and pushes a block through the
+  #  library's own kernels. The dsp-unit job above compiles the same file in the
+  #  default shape and asserts the seam chose JUCE, so the switch is covered from
+  #  both sides rather than from one.
   #
   #  -DJ37_FAST_CI_BUILD=ON because this is a compile check: the harnesses that
   #  read rendered audio do not run here, and LTO would only make the gate slower.
