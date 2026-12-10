@@ -1,0 +1,202 @@
+# Should HIIR become the default oversampling chain?
+
+## Short answer
+
+No. Keep JUCE as the default chain.
+
+The null test removes one reason to keep JUCE. It does not add a reason
+strong enough to change the default.
+
+The null test compares the two chains on the same programme at 2x, 4x
+and 8x. See [oversampler-null-test.md](oversampler-null-test.md).
+
+## What the numbers say
+
+- The broadband level difference is 0.00 dB at 2x, 4x and 8x.
+- No frequency band is more than 0.9 dB apart.
+- After the best delay, the sound that is left is about -19 dB.
+- The leftover is mostly a phase difference. It is not a tone change.
+
+So the two chains do not sound like a bright chain and a dull chain.
+
+## What the gain would be
+
+The filter cost is lower with HIIR:
+
+| Rate | JUCE filter time | HIIR filter time | Saving |
+| --- | --- | --- | --- |
+| 2x | 17.5 us | 6.1 us | 65 % |
+| 4x | 37.8 us | 17.1 us | 55 % |
+| 8x | 73.8 us | 40.4 us | 45 % |
+
+Those are filter times only. They are not block times.
+
+At 8x, the filters are about 2.4 % of one block with JUCE. With HIIR
+they are about 1.3 %. The saving is about 1.1 % of the block.
+
+The tape engine still owns about 98.7 % of the block. A 1 % saving
+does not justify a new default.
+
+## The cost of a flip
+
+A flip would change the sound that users already have.
+
+- The two chains are not sample-equal.
+- The leftover after delay is about -19 dB.
+- A saved session would sound a little different in a new build.
+
+That cost is small. It is still a real cost.
+
+## Decision rule
+
+Flip the default only when both parts are true:
+
+1. The sound difference is known and accepted.
+2. The gain is large enough to matter in a full block.
+
+Part 1 is now true. Part 2 is false.
+
+## What a flip would change
+
+The code change itself is small. The work around it is not.
+
+### 1. Make HIIR the build default
+
+File: `CMakeLists.txt`
+
+- Change the default value of `J37_OVERSAMPLER` from `JUCE` to `HIIR`.
+- Keep `JUCE` as a valid value, so `-DJ37_OVERSAMPLER=JUCE` still works.
+- Update the comment above the option. It now says JUCE is the default.
+- Update the status line for the JUCE case if the wording needs it.
+
+When this is done, `automatic` picks HIIR. No change is needed in
+`Source/DSP/Oversampler.h` for the choice itself.
+
+### 2. Keep the fallback safe
+
+File: `Source/DSP/Oversampler.h`
+
+`chooseBackend` already does the right thing:
+
+- If the build asks for HIIR and the library is present, it uses HIIR.
+- If the library is absent, it uses JUCE.
+
+That behaviour must stay. A tree without `ThirdParty/hiir` must still
+build and must still use JUCE.
+
+The stub `Chain` for a build without HIIR must also stay.
+
+### 3. Keep both chains tested
+
+Files:
+
+- `tests/unit/oversampler_backend_test.cpp`
+- `tests/unit/run.sh`
+- `.github/workflows/build.yml`
+
+Today the normal unit run checks the JUCE shape. The HIIR job checks
+the HIIR shape.
+
+After a flip, the normal run would check the HIIR shape. The JUCE
+shape would then need its own run, or it would stop being tested.
+
+The unit script defaults to JUCE when `J37_OVERSAMPLER` is not set.
+That default must match the new build default, or the script must
+ask for JUCE by name in the old-default job.
+
+The CI HIIR job would also need new words. It now says HIIR is not
+the default and no shipping build uses it. Both claims would be false.
+
+### 4. Check the reported delay
+
+Files:
+
+- `Source/PluginProcessor.cpp`
+- `docs/oversampler-latency.md`
+
+The host delay comes from `getLatencyInSamples()`, rounded to a whole
+number. No code change is needed there. The seam already reports the
+right number for each chain.
+
+The reported delay would change:
+
+| Rate | JUCE reported | HIIR reported |
+| --- | --- | --- |
+| 2x | 4 | 3 |
+| 4x | 6 | 4 |
+| 8x | 6 | 5 |
+
+A host test in REAPER already shows that each build lands on the
+session grid after host compensation. That test would need a fresh
+run, not a new code path.
+
+### 5. Update the documents
+
+Files:
+
+- `docs/library-candidates.md`
+- `docs/oversampler-null-test.md`
+- `docs/oversampler-latency.md`
+- `docs/signal-path.md`
+- `README.md`
+- `tests/README.md`
+- `Source/DSP/Oversampler.h` header comment
+- `Source/DSP/OptionalLibraries.h` HIIR comment
+- `CMakeLists.txt` HIIR comment
+
+The texts that say "the default is still JUCE" or "JUCE is the
+default" would all need new words.
+
+The HIIR row in `docs/library-candidates.md` would move from
+"implemented as a build option" to "the default chain".
+
+`README.md` says HIIR is used behind `J37_OVERSAMPLER` with default
+`JUCE`. That line would change too.
+
+### 6. Keep the licences right
+
+Files:
+
+- `THIRD_PARTY_NOTICES.md`
+- `tests/linkline/check_linkline.py`
+
+HIIR is already linked when the checkout has it. The link line does
+not change.
+
+The licence entry is already in place. WTFPL is permissive, so a
+default HIIR build adds no new licence duty.
+
+### 7. Say the sound changed
+
+A flip is a sound change, even a small one.
+
+The release note must say:
+
+- The default oversampling chain changed from JUCE to HIIR.
+- Old sessions will sound a little different at 2x, 4x and 8x.
+- The level is the same. The phase is not.
+- `-DJ37_OVERSAMPLER=JUCE` builds the old chain again.
+
+## What does not change
+
+- No plugin parameter changes.
+- No preset changes.
+- No state format changes.
+- `OversamplingBackend::juce` and `::hiir` stay for tests.
+- `tests/oversampler_null.cpp` stays. It still compares both chains.
+- `tests/processor_profile.cpp` stays. It still times both chains.
+
+## If the decision changes later
+
+If a later profile shows that the filters are a large share of a
+block, the flip becomes cheap. The steps above are the whole job.
+
+Until then, keep JUCE as the default. Keep HIIR as a build option.
+
+## Limits
+
+- One programme. A broadband chord is not all material.
+- 48 kHz only, stereo only.
+- Nothing was listened to. The numbers come from rendered samples.
+- The filter times come from one machine. The block share is the
+  part that matters, not the last digit.
