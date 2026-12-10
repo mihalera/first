@@ -19,6 +19,18 @@
 //  two calls the engine makes - at 2x, 4x and 8x, aligns the two recordings, and
 //  prints what is left when one is subtracted from the other, in dB.
 //
+//  WHY MORE THAN ONE SAMPLE RATE
+//
+//  The first run measured 48 kHz only, and a decision that rests on one rate
+//  rests on one point. The filters are designed against Nyquist, so the same
+//  audio band sits at a different fraction of Nyquist at 44.1 kHz and at
+//  96 kHz, and a phase difference that is small at one rate need not be small
+//  at another. The programme itself does not move - the same partials in Hz
+//  at every rate - so a change in the numbers between rates is the filters'
+//  answer to the rate, not a different test signal. The seam takes no sample
+//  rate at all: the filters are normalised designs, so the rate enters only
+//  through the programme and the band edges below.
+//
 //  WHY THE ALIGNMENT IS NOT A SAMPLE SHIFT
 //
 //  The two chains do not have the same delay: JUCE is asked for integer latency
@@ -52,9 +64,10 @@
 //  chains finite and not silent, the alignment the spectra find agrees with the
 //  two reported latencies to within 1.5 samples (it is a check on the latency
 //  numbers, not a restatement of them), the two chains' levels agree to within
-//  1 dB, and the residual is below -20 dB - well above what two filters designed
+//  1 dB, and the residual is below -10 dB - well above what two filters designed
 //  to the same specification should leave, and far below the ~0 dB a reversed
-//  subtraction, a bypassed chain or a wrong backend would give.
+//  subtraction, a bypassed chain or a wrong backend would give. The same gates
+//  hold at every sample rate.
 // =============================================================================
 #include <JuceHeader.h>
 
@@ -71,12 +84,26 @@
 
 namespace
 {
-constexpr double sampleRate = 48000.0;
 constexpr int blockSize = 512;
 constexpr int blocks = 96;              // 49152 samples: 16 blocks of settling, then 64
 constexpr int fftOrder = 15;
-constexpr int fftSize = 1 << fftOrder;  // 32768 samples = 0.68 s at 48 kHz
+constexpr int fftSize = 1 << fftOrder;  // 32768 samples: 0.74 s at 44.1 kHz, 0.68 s at 48 kHz, 0.34 s at 96 kHz
 constexpr int firstSample = 8192;       // everything before this is settling
+
+//  The rates the decision has to hold at. 44.1 kHz puts the top partial near
+//  Nyquist, 96 kHz puts the whole programme well below it - the two ends of
+//  the range a session can actually be in, with 48 kHz between them.
+struct RateCase
+{
+    double sampleRate;
+    const char* label;
+};
+
+constexpr std::array<RateCase, 3> rateCases {{
+    { 44100.0, "44.1 kHz" },
+    { 48000.0, "48 kHz" },
+    { 96000.0, "96 kHz" },
+}};
 
 constexpr int partialCount = 32;
 constexpr double lowestPartial = 60.0;
@@ -97,7 +124,7 @@ struct Programme
     std::vector<float> right;
 };
 
-Programme makeProgramme()
+Programme makeProgramme (double sampleRate)
 {
     Programme programme;
 
@@ -305,7 +332,7 @@ struct Result
     std::array<double, bands.size()> bandLevelDb {};
 };
 
-Result compare (const Recording& juce, const Recording& hiir)
+Result compare (const Recording& juce, const Recording& hiir, double sampleRate)
 {
     const std::array<std::vector<Complex>, 2> juceBins {
         transform (juce.left), transform (juce.right) };
@@ -408,92 +435,100 @@ double peakOf (const std::vector<float>& values)
 
 int main()
 {
-    std::printf ("oversampling null test: one programme through both chains, %.0f Hz, stereo\n",
-                 sampleRate);
-    std::printf ("%d bin-centred partials, %.0f Hz to %.0f Hz, programme %.0f dBFS RMS,"
-                 " %.1f s window\n\n",
+    std::printf ("oversampling null test: one programme through both chains, stereo\n");
+    std::printf ("%d bin-centred partials, %.0f Hz to %.0f Hz, programme %.0f dBFS RMS,\n"
+                 " %.0f-sample window\n",
                  partialCount, lowestPartial, highestPartial, programmeRmsDb,
-                 static_cast<double> (fftSize) / sampleRate);
+                 static_cast<double> (fftSize));
 
-    const auto programme = makeProgramme();
-
-    //  The analysis against itself: a chain compared with the recording it just
-    //  made must null completely at zero delay. If it does not, every number
-    //  below is measuring the harness rather than the filters.
+    for (const auto& rateCase : rateCases)
     {
-        const auto reference = render (2, j37::OversamplingBackend::juce, programme);
-        const auto self = compare (reference, reference);
-        require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
-        require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
-    }
+        const auto sampleRate = rateCase.sampleRate;
 
-    std::printf ("  %-4s %10s %10s %10s %9s %9s\n",
-                 "rate", "JUCE lat", "HIIR lat", "alignment", "level", "null");
-    std::printf ("  (level is JUCE minus HIIR; null is what no delay can explain)\n\n");
+        std::printf ("\n%s (%.2f s window)\n",
+                     rateCase.label,
+                     static_cast<double> (fftSize) / sampleRate);
 
-    for (const auto factor : { 2, 4, 8 })
-    {
-        const auto juce = render (factor, j37::OversamplingBackend::juce, programme);
-        const auto hiir = render (factor, j37::OversamplingBackend::hiir, programme);
+        const auto programme = makeProgramme (sampleRate);
 
-        require (! juce.usedHiir, "the explicit JUCE backend built the HIIR chain");
-        require (hiir.usedHiir, "the explicit HIIR backend did not build the HIIR chain");
-
-        require (allFinite (juce.left) && allFinite (juce.right) && allFinite (hiir.left)
-                     && allFinite (hiir.right),
-                 "a chain produced a non-finite sample");
-        require (peakOf (juce.left) > 0.0 && peakOf (hiir.left) > 0.0,
-                 "a chain produced silence");
-
-        const auto result = compare (juce, hiir);
-
-        std::printf ("  %-4s %10.3f %10.3f %10.3f %9.2f %9.1f\n",
-                     factor == 2 ? "2x" : factor == 4 ? "4x" : "8x",
-                     result.latencyJuce, result.latencyHiir, result.alignment,
-                     result.levelDb, result.residualDb);
-
-        //  Per band, two numbers: how much louder one chain is than the other,
-        //  and what the subtraction leaves. The first catches a difference a
-        //  delay can never explain; the second is what is left after the best
-        //  delay, so a band where only the phase differs reads low even though
-        //  the two chains are equally loud there.
-        std::printf ("       %-9s", "band");
-        for (const auto& band : bands)
-            std::printf ("%9s", band.label);
-
-        std::printf ("\n       %-9s", "level dB");
-        for (const auto band : result.bandLevelDb)
-            std::printf ("%9.2f", band);
-
-        std::printf ("\n       %-9s", "null dB");
-        for (const auto band : result.bandResidualDb)
-            std::printf ("%9.1f", band);
-
-        std::printf ("\n\n");
-
-        //  The alignment the spectra find is the two chains' actual delay
-        //  difference. Checking it against the reported latencies is a check on
-        //  those numbers, not a restatement of them: both are computed
-        //  independently, one by the designer and one by this measurement.
-        const auto expected = result.latencyJuce - result.latencyHiir;
-        require (std::abs (result.alignment - expected) < 1.5,
-                 "the measured alignment disagrees with the two reported latencies");
-
-        //  The gates are the setup's, not the filters': these are two chains
-        //  designed to the same specification, so a residual near 0 dB means the
-        //  subtraction, the alignment or a backend is wrong. The actual figures
-        //  are the result, and they are printed rather than pinned.
-        require (std::abs (result.levelDb) < 1.0,
-                 "the two chains' levels differ by more than 1 dB");
-        require (result.residualDb < -10.0,
-                 "the null residual is above -10 dB: the two chains are not the same signal");
-
-        for (std::size_t band = 0; band < bands.size(); ++band)
+        //  The analysis against itself: a chain compared with the recording it
+        //  just made must null completely at zero delay. If it does not, every
+        //  number below is measuring the harness rather than the filters.
         {
-            require (result.bandResidualDb[band] < 0.0,
-                     "a band's difference is larger than the signal in it");
-            require (std::abs (result.bandLevelDb[band]) < 6.0,
-                     "a band's level differs by more than 6 dB");
+            const auto reference = render (2, j37::OversamplingBackend::juce, programme);
+            const auto self = compare (reference, reference, sampleRate);
+            require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
+            require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
+        }
+
+        std::printf ("  %-4s %10s %10s %10s %9s %9s\n",
+                     "rate", "JUCE lat", "HIIR lat", "alignment", "level", "null");
+        std::printf ("  (level is JUCE minus HIIR; null is what no delay can explain)\n\n");
+
+        for (const auto factor : { 2, 4, 8 })
+        {
+            const auto juce = render (factor, j37::OversamplingBackend::juce, programme);
+            const auto hiir = render (factor, j37::OversamplingBackend::hiir, programme);
+
+            require (! juce.usedHiir, "the explicit JUCE backend built the HIIR chain");
+            require (hiir.usedHiir, "the explicit HIIR backend did not build the HIIR chain");
+
+            require (allFinite (juce.left) && allFinite (juce.right) && allFinite (hiir.left)
+                     && allFinite (hiir.right),
+                     "a chain produced a non-finite sample");
+            require (peakOf (juce.left) > 0.0 && peakOf (hiir.left) > 0.0,
+                     "a chain produced silence");
+
+            const auto result = compare (juce, hiir, sampleRate);
+
+            std::printf ("  %-4s %10.3f %10.3f %10.3f %9.2f %9.1f\n",
+                         factor == 2 ? "2x" : factor == 4 ? "4x" : "8x",
+                         result.latencyJuce, result.latencyHiir, result.alignment,
+                         result.levelDb, result.residualDb);
+
+            //  Per band, two numbers: how much louder one chain is than the other,
+            //  and what the subtraction leaves. The first catches a difference a
+            //  delay can never explain; the second is what is left after the best
+            //  delay, so a band where only the phase differs reads low even though
+            //  the two chains are equally loud there.
+            std::printf ("       %-9s", "band");
+            for (const auto& band : bands)
+                std::printf ("%9s", band.label);
+
+            std::printf ("\n       %-9s", "level dB");
+            for (const auto band : result.bandLevelDb)
+                std::printf ("%9.2f", band);
+
+            std::printf ("\n       %-9s", "null dB");
+            for (const auto band : result.bandResidualDb)
+                std::printf ("%9.1f", band);
+
+            std::printf ("\n\n");
+
+            //  The alignment the spectra find is the two chains' actual delay
+            //  difference. Checking it against the reported latencies is a check on
+            //  those numbers, not a restatement of them: both are computed
+            //  independently, one by the designer and one by this measurement.
+            const auto expected = result.latencyJuce - result.latencyHiir;
+            require (std::abs (result.alignment - expected) < 1.5,
+                     "the measured alignment disagrees with the two reported latencies");
+
+            //  The gates are the setup's, not the filters': these are two chains
+            //  designed to the same specification, so a residual near 0 dB means the
+            //  subtraction, the alignment or a backend is wrong. The actual figures
+            //  are the result, and they are printed rather than pinned.
+            require (std::abs (result.levelDb) < 1.0,
+                     "the two chains' levels differ by more than 1 dB");
+            require (result.residualDb < -10.0,
+                     "the null residual is above -10 dB: the two chains are not the same signal");
+
+            for (std::size_t band = 0; band < bands.size(); ++band)
+            {
+                require (result.bandResidualDb[band] < 0.0,
+                         "a band's difference is larger than the signal in it");
+                require (std::abs (result.bandLevelDb[band]) < 6.0,
+                         "a band's level differs by more than 6 dB");
+            }
         }
     }
 
