@@ -8,14 +8,18 @@ The null test removes one reason to keep JUCE. It does not add a reason
 strong enough to change the default.
 
 The null test compares the two chains on the same programme at 2x, 4x
-and 8x. See [oversampler-null-test.md](oversampler-null-test.md).
+and 8x, at 44.1 kHz, 48 kHz and 96 kHz.
+See [oversampler-null-test.md](oversampler-null-test.md).
 
 ## What the numbers say
 
-- The broadband level difference is 0.00 dB at 2x, 4x and 8x.
-- No frequency band is more than 0.9 dB apart.
+- The broadband level difference is 0.00 dB at 2x, 4x and 8x, at every rate.
+- No frequency band is more than 1.11 dB apart at any rate.
 - After the best delay, the sound that is left is about -19 dB.
 - The leftover is mostly a phase difference. It is not a tone change.
+- The same shape holds at 44.1 kHz and 96 kHz. The overall null stays between
+  -18.5 dB and -21.3 dB at every rate and factor. The 48 kHz result was not a
+  quirk of one rate.
 
 So the two chains do not sound like a bright chain and a dull chain.
 
@@ -196,7 +200,7 @@ Until then, keep JUCE as the default. Keep HIIR as a build option.
 ## Limits
 
 - One programme. A broadband chord is not all material.
-- 48 kHz only, stereo only.
+- Three rates (44.1 kHz, 48 kHz, 96 kHz), stereo only.
 - Nothing was listened to. The numbers come from rendered samples.
 - The filter times come from one machine. The block share is the
   part that matters, not the last digit.
