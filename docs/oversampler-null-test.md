@@ -16,26 +16,35 @@ cmake --build build-tests --target j37_oversampler_null
 
 ## Method
 
-1. One programme is rendered through `j37::Oversampler` twice - once with
+1. Three programmes are rendered through `j37::Oversampler` twice - once with
    `OversamplingBackend::juce`, once with `OversamplingBackend::hiir` - at 2x,
    4x and 8x, and at 44.1 kHz, 48 kHz and 96 kHz. It is the same seam and the
    same two calls the engine makes, so the only difference between the two
    recordings is the filter chain. The seam takes no sample rate: the filters
    are normalised designs, so the rate enters only through the programme.
-2. The programme is 32 partials from 60 Hz to 19 kHz with decaying amplitudes,
-   -18 dBFS RMS, stereo. The partials are the same frequencies in Hz at every
-   rate, so a change between rates is the filters' answer to the rate and not
-   a different test signal. Every partial sits on a bin of the analysis
-   transform at its own rate, so one 32768-sample window (0.74 s at 44.1 kHz,
-   0.68 s at 48 kHz, 0.34 s at 96 kHz) is exactly one period of it and no window
-   function is needed.
-3. The two chains do not have the same delay. JUCE is asked for integer latency
+2. A **steady chord**: 32 partials from 60 Hz to 19 kHz with decaying
+   amplitudes, -18 dBFS RMS, stereo. The partials are the same frequencies in
+   Hz at every rate, so a change between rates is the filters' answer to the
+   rate and not a different test signal. Every partial sits on a bin of the
+   analysis transform at its own rate, so one 32768-sample window (0.74 s at
+   44.1 kHz, 0.68 s at 48 kHz, 0.34 s at 96 kHz) is exactly one period of it
+   and no window function is needed. The chord takes three windows, all of
+   which give the same figures.
+3. **Drum hits** (kicks, snares, hats, a crash and a tom) and a **music
+   pattern** (bass, pad chords, a melody line and a beat): both made in code,
+   the same at every rate in seconds, so the test needs no sound file and
+   replays exactly. Each takes one analysis window, a plain slice with no
+   taper. The slice leaks energy between bins, but both recordings get the
+   same slice and the subtraction happens in the same transform, so the
+   leakage largely cancels; the band figures for these two programmes are
+   read as a check on the overall level and null, not as exact band shapes.
+4. The two chains do not have the same delay. JUCE is asked for integer latency
    and reports 4 / 6 / 6 samples; HIIR's design delay is fractional, 2.637 /
    3.941 / 4.722. A whole-sample shift would leave phase error that swamps the
    filters, so the alignment is the delay that maximises the cross-correlation of
    the two spectra, applied as a phase ramp - a delay of any fraction of a
    sample. The subtraction happens in the same transform.
-4. Two numbers per band: the **level** difference (JUCE minus HIIR, no delay
+5. Two numbers per band: the **level** difference (JUCE minus HIIR, no delay
    involved) and the **null** - what is left after the best delay, i.e. energy
    no delay can explain. A band where only the phase differs shows a low null
    and a level of about zero.
@@ -109,12 +118,48 @@ the same shape rather than the same last digit.
        null dB      -35.3    -21.3    -10.3     -5.0     -7.1
 ```
 
+### Drum hits and music pattern, 48 kHz
+
+```
+  programme: drum hits
+  window 1 2x        4.000      2.637      1.457      0.05     -16.2
+       band        20-200   200-1k    1k-4k   4k-10k  10k-20k
+       level dB      0.02    -0.22    -0.46    -0.05     0.00
+       null dB      -38.4    -11.5     -9.1    -15.1    -15.8
+
+  window 1 4x        6.000      3.941      1.591     -0.04     -13.0
+       band        20-200   200-1k    1k-4k   4k-10k  10k-20k
+       level dB      0.03    -0.43    -0.78    -0.07     0.01
+       null dB      -35.3     -8.7     -6.1     -9.1    -12.3
+
+  window 1 8x        6.000      4.722      1.218      0.02     -15.7
+       band        20-200   200-1k    1k-4k   4k-10k  10k-20k
+       level dB      0.04    -0.59    -0.97    -0.06     0.01
+       null dB      -34.4     -7.4     -5.7    -14.6    -14.9
+
+  programme: music pattern
+  window 1 2x        4.000      2.637      1.454      0.00     -23.0
+       band        20-200   200-1k    1k-4k   4k-10k  10k-20k
+       level dB      0.01     0.02    -0.09    -0.46    -0.08
+       null dB      -38.0    -30.4    -15.8     -8.8    -15.4
+
+  window 1 4x        6.000      3.941      1.607     -0.00     -19.7
+       band        20-200   200-1k    1k-4k   4k-10k  10k-20k
+       level dB      0.02     0.03    -0.19    -0.52    -0.06
+       null dB      -33.6    -25.8    -11.7     -6.5    -12.8
+
+  window 1 8x        6.000      4.722      1.220      0.00     -20.8
+       band        20-200   200-1k    1k-4k   4k-10k  10k-20k
+       level dB      0.02     0.03    -0.25    -0.48    -0.08
+       null dB      -32.8    -25.4    -11.4     -8.5    -15.0
+```
+
 Read it in two halves:
 
-- **The levels agree.** Broadband the two chains are within 0.00 dB of each
-  other at every rate, and no band is more than 1.11 dB apart - the worst is
-  4-10 kHz at 96 kHz and 8x. Neither chain is a brighter or duller version of
-  the other, at any of the three rates.
+- **The levels agree.** Broadband the two chains are within 0.05 dB of each
+  other on every programme at every rate, and no band is more than 2.11 dB
+  apart - the worst is 1k-4k on drum hits at 96 kHz and 8x. Neither chain is a
+  brighter or duller version of the other, on any programme.
 - **The phase does not.** After the best possible delay the residual is about
   -19 dB overall and rises with frequency, to -6 dB in 4-10 kHz. That is a group
   delay that follows a different curve in the two chains, not a level
@@ -125,8 +170,17 @@ small and it is in phase rather than in tone.** -19 dB of residual is audible in
 a deliberate A/B null test and inaudible as a change of tone; nobody would hear
 the switch on a mix as a change of brightness.
 
+The same shape in the drum hits and the music pattern means the chord result
+was not a quirk of one kind of material. The overall null is -12.6 dB to
+-16.3 dB on drum hits (the attacks put more energy in the bands where the
+chains differ most) and -18.2 dB to -23.8 dB on the music pattern, against
+-18.5 dB to -21.3 dB on the chord. Broadband the level difference stays
+within 0.05 dB on all three programmes. The reading below, and the decision
+in [oversampler-default-decision.md](oversampler-default-decision.md), do
+not change.
+
 The same shape at 44.1 kHz and 96 kHz means the 48 kHz result was not a quirk
-of one rate. At 96 kHz the top band is far from Nyquist and the worst null
+of one rate. The overall null stays between -18.5 dB and -21.3 dB across rates on the chord At 96 kHz the top band is far from Nyquist and the worst null
 moves to 4-10 kHz at 8x (-5.0 dB) with the low bands cleaner than at 48 kHz;
 at 44.1 kHz the numbers sit within about 1 dB of the 48 kHz ones. The overall
 null stays between -18.5 dB and -21.3 dB at every rate and factor, and the
@@ -136,8 +190,9 @@ the reading above, and nothing changes the decision in
 
 ## What the difference is not
 
-- It is not a level difference: the level columns are inside 1.11 dB everywhere,
-  at all three rates. Broadband they are 0.00 dB at every rate and factor.
+- It is not a level difference: the level columns are inside 2.11 dB everywhere,
+  on all three programmes at all three rates. Broadband they stay inside
+  0.05 dB at every rate, factor and programme.
 - It is not the integer-latency rounding. That only decides how far the two
   recordings sit apart, and the alignment removes it before the subtraction.
 - It is not a bug in one chain: both are the same filter family, both meet the
@@ -154,8 +209,9 @@ argue about the filters.
 
 ## Limits
 
-- One programme. A broadband chord is the right instrument for a filter
-  difference; it is not every programme.
+- Three made-up programmes (a steady chord, drum hits, a short music pattern).
+  They are not recorded music with a licence the project can carry, and none
+  of them passes a nonlinear stage between the oversamplers.
 - Three rates (44.1 kHz, 48 kHz, 96 kHz), stereo only. Other rates should give
   the same shape for the same reason these three do.
 - The alignment is one delay for the whole band, chosen by least squares. Where

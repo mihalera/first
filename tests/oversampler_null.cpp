@@ -31,6 +31,23 @@
 //  rate at all: the filters are normalised designs, so the rate enters only
 //  through the programme and the band edges below.
 //
+//  WHY MORE THAN ONE PROGRAMME
+//
+//  The chord is steady, and steady material can hide a fault that a short sound
+//  would show. So the same comparison also runs on two more programmes: drum
+//  hits (kicks, snares, hats, a crash and a tom, with fast attacks and decays)
+//  and a short music pattern (bass, pad chords, a melody line and a beat). All
+//  three are made here, in code, so the test needs no sound file and replays
+//  exactly. The chord keeps the old three analysis windows; drums and music
+//  take one each, placed after the settling samples.
+//
+//  The chord's windows hold whole periods of the signal, so they need no taper
+//  (the section below). Drums and music are not periodic in the window: their
+//  window is a plain slice, so energy leaks between bins. Both recordings get
+//  the same slice and the subtraction happens in the same transform, so the
+//  leakage largely cancels; what it can do is blur the band figures, which is
+//  why those programmes are read as a check on the overall level and null.
+//
 //  WHY THE ALIGNMENT IS NOT A SAMPLE SHIFT
 //
 //  The two chains do not have the same delay: JUCE is asked for integer latency
@@ -67,7 +84,7 @@
 //  1 dB, and the residual is below -10 dB - well above what two filters designed
 //  to the same specification should leave, and far below the ~0 dB a reversed
 //  subtraction, a bypassed chain or a wrong backend would give. The same gates
-//  hold at every sample rate.
+//  hold at every sample rate, for every programme and every window.
 // =============================================================================
 #include <JuceHeader.h>
 
@@ -124,7 +141,71 @@ struct Programme
     std::vector<float> right;
 };
 
-Programme makeProgramme (double sampleRate)
+struct AnalysisWindow
+{
+    std::size_t start = 0;
+    const char* label = "";
+};
+
+struct NamedProgramme
+{
+    const char* label = "";
+    Programme programme;
+    std::vector<AnalysisWindow> windows;
+};
+
+struct DeterministicRandom
+{
+    std::uint32_t state = 0x37a1b2c3u;
+
+    double next()
+    {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<double> (state >> 8) / static_cast<double> (1u << 24);
+    }
+};
+
+//  Scale to the programme RMS, then cap the peak. The chord never reaches the
+//  cap; a drum hit would otherwise need a peak well above full scale to hold
+//  the same RMS, which no real programme has.
+void scaleProgramme (Programme& programme)
+{
+    double energy = 0.0;
+
+    for (std::size_t i = 0; i < programme.left.size(); ++i)
+        energy += static_cast<double> (programme.left[i]) * programme.left[i]
+                + static_cast<double> (programme.right[i]) * programme.right[i];
+
+    const auto rms = std::sqrt (energy / static_cast<double> (2 * programme.left.size()));
+    const auto scale = std::pow (10.0, programmeRmsDb / 20.0) / rms;
+
+    double peak = 0.0;
+
+    for (auto& value : programme.left)
+    {
+        value = static_cast<float> (static_cast<double> (value) * scale);
+        peak = std::max (peak, std::abs (static_cast<double> (value)));
+    }
+
+    for (auto& value : programme.right)
+    {
+        value = static_cast<float> (static_cast<double> (value) * scale);
+        peak = std::max (peak, std::abs (static_cast<double> (value)));
+    }
+
+    if (peak > 0.98)
+    {
+        const auto duck = 0.98 / peak;
+
+        for (auto& value : programme.left)
+            value = static_cast<float> (static_cast<double> (value) * duck);
+
+        for (auto& value : programme.right)
+            value = static_cast<float> (static_cast<double> (value) * duck);
+    }
+}
+
+NamedProgramme makeChordProgramme (double sampleRate)
 {
     Programme programme;
 
@@ -132,12 +213,7 @@ Programme makeProgramme (double sampleRate)
     programme.left.assign (static_cast<std::size_t> (samples), 0.0f);
     programme.right.assign (static_cast<std::size_t> (samples), 0.0f);
 
-    std::uint32_t state = 0x37a1b2c3u;
-    const auto nextRandom = [&state]
-    {
-        state = state * 1664525u + 1013904223u;
-        return static_cast<double> (state >> 8) / static_cast<double> (1u << 24);
-    };
+    DeterministicRandom random;
 
     std::vector<double> frequency (partialCount);
     std::vector<double> amplitude (partialCount);
@@ -151,10 +227,8 @@ Programme makeProgramme (double sampleRate)
 
         frequency[static_cast<std::size_t> (i)] = bin * sampleRate / static_cast<double> (fftSize);
         amplitude[static_cast<std::size_t> (i)] = 1.0 / (1.0 + 0.35 * static_cast<double> (i));
-        phase[static_cast<std::size_t> (i)] = juce::MathConstants<double>::twoPi * nextRandom();
+        phase[static_cast<std::size_t> (i)] = juce::MathConstants<double>::twoPi * random.next();
     }
-
-    double energy = 0.0;
 
     for (int sample = 0; sample < samples; ++sample)
     {
@@ -172,19 +246,273 @@ Programme makeProgramme (double sampleRate)
 
         programme.left[static_cast<std::size_t> (sample)] = static_cast<float> (left);
         programme.right[static_cast<std::size_t> (sample)] = static_cast<float> (right);
-        energy += left * left + right * right;
     }
 
-    const auto rms = std::sqrt (energy / static_cast<double> (2 * samples));
-    const auto scale = std::pow (10.0, programmeRmsDb / 20.0) / rms;
+    scaleProgramme (programme);
 
-    for (auto& value : programme.left)
-        value = static_cast<float> (static_cast<double> (value) * scale);
+    NamedProgramme named;
+    named.label = "steady chord";
+    named.programme = std::move (programme);
+    named.windows = { { static_cast<std::size_t> (firstSample), "window 1" },
+                      { static_cast<std::size_t> (firstSample + 2048), "window 2" },
+                      { static_cast<std::size_t> (firstSample + 4096), "window 3" } };
+    return named;
+}
 
-    for (auto& value : programme.right)
-        value = static_cast<float> (static_cast<double> (value) * scale);
+std::vector<double> makeNoise (int samples, std::uint32_t seed)
+{
+    DeterministicRandom random;
+    random.state = seed;
 
-    return programme;
+    std::vector<double> noise (static_cast<std::size_t> (samples));
+    double previous = 0.0;
+
+    //  One-pole high-pass: what a snare or a hat has and a kick does not.
+    for (int i = 0; i < samples; ++i)
+    {
+        const auto white = random.next() * 2.0 - 1.0;
+        const auto index = static_cast<std::size_t> (i);
+        noise[index] = white - previous;
+        previous = previous + 0.65 * (white - previous);
+    }
+
+    return noise;
+}
+
+NamedProgramme makeDrumsProgramme (double sampleRate)
+{
+    const auto samples = blocks * blockSize;
+    const auto duration = static_cast<double> (samples) / sampleRate;
+
+    enum DrumKind { kick, snare, hat, crash, tom };
+
+    struct Hit
+    {
+        double startSeconds = 0.0;
+        double seconds = 0.0;
+        DrumKind kind = kick;
+        double velocity = 1.0;
+        double pan = 0.0;
+    };
+
+    std::vector<Hit> hits;
+    const std::array<double, 4> kickVelocities { 1.0, 0.85, 0.9, 0.75 };
+
+    for (int i = 0, at = 0; 0.04 + 0.24 * at < duration; ++at)
+        hits.push_back ({ 0.04 + 0.24 * at, 0.35, kick, kickVelocities[static_cast<std::size_t> (i++ % 4)], 0.0 });
+
+    for (int at = 0; 0.16 + 0.48 * at < duration; ++at)
+        hits.push_back ({ 0.16 + 0.48 * at, 0.25, snare, 0.9, 0.15 });
+
+    for (int at = 0; 0.03 + 0.12 * at < duration; ++at)
+    {
+        const auto open = (at % 8 == 7);
+        hits.push_back ({ 0.03 + 0.12 * at, open ? 0.18 : 0.035, hat,
+                          (at % 2 == 0 ? 0.55 : 0.7), (at % 2 == 0 ? -0.2 : 0.2) });
+    }
+
+    if (0.32 < duration)
+        hits.push_back ({ 0.32, 0.6, crash, 0.7, -0.1 });
+
+    if (0.42 < duration)
+        hits.push_back ({ 0.42, 0.3, tom, 0.9, 0.25 });
+
+    const auto noiseLeft = makeNoise (samples, 0x51ab3d9eu);
+    const auto noiseRight = makeNoise (samples, 0x9e3779b9u);
+
+    Programme programme;
+    programme.left.assign (static_cast<std::size_t> (samples), 0.0);
+    programme.right.assign (static_cast<std::size_t> (samples), 0.0);
+
+    std::vector<double> phase (hits.size(), 0.0);
+
+    for (int sample = 0; sample < samples; ++sample)
+    {
+        const auto t = static_cast<double> (sample) / sampleRate;
+        const auto index = static_cast<std::size_t> (sample);
+        double left = 0.0, right = 0.0;
+
+        for (std::size_t h = 0; h < hits.size(); ++h)
+        {
+            const auto& hit = hits[h];
+            const auto age = t - hit.startSeconds;
+
+            if (age < 0.0 || age > hit.seconds)
+                continue;
+
+            double body = 0.0;
+
+            switch (hit.kind)
+            {
+                case kick:
+                case tom:
+                {
+                    const auto top = hit.kind == kick ? 155.0 : 175.0;
+                    const auto floor = hit.kind == kick ? 45.0 : 85.0;
+                    const auto frequency = floor + (top - floor) * std::exp (-age * 30.0);
+                    phase[h] += juce::MathConstants<double>::twoPi * frequency / sampleRate;
+                    body = std::sin (phase[h]) * std::exp (-age * (hit.kind == kick ? 8.5 : 11.0));
+                    break;
+                }
+
+                case snare:
+                    body = std::sin (juce::MathConstants<double>::twoPi * 185.0 * age)
+                           * std::exp (-age * 30.0) * 0.35;
+                    break;
+
+                case hat:
+                case crash:
+                    break;
+            }
+
+            double noiseGain = 0.0;
+
+            if (hit.kind == crash)
+                noiseGain = std::exp (-age * 3.5);
+            else if (hit.kind == snare)
+                noiseGain = std::exp (-age * 20.0);
+            else if (hit.kind == hat)
+                noiseGain = std::exp (-age * (hit.seconds > 0.1 ? 55.0 : 170.0));
+            else
+                noiseGain = std::exp (-age * 350.0) * 0.4;
+
+            left  += hit.velocity * (body + noiseGain * noiseLeft[index]) * (1.0 - 0.3 * hit.pan);
+            right += hit.velocity * (body + noiseGain * noiseRight[index]) * (1.0 + 0.3 * hit.pan);
+        }
+
+        programme.left[index] = static_cast<float> (left);
+        programme.right[index] = static_cast<float> (right);
+    }
+
+    scaleProgramme (programme);
+
+    NamedProgramme named;
+    named.label = "drum hits";
+    named.programme = std::move (programme);
+    named.windows = { { static_cast<std::size_t> (firstSample), "window 1" } };
+    return named;
+}
+
+double midiFrequency (int midiNote)
+{
+    return 440.0 * std::pow (2.0, static_cast<double> (midiNote - 69) / 12.0);
+}
+
+NamedProgramme makeMusicProgramme (double sampleRate)
+{
+    const auto samples = blocks * blockSize;
+    const auto eighths = 32; // four bars of four beats, two eighth notes per beat
+    const auto samplesPerEighth = static_cast<double> (samples) / static_cast<double> (eighths);
+    const auto eighthSeconds = samplesPerEighth / sampleRate;
+
+    //  Am - F - C - G. Bass note first, then the three pad notes.
+    const std::array<std::array<int, 4>, 4> chords {{
+        { 45, 57, 60, 64 },
+        { 41, 53, 57, 60 },
+        { 48, 55, 60, 64 },
+        { 43, 55, 59, 62 },
+    }};
+
+    const std::array<int, eighths> melody {{
+        69, 72, 76, 74, 72, 69, 67, 69,
+        65, 69, 72, 74, 72, 69, 65, 67,
+        67, 72, 76, 74, 72, 74, 76, 79,
+        74, 71, 67, 69, 71, 74, 79, 76,
+    }};
+
+    const auto noiseLeft = makeNoise (samples, 0x27d4eb2fu);
+    const auto noiseRight = makeNoise (samples, 0x165667b1u);
+
+    Programme programme;
+    programme.left.assign (static_cast<std::size_t> (samples), 0.0);
+    programme.right.assign (static_cast<std::size_t> (samples), 0.0);
+
+    for (int sample = 0; sample < samples; ++sample)
+    {
+        const auto index = static_cast<std::size_t> (sample);
+        const auto eighth = std::min (eighths - 1,
+                                      static_cast<int> (static_cast<double> (sample) / samplesPerEighth));
+        const auto withinEighth = (static_cast<double> (sample) - eighth * samplesPerEighth) / samplesPerEighth;
+        const auto ageSeconds = withinEighth * eighthSeconds;
+        const auto bar = static_cast<std::size_t> (eighth / 8);
+        const auto stepInBar = eighth % 8;
+        const auto barFraction = (static_cast<double> (sample) - static_cast<double> (bar) * 8.0 * samplesPerEighth)
+                               / (8.0 * samplesPerEighth);
+        const auto padEnvelope = std::min (1.0, std::min (barFraction * 8.0, (1.0 - barFraction) * 8.0));
+        const auto t = static_cast<double> (sample) / sampleRate;
+        const auto& chord = chords[bar];
+
+        double left = 0.0, right = 0.0;
+
+        //  Bass, re-struck each eighth note.
+        const auto bassFrequency = midiFrequency (chord[0]);
+        const auto bass = (std::sin (juce::MathConstants<double>::twoPi * bassFrequency * t)
+                         + 0.4 * std::sin (juce::MathConstants<double>::twoPi * 2.0 * bassFrequency * t))
+                        * (0.25 + 0.75 * std::exp (-withinEighth * 2.5)) * 0.55;
+        left += bass;
+        right += bass;
+
+        //  Pad chords, one per bar, eased in and out.
+        for (std::size_t note = 1; note < chord.size(); ++note)
+        {
+            const auto frequency = midiFrequency (chord[note]);
+            const auto pan = static_cast<double> (note) - 2.0;
+            const auto tone = (std::sin (juce::MathConstants<double>::twoPi * frequency * t)
+                             + 0.2 * std::sin (juce::MathConstants<double>::twoPi * 2.0 * frequency * t))
+                            * padEnvelope * 0.22;
+            left += tone * (1.0 - 0.25 * pan);
+            right += tone * (1.0 + 0.25 * pan);
+        }
+
+        //  Melody: a plucked saw-ish line, higher harmonics fading first in kind.
+        const auto melodyFrequency = midiFrequency (melody[static_cast<std::size_t> (eighth)]);
+        double melodyTone = 0.0;
+
+        for (int harmonic = 1; harmonic <= 12; ++harmonic)
+        {
+            const auto frequency = harmonic * melodyFrequency;
+
+            if (frequency > 0.45 * sampleRate)
+                break;
+
+            melodyTone += std::sin (juce::MathConstants<double>::twoPi * frequency * t)
+                        / static_cast<double> (harmonic);
+        }
+
+        melodyTone *= std::exp (-withinEighth * 1.8) * 0.5;
+        left += melodyTone * 0.85;
+        right += melodyTone * 1.0;
+
+        //  The beat: kick on beats 1 and 3, snare noise on 2 and 4, hats throughout.
+        if (stepInBar == 0 || stepInBar == 4)
+        {
+            const auto kick = std::sin (juce::MathConstants<double>::twoPi
+                                        * (50.0 + 90.0 * std::exp (-ageSeconds * 30.0)) * ageSeconds)
+                            * std::exp (-ageSeconds * 22.0) * 0.8;
+            left += kick;
+            right += kick;
+        }
+
+        if (stepInBar == 2 || stepInBar == 6)
+        {
+            left += noiseLeft[index] * std::exp (-ageSeconds * 40.0) * 0.4;
+            right += noiseRight[index] * std::exp (-ageSeconds * 40.0) * 0.4;
+        }
+
+        left += noiseLeft[index] * std::exp (-ageSeconds * 220.0) * 0.16;
+        right += noiseRight[index] * std::exp (-ageSeconds * 220.0) * 0.16;
+
+        programme.left[index] = static_cast<float> (left);
+        programme.right[index] = static_cast<float> (right);
+    }
+
+    scaleProgramme (programme);
+
+    NamedProgramme named;
+    named.label = "music pattern";
+    named.programme = std::move (programme);
+    named.windows = { { static_cast<std::size_t> (firstSample), "window 1" } };
+    return named;
 }
 
 // ------------------------------------------------------------------------------
@@ -237,13 +565,13 @@ Recording render (int factor, j37::OversamplingBackend backend, const Programme&
 // ------------------------------------------------------------------------------
 //  The comparison.
 // ------------------------------------------------------------------------------
-std::vector<Complex> transform (const std::vector<float>& signal)
+std::vector<Complex> transform (const std::vector<float>& signal, std::size_t windowStart)
 {
     std::vector<Complex> input (fftSize);
     std::vector<Complex> output (fftSize);
 
     for (int i = 0; i < fftSize; ++i)
-        input[static_cast<std::size_t> (i)] = Complex (signal[static_cast<std::size_t> (firstSample + i)], 0.0f);
+        input[static_cast<std::size_t> (i)] = Complex (signal[windowStart + static_cast<std::size_t> (i)], 0.0f);
 
     juce::dsp::FFT fft (fftOrder);
     fft.perform (input.data(), output.data(), false);
@@ -332,12 +660,12 @@ struct Result
     std::array<double, bands.size()> bandLevelDb {};
 };
 
-Result compare (const Recording& juce, const Recording& hiir, double sampleRate)
+Result compare (const Recording& juce, const Recording& hiir, double sampleRate, std::size_t windowStart)
 {
     const std::array<std::vector<Complex>, 2> juceBins {
-        transform (juce.left), transform (juce.right) };
+        transform (juce.left, windowStart), transform (juce.right, windowStart) };
     const std::array<std::vector<Complex>, 2> hiirBins {
-        transform (hiir.left), transform (hiir.right) };
+        transform (hiir.left, windowStart), transform (hiir.right, windowStart) };
 
     Result result;
     result.latencyJuce = juce.latency;
@@ -435,9 +763,9 @@ double peakOf (const std::vector<float>& values)
 
 int main()
 {
-    std::printf ("oversampling null test: one programme through both chains, stereo\n");
+    std::printf ("oversampling null test: three programmes through both chains, stereo\n");
     std::printf ("%d bin-centred partials, %.0f Hz to %.0f Hz, programme %.0f dBFS RMS,\n"
-                 " %.0f-sample window\n",
+                 " %.0f-sample windows\n\n",
                  partialCount, lowestPartial, highestPartial, programmeRmsDb,
                  static_cast<double> (fftSize));
 
@@ -449,85 +777,96 @@ int main()
                      rateCase.label,
                      static_cast<double> (fftSize) / sampleRate);
 
-        const auto programme = makeProgramme (sampleRate);
+        const std::array<NamedProgramme, 3> programmes {
+            makeChordProgramme (sampleRate),
+            makeDrumsProgramme (sampleRate),
+            makeMusicProgramme (sampleRate),
+        };
 
-        //  The analysis against itself: a chain compared with the recording it
-        //  just made must null completely at zero delay. If it does not, every
-        //  number below is measuring the harness rather than the filters.
+        for (const auto& named : programmes)
         {
-            const auto reference = render (2, j37::OversamplingBackend::juce, programme);
-            const auto self = compare (reference, reference, sampleRate);
-            require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
-            require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
-        }
+            std::printf ("\n  programme: %s\n\n", named.label);
 
-        std::printf ("  %-4s %10s %10s %10s %9s %9s\n",
-                     "rate", "JUCE lat", "HIIR lat", "alignment", "level", "null");
-        std::printf ("  (level is JUCE minus HIIR; null is what no delay can explain)\n\n");
-
-        for (const auto factor : { 2, 4, 8 })
-        {
-            const auto juce = render (factor, j37::OversamplingBackend::juce, programme);
-            const auto hiir = render (factor, j37::OversamplingBackend::hiir, programme);
-
-            require (! juce.usedHiir, "the explicit JUCE backend built the HIIR chain");
-            require (hiir.usedHiir, "the explicit HIIR backend did not build the HIIR chain");
-
-            require (allFinite (juce.left) && allFinite (juce.right) && allFinite (hiir.left)
-                     && allFinite (hiir.right),
-                     "a chain produced a non-finite sample");
-            require (peakOf (juce.left) > 0.0 && peakOf (hiir.left) > 0.0,
-                     "a chain produced silence");
-
-            const auto result = compare (juce, hiir, sampleRate);
-
-            std::printf ("  %-4s %10.3f %10.3f %10.3f %9.2f %9.1f\n",
-                         factor == 2 ? "2x" : factor == 4 ? "4x" : "8x",
-                         result.latencyJuce, result.latencyHiir, result.alignment,
-                         result.levelDb, result.residualDb);
-
-            //  Per band, two numbers: how much louder one chain is than the other,
-            //  and what the subtraction leaves. The first catches a difference a
-            //  delay can never explain; the second is what is left after the best
-            //  delay, so a band where only the phase differs reads low even though
-            //  the two chains are equally loud there.
-            std::printf ("       %-9s", "band");
-            for (const auto& band : bands)
-                std::printf ("%9s", band.label);
-
-            std::printf ("\n       %-9s", "level dB");
-            for (const auto band : result.bandLevelDb)
-                std::printf ("%9.2f", band);
-
-            std::printf ("\n       %-9s", "null dB");
-            for (const auto band : result.bandResidualDb)
-                std::printf ("%9.1f", band);
-
-            std::printf ("\n\n");
-
-            //  The alignment the spectra find is the two chains' actual delay
-            //  difference. Checking it against the reported latencies is a check on
-            //  those numbers, not a restatement of them: both are computed
-            //  independently, one by the designer and one by this measurement.
-            const auto expected = result.latencyJuce - result.latencyHiir;
-            require (std::abs (result.alignment - expected) < 1.5,
-                     "the measured alignment disagrees with the two reported latencies");
-
-            //  The gates are the setup's, not the filters': these are two chains
-            //  designed to the same specification, so a residual near 0 dB means the
-            //  subtraction, the alignment or a backend is wrong. The actual figures
-            //  are the result, and they are printed rather than pinned.
-            require (std::abs (result.levelDb) < 1.0,
-                     "the two chains' levels differ by more than 1 dB");
-            require (result.residualDb < -10.0,
-                     "the null residual is above -10 dB: the two chains are not the same signal");
-
-            for (std::size_t band = 0; band < bands.size(); ++band)
+            for (const auto factor : { 2, 4, 8 })
             {
-                require (result.bandResidualDb[band] < 0.0,
-                         "a band's difference is larger than the signal in it");
-                require (std::abs (result.bandLevelDb[band]) < 6.0,
-                         "a band's level differs by more than 6 dB");
+                const auto juce = render (factor, j37::OversamplingBackend::juce, named.programme);
+                const auto hiir = render (factor, j37::OversamplingBackend::hiir, named.programme);
+
+                require (! juce.usedHiir, "the explicit JUCE backend built the HIIR chain");
+                require (hiir.usedHiir, "the explicit HIIR backend did not build the HIIR chain");
+
+                require (allFinite (juce.left) && allFinite (juce.right) && allFinite (hiir.left)
+                         && allFinite (hiir.right),
+                         "a chain produced a non-finite sample");
+                require (peakOf (juce.left) > 0.0 && peakOf (hiir.left) > 0.0,
+                         "a chain produced silence");
+
+                for (const auto& window : named.windows)
+                {
+                    //  The analysis against itself: a chain compared with the
+                    //  recording it just made must null completely at zero delay.
+                    //  If it does not, every number below is measuring the
+                    //  harness rather than the filters.
+                    {
+                        const auto self = compare (juce, juce, sampleRate, window.start);
+                        require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
+                        require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
+                    }
+
+                    const auto result = compare (juce, hiir, sampleRate, window.start);
+
+                    std::printf ("  %-8s %-4s %10.3f %10.3f %10.3f %9.2f %9.1f\n",
+                                 window.label, factor == 2 ? "2x" : factor == 4 ? "4x" : "8x",
+                                 result.latencyJuce, result.latencyHiir, result.alignment,
+                                 result.levelDb, result.residualDb);
+
+                    //  Per band, two numbers: how much louder one chain is than the
+                    //  other, and what the subtraction leaves. The first catches a
+                    //  difference a delay can never explain; the second is what is
+                    //  left after the best delay, so a band where only the phase
+                    //  differs reads low even though the two chains are equally
+                    //  loud there.
+                    std::printf ("       %-9s", "band");
+                    for (const auto& band : bands)
+                        std::printf ("%9s", band.label);
+
+                    std::printf ("\n       %-9s", "level dB");
+                    for (const auto band : result.bandLevelDb)
+                        std::printf ("%9.2f", band);
+
+                    std::printf ("\n       %-9s", "null dB");
+                    for (const auto band : result.bandResidualDb)
+                        std::printf ("%9.1f", band);
+
+                    std::printf ("\n\n");
+
+                    //  The alignment the spectra find is the two chains' actual
+                    //  delay difference. Checking it against the reported
+                    //  latencies is a check on those numbers, not a restatement
+                    //  of them: both are computed independently, one by the
+                    //  designer and one by this measurement.
+                    const auto expected = result.latencyJuce - result.latencyHiir;
+                    require (std::abs (result.alignment - expected) < 1.5,
+                             "the measured alignment disagrees with the two reported latencies");
+
+                    //  The gates are the setup's, not the filters': these are two
+                    //  chains designed to the same specification, so a residual
+                    //  near 0 dB means the subtraction, the alignment or a
+                    //  backend is wrong. The actual figures are the result, and
+                    //  they are printed rather than pinned.
+                    require (std::abs (result.levelDb) < 1.0,
+                             "the two chains' levels differ by more than 1 dB");
+                    require (result.residualDb < -10.0,
+                             "the null residual is above -10 dB: the two chains are not the same signal");
+
+                    for (std::size_t band = 0; band < bands.size(); ++band)
+                    {
+                        require (result.bandResidualDb[band] < 0.0,
+                                 "a band's difference is larger than the signal in it");
+                        require (std::abs (result.bandLevelDb[band]) < 6.0,
+                                 "a band's level differs by more than 6 dB");
+                    }
+                }
             }
         }
     }
