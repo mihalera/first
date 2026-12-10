@@ -741,6 +741,22 @@ jobs:
           bash tests/layout/render.sh 2>&1 | tee "$RUNNER_TEMP/header-render.log"
           python3 tests/lib/check_compiler_warnings.py "$RUNNER_TEMP/header-render.log"
 
+      #  The null test between the two oversampling chains. This job already
+      #  builds `first`, which is what the target links, so the extra cost is one
+      #  translation unit and a link. It renders one programme through the
+      #  shipping seam with each backend at 2x, 4x and 8x, aligns the two
+      #  recordings on their spectra and prints the residual in dB - the measured
+      #  audio difference behind any decision to change the default chain. The
+      #  binary gates the setup (a backend that did not apply, a chain that went
+      #  silent, a subtraction that does not null), not the levels themselves.
+      - name: Build and run the oversampler null test
+        run: |
+          set -o pipefail
+          cmake --build build-tests --target j37_oversampler_null --parallel 2 2>&1 \
+            | tee "$RUNNER_TEMP/oversampler-null-build.log"
+          python3 tests/lib/check_compiler_warnings.py "$RUNNER_TEMP/oversampler-null-build.log"
+          ./build-tests/bin/j37_oversampler_null
+
       #  The job's last step, so the numbers cover everything it compiled, and
       #  the counters were zeroed before the build: these are this job's own.
       - name: Report the compiler cache position
