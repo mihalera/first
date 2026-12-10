@@ -92,10 +92,20 @@ echo "catch2: ${CATCH2_SRC}"
 
 # J37_OVERSAMPLER=HIIR compiles the suite in the shape a HIIR build has, the
 # same switch the CMake configure takes: the define the plugin's target carries,
-# and the include root the library's headers are found by. The checkout is
-# tested FIRST, because OptionalLibraries.h answers "absent" on a tree without
-# it - the plugin would then quietly run the JUCE chain, and a suite that
-# reported green would have tested the other configuration.
+# and the include root the library's headers are found by.
+# tests/unit/oversampler_backend_test.cpp is the test that reads both - it
+# includes Source/DSP/Oversampler.h, so the define changes what is compiled
+# rather than only what is written in the command line.
+#
+# The checkout is tested FIRST, because OptionalLibraries.h answers "absent" on
+# a tree without it - the plugin would then quietly run the JUCE chain, and a
+# suite that reported green would have tested the other configuration.
+#
+# J37_DSP_HARNESS is what keeps the third-party include root this needs from
+# turning the OTHER probes on: ThirdParty/ also holds RTNeural, and
+# OptionalLibraries.h would then include its JSON dependency, which this
+# compiler invocation has no path for. The unit suite is a harness - no chowdsp,
+# no RTNeural, no queue - and HIIR is the one library it opts into here.
 oversampler_flags=()
 if [ "${J37_OVERSAMPLER:-JUCE}" = "HIIR" ]; then
     if [ ! -f "${REPO}/ThirdParty/hiir/Upsampler2xSse.h" ]; then
@@ -105,7 +115,8 @@ if [ "${J37_OVERSAMPLER:-JUCE}" = "HIIR" ]; then
         exit 1
     fi
 
-    oversampler_flags=(-DJ37_OVERSAMPLING_HIIR=1 -I "$(j37_path thirdparty)")
+    oversampler_flags=(-DJ37_OVERSAMPLING_HIIR=1 -DJ37_DSP_HARNESS=1
+                       -I "$(j37_path thirdparty)")
     echo "oversampler: HIIR"
 fi
 
