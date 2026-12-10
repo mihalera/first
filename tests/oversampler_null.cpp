@@ -279,27 +279,27 @@ std::vector<double> makeNoise (int samples, std::uint32_t seed)
     return noise;
 }
 
-NamedProgramme makeDrumsProgramme (double sampleRate)
+enum DrumKind { kick, snare, hat, crash, tom };
+
+struct DrumHit
 {
-    const auto samples = blocks * blockSize;
-    const auto duration = static_cast<double> (samples) / sampleRate;
+    double startSeconds = 0.0;
+    double seconds = 0.0;
+    DrumKind kind = kick;
+    double velocity = 1.0;
+    double pan = 0.0;
+};
 
-    enum DrumKind { kick, snare, hat, crash, tom };
-
-    struct Hit
-    {
-        double startSeconds = 0.0;
-        double seconds = 0.0;
-        DrumKind kind = kick;
-        double velocity = 1.0;
-        double pan = 0.0;
-    };
-
-    std::vector<Hit> hits;
+std::vector<DrumHit> makeDrumPattern (double duration)
+{
+    std::vector<DrumHit> hits;
     const std::array<double, 4> kickVelocities { 1.0, 0.85, 0.9, 0.75 };
 
-    for (int i = 0, at = 0; 0.04 + 0.24 * at < duration; ++at)
-        hits.push_back ({ 0.04 + 0.24 * at, 0.35, kick, kickVelocities[static_cast<std::size_t> (i++ % 4)], 0.0 });
+    int kickIndex = 0;
+
+    for (int at = 0; 0.04 + 0.24 * at < duration; ++at)
+        hits.push_back ({ 0.04 + 0.24 * at, 0.35, kick,
+                          kickVelocities[static_cast<std::size_t> (kickIndex++ % 4)], 0.0 });
 
     for (int at = 0; 0.16 + 0.48 * at < duration; ++at)
         hits.push_back ({ 0.16 + 0.48 * at, 0.25, snare, 0.9, 0.15 });
@@ -316,6 +316,48 @@ NamedProgramme makeDrumsProgramme (double sampleRate)
 
     if (0.42 < duration)
         hits.push_back ({ 0.42, 0.3, tom, 0.9, 0.25 });
+
+    return hits;
+}
+
+double drumHitBody (const DrumHit& hit, double age, double& phaseAdvance, double sampleRate)
+{
+    if (hit.kind == kick || hit.kind == tom)
+    {
+        const auto top = hit.kind == kick ? 155.0 : 175.0;
+        const auto floor = hit.kind == kick ? 45.0 : 85.0;
+        const auto frequency = floor + (top - floor) * std::exp (-age * 30.0);
+        phaseAdvance += juce::MathConstants<double>::twoPi * frequency / sampleRate;
+        return std::sin (phaseAdvance) * std::exp (-age * (hit.kind == kick ? 8.5 : 11.0));
+    }
+
+    if (hit.kind == snare)
+        return std::sin (juce::MathConstants<double>::twoPi * 185.0 * age)
+             * std::exp (-age * 30.0) * 0.35;
+
+    return 0.0;
+}
+
+double drumNoiseDecay (const DrumHit& hit, double age)
+{
+    if (hit.kind == crash)
+        return std::exp (-age * 3.5);
+
+    if (hit.kind == snare)
+        return std::exp (-age * 20.0);
+
+    if (hit.kind == hat)
+        return std::exp (-age * (hit.seconds > 0.1 ? 55.0 : 170.0));
+
+    return std::exp (-age * 350.0) * 0.4;
+}
+
+NamedProgramme makeDrumsProgramme (double sampleRate)
+{
+    const auto samples = blocks * blockSize;
+    const auto duration = static_cast<double> (samples) / sampleRate;
+
+    const auto hits = makeDrumPattern (duration);
 
     const auto noiseLeft = makeNoise (samples, 0x51ab3d9eu);
     const auto noiseRight = makeNoise (samples, 0x9e3779b9u);
@@ -340,41 +382,8 @@ NamedProgramme makeDrumsProgramme (double sampleRate)
             if (age < 0.0 || age > hit.seconds)
                 continue;
 
-            double body = 0.0;
-
-            switch (hit.kind)
-            {
-                case kick:
-                case tom:
-                {
-                    const auto top = hit.kind == kick ? 155.0 : 175.0;
-                    const auto floor = hit.kind == kick ? 45.0 : 85.0;
-                    const auto frequency = floor + (top - floor) * std::exp (-age * 30.0);
-                    phase[h] += juce::MathConstants<double>::twoPi * frequency / sampleRate;
-                    body = std::sin (phase[h]) * std::exp (-age * (hit.kind == kick ? 8.5 : 11.0));
-                    break;
-                }
-
-                case snare:
-                    body = std::sin (juce::MathConstants<double>::twoPi * 185.0 * age)
-                           * std::exp (-age * 30.0) * 0.35;
-                    break;
-
-                case hat:
-                case crash:
-                    break;
-            }
-
-            double noiseGain = 0.0;
-
-            if (hit.kind == crash)
-                noiseGain = std::exp (-age * 3.5);
-            else if (hit.kind == snare)
-                noiseGain = std::exp (-age * 20.0);
-            else if (hit.kind == hat)
-                noiseGain = std::exp (-age * (hit.seconds > 0.1 ? 55.0 : 170.0));
-            else
-                noiseGain = std::exp (-age * 350.0) * 0.4;
+            const auto body = drumHitBody (hit, age, phase[h], sampleRate);
+            const auto noiseGain = drumNoiseDecay (hit, age);
 
             left  += hit.velocity * (body + noiseGain * noiseLeft[index]) * (1.0 - 0.3 * hit.pan);
             right += hit.velocity * (body + noiseGain * noiseRight[index]) * (1.0 + 0.3 * hit.pan);
@@ -759,6 +768,68 @@ double peakOf (const std::vector<float>& values)
 
     return peak;
 }
+
+void checkSelfNull (const Recording& recording, double sampleRate, std::size_t windowStart)
+{
+    const auto self = compare (recording, recording, sampleRate, windowStart);
+    require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
+    require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
+}
+
+void printResult (const Result& result, const char* windowLabel, int factor)
+{
+    std::printf ("  %-8s %-4s %10.3f %10.3f %10.3f %9.2f %9.1f\n",
+                 windowLabel, factor == 2 ? "2x" : factor == 4 ? "4x" : "8x",
+                 result.latencyJuce, result.latencyHiir, result.alignment,
+                 result.levelDb, result.residualDb);
+
+    //  Per band, two numbers: how much louder one chain is than the other,
+    //  and what the subtraction leaves. The first catches a difference a
+    //  delay can never explain; the second is what is left after the best
+    //  delay, so a band where only the phase differs reads low even though
+    //  the two chains are equally loud there.
+    std::printf ("       %-9s", "band");
+    for (const auto& band : bands)
+        std::printf ("%9s", band.label);
+
+    std::printf ("\n       %-9s", "level dB");
+    for (const auto band : result.bandLevelDb)
+        std::printf ("%9.2f", band);
+
+    std::printf ("\n       %-9s", "null dB");
+    for (const auto band : result.bandResidualDb)
+        std::printf ("%9.1f", band);
+
+    std::printf ("\n\n");
+}
+
+void checkChainGates (const Result& result)
+{
+    //  The alignment the spectra find is the two chains' actual delay
+    //  difference. Checking it against the reported latencies is a check on
+    //  those numbers, not a restatement of them: both are computed
+    //  independently, one by the designer and one by this measurement.
+    const auto expected = result.latencyJuce - result.latencyHiir;
+    require (std::abs (result.alignment - expected) < 1.5,
+             "the measured alignment disagrees with the two reported latencies");
+
+    //  The gates are the setup's, not the filters': these are two chains
+    //  designed to the same specification, so a residual near 0 dB means the
+    //  subtraction, the alignment or a backend is wrong. The actual figures
+    //  are the result, and they are printed rather than pinned.
+    require (std::abs (result.levelDb) < 1.0,
+             "the two chains' levels differ by more than 1 dB");
+    require (result.residualDb < -10.0,
+             "the null residual is above -10 dB: the two chains are not the same signal");
+
+    for (std::size_t band = 0; band < bands.size(); ++band)
+    {
+        require (result.bandResidualDb[band] < 0.0,
+                 "a band's difference is larger than the signal in it");
+        require (std::abs (result.bandLevelDb[band]) < 6.0,
+                 "a band's level differs by more than 6 dB");
+    }
+}
 } // namespace
 
 int main()
@@ -807,65 +878,11 @@ int main()
                     //  recording it just made must null completely at zero delay.
                     //  If it does not, every number below is measuring the
                     //  harness rather than the filters.
-                    {
-                        const auto self = compare (juce, juce, sampleRate, window.start);
-                        require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
-                        require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
-                    }
+                    checkSelfNull (juce, sampleRate, window.start);
 
                     const auto result = compare (juce, hiir, sampleRate, window.start);
-
-                    std::printf ("  %-8s %-4s %10.3f %10.3f %10.3f %9.2f %9.1f\n",
-                                 window.label, factor == 2 ? "2x" : factor == 4 ? "4x" : "8x",
-                                 result.latencyJuce, result.latencyHiir, result.alignment,
-                                 result.levelDb, result.residualDb);
-
-                    //  Per band, two numbers: how much louder one chain is than the
-                    //  other, and what the subtraction leaves. The first catches a
-                    //  difference a delay can never explain; the second is what is
-                    //  left after the best delay, so a band where only the phase
-                    //  differs reads low even though the two chains are equally
-                    //  loud there.
-                    std::printf ("       %-9s", "band");
-                    for (const auto& band : bands)
-                        std::printf ("%9s", band.label);
-
-                    std::printf ("\n       %-9s", "level dB");
-                    for (const auto band : result.bandLevelDb)
-                        std::printf ("%9.2f", band);
-
-                    std::printf ("\n       %-9s", "null dB");
-                    for (const auto band : result.bandResidualDb)
-                        std::printf ("%9.1f", band);
-
-                    std::printf ("\n\n");
-
-                    //  The alignment the spectra find is the two chains' actual
-                    //  delay difference. Checking it against the reported
-                    //  latencies is a check on those numbers, not a restatement
-                    //  of them: both are computed independently, one by the
-                    //  designer and one by this measurement.
-                    const auto expected = result.latencyJuce - result.latencyHiir;
-                    require (std::abs (result.alignment - expected) < 1.5,
-                             "the measured alignment disagrees with the two reported latencies");
-
-                    //  The gates are the setup's, not the filters': these are two
-                    //  chains designed to the same specification, so a residual
-                    //  near 0 dB means the subtraction, the alignment or a
-                    //  backend is wrong. The actual figures are the result, and
-                    //  they are printed rather than pinned.
-                    require (std::abs (result.levelDb) < 1.0,
-                             "the two chains' levels differ by more than 1 dB");
-                    require (result.residualDb < -10.0,
-                             "the null residual is above -10 dB: the two chains are not the same signal");
-
-                    for (std::size_t band = 0; band < bands.size(); ++band)
-                    {
-                        require (result.bandResidualDb[band] < 0.0,
-                                 "a band's difference is larger than the signal in it");
-                        require (std::abs (result.bandLevelDb[band]) < 6.0,
-                                 "a band's level differs by more than 6 dB");
-                    }
+                    printResult (result, window.label, factor);
+                    checkChainGates (result);
                 }
             }
         }
