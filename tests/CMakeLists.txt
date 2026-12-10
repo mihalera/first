@@ -125,6 +125,14 @@ add_test(NAME parameter_audio COMMAND j37_parameter_audio_tests)
 #  about the runner than about the plugin. See docs/library-candidates.md.
 j37_add_harness_target(j37_process_block_profile processor_profile.cpp)
 
+#  The null test between the two oversampling chains: the same programme through
+#  j37::Oversampler with each backend at 2x, 4x and 8x, aligned on their spectra,
+#  with the residual printed per band. Like the profile above it prints numbers
+#  and is not registered with add_test - but unlike a timing it is deterministic,
+#  so the binary does gate the things a broken setup would break.
+#  See docs/oversampler-null-test.md.
+j37_add_harness_target(j37_oversampler_null oversampler_null.cpp)
+
 #  The header render harness: the real editor painted into a juce::Image at real
 #  window widths, so the state badge's claims - no plate behind the words, no
 #  clipped glyph, no lamp on the first letter, no second row shared with LEVELS -
