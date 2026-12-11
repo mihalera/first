@@ -89,6 +89,7 @@
 #include <JuceHeader.h>
 
 #include "DSP/Oversampler.h"
+#include "oversampler_null_baseline.h"
 
 #include <algorithm>
 #include <array>
@@ -96,6 +97,7 @@
 #include <complex>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <vector>
 
@@ -107,19 +109,24 @@ constexpr int fftOrder = 15;
 constexpr int fftSize = 1 << fftOrder;  // 32768 samples: 0.74 s at 44.1 kHz, 0.68 s at 48 kHz, 0.34 s at 96 kHz
 constexpr int firstSample = 8192;       // everything before this is settling
 
-//  The rates the decision has to hold at. 44.1 kHz puts the top partial near
-//  Nyquist, 96 kHz puts the whole programme well below it - the two ends of
-//  the range a session can actually be in, with 48 kHz between them.
+//  The rates the decision has to hold at: the whole family a session can be in,
+//  not one point of it. 44.1 kHz puts the top partial near Nyquist, 192 kHz puts
+//  the whole programme far below it, and 88.2 and 96 kHz sit between them. The
+//  192 kHz row is the one the engine actually runs fastest (8x of it is a
+//  1.536 MHz engine), so the top of the range is where a chain difference that
+//  grows with headroom would show.
 struct RateCase
 {
     double sampleRate;
     const char* label;
 };
 
-constexpr std::array<RateCase, 3> rateCases {{
+constexpr std::array<RateCase, 5> rateCases {{
     { 44100.0, "44.1 kHz" },
     { 48000.0, "48 kHz" },
+    { 88200.0, "88.2 kHz" },
     { 96000.0, "96 kHz" },
+    { 192000.0, "192 kHz" },
 }};
 
 constexpr int partialCount = 32;
@@ -152,6 +159,14 @@ struct NamedProgramme
     const char* label = "";
     Programme programme;
     std::vector<AnalysisWindow> windows;
+
+    //  The per-band gates are read strictly on the steady chord, whose window
+    //  holds whole periods and whose bands are dense, and loosely on the drum
+    //  and music programmes, whose window is a plain slice: their bands carry
+    //  window leakage as well as the filters' answer, which is why the harness
+    //  banner tells the reader to take those bands as a check on the overall
+    //  level and null rather than as exact band shapes.
+    bool strictBands = false;
 };
 
 struct DeterministicRandom
@@ -256,6 +271,7 @@ NamedProgramme makeChordProgramme (double sampleRate)
     named.windows = { { static_cast<std::size_t> (firstSample), "window 1" },
                       { static_cast<std::size_t> (firstSample + 2048), "window 2" },
                       { static_cast<std::size_t> (firstSample + 4096), "window 3" } };
+    named.strictBands = true;
     return named;
 }
 
@@ -803,7 +819,46 @@ void printResult (const Result& result, const char* windowLabel, int factor)
     std::printf ("\n\n");
 }
 
-void checkChainGates (const Result& result)
+/** The recorded envelope for one rate: the best and worst overall null, and the
+    largest broadband level difference, over every programme, factor and window
+    that rate runs. The harness printed these numbers before it gated them; a
+    re-pin of either library, a new `isMaxQuality` design inside JUCE, or a
+    change to the seam's coefficients moves them, and nothing else in CI would
+    notice.
+
+    The envelope rather than one row per case: the harness's own reading is a
+    range (a band is a phase difference here, a level difference there), and a
+    hundred pinned rows would fail on a reordering rather than on a change of
+    sound. */
+void checkBaseline (const char* rate, double bestNull, double worstNull, double maxAbsLevel)
+{
+    const auto row = std::find_if (rateBaselines.begin(), rateBaselines.end(),
+                                   [rate] (const RateBaseline& candidate)
+                                   { return std::strcmp (candidate.rate, rate) == 0; });
+
+    if (row == rateBaselines.end())
+    {
+        require (false, "a rate has no recorded baseline");
+        return;
+    }
+
+    std::printf ("  baseline %-9s null %.1f to %.1f dB (was %.1f to %.1f), "
+                 "level %.2f dB (was %.2f)\n",
+                 rate, bestNull, worstNull, row->bestNullDb, row->worstNullDb,
+                 maxAbsLevel, row->maxAbsLevelDb);
+
+    //  Both directions, on both ends of the envelope: a null that gets CLEANER
+    //  is as much a change of sound as one that gets worse, and it is the
+    //  direction a reviewer is least likely to notice.
+    require (std::abs (bestNull - row->bestNullDb) <= nullToleranceDb,
+             "the cleanest null at this rate left its baseline by more than the tolerance");
+    require (std::abs (worstNull - row->worstNullDb) <= nullToleranceDb,
+             "the worst null at this rate left its baseline by more than the tolerance");
+    require (std::abs (maxAbsLevel - row->maxAbsLevelDb) <= levelToleranceDb,
+             "the broadband level difference at this rate left its baseline");
+}
+
+void checkChainGates (const Result& result, bool strictBands)
 {
     //  The alignment the spectra find is the two chains' actual delay
     //  difference. Checking it against the reported latencies is a check on
@@ -824,8 +879,16 @@ void checkChainGates (const Result& result)
 
     for (std::size_t band = 0; band < bands.size(); ++band)
     {
-        require (result.bandResidualDb[band] < 0.0,
-                 "a band's difference is larger than the signal in it");
+        //  On the chord a band whose difference is larger than its signal means
+        //  the subtraction is measuring something other than the filters. On a
+        //  sliced programme the same figure can cross 0 dB honestly - a band
+        //  that holds little but the leakage skirt of a kick, with two chains
+        //  whose group delay differs - so it is bounded instead of required to
+        //  be negative, and the band is still far from the ~0 dB a reversed
+        //  subtraction would give.
+        require (result.bandResidualDb[band] < (strictBands ? 0.0 : 6.0),
+                 strictBands ? "a band's difference is larger than the signal in it"
+                             : "a band's difference is far larger than its signal");
         require (std::abs (result.bandLevelDb[band]) < 6.0,
                  "a band's level differs by more than 6 dB");
     }
@@ -853,6 +916,10 @@ int main()
             makeDrumsProgramme (sampleRate),
             makeMusicProgramme (sampleRate),
         };
+
+        double bestNull = 1.0e6;
+        double worstNull = -1.0e6;
+        double maxAbsLevel = 0.0;
 
         for (const auto& named : programmes)
         {
@@ -882,10 +949,16 @@ int main()
 
                     const auto result = compare (juce, hiir, sampleRate, window.start);
                     printResult (result, window.label, factor);
-                    checkChainGates (result);
+                    checkChainGates (result, named.strictBands);
+
+                    bestNull = std::min (bestNull, result.residualDb);
+                    worstNull = std::max (worstNull, result.residualDb);
+                    maxAbsLevel = std::max (maxAbsLevel, std::abs (result.levelDb));
                 }
             }
         }
+
+        checkBaseline (rateCase.label, bestNull, worstNull, maxAbsLevel);
     }
 
     if (failures == 0)

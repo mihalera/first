@@ -8,22 +8,29 @@ The null test removes one reason to keep JUCE. It does not add a reason
 strong enough to change the default.
 
 The null test compares the two chains on three programmes (a steady chord,
-drum hits and a music pattern) at 2x, 4x and 8x, at 44.1 kHz, 48 kHz
-and 96 kHz.
+drum hits and a music pattern) at 2x, 4x and 8x, at 44.1, 48, 88.2, 96 and
+192 kHz.
 See [oversampler-null-test.md](oversampler-null-test.md).
+
+The alias test puts a shaper between the two filters, which is the only
+configuration in which the factor earns its cost, and measures the fold that
+reaches the audio band. See [oversampler-alias.md](oversampler-alias.md).
 
 ## What the numbers say
 
 - The broadband level difference stays within 0.05 dB at 2x, 4x and 8x, on
   every programme at every rate.
-- No frequency band is more than 2.11 dB apart on any programme at any rate.
+- No frequency band is more than 2.11 dB apart on the chord, on any rate. The
+  chord is the programme whose bands are dense; on the two sliced programmes
+  the worst band is 4.62 dB apart (drum hits, 1k-4k, 8x, 192 kHz), and those
+  bands carry window leakage as well as the filters' answer.
 - After the best delay, the sound that is left is about -19 dB.
 - The leftover is mostly a phase difference. It is not a tone change.
 - The same shape holds on drum hits and on a music pattern, not only on the
   steady chord. The drum null sits a few dB higher (-12.6 dB to -16.3 dB).
-- The same shape holds at 44.1 kHz and 96 kHz. The overall null stays between
-  -18.5 dB and -21.3 dB at every rate and factor. The 48 kHz result was not a
-  quirk of one rate.
+- The same shape holds at every rate from 44.1 kHz to 192 kHz. The overall
+  null stays between -17.0 dB and -23.8 dB at every rate and factor. The
+  48 kHz result was not a quirk of one rate.
 
 So the two chains do not sound like a bright chain and a dull chain.
 
@@ -194,18 +201,47 @@ The release note must say:
 - `tests/oversampler_null.cpp` stays. It still compares both chains.
 - `tests/processor_profile.cpp` stays. It still times both chains.
 
-## If the decision changes later
+## When to revisit
 
-If a later profile shows that the filters are a large share of a
-block, the flip becomes cheap. The steps above are the whole job.
+One number decides it: the filters' share of one block at 8x.
 
-Until then, keep JUCE as the default. Keep HIIR as a build option.
+Flip the default only when that share - measured by
+`j37_process_block_profile` on a shipping platform, not on a laptop - is
+above 10 % of a block. Today it is 2.4 % with JUCE and 1.3 % with HIIR, so
+the trigger is far away and nothing in this document needs to be re-read
+before then.
+
+Below that number a flip is a sound change that buys nothing anybody can
+hear. Above it, "What a flip would change" is the whole job.
+
+Keep JUCE as the default until then. Keep HIIR as a build option.
+
+## What is still unmeasured
+
+- **The gain on ARM.** Every timing above is HIIR's SSE classes on one
+  Windows machine. AArch64 uses the library's NEON classes and an ARMv7 or
+  generic build uses the FPU ones; neither has been timed here. Before any
+  flip, run the profile on the platform that ships:
+
+  ```bash
+  cmake -S . -B build-arm -DJ37_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+  cmake --build build-arm --target j37_process_block_profile
+  ./build-arm/bin/j37_process_block_profile
+  ```
+
+  The filter columns are the ones to compare; the ratio to the block is the
+  number the trigger above asks for.
+- **The fold under the shipping shaper.** `oversampler-alias.md` measures a
+  `tanh` stand-in, not the tape engine's own curve, and its figures are a
+  floor. A measurement through the engine would need a harness that drives it
+  at an arbitrary rate.
 
 ## Limits
 
-- Three made-up programmes. None of them passes a nonlinear stage between
-  the oversamplers.
-- Three rates (44.1 kHz, 48 kHz, 96 kHz), stereo only.
+- Three made-up programmes. The null test passes no nonlinear stage between
+  the oversamplers; `oversampler-alias.md` is the measurement that does, with a
+  stand-in curve.
+- Five rates (44.1, 48, 88.2, 96 and 192 kHz), stereo only.
 - Nothing was listened to. The numbers come from rendered samples.
 - The filter times come from one machine. The block share is the
   part that matters, not the last digit.

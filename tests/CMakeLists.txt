@@ -133,6 +133,14 @@ j37_add_harness_target(j37_process_block_profile processor_profile.cpp)
 #  See docs/oversampler-null-test.md.
 j37_add_harness_target(j37_oversampler_null oversampler_null.cpp)
 
+#  The alias harness: the same seam with a nonlinear stage between the filters,
+#  which is the only configuration in which the factor earns its cost. Two
+#  bin-centred tones in, a tanh shaper inside, and the folded energy counted per
+#  factor and per chain. Like the two above it prints numbers and is not
+#  registered with add_test; it is deterministic, so it gates its own setup.
+#  See docs/oversampler-alias.md.
+j37_add_harness_target(j37_oversampler_alias oversampler_alias.cpp)
+
 #  The header render harness: the real editor painted into a juce::Image at real
 #  window widths, so the state badge's claims - no plate behind the words, no
 #  clipped glyph, no lamp on the first letter, no second row shared with LEVELS -
