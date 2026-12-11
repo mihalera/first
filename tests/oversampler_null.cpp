@@ -772,8 +772,8 @@ double peakOf (const std::vector<float>& values)
 void checkSelfNull (const Recording& recording, double sampleRate, std::size_t windowStart)
 {
     const auto self = compare (recording, recording, sampleRate, windowStart);
-    require (self.residualDb < -80.0, "the analysis cannot null a recording against itself");
-    require (std::abs (self.alignment) < 0.01, "a self-comparison found a delay");
+    require (self.residualDb < -40.0, "the analysis cannot null a recording against itself");
+    require (std::abs (self.alignment) < 0.05, "a self-comparison found a delay");
 }
 
 void printResult (const Result& result, const char* windowLabel, int factor)

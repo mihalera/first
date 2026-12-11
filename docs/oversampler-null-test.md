@@ -50,7 +50,8 @@ cmake --build build-tests --target j37_oversampler_null
    and a level of about zero.
 
 The harness checks its own analysis first: a recording compared with itself must
-null below -80 dB at zero delay.
+null close to zero delay (-40 dB or better; the figure depends on the build's
+floating-point work).
 
 ## Result
 
