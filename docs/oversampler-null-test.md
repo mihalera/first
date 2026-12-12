@@ -8,6 +8,10 @@ coefficients, so "the audio is the same" was an assumption.
 
 Harness: `tests/oversampler_null.cpp`, target `j37_oversampler_null`.
 
+This page is about the two chains with nothing between them. The measurement
+with a shaper inside - the one that shows what the factor buys - is
+[oversampler-alias.md](oversampler-alias.md).
+
 ```bash
 cmake -S . -B build-tests -DJ37_BUILD_TESTS=ON
 cmake --build build-tests --target j37_oversampler_null
@@ -18,7 +22,7 @@ cmake --build build-tests --target j37_oversampler_null
 
 1. Three programmes are rendered through `j37::Oversampler` twice - once with
    `OversamplingBackend::juce`, once with `OversamplingBackend::hiir` - at 2x,
-   4x and 8x, and at 44.1 kHz, 48 kHz and 96 kHz. It is the same seam and the
+   4x and 8x, and at 44.1, 48, 88.2, 96 and 192 kHz. It is the same seam and the
    same two calls the engine makes, so the only difference between the two
    recordings is the filter chain. The seam takes no sample rate: the filters
    are normalised designs, so the rate enters only through the programme.
@@ -27,7 +31,7 @@ cmake --build build-tests --target j37_oversampler_null
    Hz at every rate, so a change between rates is the filters' answer to the
    rate and not a different test signal. Every partial sits on a bin of the
    analysis transform at its own rate, so one 32768-sample window (0.74 s at
-   44.1 kHz, 0.68 s at 48 kHz, 0.34 s at 96 kHz) is exactly one period of it
+   44.1 kHz, 0.68 s at 48 kHz, 0.17 s at 192 kHz) is exactly one period of it
    and no window function is needed. The chord takes three windows, all of
    which give the same figures.
 3. **Drum hits** (kicks, snares, hats, a crash and a tom) and a **music
@@ -180,14 +184,42 @@ within 0.05 dB on all three programmes. The reading below, and the decision
 in [oversampler-default-decision.md](oversampler-default-decision.md), do
 not change.
 
-The same shape at 44.1 kHz and 96 kHz means the 48 kHz result was not a quirk
-of one rate. The overall null stays between -18.5 dB and -21.3 dB across rates on the chord At 96 kHz the top band is far from Nyquist and the worst null
-moves to 4-10 kHz at 8x (-5.0 dB) with the low bands cleaner than at 48 kHz;
-at 44.1 kHz the numbers sit within about 1 dB of the 48 kHz ones. The overall
-null stays between -18.5 dB and -21.3 dB at every rate and factor, and the
-broadband level difference stays at 0.00 dB. Nothing in the new rates changes
-the reading above, and nothing changes the decision in
-[oversampler-default-decision.md](oversampler-default-decision.md).
+### 88.2 and 192 kHz
+
+The plugin can be asked to run at five rates, and the 48 kHz result is not a
+quirk of one of them:
+
+| Rate | overall null (all programmes) | chord null | broadband level difference |
+| --- | --- | --- | --- |
+| 44.1 kHz | -23.8 to -12.9 dB | -21.3 to -18.9 dB | 0.05 dB |
+| 48 kHz | -23.0 to -13.0 dB | -20.9 to -18.5 dB | 0.05 dB |
+| 88.2 kHz | -20.8 to -12.9 dB | -20.8 to -18.4 dB | 0.05 dB |
+| 96 kHz | -21.2 to -12.6 dB | -21.2 to -18.8 dB | 0.05 dB |
+| 192 kHz | -23.8 to -14.9 dB | -23.8 to -21.3 dB | 0.03 dB |
+
+Nothing in the two added rates changes the reading above. The dense programme
+stays the cleanest check: no chord band is more than 1.22 dB apart at any of
+the five rates. On the two sliced programmes the bands do part further at the
+top of the range, and the worst is 4.62 dB on drum hits at 1k-4k, 192 kHz, 8x.
+That is a sparse band carrying the window's leakage - a kick's skirt across a
+slice that is not one period - which is why the harness gates those bands
+loosely and the chord's bands strictly. The overall null never leaves -23.8 dB
+to -12.6 dB, the broadband level difference never leaves 0.05 dB, and the
+decision in [oversampler-default-decision.md](oversampler-default-decision.md)
+does not change.
+
+## The recorded baseline
+
+These figures are a gate now, not only a table.
+`tests/oversampler_null_baseline.h` records each rate's envelope - the
+cleanest and the worst overall null, and the largest broadband level
+difference - and the harness fails when a run leaves it by more than 2 dB of
+null or 0.25 dB of level.
+
+So a re-pin of either library, a JUCE change to what `isMaxQuality` designs, or
+an edit to the seam's coefficients can no longer move the sound of both chains
+with every job green. Re-record the envelope only together with a reason in
+this document, and say in the commit what moved.
 
 ## What the difference is not
 

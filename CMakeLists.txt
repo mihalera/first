@@ -603,13 +603,20 @@ endif()
 #  J37_OVERSAMPLER decides which chain the BUILD uses. JUCE is the default
 #  because it is the one the plugin shipped with - the same polyphase IIR family,
 #  designed by HIIR's author - and the measurement behind switching is in
-#  docs/library-candidates.md §4. HIIR is selected here for a whole-build A/B:
+#  docs/library-candidates.md §4 and docs/oversampler-default-decision.md.
+#  HIIR is selected here for a whole-build A/B:
 #
 #      cmake -B build-hiir -DJ37_OVERSAMPLER=HIIR -DJ37_BUILD_TESTS=ON
 #      cmake --build build-hiir --target j37_process_block_profile
 #
 #  tests/processor_profile.cpp also times both chains inside ONE binary, so the
 #  per-filter comparison does not need a second build tree at all.
+#
+#  The default is a measurement, not a preference. docs/oversampler-default-decision.md
+#  records what the two chains cost and how they differ, and the ONE trigger
+#  that would flip this default: the filters' share of a block above 10 % on a
+#  shipping platform. Change the value below only when that trigger is met, and
+#  read that document first - the steps of a flip are listed there.
 # ------------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/hiir/Upsampler2xSse.h")
     #  The include root is ThirdParty, not ThirdParty/hiir: every HIIR header

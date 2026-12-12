@@ -582,7 +582,21 @@ public:
         // Factor 1 has nothing to filter, but it does have to hand the engine's
         // work back: processSamplesUp returned the pass buffer, so the host's
         // block is stale until this copy.
-        const auto numSamples = std::min (outputBlock.getNumSamples(), passCapacity);
+        //
+        // A block larger than initProcessing sized cannot be served: the pass
+        // buffer holds only `passCapacity` samples. Copying the part that fits
+        // would leave the tail holding whatever the host last put there, which
+        // is stale audio rather than an error - so the whole block is cleared
+        // and the host gets silence, the same answer the two filtered chains
+        // give through their own prepared checks.
+        if (outputBlock.getNumSamples() > passCapacity)
+        {
+            jassertfalse; // processSamplesDown after a block larger than initProcessing sized
+            outputBlock.clear();
+            return;
+        }
+
+        const auto numSamples = outputBlock.getNumSamples();
         const auto numChannels = std::min (outputBlock.getNumChannels(), passPointers.size());
 
         for (size_t channel = 0; channel < numChannels; ++channel)
