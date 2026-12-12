@@ -1683,21 +1683,13 @@ jobs:
           flavour: macos-${{ matrix.arch }}
           deps-hash: ${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', '.gitmodules') }}
 
-      # ccache is an optimisation, not a build requirement: the ccache action
-      # below builds uncached when it is absent. The install is bounded and
-      # non-fatal so a slow or hung brew cannot stall or fail the job - on the
-      # Intel runners brew auto-update plus a cold pour has been observed to
-      # run for hours (run 48855218318, attempts 1 and 2).
-      - name: Install ccache on the Intel runner
-        if: matrix.arch == 'x86_64'
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          if ! command -v ccache >/dev/null 2>&1; then
-            brew install ccache || echo "::warning::ccache install failed - building uncached."
-          fi
+      # No brew step for ccache on the Intel runner, on purpose. The ccache
+      # action below builds uncached when ccache is absent, and a brew install
+      # here is not safe in any bounded form: unbounded, it ran for hours
+      # (run 48855218318, attempts 1 and 2); capped at 10 minutes, the timeout
+      # killed it mid-upgrade of cmake itself and Configure then failed with
+      # "cmake: command not found" (run 48884583408). Uncached is slower but
+      # deterministic, so the x86_64 job simply ships without the cache.
       - name: Cache compiler output with ccache
         if: matrix.arch == 'x86_64'
         uses: ./.github/actions/ccache
