@@ -1683,13 +1683,51 @@ jobs:
           flavour: macos-${{ matrix.arch }}
           deps-hash: ${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', '.gitmodules') }}
 
-      # No brew step for ccache on the Intel runner, on purpose. The ccache
-      # action below builds uncached when ccache is absent, and a brew install
-      # here is not safe in any bounded form: unbounded, it ran for hours
-      # (run 48855218318, attempts 1 and 2); capped at 10 minutes, the timeout
-      # killed it mid-upgrade of cmake itself and Configure then failed with
-      # "cmake: command not found" (run 48884583408). Uncached is slower but
-      # deterministic, so the x86_64 job simply ships without the cache.
+      # ccache on the Intel runner comes from the official prebuilt
+      # Darwin universal binary, pinned by version and SHA-256 - never
+      # from brew. Homebrew no longer ships bottles for macOS Intel, so
+      # `brew install ccache` there builds ccache and its dependencies
+      # from source: unbounded it ran for hours (run 48855218318), and
+      # capped at 10 minutes the timeout killed it mid-upgrade of cmake
+      # itself, after which Configure failed with "cmake: command not
+      # found" (run 48884583408). A single pinned tarball download
+      # cannot hang the job and cannot half-upgrade a shared toolchain.
+      # If the download, its checksum or the binary sanity check fails,
+      # this step warns and continues: the ccache action below then
+      # builds uncached, exactly as this job did without the cache.
+      - name: Install ccache from the prebuilt Darwin binary (Intel runner)
+        if: matrix.arch == 'x86_64'
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        env:
+          CCACHE_VERSION: "4.14.4"
+          CCACHE_SHA256: "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
+        run: |
+          archive="$RUNNER_TEMP/ccache-$CCACHE_VERSION-darwin.tar.gz"
+          dest="$RUNNER_TEMP/ccache-prebuilt"
+          base="https://github.com/ccache/ccache/releases/download"
+          url="$base/v$CCACHE_VERSION/ccache-$CCACHE_VERSION-darwin.tar.gz"
+          if ! curl -fsSL --connect-timeout 15 --max-time 120 -o "$archive" "$url"; then
+            echo "::warning::ccache download failed - uncached build."
+            exit 0
+          fi
+          if ! echo "$CCACHE_SHA256  $archive" | shasum -a 256 -c -; then
+            echo "::warning::ccache checksum mismatch - uncached build."
+            exit 0
+          fi
+          mkdir -p "$dest"
+          if ! tar -xzf "$archive" -C "$dest" --strip-components=1; then
+            echo "::warning::ccache archive did not unpack - uncached."
+            exit 0
+          fi
+          chmod +x "$dest/ccache"
+          if ! "$dest/ccache" --version >/dev/null 2>&1; then
+            echo "::warning::downloaded ccache will not run - uncached."
+            exit 0
+          fi
+          "$dest/ccache" --version | head -n 1
+          echo "$dest" >> "$GITHUB_PATH"
       - name: Cache compiler output with ccache
         if: matrix.arch == 'x86_64'
         uses: ./.github/actions/ccache
