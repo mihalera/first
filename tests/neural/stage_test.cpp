@@ -68,6 +68,11 @@ inline std::atomic<bool>& shouldLogInputs()
 template <typename T>
 struct Model
 {
+    int getInSize() const { return 1; }
+    int getOutSize() const { return 1; }
+
+    std::vector<int> layers { 0 };
+
     T forward (const T* input)
     {
         if (shouldLogInputs().load (std::memory_order_relaxed))
