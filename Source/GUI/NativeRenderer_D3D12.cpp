@@ -190,7 +190,6 @@ private:
     }
 
 public:
-
     void resize (Config config) override
     {
         const auto newWidth = juce::jmax (1, config.width);
@@ -617,6 +616,55 @@ private:
         return gpuMeshes;
     }
 
+    bool uploadBufferContents (ID3D12Resource* resource, ID3D12Resource* upload,
+                               const void* data, std::size_t bytes, bool isIndex)
+    {
+        void* mapped = nullptr;
+        if (FAILED (upload->Map (0, nullptr, &mapped)))
+            return false;
+        std::memcpy (mapped, data, bytes);
+        upload->Unmap (0, nullptr);
+
+        const auto allocator = allocators.empty () ? nullptr : allocators.front ().Get ();
+        const auto list = commandLists.empty () ? nullptr : commandLists.front ().Get ();
+        if (allocator == nullptr || list == nullptr)
+            return false;
+
+        if (FAILED (list->Reset (allocator, nullptr)))
+            return false;
+        list->CopyResource (resource, upload);
+        D3D12_RESOURCE_BARRIER barrier {};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
+        barrier.Transition.StateAfter = isIndex ? D3D12_RESOURCE_STATE_INDEX_BUFFER
+                                                : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
+        list->ResourceBarrier (1, &barrier);
+        if (FAILED (list->Close ()))
+            return false;
+
+        ID3D12CommandList* lists[] = { list };
+        queue->ExecuteCommandLists (1, lists);
+
+        const auto signalValue = ++fenceValue;
+        if (FAILED (queue->Signal (fence.Get (), signalValue)))
+            return false;
+        if (fence->GetCompletedValue () < signalValue)
+        {
+            if (fenceEvent == nullptr)
+                fenceEvent = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+            if (fenceEvent == nullptr
+                || FAILED (fence->SetEventOnCompletion (signalValue, fenceEvent)))
+                return false;
+            if (WaitForSingleObject (fenceEvent, INFINITE) != WAIT_OBJECT_0)
+                return false;
+        }
+
+        return true;
+    }
+
     bool makeGpuBuffer (const void* data, std::size_t bytes, bool isIndex,
                         ComPtr<ID3D12Resource>& resource,
                         D3D12_VERTEX_BUFFER_VIEW& vertexView,
@@ -651,48 +699,8 @@ private:
                 IID_PPV_ARGS (&upload))))
             return false;
 
-        void* mapped = nullptr;
-        if (FAILED (upload->Map (0, nullptr, &mapped)))
+        if (! uploadBufferContents (resource.Get (), upload.Get (), data, bytes, isIndex))
             return false;
-        std::memcpy (mapped, data, bytes);
-        upload->Unmap (0, nullptr);
-
-        const auto allocator = allocators.empty () ? nullptr : allocators.front ().Get ();
-        const auto list = commandLists.empty () ? nullptr : commandLists.front ().Get ();
-        if (allocator == nullptr || list == nullptr)
-            return false;
-
-        if (FAILED (list->Reset (allocator, nullptr)))
-            return false;
-        list->CopyResource (resource.Get (), upload.Get ());
-        D3D12_RESOURCE_BARRIER barrier {};
-        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-        barrier.Transition.pResource = resource.Get ();
-        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
-        barrier.Transition.StateAfter = isIndex ? D3D12_RESOURCE_STATE_INDEX_BUFFER
-                                                : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
-        list->ResourceBarrier (1, &barrier);
-        if (FAILED (list->Close ()))
-            return false;
-
-        ID3D12CommandList* lists[] = { list };
-        queue->ExecuteCommandLists (1, lists);
-
-        const auto signalValue = ++fenceValue;
-        if (FAILED (queue->Signal (fence.Get (), signalValue)))
-            return false;
-        if (fence->GetCompletedValue () < signalValue)
-        {
-            if (fenceEvent == nullptr)
-                fenceEvent = CreateEventW (nullptr, FALSE, FALSE, nullptr);
-            if (fenceEvent == nullptr
-                || FAILED (fence->SetEventOnCompletion (signalValue, fenceEvent)))
-                return false;
-            if (WaitForSingleObject (fenceEvent, INFINITE) != WAIT_OBJECT_0)
-                return false;
-        }
 
         const auto gpuAddress = resource->GetGPUVirtualAddress ();
         if (isIndex)

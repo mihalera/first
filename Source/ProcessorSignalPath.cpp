@@ -1319,7 +1319,52 @@ void FirstAudioProcessor::refreshToneCoefficientsIfNeeded (const j37params::Valu
         || std::abs (snapshot.character - previousCharacter) > 1.0e-5f
         || std::abs (engineSampleRate - previousToneSampleRate) > 0.5f)
         updateToneCoefficients (snapshot.tone, engineSampleRate);
+}
 
+//==============================================================================
+//  Two more stages of the engine's block setup, taken out the same way:
+//  publishing the corrector's latency when it changed, and flushing the
+//  transport request the rig settled on. Same order, same prose.
+//==============================================================================
+
+void FirstAudioProcessor::publishCorrectorLatencyIfChanged (float autoTuneStrength) noexcept
+{
+    // The corrector's lookahead is part of the plugin's latency only while the
+    // stage is engaged. That is the whole of the trade the library makes: a phase
+    // vocoder is handed whole blocks, so it runs one block behind, and a session
+    // whose AUTOTUNE is off pays none of it - the stage is not in the path at all,
+    // and neither is the number. See publishReportedLatency().
+    //  The corrector runs at the ENGINE's rate, but the host compensates in
+    //  SESSION samples. `latencyFrames()` is therefore divided by the oversampling
+    //  factor before it joins the oversampler's own (base-rate) latency; without
+    //  that division a 2x session reported twice the corrector delay it had, and
+    //  a 4x one four times, which pulled every other track early.
+    //  The alignment delay is part of that number for the same reason: it is
+    //  real latency the wet path adds, and leaving it out would put every other
+    //  track in the session a detector window early.
+    const auto correctorLatencyEngine = autoTuneStrength > 1.0e-5f
+                                            ? activeCorrector().latencyFrames()
+                                                  + activeAutoTuneInputDelay().frames()
+                                            : 0;
+    const auto correctorLatency = static_cast<int> (
+        std::lround (static_cast<double> (correctorLatencyEngine)
+                     / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))));
+
+    if (correctorLatency != publishedCorrectorLatencySamples)
+    {
+        publishedCorrectorLatencySamples = correctorLatency;
+        publishReportedLatency();
+    }
+}
+
+void FirstAudioProcessor::flushTransportStateRequest() noexcept
+{
+    if (const auto requestedTransportState = transport.takeRequestedState();
+        requestedTransportState >= 0)
+    {
+        transportHostSyncState.store (requestedTransportState, std::memory_order_relaxed);
+        transportHostSyncRequested.store (true, std::memory_order_release);
+    }
 }
 
 void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
@@ -1454,32 +1499,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .granular = fxGranularParam,   .spectral = fxSpectralParam,
         .speed = fxSpeedParam,         .stutter = fxStutterParam });
     activeFxRack().setTargets (fxTargets);
-    // The corrector's lookahead is part of the plugin's latency only while the
-    // stage is engaged. That is the whole of the trade the library makes: a phase
-    // vocoder is handed whole blocks, so it runs one block behind, and a session
-    // whose AUTOTUNE is off pays none of it - the stage is not in the path at all,
-    // and neither is the number. See publishReportedLatency().
-    //  The corrector runs at the ENGINE's rate, but the host compensates in
-    //  SESSION samples. `latencyFrames()` is therefore divided by the oversampling
-    //  factor before it joins the oversampler's own (base-rate) latency; without
-    //  that division a 2x session reported twice the corrector delay it had, and
-    //  a 4x one four times, which pulled every other track early.
-    //  The alignment delay is part of that number for the same reason: it is
-    //  real latency the wet path adds, and leaving it out would put every other
-    //  track in the session a detector window early.
-    const auto correctorLatencyEngine = state.autoTuneStrength > 1.0e-5f
-                                            ? activeCorrector().latencyFrames()
-                                                  + activeAutoTuneInputDelay().frames()
-                                            : 0;
-    const auto correctorLatency = static_cast<int> (
-        std::lround (static_cast<double> (correctorLatencyEngine)
-                     / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))));
-
-    if (correctorLatency != publishedCorrectorLatencySamples)
-    {
-        publishedCorrectorLatencySamples = correctorLatency;
-        publishReportedLatency();
-    }
+    publishCorrectorLatencyIfChanged (state.autoTuneStrength);
     // -------------------------------------------------------------------------
     //  MODELED TRACKS: the geometry of the tape, read once per block.
     //
@@ -1916,12 +1936,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // beside it: this is an advisory UI value.
     transportArmedPublished.store (transport.armedForHost, std::memory_order_relaxed);
 
-    if (const auto requestedTransportState = transport.takeRequestedState();
-        requestedTransportState >= 0)
-    {
-        transportHostSyncState.store (requestedTransportState, std::memory_order_relaxed);
-        transportHostSyncRequested.store (true, std::memory_order_release);
-    }
+    flushTransportStateRequest();
 
     // The machine's own rate and its four shaping curves, as one stage: the drive,
     // bias, wow and flutter curves, the SPEED control's scale on the platter, and the

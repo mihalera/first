@@ -366,6 +366,14 @@ public:
     void refreshToneCoefficientsIfNeeded (const j37params::Values& snapshot,
                                           float engineSampleRate) noexcept;
 
+    /** One stage of the setup: publishes the corrector's latency when the
+        engaged stages changed what it is, so the host number stays true. */
+    void publishCorrectorLatencyIfChanged (float autoTuneStrength) noexcept;
+
+    /** One stage of the setup: hands the rig's settled transport state to
+        the editor timer atomics instead of calling the host from here. */
+    void flushTransportStateRequest() noexcept;
+
 
     struct BlockContext
     {

@@ -1337,6 +1337,24 @@ bool allVoicingCombinationsInRange()
     return everyCombinationInRange;
 }
 
+// The instrument selector's scale on the transport, its own bend, and the
+// clamp sweep over every combination: the second half of the voicing
+// checks, split out so each function stays one readable idea.
+void checkTapeVoicingInstruments (float kToneCentre,
+                                  const j37voice::TapeVoicing& j37)
+{
+    // The INSTRUMENT selector's scale on the transport, and its own bend.
+    const auto bass = j37voice::makeTapeVoicing (kToneCentre, 0, 2);
+    const auto guitar = j37voice::makeTapeVoicing (kToneCentre, 0, 3);
+    check (bass.instrumentTransportScale < 1.0f && guitar.instrumentTransportScale > 1.0f,
+           "BASS steadies the transport and GUITAR loosens it, either side of the calibrated 1.0");
+    check (bass.tapeCurve > j37.tapeCurve && guitar.tapeCurve < j37.tapeCurve,
+           "BASS bends the hardest and GUITAR the cleanest, on top of the formula's own bias");
+
+    check (allVoicingCombinationsInRange(),
+           "every formula, instrument and TONE combination lands inside the machine's designed range");
+}
+
 } // namespace
 
 void testTapeVoicing()
@@ -1385,18 +1403,8 @@ void testTapeVoicing()
     check (clean.tapeHiss < j37.tapeHiss,
            "a clean stock (Chrome) hisses less than J37");
 
-    // The INSTRUMENT selector's scale on the transport, and its own bend.
-    const auto bass = j37voice::makeTapeVoicing (kToneCentre, 0, 2);
-    const auto guitar = j37voice::makeTapeVoicing (kToneCentre, 0, 3);
-    check (bass.instrumentTransportScale < 1.0f && guitar.instrumentTransportScale > 1.0f,
-           "BASS steadies the transport and GUITAR loosens it, either side of the calibrated 1.0");
-    check (bass.tapeCurve > j37.tapeCurve && guitar.tapeCurve < j37.tapeCurve,
-           "BASS bends the hardest and GUITAR the cleanest, on top of the formula's own bias");
-
-    check (allVoicingCombinationsInRange(),
-           "every formula, instrument and TONE combination lands inside the machine's designed range");
+    checkTapeVoicingInstruments (kToneCentre, j37);
 }
-
 
 // -----------------------------------------------------------------------------
 // 12. The glue compressors' operating points
@@ -1598,7 +1606,6 @@ void printChainSpectrum()
     const auto window = static_cast<std::size_t> (1.5 * kSampleRate);
     printSpectrum (signal, signal.size() - window, window, 20.0, 2600.0, 0.5, 28);
 }
-
 
 //==============================================================================
 /** GLASS is the one curve with no odd content, and this measures that rather
@@ -2152,7 +2159,6 @@ void testEngineSwitches()
     checkEngineSwitchTypeCaches();
     checkEngineSwitchSpindown();
 }
-
 
 int main()
 {
