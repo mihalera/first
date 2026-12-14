@@ -47,8 +47,7 @@ The largest files, and what they are:
 | 1,000 | `Source/DSP/SaturationCore.h` | nine principles, five type lists, and the normalisation |
 
 `Source/DSP/` holds **26 headers** and `Source/GUI/` **26 files**. Four years of
-"the file is too long to read" work has already been done here (see
-[SPLITTING-BIG-FILES.md](SPLITTING-BIG-FILES.md)), and it shows: the DSP is
+"the file is too long to read" work has already been done here, and it shows: the DSP is
 one concern per header, the editor is one concern per file, and the extraction
 layer in the tests is shrinking rather than growing.
 
