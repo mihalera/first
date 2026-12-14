@@ -1316,6 +1316,16 @@ void testTapeModulation()
 namespace
 {
 
+// One voicing against the clamps: the ranges the shipping stage documents.
+bool voicingInRange (const j37voice::TapeVoicing& v)
+{
+    return v.tapeCurve >= 1.0f && v.tapeCurve <= 1.8f
+        && v.tapeAsymmetry >= 0.0f && v.tapeAsymmetry <= 0.4f
+        && v.tapeHiss >= 0.0f && v.tapeHiss <= 0.6f
+        && v.headDampingHz >= 4000.0f && v.headDampingHz <= 26000.0f
+        && v.hysteresis >= 0.1f && v.hysteresis <= 0.7f;
+}
+
 // The clamps bound every combination, which is what keeps the two selectors from
 // reaching a state the machine does not have.
 bool allVoicingCombinationsInRange()
@@ -1324,15 +1334,8 @@ bool allVoicingCombinationsInRange()
     for (int type = 0; type <= j37voice::tapeModelOffIndex; ++type)
         for (int instrument = 0; instrument <= 5; ++instrument)
             for (float tone : { 0.0f, 0.5f, 1.0f })
-            {
-                const auto v = j37voice::makeTapeVoicing (tone, type, instrument);
                 everyCombinationInRange = everyCombinationInRange
-                    && v.tapeCurve >= 1.0f && v.tapeCurve <= 1.8f
-                    && v.tapeAsymmetry >= 0.0f && v.tapeAsymmetry <= 0.4f
-                    && v.tapeHiss >= 0.0f && v.tapeHiss <= 0.6f
-                    && v.headDampingHz >= 4000.0f && v.headDampingHz <= 26000.0f
-                    && v.hysteresis >= 0.1f && v.hysteresis <= 0.7f;
-            }
+                    && voicingInRange (j37voice::makeTapeVoicing (tone, type, instrument));
 
     return everyCombinationInRange;
 }
