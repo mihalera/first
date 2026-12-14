@@ -2183,9 +2183,21 @@ static const Row table[] = {
                             continue;
 
                         const auto tone = sine (1000.0, framesPerSecond, 0.05f);
+
+                        // One unmeasured run after each switch: the tape
+                        // machine's own dynamics (sag, detectors, poles) are
+                        // still settling from the noise probe when the level
+                        // changes, and that settle is rate-dependent in sample
+                        // counts. Measured on the first second it reads as a
+                        // cabinet move of ~1 dB at 4x on GCC/Linux while the
+                        // settled level is within 0.3 dB - the convolver is
+                        // linear, the machine's transient is not part of the
+                        // question this check asks.
                         levelEngine.set ("ir_mix", 0.0f);
+                        levelEngine.run (tone, tone);
                         const auto dryTone = levelEngine.run (tone, tone);
                         levelEngine.set ("ir_mix", 100.0f);
+                        levelEngine.run (tone, tone);
                         const auto wetTone = levelEngine.run (tone, tone);
 
                         const auto from = framesPerSecond / 2;
