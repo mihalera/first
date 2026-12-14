@@ -27,6 +27,66 @@ env:
 
 jobs:
   # ============================================================================
+  #  Compile gate - the first two minutes, not the fifteenth
+  #
+  #  What this job is for: an include that is missing, or a name that moved with
+  #  a block, is the most common failure on this repository, and until this job
+  #  existed the first place it showed up was four platform builds, one OS each -
+  #  twelve minutes of wall clock on the Windows runner, eleven on Linux. Nothing
+  #  here links, plays or measures audio: it compiles the plugin's translation
+  #  units and its headers against the real JUCE headers with -fsyntax-only, so a
+  #  broken include list fails here in minutes rather than after the fan-out.
+  #
+  #  It is deliberately not a substitute for the platform builds. It sees the
+  #  source as a syntax question, not as a binary: the link line, the plugin
+  #  bundles and each platform's own SDK are still the platform jobs' work.
+  #
+  #  Both steps are checks that already existed; what is new is WHEN they run.
+  #  tests/dsp/check_headers_juce.sh compiles each Source/DSP/ header on its own,
+  #  and tests/editor/check_editor_juce.sh compiles every translation unit plus
+  #  every header the editor was split into. dsp-tests still runs both, because a
+  #  job that only runs on the way in is one nobody sees when it is skipped.
+  # ============================================================================
+  compile-gate:
+    name: Compile gate (JUCE syntax)
+    runs-on: ubuntu-26.04
+    #  About three minutes on four cores. The ceiling is for a cold cache and a
+    #  loaded runner rather than for the normal case.
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          #  JUCE and the two NAM Core trees are the only submodules these checks
+          #  read, and all three are pinned - seconds rather than the whole tree.
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Cache compiler output with ccache
+        uses: ./.github/actions/ccache
+        with:
+          flavour: compile-gate
+
+      - name: Put ccache in front of the compiler
+        run: |
+          #  The two checks run "$CXX", so the launcher has to BE a compiler they
+          #  can call: the same two-line wrapper the harness job uses.
+          bindir="$RUNNER_TEMP/compile-gate-compiler"
+          mkdir -p "$bindir"
+          cxx=$(command -v "${CXX:-g++}")
+          printf '#!/bin/sh\nexec "%s" %s "$@"\n' \
+            "$J37_COMPILER_LAUNCHER" "$cxx" > "$bindir/c++"
+          chmod +x "$bindir/c++"
+          echo "CXX=$bindir/c++" >> "$GITHUB_ENV"
+
+      - name: Compile every DSP header against real JUCE
+        run: bash tests/dsp/check_headers_juce.sh
+
+      - name: Compile every translation unit against real JUCE
+        run: bash tests/editor/check_editor_juce.sh
+
+  # ============================================================================
   #  DSP regression harness - the SUBFUND stage
   #
   #  Deliberately first and deliberately cheap. The subharmonic defects this

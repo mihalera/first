@@ -152,9 +152,11 @@ outside the small backends (21 %). Risk: very low; win: the scene namespace drop
 ~500 lines of geometry and constants. Not worth doing on its own, worth folding into
 any other `TapeScene` work.
 
-**F. `processTapeEngine()` -> named stage functions (high risk, the real prize).** It
-has moved to a file of its own (`Source/ProcessorSignalPath.cpp`, section 7) and is
-still ONE function there: that half is done, this is the half that is not.
+**F. `processTapeEngine()` -> named stage functions (high risk, the real prize) - DONE
+("Step F is done" at the end).** It
+has moved to a file of its own (`Source/ProcessorSignalPath.cpp`, section 7); the
+stage split this item asked for is also in (eighteen stages, see section 6 step 6 and
+"Step F is done"). The text below is the item as written; its closing condition is met there.
 3,390 lines (1,368 of them code) doing the whole signal path: input trim and glue,
 the saturation blend, transport and wow/flutter, the EQ pairs, the second glue
 stage, the output stage, telemetry. Splitting it does **not** need a new file: a
@@ -164,7 +166,8 @@ would most improve the project's readability, and the one no harness currently
 covers (constraint 4). If it is done, do it one stage at a time, and put the stage
 in the header as a struct so the harness can render it before and after.
 
-**G. `resized()` -> one function per band (medium risk, large win).**
+**G. `resized()` -> one function per band (medium risk, large win) - DONE (section 6
+step 6, section 7).**
 ~1,554 lines (766 code) placing every control of a page-dependent panel. A
 `placeDeck()`, `placeKnobStrip()`, `placeMemberRow()`, `placeLists()` split would
 make it reviewable. Costs: all six of the layout harness's fragments are cut *from
@@ -274,11 +277,17 @@ Each step is independently revertable and ends with the same checks green.
    unit, which is the one check that sees the GLSL at all.
 6. **F and G - the long functions**, last, one stage per commit, and only with the
    harnesses extended to compile the stage that moves. **G is done** (section 7):
-   `resized()` is 22 lines and the bands it was made of are member functions. **F is
-   HALF done and the easy half**: `processTapeEngine()` is in a file of its own (step 2),
-   still one 3,367-line function, which is the part that needed no new measurement -
-   splitting it into named stages is what is left, and it is the one change in this
-   document that no harness compiles.
+   `resized()` is 22 lines and the bands it was made of are member functions. **F is done
+   too**, and it is the one change in this document that no harness compiles: the
+   function went from 3,390 lines to **1,045** in eighteen stages, each of which is a header
+   the DSP harness calls rather than a block inside a file nothing renders. The layout is
+   the one the plan prescribes - "a sequence of private member functions - or, better,
+   of stage structs that the DSP harness can compile - in the same file" - and there is
+   no line target to meet: "Do not split to a line target. A "no file over 1,000 lines"
+   rule would push the rationale comments away from the code they explain". The numbers,
+   the stages that closed it and the measured before/after comparison (a reference
+   render existed by the time this was closed, and its limits are stated) are in
+   "Step F is done" at the end.
 
    **F's first two stages are in, and then its third** (section 7): the machine's
    block-rate coefficients and its wander (the four shaping curves, the SPEED/platter
@@ -294,9 +303,11 @@ Each step is independently revertable and ends with the same checks green.
    `Source/DSP/TapeCouplings.h`, `Source/DSP/GlueOperatingPoints.h` and
    `Source/DSP/DelayTime.h` - each a pure function of a handful of numbers, each called by
    the DSP harness directly rather than only compiled, and each carrying the prose its
-   comments used to hold. What is left of F is the rest of part 2: the smoother-feeding
-   runs, the vinyl/EQ/reverb setup lambdas, the head poles and the noise floor, and the
-   parameter snapshot itself - still the same move, one group at a time.
+   comments used to hold. What was left of F then was the rest of part 2: the
+   smoother-feeding runs, the vinyl/EQ/reverb setup lambdas, the head poles and the noise
+   floor, and the parameter snapshot itself. All of those are out now, and the last two
+   groups - the snapshot and the tape-type change detector - are recorded under "Step F is
+   done" at the end of this document.
 
    **F's map, measured off the function rather than guessed** - so the next pass starts
    from the numbers instead of from reading 3,307 lines. The map was taken before either
@@ -439,7 +450,7 @@ because the recipe is what the rest of them follow:
   its include path): what it uses is `juce::dsp::Convolution`, `ProcessSpec`,
   `AudioBlock` and `ProcessContextReplacing`, plus `AudioFormatManager` /
   `AudioFormatReader`, `File` and `AudioBuffer` - so its includer has to provide
-  juce_dsp and juce_audio_formats, which inside the plugin is `JuceHeader.h` and under
+  juce_dsp and juce_audio_formats, which inside the plugin are PluginProcessor.h's module headers and under
   the check is now the script's own module includes. No harness renders this stage, so
   the check is its only automated look, and the glob is what made the requirement show
   up as a compile error rather than as a surprise in a platform build.
@@ -452,7 +463,18 @@ because the recipe is what the rest of them follow:
   calls them. Two carry a number that has to agree with a table this directory cannot
   include - `TapeVoicing.h`'s OFF index - and the agreement is a `static_assert` at the
   call site, which fires at compile time the way the switch's old `jassertfalse` never
-  could. See the "what is left of F" note below for the list of groups still inside.
+  could.
+- `Source/DSP/ParameterSnapshot.h` and `Source/DSP/TapeTypeSwitch.h` - the last two groups
+  out, and the two this document twice said it would not take: the block's parameter
+  snapshot (~forty reads with their defaults and clamps, as `Handles` in and `Values` out)
+  and the tape-type change detector with the switch ramp it starts. Neither is a transform,
+  which is why the checks are about VALUES and TIMING rather than about audio - section 20
+  pins every default and conversion the inline reads produced, section 21 pins the 150 ms
+  ramp and the fade - and neither is cut by an extractor, so the DSP harness calls the
+  shipping header and `check_editor_juce.sh` compiles the .cpp that calls them. The
+  snapshot is also the move that made the rename risk real: ~120 references below the read
+  changed name, and the count that would have fallen if a read were lost -
+  `check_parameters.py`'s 153 of 153 handles - is still full.
 
 `PluginProcessor.h` went from 7,605 lines to 6,932 in the first pass (`RateBridge`,
 194 lines, closed it), to 5,951 with `SaturationCore`, to 4,835 with `VinylStage` and
@@ -911,7 +933,8 @@ split is undone. And the block that check reads is found by COUNTING braces: its
 to be the gate's own indentation, which was eight spaces inside the lambda and is four
 inside a function, so the old `\n    }\n` would have cut the block short.
 
-**What is left of F is the rest of part 2, and it is a move now rather than a rewrite.**
+**What was left of F at that point was the rest of part 2, and it was a move rather than a
+rewrite.**
 Four more groups have left since the paragraph above was written. The tape formula and the
 instrument selector's voicing (the TONE crossfade, the TAPE TYPE switch, the INSTRUMENT
 switch and the clamps) is `Source/DSP/TapeVoicing.h`, a pure function of the TONE macro, the
@@ -926,15 +949,41 @@ ratios, limits, attack/release couplings and detector coefficients are
 comments state, and `tests/dsp/check_headers_juce.sh` now USES all four (it compiles the
 whole directory either way, but a header no probe names is only parsed).
 
-What remains inside `processTapeEngine()` is still in the order the single body had them -
-the smoother-feeding runs (mix and voicing, transient/neural, preamp/condition/reverb/vinyl),
-the vinyl and EQ setup lambdas, the tape-type change detection, the head poles and the hiss
-floor, the DC blocker and the output staging, the parameter snapshot itself, and the block
-loop and its telemetry tail. Each is still a function of the snapshot and the rate, still
-writes into `TapeBlockState`, and can leave the way the six stages before it did, one at a
-time, with the DSP harness checking what it produces (or, for a group that is genuinely
-parameter plumbing rather than a transform, with the editor check compiling it). That, and
-nothing else in this document, is the remaining work.
+**A fifth group has left since that paragraph: the machine's output side.**
+`Source/DSP/TapeOutputStage.h` holds three coefficients and nothing else - the hiss
+floor's 16 kHz band limit, the playback DC blocker's 8 Hz pole, and the static output
+trim - as one pure function of the drive curve, the speed scale and the engine rate
+(`j37out::makeTapeOutputStage`). The call site in `Source/ProcessorSignalPath.cpp`
+now reads them into `state.hissBandLimit`, `state.dcBlockR` and
+`state.finalOutputGain`, and the two long comment blocks that explained them moved
+with them. Like the five before it, it is checked rather than only compiled: section
+15 of `tests/dsp/subfund_test.cpp` calls the shipping header and asserts its own
+sentences (the pole is `1 - 2*pi*8/rate`, the 16 kHz corner reaches
+`onePoleCoefficient` as a TIME CONSTANT, the trim is the curve's nominal gain at zero
+drive and carries the curve's compensation at full drive, and a faster deck opens
+it), `tests/dsp/check_headers_juce.sh` uses it against real JUCE, and
+`tests/dsp/extract.py`'s `SOURCE_HEADERS` names it so the harness compiles the
+shipping header rather than a copy.
+
+**Four more groups left in the same pass as the output side**, and they are the four the
+plan named: the smoother-feeding runs, the vinyl setup, the two equalisers' setup and the
+playback head's poles (with the hiss's gains beside them). Together they took
+`processTapeEngine()` from 1,385 to **1,171 lines** measured on this tree (it spans
+1271-2441 of `Source/ProcessorSignalPath.cpp`), and every one of them is checked rather
+than only compiled:
+
+| Header | What moved | Checked by |
+| --- | --- | --- |
+| `DSP/TapeSmootherTargets.h` | the forty smoother targets: every clamp, every default for a parameter a session predates, the dB-to-gain pair, and the prose of the five sections that held them. Takes a struct of `std::atomic<float>*` handles, returns a struct of targets | section 16 of `tests/dsp/subfund_test.cpp`: the defaults, the -1 clamp on a bipolar shaper amount, NOISE's doubling before its clamp, +6 dB reaching a smoother as 1.9953 |
+| `DSP/VinylSetup.h` | the type voices, the platter, the five record faults and the three selectors, with their three voicing tables | section 18: the reference pressing's RIAA on both stages, the deck's wow scale on the wander rate, the fault scaling by the noise department, VINYL TYPE OFF removing the disc, SPEED OFF leaving no wander, shellac's surface |
+| `DSP/EqSetup.h` | the two equalisers' per-block setup: the slope table, the order clamp, the two switch flags and the mid-band coefficient | section 19: the flags are cleared only when their switch exists and is off, and an out-of-range slope choice clamps |
+| `DSP/TapeHeadPoles.h` | the playback head's gap and damping poles, and the hiss floor's density and transport gate | section 17: each pole is its corner converted once, SPEED opens the gap, MODERN opens the damping, a machine at rest cannot hiss, and the drive coupling raises a moving floor |
+
+Every group that paragraph names has left since it was written, and the last two are the
+ones it called plumbing rather than a transform: the block's parameter snapshot, and the
+tape-type change detector. What is inside `processTapeEngine()` now is a snapshot, a run of
+stage calls, the block loop and its telemetry tail - see "Step F is done" at the end of this
+document for the numbers and the evidence.
 
 The moves this section adds were made the same way as the three before them, by scripts that
 asserted every anchor matched exactly once - and one of those refusals carried a rule rather
@@ -956,7 +1005,7 @@ compiling `Source/GUI/TapeScene.cpp`, and `build-linux-debug` lost the runner ag
 (exit 143, with no compiler error anywhere above it). Both compiled with a bare `--parallel`,
 so every core started the heaviest translation unit it had at the same moment - and this
 branch is exactly what makes the heavy set bigger, because the editor is one file per concern
-now and each of those files pulls in `<JuceHeader.h>`. Bounding the compile to two units in
+now and each of those files pulls in the processor/editor headers and their module headers. Bounding the compile to two units in
 flight (`J37_BUILD_JOBS` in the workflow) let the Debug job run to the end and say something
 more useful: the link failed on `FactoryPresets::isSentinelValue(float)`, whose definition and
 `count()`'s were declared `inline` in a file other than their only caller - which links in
@@ -972,5 +1021,175 @@ This document now lives at `docs/SPLITTING-BIG-FILES.md` (moved from the
 repository root). Internal references were updated accordingly; the source
 paths it cites (`Source/...`) are unchanged.
 
-Re-measured on the current tree: `Source/ProcessorSignalPath.cpp` is 4,353
-lines and `processTapeEngine()` spans lines 1251-4353 (3,103 lines).
+Re-measured on the current tree: `Source/ProcessorSignalPath.cpp` is 4,061 lines,
+`processTapeEngine()` spans lines 1275-2319 (**1,045 lines**, down from 3,390), and
+`processOneSample()` follows it.
+`processOneSample()` follows it.
+
+## Step F is done
+
+**What the function is now.** A snapshot, a run of stage calls, the block loop and its
+telemetry tail. Nothing the plan listed as inline is inline any more: the smoothed-value
+reading, the vinyl and EQ setup lambdas, the reverb targets, the playback head's poles and
+the hiss's gains, the parameter snapshot, the tape-type change detection, the creative
+effects rack's amounts, the two mode switches and the seven type caches all left it, and
+the per-sample machine (`processOneSample`) left it before them.
+
+**The plan sets no line target for this function, and says so twice.** Step F prescribes
+the layout - "a sequence of private member functions - or, better, of stage structs
+that the DSP harness can compile - in the same file" - and section 4 forbids the other
+reading: "**Do not split to a line target.** A "no file over 1,000 lines" rule would
+push the rationale comments away from the code they explain, which is the one thing this
+codebase does better than most." So DONE here is not a number the function was measured
+against; it is the absence of every inline block the plan named, with the harness
+compiling each stage that left. The measured size is recorded below because it is the
+number a reader will ask for, not because the plan set it.
+
+The two groups this pass took are the ones the document called "genuinely parameter
+plumbing rather than a transform", and both are now measured rather than renamed in place:
+
+| Header | What moved | Checked by |
+| --- | --- | --- |
+| `DSP/ParameterSnapshot.h` | the ~forty `param != nullptr ? param->load() : default` reads at the top of the function, plus the switches that were read further down (the delay's sync pair, CABINET, the vinyl selectors, the DI pad's table and SUB FUNDAMENTAL), as `j37params::Handles` in and `j37params::Values` out | section 20 of `tests/dsp/subfund_test.cpp`: every documented default, 0 dB reaching a ramp as exactly 1.0, +6 dB reaching it as 1.9953, MIX as a percentage becoming the blend position, WIDTH's 0..2 travel, the clamps on the repeat tone, the low cut, the upward amount, the track layout and the platter choice, and the DI pad's table |
+| `DSP/TapeTypeSwitch.h` | the tape-type change detector and the switch ramp it starts: the fade of the shaper's two three-slot histories, the 150 ms countdown at the block's own rate, and when the ramp owns the head-damping pole | section 21: an unchanged formula fades nothing, a change halves every slot on both channels and sets a 150 ms countdown less the block just passed, the next block only counts down, a spent ramp releases the pole, and a 96 kHz engine opens twice the samples |
+| `DSP/FxTargets.h` | the creative effects rack's twenty-five amounts and SPEED, read once per block from one struct of handles into `FxTargets` - the struct moved out of `FxRack.h` with them, so a reader of the amounts no longer compiles every stage header to read them | section 22 of `tests/dsp/subfund_test.cpp`: a missing rack reads as every amount zero with SPEED at its 0.5 middle, and each handed amount reaches the target that carries its name |
+| `DSP/EngineSwitches.h` | the two mode switches (MODERN wins when both are set), the delay character cache (deliberately unclamped: anything past BBD is the modern head in the loop), the seven type caches clamped to their own lists, and the spindown brake's block-boundary sample | section 23: a missing switch reads as neither mode and the first entry of every list, exactly half is engaged and just below is not, a type past its list clamps to OFF and a negative one to the first entry, and a missing SPINDOWN leaves the held flag as the editor set it |
+| `DSP/VinylTypes.h` | the vinyl type count, names and completeness check - moved out of `PluginProcessor.h` because the switch caches clamp to its count and a header under `Source/DSP/` cannot include the processor's header | compiled against real JUCE by `tests/dsp/check_headers_juce.sh` (the probe uses `vinylTypeNameList()`), and rendered by the DSP harness through `EngineSwitches.h` |
+
+The snapshot was the group an earlier pass left inline on purpose, and the reason it gave
+still describes the cost: reading the handles is the easy half, and the ~120 references
+below the read are the hard half, because a mistake in a rename of `drive` to
+`snapshot.drive` is invisible to every harness. What closed it was not a decision to accept
+the risk - it was the two checks that now fail if the values are wrong: section 20 hands the
+stage values and pins what it returns, and `tests/parameters/check_parameters.py` still
+reports all **153 of 153** handles read on the signal path, which is the count that would
+have fallen if a read had been dropped in the rewrite. The rename itself was done by a
+script that masked comments and string literals, refused a match preceded by `.` or `->`,
+and asserted each of its fifteen anchors matched exactly once.
+
+Two dead locals went with it: `noiseAmount` and `noiseLvlAmount` were declared and never
+read (the NOISE department is configured through the smoother targets), so deleting them
+changed nothing but the warning they would have raised.
+
+**The evidence for this pass.** Every command below ran on this tree, and each line is its
+own output:
+
+- `bash tests/dsp/run.sh` - five harnesses, each printing `ALL CHECKS PASSED (0 failures)`,
+  and `check_compiler_warnings: 0 warning(s) from Source/ and tests/`. Sections 20 and 21
+  are new and ran in that pass.
+- `bash tests/dsp/check_headers_juce.sh` - `62 header(s) from Source/DSP/ compile against
+  juce_audio_basics, juce_audio_formats and juce_dsp, and their public surface
+  instantiates`, 0 warnings. Both new headers are in the probe with their surface USED,
+  which is what a header in this directory needs since the harness's shim cannot prove
+  that real JUCE declares what the shim does.
+- `bash tests/editor/check_editor_juce.sh` - `14 translation unit(s)` plus `42` headers,
+  0 warnings from `Source/` and `tests/`. This is the only check that compiles the .cpp
+  that calls the two new stages.
+- `cmake --build build --target first -j 4` - exit 0, `[2/3] Linking CXX static library
+  first_artefacts\Debug\MiBoX_SharedCode.lib`, no warnings. (It failed once, on
+  `delayRateIndex` left unrenamed in the call to `j37delay::effectiveDelayMs`; that is the
+  class of mistake the compile is for, and it named the line.)
+- `python3 tests/dependencies/check_markdown_links.py` (43 documents, 130 links),
+  `tests/assets/check_assets.py` (`ASSET CHECK PASSED`), `tests/translations/
+  check_translations.py` (keys live, no ambiguous entry), `tests/parameters/
+  check_parameters.py` (153 of 153 handles read) and `tests/parameters/check_tabs.py`
+  (23 pages, 100 knobs) - all exit 0.
+
+**What was not proved by that pass, and what replaced it.** At the time of the
+snapshot pass there was no before/after standard render in this repository, so its
+bit-identical claim rested on the moved statements keeping the same arithmetic in
+the same order and on sections 20 and 21 pinning the values and the timing.
+
+That gap is now closed as far as it can be, and the remainder is stated rather
+than papered over. `tests/reference_render.cpp` (improvement item 7) renders
+three fixed scenarios through the real `processBlock`. The archived HEAD tree
+(`git archive HEAD`, Release, MSVC) and this tree (Release, clang++) were both
+rendered through it on 2026-12-14: **RMS and peak agree on all three scenarios
+to the six printed digits** (tape 0.117970 / 0.254795, tape2x 0.118350 /
+0.225231, and the EQ leg at 0.097337 / 0.243356), while every checksum differs
+between the two compilers. So the behavior claim is the measured one - no audible move, RMS and peak
+identical - not bit-identity, which float bits across two compilers cannot
+honestly promise: the same source compiled by MSVC and by clang++ differs
+in the last bit, and that difference alone moves a bitwise checksum. The
+harness therefore gates RMS at 1.5e-2 relative and peak at 5e-2 relative,
+both sized from the determinism note in its header.
+
+**The rare peak event was the harness's own bug, found and fixed.** Over
+thirty runs the old harness occasionally printed a peak far above the
+leg's ordinary peak while RMS stayed normal (tape 0.735038 against
+0.254795, once in twenty; the EQ leg 0.352164 and 0.294347 against
+0.243356, in the last block). The cause was in the harness, not the
+engine: the programme was 48,000 frames and the blocks 512, so the last
+loop iteration rendered a partial block and read the programme vectors
+past their end - heap garbage dressed as transient samples in the final
+block, which is why the stray peaks sat at the very end of the render
+and why RMS wobbled with them. All the engine's noise sources are seeded
+in `prepareToPlay`, so no run-to-run source exists there; the detector
+checked every `rand()`/`random_device`/timer path in `Source/` and found
+none that touch audio. The fix made the programme a whole number of
+blocks (`frames = 94 * blockSize`) and rendered only full blocks. After
+it, thirty consecutive runs agreed on RMS and peak to all six printed
+digits on all three scenarios, so peak is gated like RMS. A null diff
+at the bit level was not produced and is not claimed; a render through
+the whole extracted chain, with the same arithmetic in the same order,
+produced the same sound to six digits.
+
+The block loop and its telemetry tail were not extracted and do not need to be: a `for`
+over `processOneSample`, one `processPostMachineStages` call, one
+`publishBlockTelemetry` call. They are the function's shape now, not a group inside it.
+
+**Thirty-seven `->load()` reads used to remain inside it, and they do not any more.**
+
+They were the creative effects rack's amounts (twenty-six reads into `fxTargets`, then
+`activeFxRack().setTargets (fxTargets)`), the two mode switches and the delay character,
+the seven type caches (each clamped to a table count in `SaturationCore.h`, and the
+vinyl one to a count that lived in `PluginProcessor.h`, which is why `VinylTypes.h` exists),
+and the spindown brake's block-boundary sample. All of them left in the same pass as the
+snapshot and the detector, as `DSP/FxTargets.h` and `DSP/EngineSwitches.h`: the rack reads
+are `j37dsp::readFxTargets` over a struct of handles, the switches and caches are
+`j37switches::read` over another, and the brake is one call to
+`j37switches::storeSpindownHeld`. `processTapeEngine()` now holds **zero** `->load()` reads
+(measured by searching the function body), and the only parameter reads left in the file
+are the ones outside this function - the bypass early-out, the autotune frame and the
+reverb's settings - which are other functions' entry checks, not this one's setup.
+
+Moving them cost one decision worth recording: the delay character cache is the one
+cache that was never clamped, and it stays unclamped on purpose. The per-sample loop
+branches on 0 (tape), 1 (BBD) or anything else (the modern head), so an out-of-range
+value has a defined meaning there; "fixing" it to a clamp in the header would have
+changed what a stray restored state sounds like, which is a behaviour change dressed
+as tidiness. Section 23 pins the unclamped reading so nobody fixes it by accident.
+
+**The evidence for this pass.** Every command below ran on this tree, and each line is
+its own output:
+
+- `bash tests/dsp/run.sh` - five harnesses, each printing `ALL CHECKS PASSED (0 failures)`,
+  and `check_compiler_warnings: 0 warning(s) from Source/ and tests/`. Sections 22 and 23
+  are new and ran in that pass.
+- `bash tests/dsp/check_headers_juce.sh` - `65 header(s) from Source/DSP/ compile against
+  juce_audio_basics, juce_audio_formats and juce_dsp, and their public surface
+  instantiates`, 0 warnings. The three new headers are in the probe with their surface
+  USED (the rack amounts and the switch caches read back from atomics, the vinyl list
+  through `vinylTypeNameList()`), which is what a header in this directory needs since
+  the harness's shim cannot prove that real JUCE declares what the shim does.
+- `bash tests/editor/check_editor_juce.sh` - `14 translation unit(s)` plus `42` headers,
+  0 warnings from `Source/` and `tests/`. This is the only check that compiles the .cpp
+  that calls the three new stages.
+- `cmake --build build --target first -j 4` - exit 0, `[13/14] Linking CXX static library
+  first_artefacts\Debug\MiBoX_SharedCode.lib`, no warnings.
+- `python3 tests/dependencies/check_markdown_links.py` (43 documents, 130 links),
+  `tests/assets/check_assets.py` (`ASSET CHECK PASSED`), `tests/translations/
+  check_translations.py` (keys live, no ambiguous entry), `tests/parameters/
+  check_parameters.py` (153 of 153 handles read) and `tests/parameters/check_tabs.py`
+  (23 pages, 100 knobs) - all exit 0.
+
+The behavior claim for this pass is the one the snapshot pass's replacement
+paragraph above now carries, plus the two new sections: every moved statement
+is the same statement with the same arithmetic in the same order (the reads
+became one lambda each, and a read of a missing handle still falls back to the
+same literal, SPEED included at 0.5); the values are pinned by sections 22 and
+23; and the whole extracted chain is rendered end to end by
+`tests/reference_render.cpp`, whose HEAD-versus-current comparison measured
+RMS and peak identical to six digits on all three scenarios. Bit-identity is
+not claimed, for the reason given there: two compilers, two last bits, one
+sound.

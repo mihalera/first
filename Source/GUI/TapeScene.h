@@ -6,7 +6,18 @@
 
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_events/juce_events.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_graphics/juce_graphics.h>
+#include <juce_opengl/juce_opengl.h>
+
+// JUCE's module headers, the same modules the generated JuceHeader.h carried,
+// narrowed to the ones this file uses. `using namespace juce` comes with them,
+// which is what the unqualified names below relied on.
+#if ! DONT_SET_USING_JUCE_NAMESPACE
+using namespace juce;
+#endif
 #include "SceneFrame.h"
 #include "SceneLayout.h"
 
@@ -14,7 +25,6 @@
 // calls live in the module's own header, which the generated JuceHeader also
 // pulls in - but not when the module list changes, and this file should not
 // depend on that.
-#include <juce_opengl/juce_opengl.h>
 
 // glm is linked by CMake (see cmake/J37Dependencies.cmake) and is used for the
 // scene's matrices. It is a header-only library, so this is the whole of what it

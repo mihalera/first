@@ -4,7 +4,7 @@
 //  Three separate physical facts about the machine, moved out of
 //  PluginProcessor.h whole, prose and all. It reaches for juce::jmax and
 //  juce::roundToInt, which its includer has already declared (the plugin's
-//  JuceHeader.h, or tests/dsp/check_headers_juce.sh's own module includes) -
+//  PluginProcessor.h's module headers, or tests/dsp/check_headers_juce.sh's own module includes) -
 //  the same arrangement every other header in this directory works under. The
 //  conventions of Source/DSP/ are stated in J37Math.h.
 // =============================================================================

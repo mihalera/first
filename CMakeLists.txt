@@ -509,21 +509,12 @@ endif()
 # ------------------------------------------------------------------------------
 #  Generated JuceHeader.h
 #
-#  The plugin sources include <JuceHeader.h>, which is how the previous Projucer
-#  project exposed JUCE. CMake does NOT create that header automatically for
-#  plugin targets - the Projucer wrote it into JuceLibraryCode/, and that folder
-#  is gone.
-#
-#  juce_generate_juce_header() writes it into the target's generated-sources
-#  directory and puts that directory on the include path. It also supplies
-#  ProjectInfo::companyName, ProjectInfo::projectName and the project version,
-#  which the same header used to carry.
-#
-#  The alternative - changing the sources to include the individual
-#  <juce_audio_processors/juce_audio_processors.h> headers instead - is the
-#  modern JUCE idiom and builds faster, because it stops pulling every module
-#  header into every translation unit. That is a larger change to the source
-#  files, so it is left as a follow-up rather than folded into this migration.
+#  No plugin source includes <JuceHeader.h> any more: each file names the exact
+#  JUCE module headers it uses (plugin-improvement-plan.md item 3, done). This call
+#  stays because it still generates BinaryData.h, which PanelAssets.h and
+#  PluginEditor.cpp include directly, and it keeps the target's module list in one
+#  place. The generated header itself is therefore produced but unread by Source/;
+#  removing the call is a build cleanup of its own, not part of item 3.
 # ------------------------------------------------------------------------------
 juce_generate_juce_header(first)
 

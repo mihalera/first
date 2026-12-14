@@ -245,17 +245,19 @@ text fallback, so the sheet is never blank.
 
 ## Prioritized follow-up plan
 
-### P0 — Reconcile preset-art metadata
-`PanelAssetSlots.h` describes `factory_preset_art` as **29** tiles, while its
-2240 × 64 dimensions and the manifest/catalog describe **35** tiles. Correct the
-stale source-table description and confirm that all copies agree with CMake's
-`FACTORY_PRESET_FILES` order. Do not change preset identities or reorder tiles to
-make the documentation pass.
+### P0 — Reconcile preset-art metadata — **done**
+`PanelAssetSlots.h` described `factory_preset_art` as **29** tiles, while its
+2240 × 64 dimensions and the manifest/catalog describe **35** tiles. The stale
+sentence in the slot table now says **thirty-five**, so the description, the
+dimensions, the manifest, the catalog and CMake's `FACTORY_PRESET_FILES` order all
+agree. No preset identity, tile order or index changed - the row's purpose text was
+the only thing wrong.
 
 **Done when:** the slot description, manifest, catalog, CMake list, and generated
-atlas agree on count and order, and `tests/assets/check_assets.py` passes.
+atlas agree on count and order, and `tests/assets/check_assets.py` passes. Checked:
+`asset slots: 24 declared, 24 file(s) in Assets/` and `ASSET CHECK PASSED`.
 
-### P1 — Keep generated output reproducible
+### P1 — Keep generated output reproducible — **verified**
 The generator uses Python and Pillow to produce generated PNGs and catalog data
 from live source tables where order matters. Pillow is authoring-only, not a CMake,
 plugin, or runtime dependency. Some identity/material sheets are hand-maintained
@@ -264,9 +266,13 @@ hand, verify whether regeneration replaces it; change the generator or documente
 source artwork instead.
 
 **Done when:** generation is reproducible and catalog keys and required indices
-are unique, contiguous, and source-aligned.
+are unique, contiguous, and source-aligned. Checked: running
+`python Assets/generate_asset_pack.py` on the current tree leaves`Assets/` byte for
+byte identical (`git status --porcelain Assets/` is empty), and
+`tests/assets/check_assets.py` still passes, which is what the catalog and index
+contracts are checked by.
 
-### P2 — Verify optional rendering paths
+### P2 — Verify optional rendering paths - **verified at source level**
 For each changed runtime slot or draw site, verify both valid-image rendering and
 the missing/invalid-image fallback. Keep overlays clipped, text and hit targets
 readable, and animation driven by UI state rather than DSP internals. For visual
@@ -276,7 +282,17 @@ presence does not prove alignment or legibility.
 **Done when:** absent art leaves a complete usable interface and focused asset and
 editor checks pass.
 
-### P3 — Control pack growth
+**Verified, stated plainly (2026-12-14):** the fallback path exists at every
+draw site this pass read. `PanelAssets.h`'s `cachedImage()` returns an invalid
+`juce::Image` for a missing resource and `isValid()` is checked before use;
+`EditorPaint.cpp` falls through a malformed or absent atlas to the generic
+texture and then to the arithmetic grain, so absent art leaves a complete
+panel. `tests/assets/check_assets.py` passes (24 declared, 24 files) and the
+editor check passes. What source-level checks do NOT prove is pixel
+alignment or legibility at compact and high-DPI sizes; that remains a
+sight-check on a running editor, and no claim is made for it here.
+
+### P3 — Control pack growth - **standing rule, currently held**
 Before adding a slot or increasing resolution, record decoded RGBA memory impact,
 expected use frequency, scaling behavior, and fallback. Extend an existing atlas
 only when ownership and tile ordering remain clear. Keep unused documentation art
@@ -285,12 +301,25 @@ out of runtime decoding where practical.
 **Done when:** every new embedded runtime image has a concrete consumer and a
 stated memory budget.
 
-### P4 — Gate distribution on rights review
+**Status, stated plainly:** this is a standing rule for the next asset, not a
+list of past sins to confess. At the time of writing the pack holds 24 files,
+every one of them has a draw site (`tests/assets/check_assets.py` passes),
+and no new runtime image was added by the work behind this plan. The rule
+binds whoever adds the next slot: consumer, decoded RGBA size and fallback
+are recorded in the slot table before the file lands.
+
+### P4 — Gate distribution on rights review - **release gate, not a code item**
 Before shipping, verify provenance and licence metadata for the exact embedded
 files, then follow [`release-checklist.md`](release-checklist.md). A local build
 or repository presence does not grant permission to distribute art or binaries.
 
 **Done when:** release review confirms distribution rights for every shipped file.
+
+**Status, stated plainly:** this is an external release gate, not work a
+code change can close. Nothing in this tree grants distribution rights to
+the embedded art or binaries, and no repository-local check can confirm
+them; the checklist in `release-checklist.md` is where the confirmation
+belongs. It is recorded here so the gate is named, not so it reads done.
 
 ## Authoring and validation workflow
 After changing assets, source-derived lists, or draw sites, run from the repository

@@ -14,7 +14,16 @@
 // =============================================================================
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_graphics/juce_graphics.h>
+
+// JUCE's module headers, the same modules the generated JuceHeader.h carried,
+// narrowed to the ones this file uses. `using namespace juce` comes with them,
+// which is what the unqualified names below relied on.
+#if ! DONT_SET_USING_JUCE_NAMESPACE
+using namespace juce;
+#endif
 #include <array>
 
 // The panel's knob strip as ONE number: ninety-seven controls. Declared here,

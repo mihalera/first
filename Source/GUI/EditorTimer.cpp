@@ -656,7 +656,48 @@ void FirstAudioProcessorEditor::timerCallback() {
     // for a bypass toggle to change the state first.
     const auto bypassed = telemetry.bypassActive;
     currentBypassDisplay = bypassed;
-    const auto statusText = bypassed ? xlat("BYPASSED / DRY") : xlat("STEREO / REAL TIME");
+    // Item 12: the status line also says WHY the output is quieter, or why
+    // nothing is happening - the two states a user actually asks about and
+    // that "STEREO / REAL TIME" alone never answered. quietOrIdleReason() on
+    // the processor picks WHICH reason applies (bypassed, waiting for host,
+    // machine stopped, limiter working, AUTO GAIN restoring); the words
+    // below are this panel's translations of them. A failed model load or a
+    // missing IR is the third half of the item: lastLoadError() / hasIr()
+    // are message-thread state the editor may read here, and they outrank
+    // the gain reasons because a load failure, not a gain stage, is then
+    // the reason nothing sounds as expected.
+    juce::String statusText;
+    if (bypassed)
+    {
+        statusText = xlat ("BYPASSED / DRY");
+    }
+    else if (audioProcessor.lastLoadError().isNotEmpty())
+    {
+        statusText = xlat ("LOAD FAILED") + "  " + audioProcessor.lastLoadError();
+    }
+    else if (auto* irMixParam = audioProcessor.parameters.getRawParameterValue ("ir_mix");
+             irMixParam != nullptr && irMixParam->load() >= 0.5f && ! audioProcessor.hasIr())
+    {
+        statusText = xlat ("NO IR LOADED");
+    }
+    else
+    {
+        // The processor returns a KEY; the words live here, each behind its
+        // own xlat(), so the translation checker can see every key it must
+        // find in every table. A dynamic xlat(reason) would pass the checker
+        // while translating nothing.
+        const juce::String reasonKey (audioProcessor.quietOrIdleReason());
+        if (reasonKey == "waiting for host")
+            statusText = xlat ("WAITING FOR HOST");
+        else if (reasonKey == "machine stopped")
+            statusText = xlat ("MACHINE STOPPED");
+        else if (reasonKey == "limiter working")
+            statusText = xlat ("LIMITER WORKING");
+        else if (reasonKey == "auto gain restoring")
+            statusText = xlat ("AUTO GAIN RESTORING");
+        else
+            statusText = xlat ("STEREO / REAL TIME");
+    }
     statusLabel.setText (statusText, juce::dontSendNotification);
 
     //  The badge is as wide as its words, so a bypass toggle or a language switch

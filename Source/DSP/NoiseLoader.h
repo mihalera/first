@@ -33,7 +33,7 @@
 //
 //    juce_core            - File, String, Thread, MemoryBlock, CriticalSection
 //
-//  Inside the plugin that includer is JuceHeader.h, which carries all of them.
+//  Inside the plugin that includer is PluginProcessor.h, whose module headers carry all of them.
 //  Under tests/dsp/check_headers_juce.sh it is the module headers the script
 //  puts in front of every header it compiles.
 // =============================================================================

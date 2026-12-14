@@ -21,7 +21,7 @@
 //    juce_audio_formats   - AudioFormatManager, AudioFormatReader
 //    juce_core            - File, AudioBuffer
 //
-//  Inside the plugin that includer is JuceHeader.h, which carries all three. Under
+//  Inside the plugin that includer is PluginProcessor.h, whose module headers carry all three. Under
 //  tests/dsp/check_headers_juce.sh it is the module headers the script puts in front
 //  of every header it compiles - which is why that script, not this file, is where
 //  the two extra modules are named. A build that gets this wrong fails loudly on the

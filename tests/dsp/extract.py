@@ -115,6 +115,39 @@ SOURCE_HEADERS = [
     "DSP/TapeCouplings.h",
     "DSP/GlueOperatingPoints.h",
     "DSP/DelayTime.h",
+    "DSP/TapeOutputStage.h",
+    # The four stages of step F that followed the output side: the head's two poles
+    # and the hiss's two gains, the smoother targets (forty clamps in one function of
+    # forty handles), the vinyl setup (the type voices, the platter, the five faults
+    # and the three selectors) and the two equalisers' setup. Each is a pure function
+    # of numbers or of parameter handles, and each is checked by a section of
+    # subfund_test.cpp rather than only compiled.
+    "DSP/TapeHeadPoles.h",
+    "DSP/TapeSmootherTargets.h",
+    # The block's parameter snapshot itself: every scalar processTapeEngine() reads once
+    # per block, with the default a missing parameter means and the clamp its control
+    # has, as one function of one struct of handles. It is the group the plan listed
+    # last and the one that most needed a harness, because the alternative to a checked
+    # snapshot is a rename nobody can see a mistake in.
+    "DSP/ParameterSnapshot.h",
+    # The last stage out of processTapeEngine(): the tape-type change detector and the
+    # switch ramp it starts, as one function of the processor's own memory. It is the
+    # one group the plan still listed as inline that is not a transform, so what the
+    # harness pins is its timing (a 150 ms ramp at the block's own rate) and the fade.
+    "DSP/TapeTypeSwitch.h",
+    # The creative effects rack's twenty-six amounts, read once per block, and the
+    # machine's switches with their seven type caches: the last two runs of
+    # parameter reads processTapeEngine() held inline, now as one function of one
+    # struct of handles each. FxTargets.h carries the amounts struct as well, so
+    # the rack's own header no longer has to be parsed for it.
+    "DSP/FxTargets.h",
+    # EngineSwitches.h includes SaturationCore.h and VinylTypes.h for the counts
+    # its clamps read, so the vinyl list arrives with it rather than being
+    # restated - it moved out of PluginProcessor.h for the same reason.
+    "DSP/EngineSwitches.h",
+    "DSP/VinylTypes.h",
+    "DSP/EqSetup.h",
+    "DSP/VinylSetup.h",
     "DSP/SaturationCore.h",
     "DSP/VinylStage.h",
     "DSP/SubharmonicGenerator.h",

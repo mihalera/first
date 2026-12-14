@@ -4,7 +4,11 @@
  #include <windows.h>
  #include <d3d11.h>
  #include <dxgi.h>
+ #include <dxgi1_2.h>
  #include <wrl/client.h>
+
+#include <cstdint>
+#include <vector>
 
 namespace j37::render
 {
@@ -46,7 +50,7 @@ public:
 
         // The device is created on the default adapter, so the scene shares the
         // host's GPU and needs no adapter enumeration or fallback ordering.
-        const auto levels[] { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0 };
+        const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0 };
         auto createFlags = config.validation ? D3D11_CREATE_DEVICE_DEBUG : 0u;
         auto createResult = D3D11CreateDevice (nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
                                                createFlags, levels, 2, D3D11_SDK_VERSION,
@@ -202,14 +206,12 @@ public:
         // Set render target and depth/stencil
         context->OMSetRenderTargets (1, renderTarget.GetAddressOf(), depthStencilView.Get());
 
-        // Clear render target and depth buffer
-        const auto clearValues[] = {
-            frame.clearColour.getFloatRed(),
-            frame.clearColour.getFloatGreen(),
-            frame.clearColour.getFloatBlue(),
-            frame.clearColour.getFloatAlpha()
-        };
-        context->ClearRenderTargetView (renderTarget.Get(), clearValues[0]);
+        // Clear render target and depth buffer. SceneFrame carries the clear
+        // colour as backgroundColour (the name NativeRenderer_Sokol.cpp reads);
+        // there is no clearColour member on the frame to read here.
+        const FLOAT clearValues[4] = { frame.backgroundColour[0], frame.backgroundColour[1],
+                                       frame.backgroundColour[2], frame.backgroundColour[3] };
+        context->ClearRenderTargetView (renderTarget.Get(), clearValues);
         context->ClearDepthStencilView (depthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 
         // Set viewport
@@ -258,7 +260,7 @@ public:
         if (! isPresentable() || renderTarget == nullptr)
             return;
 
-        const auto values[] { colour.getFloatRed(), colour.getFloatGreen(),
+        const FLOAT values[4] = { colour.getFloatRed(), colour.getFloatGreen(),
                               colour.getFloatBlue(), colour.getFloatAlpha() };
         context->OMSetRenderTargets (1, renderTarget.GetAddressOf(), nullptr);
         context->ClearRenderTargetView (renderTarget.Get(), values);
@@ -304,6 +306,70 @@ private:
         return false;
     }
 
+    struct Mesh
+    {
+        ComPtr<ID3D11Buffer> vertexBuffer;
+        ComPtr<ID3D11Buffer> indexBuffer;
+        DXGI_FORMAT indexFormat = DXGI_FORMAT_R32_UINT;
+        UINT vertexStride = 0;
+        UINT indexCount = 0;
+    };
+    // Uploads the frame's shared meshes once, the way the Sokol backend does:
+    // frame.meshes is immutable and shared across frames, so the upload is
+    // keyed on its address and skipped while gpuMeshes holds that topology.
+    // drawScene() reads gpuMeshes through uploaded(), which is what the old
+    // undeclared ensureMeshes(frame) call was reaching for.
+    std::vector<Mesh>& ensureMeshes (const SceneFrame& frame)
+    {
+        if (uploadedFrom == frame.meshes.get() && ! gpuMeshes.empty())
+            return gpuMeshes;
+
+        gpuMeshes.clear();
+        uploadedFrom = frame.meshes.get();
+
+        if (! frame.meshes)
+            return gpuMeshes;
+
+        gpuMeshes.reserve (frame.meshes->size());
+
+        for (const auto& geometry : *frame.meshes)
+        {
+            if (geometry.indices.empty() || geometry.vertices.empty())
+                continue;
+
+            Mesh mesh;
+            mesh.vertexStride = static_cast<UINT> (sizeof (SceneVertex));
+            mesh.indexCount = static_cast<UINT> (geometry.indices.size());
+            mesh.indexFormat = DXGI_FORMAT_R32_UINT;
+
+            D3D11_BUFFER_DESC vertexDesc {};
+            vertexDesc.ByteWidth = static_cast<UINT> (geometry.vertices.size() * sizeof (SceneVertex));
+            vertexDesc.Usage = D3D11_USAGE_IMMUTABLE;
+            vertexDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA vertexData {};
+            vertexData.pSysMem = geometry.vertices.data();
+
+            D3D11_BUFFER_DESC indexDesc {};
+            indexDesc.ByteWidth = static_cast<UINT> (geometry.indices.size() * sizeof (std::uint32_t));
+            indexDesc.Usage = D3D11_USAGE_IMMUTABLE;
+            indexDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA indexData {};
+            indexData.pSysMem = geometry.indices.data();
+
+            if (FAILED (device->CreateBuffer (&vertexDesc, &vertexData, &mesh.vertexBuffer))
+                || FAILED (device->CreateBuffer (&indexDesc, &indexData, &mesh.indexBuffer)))
+            {
+                gpuMeshes.clear();
+                uploadedFrom = nullptr;
+                return gpuMeshes;
+            }
+
+            gpuMeshes.push_back (std::move (mesh));
+        }
+
+        return gpuMeshes;
+    }
+
     bool createRenderTarget()
     {
         ComPtr<ID3D11Texture2D> backBuffer;
@@ -332,14 +398,9 @@ private:
     int vsyncInterval = 1;
     bool initialised = false;
 
-    struct Mesh
-    {
-        ComPtr<ID3D11Buffer> vertexBuffer;
-        ComPtr<ID3D11Buffer> indexBuffer;
-        DXGI_FORMAT indexFormat = DXGI_FORMAT_R32_UINT;
-        UINT vertexStride = 0;
-        UINT indexCount = 0;
-    };
+
+    std::vector<Mesh> gpuMeshes;
+    const std::vector<SceneMesh>* uploadedFrom = nullptr;
 };
 }
 

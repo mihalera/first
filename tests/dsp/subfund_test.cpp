@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -1647,6 +1648,486 @@ void testGlassSecondHarmonicOnly()
     check (third < first * 1.0e-4, "GLASS's third harmonic is negligible");
 }
 
+// -----------------------------------------------------------------------------
+// 15. The machine's output side: the hiss corner, the DC blocker and the trim
+// -----------------------------------------------------------------------------
+
+void testTapeOutputStage()
+{
+    std::printf ("\n15. The machine's output side\n");
+
+    // A pure function of the drive curve, the speed scale and the rate, so the
+    // harness calls the SHIPPING stage (Source/DSP/TapeOutputStage.h). Each
+    // sentence below is one of its own comments.
+    const auto rate48k = static_cast<float> (kSampleRate);
+    const auto at48k = j37out::makeTapeOutputStage (0.0f, 1.0f, rate48k);
+
+    const auto expectedPole = 1.0f - 6.283185307179586f * 8.0f / rate48k;
+    check (std::fabs (at48k.dcBlockR - expectedPole) < 1.0e-6f,
+           "the DC blocker's pole is 1 - 2*pi*8/rate, so the corner is 8 Hz rather than a guessed pole");
+    check (at48k.dcBlockR > 0.5f && at48k.dcBlockR < 0.9999f,
+           "the pole sits inside its clamp at 48 kHz, where the clamp is not what decided it");
+
+    check (at48k.hissBandLimit
+             == onePoleCoefficient (1000.0f / (6.283185307179586f * 16000.0f), rate48k),
+           "the 16 kHz corner is converted to a time constant before the pole is built");
+    // The coefficient is 1 - exp(-1 / (tau * rate)): a TIME CONSTANT, so the step it
+    // takes per sample shrinks as the rate rises rather than staying put.
+    check (j37out::makeTapeOutputStage (0.0f, 1.0f, rate48k * 2.0f).hissBandLimit < at48k.hissBandLimit,
+           "the hiss corner is a time constant: at twice the rate its one-pole step is smaller");
+
+    check (std::fabs (at48k.finalOutputGain - 0.78f * 1.02f) < 1.0e-6f,
+           "at zero drive the trim is the curve's nominal gain times the speed term, with nothing to compensate");
+    check (std::fabs (j37out::makeTapeOutputStage (1.0f, 1.0f, rate48k).finalOutputGain
+                      - 0.78f * j37dsp::tapeDriveGainCompensation (1.0f) * 1.02f) < 1.0e-6f,
+           "at full drive the trim carries the curve's own compensation, because the static loss is real there");
+    check (j37out::makeTapeOutputStage (0.0f, 1.34f, rate48k).finalOutputGain
+             > j37out::makeTapeOutputStage (0.0f, 0.76f, rate48k).finalOutputGain,
+           "a faster deck opens the trim: the speed scale is the term that follows SPEED");
+}
+
+// -----------------------------------------------------------------------------
+// 16. The smoother targets
+// -----------------------------------------------------------------------------
+
+void testSmootherTargets()
+{
+    std::printf ("\n16. The smoother targets\n");
+
+    // A session that predates every one of these parameters: each target is the
+    // default its own comment names, and the two dB-to-gain pairs are exactly 1.0.
+    const auto defaults = j37targets::readSmootherTargets ({});
+    check (defaults.tapeSource == 1.0f && defaults.presence == 0.5f && defaults.reverbSize == 0.4f
+           && defaults.vinylRumble == 0.35f && defaults.noiseTrim == 1.0f && defaults.stLink == 1.0f,
+           "a missing parameter falls back to its documented default: the stock's own starting point");
+    check (defaults.inputEqLow == 1.0f && defaults.outputEqHigh == 1.0f,
+           "0 dB of EQ converts to exactly 1.0, which is what keeps a neutral EQ transparent");
+
+    std::atomic<float> shaperAmount { -3.0f };
+    std::atomic<float> noiseAmount { 0.9f };
+    std::atomic<float> eqDb { 6.0f };
+
+    j37targets::Handles handles;
+    handles.transientAttack = &shaperAmount;
+    handles.noise = &noiseAmount;
+    handles.inputEqLow = &eqDb;
+
+    const auto clamped = j37targets::readSmootherTargets (handles);
+    check (clamped.transientAttack == -1.0f,
+           "the bipolar shaper amount clamps at -1 rather than reaching the stage out of range");
+    check (std::fabs (clamped.noiseTrim - 1.8f) < 1.0e-6f,
+           "the NOISE mix is doubled before its clamp, because 0.5 is the knob's own unity");
+    check (std::fabs (clamped.inputEqLow - std::pow (10.0f, 6.0f / 20.0f)) < 1.0e-5f,
+           "+6 dB of band gain reaches the smoother as the linear gain, not as dB");
+}
+
+// -----------------------------------------------------------------------------
+// 17. The head's poles and the hiss's gains
+// -----------------------------------------------------------------------------
+
+void testHeadPoles()
+{
+    std::printf ("\n17. The head's poles and the hiss's gains\n");
+
+    const auto rate = static_cast<float> (kSampleRate);
+    const auto nominal = j37head::makeHeadPoles (24000.0f, 8000.0f, 1.0f, 1.0f, rate);
+
+    check (nominal.headGapCoefficient == onePoleCoefficientHz (24000.0f, rate)
+           && nominal.hfPostCoefficient == onePoleCoefficientHz (8000.0f, rate),
+           "at unity scales each pole is its corner converted once at the rate");
+    check (j37head::makeHeadPoles (24000.0f, 8000.0f, 1.34f, 1.0f, rate).headGapCoefficient
+             > nominal.headGapCoefficient,
+           "a faster SPEED opens the gap corner: the pole is a function of the speed scale");
+    check (j37head::makeHeadPoles (24000.0f, 8000.0f, 1.0f, 1.35f, rate).hfPostCoefficient
+             > nominal.hfPostCoefficient,
+           "MODERN mode moves the damping corner out of the audio band, and 1.0 leaves it alone");
+
+    const auto moving = j37head::makeHissGains (0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f);
+    check (std::fabs (moving.gain - 0.5f * 0.00042f) < 1.0e-9f,
+           "the floor's density is the formula's hiss times the per-sample constant");
+    check (moving.gatedGain == moving.gain,
+           "a fully moving machine passes the floor through untouched");
+
+    const auto stopped = j37head::makeHissGains (0.5f, 1.0f, 1.0f, 1.0f, 0.0f, 0.5f);
+    check (stopped.gatedGain == 0.0f,
+           "a machine at rest cannot hiss, even with the drive coupling wide open");
+
+    // Half-open gate: the coupling is added to the gate, so it has room to raise the
+    // floor instead of being clamped away at 1.0.
+    const auto halfGated = j37head::makeHissGains (0.5f, 1.0f, 1.0f, 1.0f, 0.5f, 0.0f);
+    const auto coupled = j37head::makeHissGains (0.5f, 1.0f, 1.0f, 1.0f, 0.5f, 0.5f);
+    check (coupled.gatedGain > halfGated.gatedGain,
+           "a head driven harder is a noisier head: the coupling raises a moving machine's floor");
+}
+
+// -----------------------------------------------------------------------------
+// 18. The vinyl stages' setup
+// -----------------------------------------------------------------------------
+
+void testVinylSetup()
+{
+    std::printf ("\n18. The vinyl stages' setup\n");
+
+    const auto rate = static_cast<float> (kSampleRate);
+
+    j37vinyl::Setup standard;
+    standard.dust = 0.4f;
+
+    VinylStage left, right;
+    j37vinyl::configureStages (left, right, rate, standard, 1.0f);
+
+    check (left.riaaAmount == 0.45f && right.riaaAmount == 0.45f,
+           "a standard LP sets the reference pressing's RIAA on BOTH stages");
+    // The turntable's voicing scales the wander after the platter sets it: a standard
+    // deck's wowScale is 1.10, so this is the 33 rpm reference times that scale.
+    check (std::fabs (left.vinylWowIncrement - 0.62f * 1.10f / rate) < 1.0e-9f,
+           "the wander rate is the 33 rpm reference, scaled by the deck and divided by the rate");
+    check (std::fabs (left.dustAmount - 0.4f) < 1.0e-6f,
+           "a fault amount scales with the noise department's one gain");
+
+    j37vinyl::Setup scaled = standard;
+    VinylStage scaledL, scaledR;
+    j37vinyl::configureStages (scaledL, scaledR, rate, scaled, 0.5f);
+    check (std::fabs (scaledL.dustAmount - 0.2f) < 1.0e-6f,
+           "half the noise department halves every fault: the gate and the level are one department");
+
+    j37vinyl::Setup noDisc = standard;
+    noDisc.type = j37voice::tapeModelOffIndex;
+    VinylStage offL, offR;
+    j37vinyl::configureStages (offL, offR, rate, noDisc, 1.0f);
+    check (offL.riaaAmount == 0.0f && offL.rumbleAmount == 0.0f && offL.crackleAmount == 0.0f,
+           "VINYL TYPE OFF removes the disc: no RIAA, no rumble and no crackle");
+    check (std::fabs (offL.dustAmount - 0.4f) < 1.0e-6f,
+           "...and the five faults still work, because they describe the record and the deck");
+
+    j37vinyl::Setup platterOff = standard;
+    platterOff.speed = 3;
+    VinylStage parkedL, parkedR;
+    j37vinyl::configureStages (parkedL, parkedR, rate, platterOff, 1.0f);
+    check (parkedL.speedModulation == 0.0f,
+           "VINYL SPEED OFF leaves no wander to scale: the platter is not turning");
+
+    j37vinyl::Setup shellac = standard;
+    shellac.type = 2;
+    VinylStage shellacL, shellacR;
+    j37vinyl::configureStages (shellacL, shellacR, rate, shellac, 1.0f);
+    check (shellacL.surfaceNoise == 1.0f && shellacL.crackleAmount > left.crackleAmount,
+           "a shellac 78 is the loudest surface in the table: abrasive and pre-RIAA");
+}
+
+// -----------------------------------------------------------------------------
+// 19. The two equalisers' setup
+// -----------------------------------------------------------------------------
+
+void testEqSetup()
+{
+    std::printf ("\n19. The two equalisers' setup\n");
+
+    const auto rate = static_cast<float> (kSampleRate);
+
+    ThreeBandEq reference;
+    check (j37eq::applyEqSetup (reference, rate, {}) > 0.0f,
+           "a default setup prepares the stage and returns a finite mid-band coefficient");
+
+    ThreeBandEq highPassOff;
+    j37eq::applyEqSetup (highPassOff, rate, { 40.0f, 16000.0f, 1, 0.7f, false, true, true, true });
+    check (! highPassOff.hpActive,
+           "a high-pass switch that is off clears the stage's own flag");
+
+    ThreeBandEq lowPassOff;
+    j37eq::applyEqSetup (lowPassOff, rate, { 40.0f, 16000.0f, 1, 0.7f, true, true, false, true });
+    check (! lowPassOff.lpActive && lowPassOff.hpActive,
+           "the low-pass switch clears its own flag and leaves the high-pass alone");
+
+    ThreeBandEq noSwitches;
+    noSwitches.hpActive = true;
+    noSwitches.lpActive = true;
+    j37eq::applyEqSetup (noSwitches, rate, { 40.0f, 16000.0f, 1, 0.7f, false, false, false, false });
+    check (noSwitches.hpActive && noSwitches.lpActive,
+           "a session with no switch at all leaves both flags as the stage had them");
+
+    // The slopes table is indexed by the clamped order choice, so an out-of-range
+    // index reads the last entry rather than past the table.
+    ThreeBandEq extremeOrder;
+    j37eq::applyEqSetup (extremeOrder, rate, { 40.0f, 16000.0f, 99, 0.7f, true, true, true, true });
+    check (std::isfinite (extremeOrder.midBandCoefficient (rate)),
+           "an out-of-range slope choice clamps to the table's end instead of reading past it");
+}
+
+// -----------------------------------------------------------------------------
+// 20. The block's parameter snapshot
+// -----------------------------------------------------------------------------
+
+void testParameterSnapshot()
+{
+    std::printf ("\n20. The block's parameter snapshot\n");
+
+    // A session that predates every one of these parameters: each value is the
+    // default its own comment names, and the two trims' dB-to-gain pairs are 1.0.
+    const auto defaults = j37params::read ({});
+    check (defaults.tapeType == 0 && defaults.instrument == 0 && defaults.transportState == 1,
+           "a missing formula, instrument and transport state read as the machine's own defaults");
+    check (defaults.tone == 0.5f && defaults.character == 0.5f && defaults.mix == 0.5f
+               && defaults.delayTone == 0.5f && defaults.delayLowCut == 80.0f,
+           "a missing control falls back to its documented default rather than to zero");
+    check (defaults.inputGain == 1.0f && defaults.outputGain == 1.0f,
+           "0 dB of trim converts to exactly 1.0, so a neutral INPUT and OUTPUT are transparent");
+    check (defaults.antiPhaseGuardOn && defaults.autoGainEnabled && defaults.glueShare == 1.0f,
+           "a session that predates the three switches gets them ON, which is the machine it was made with");
+    check (! defaults.bypassRequested && ! defaults.deltaRequested && ! defaults.delaySyncOn,
+           "and the three switches whose safe reading is OFF stay off");
+
+    // The same struct, handed values: the conversions and clamps the function used
+    // to hold inline, at the points where they can be wrong.
+    std::atomic<float> inputTrim { 6.0f };
+    std::atomic<float> mixPercent { 25.0f };
+    std::atomic<float> width { 1.0f };
+    std::atomic<float> repeatTone { 3.0f };
+    std::atomic<float> lowCut { 5.0f };
+    std::atomic<float> upward { -2.0f };
+    std::atomic<float> tracks { 9.0f };
+    std::atomic<float> platter { 9.0f };
+    std::atomic<float> pad { 2.0f };
+
+    j37params::Handles handles;
+    handles.inputDb = &inputTrim;
+    handles.mix = &mixPercent;
+    handles.width = &width;
+    handles.delayTone = &repeatTone;
+    handles.delayLowCut = &lowCut;
+    handles.compressorUpward = &upward;
+    handles.tracks = &tracks;
+    handles.vinylSpeed = &platter;
+    handles.diPad = &pad;
+
+    const auto values = j37params::read (handles);
+    check (std::fabs (values.inputGain - std::pow (10.0f, 6.0f / 20.0f)) < 1.0e-5f,
+           "+6 dB of INPUT reaches the ramp as the linear gain, not as dB");
+    check (std::fabs (values.mix - 0.25f) < 1.0e-6f,
+           "MIX arrives as a percentage and leaves as the blend position the crossfade takes");
+    check (values.stereoWidth == 2.0f,
+           "WIDTH's control travel is the matrix's 0 .. 2, so 100 % doubles SIDE");
+    check (values.delayTone == 1.0f && values.delayLowCut == 20.0f,
+           "a repeat tone and a low cut past their end stops clamp instead of reaching the filter");
+    check (values.compressorUpwardAmount == 0.0f,
+           "the upward amount clamps at 0 rather than running a detector backwards");
+    check (values.tracksIndex == 3,
+           "a track layout past the geometry table clamps to its last entry");
+    check (values.vinylSpeed == 3,
+           "a platter choice past the vinyl table clamps to its last entry before the stage sees it");
+    check (j37params::diPadDb (values) == -20.0f,
+           "the DI pad's index is looked up in the one table, so 2 is -20 dB");
+
+    // The switch predicate every control in the engine uses: exactly half is
+    // engaged, and a missing handle takes the fallback its caller asked for.
+    std::atomic<float> half { 0.5f };
+    std::atomic<float> justBelow { 0.49f };
+
+    j37params::Handles switched;
+    switched.bypass = &half;
+    switched.glueOn = &justBelow;
+
+    const auto switches = j37params::read (switched);
+    check (switches.bypassRequested,
+           "BYPASS at exactly half reads as engaged, the test every switch in the engine uses");
+    check (switches.glueShare == 0.0f,
+           "the glue switch below half is out of the path, and the ramp takes 0 rather than 0.5");
+    check (switches.antiPhaseGuardOn && switches.autoGainEnabled,
+           "the switches this struct did not receive keep the missing-parameter reading");
+}
+
+// -----------------------------------------------------------------------------
+// 21. The tape-type change detector
+// -----------------------------------------------------------------------------
+
+void testTapeTypeSwitch()
+{
+    std::printf ("\n21. The tape-type change detector\n");
+
+    std::array<float, 3> left { 0.4f, 0.2f, 0.1f };
+    std::array<float, 3> right { 0.8f, 0.4f, 0.2f };
+    int active = 0;
+    int countdown = 0;
+    bool switching = false;
+
+    j37tapetype::State state { active, countdown, switching, left, right };
+
+    // The first block of a session: the formula the parameter reads is the one the
+    // shaper already holds, so nothing is faded and no ramp opens.
+    j37tapetype::update (state, { 0, 48000.0f, 512 });
+    check (! switching && countdown == 0 && left[0] == 0.4f && right[0] == 0.8f,
+           "an unchanged formula leaves the shaper's memory and the ramp alone");
+
+    // A formula change halves both channels' history and opens the ramp for 0.15 s,
+    // and this block has already been counted off it.
+    j37tapetype::update (state, { 1, 48000.0f, 512 });
+    check (std::fabs (left[0] - 0.2f) < 1.0e-6f && std::fabs (left[2] - 0.05f) < 1.0e-6f
+               && std::fabs (right[2] - 0.1f) < 1.0e-6f,
+           "a formula change halves every history slot on both channels: the fade, not a zero");
+    check (active == 1,
+           "the active formula is the new one at once, so the change cannot be detected twice");
+    check (switching && countdown == 7200 - 512,
+           "the ramp is open for 150 ms of the block's own rate, less the block just passed");
+
+    // The next block does not fade again, and the ramp keeps running down.
+    j37tapetype::update (state, { 1, 48000.0f, 512 });
+    check (std::fabs (left[0] - 0.2f) < 1.0e-6f && switching && countdown == 6688 - 512,
+           "a block with the same formula fades nothing and only counts the ramp down");
+
+    // Once the countdown runs out the ordinary control ramp owns the pole again, which
+    // is what gives a knob its 20 ms response.
+    j37tapetype::update (state, { 1, 48000.0f, 8192 });
+    j37tapetype::update (state, { 1, 48000.0f, 512 });
+    check (! switching,
+           "a ramp that has run out releases the pole to the control ramp");
+
+    // A slower rate opens a longer ramp in samples: the countdown is a TIME.
+    int otherActive = 0;
+    int otherCountdown = 0;
+    bool otherSwitching = false;
+    std::array<float, 3> otherLeft {};
+    std::array<float, 3> otherRight {};
+    j37tapetype::State other { otherActive, otherCountdown, otherSwitching, otherLeft, otherRight };
+    j37tapetype::update (other, { 3, 96000.0f, 512 });
+    check (otherCountdown == 14400 - 512,
+           "the ramp is 150 ms at any rate, so a 96 kHz engine opens twice the samples");
+}
+
+// -----------------------------------------------------------------------------
+// 22. The creative effects rack's amounts
+// -----------------------------------------------------------------------------
+
+void testFxTargets()
+{
+    std::printf ("\n22. The creative effects rack's amounts\n");
+
+    // A session that predates the rack: every amount is zero and SPEED sits at
+    // its middle, because a missing SPEED at zero would mean half speed - an
+    // octave down for a session that never stated the control.
+    const auto defaults = j37dsp::readFxTargets ({});
+    check (defaults.wah == 0.0f && defaults.fuzz == 0.0f && defaults.antiSpike == 0.0f
+           && defaults.stutter == 0.0f && defaults.spectral == 0.0f
+           && defaults.granular == 0.0f && defaults.vocoder == 0.0f,
+           "a missing rack parameter reads as zero: every stage out of the path");
+    check (defaults.speed == 0.5f,
+           "a missing SPEED reads as 0.5 (1x), the middle rather than an amount's zero");
+
+    // The same handles, handed values: each amount reaches its own target, and
+    // only its own, so a transposed pair of reads cannot hide.
+    std::atomic<float> wah { 0.11f };
+    std::atomic<float> antiSpike { 0.22f };
+    std::atomic<float> fuzz { 0.33f };
+    std::atomic<float> stutter { 0.44f };
+    std::atomic<float> speed { 0.9f };
+
+    j37dsp::FxHandles handles;
+    handles.wah = &wah;
+    handles.antiSpike = &antiSpike;
+    handles.fuzz = &fuzz;
+    handles.stutter = &stutter;
+    handles.speed = &speed;
+
+    const auto targets = j37dsp::readFxTargets (handles);
+    check (targets.wah == 0.11f && targets.antiSpike == 0.22f && targets.fuzz == 0.33f
+           && targets.stutter == 0.44f,
+           "each amount reaches the target that carries its name");
+    check (targets.overdrive == 0.0f && targets.chorus == 0.0f && targets.tremolo == 0.0f
+           && targets.bitcrusher == 0.0f,
+           "an amount whose handle was not handed over stays at zero");
+    check (targets.speed == 0.9f,
+           "SPEED reaches its target unscaled, because it is a rate and not an amount");
+}
+
+// -----------------------------------------------------------------------------
+// 23. The machine's switches and type caches
+// -----------------------------------------------------------------------------
+
+void testEngineSwitches()
+{
+    std::printf ("\n23. The machine's switches and type caches\n");
+
+    // A session that predates every switch: both modes off, the delay character
+    // and every type cache at zero - the first entry of each list.
+    const auto defaults = j37switches::read ({});
+    check (! defaults.modernMode && ! defaults.lofiMode,
+           "a missing MODERN and a missing LOFI read as neither mode");
+    check (defaults.delayType == 0 && defaults.valveType == 0 && defaults.pentodeType == 0
+           && defaults.triodeType == 0 && defaults.transistorType == 0
+           && defaults.transformerType == 0 && defaults.digitalType == 0
+           && defaults.vinylType == 0,
+           "a missing delay character and type switches cache as the first entry");
+
+    // MODERN wins when both are set, and a switch at exactly half is engaged -
+    // the predicate every switch in the engine uses.
+    std::atomic<float> modern { 1.0f };
+    std::atomic<float> lofi { 1.0f };
+    std::atomic<float> half { 0.5f };
+    std::atomic<float> justBelow { 0.49f };
+
+    j37switches::Handles both;
+    both.modernMode = &modern;
+    both.lofiMode = &lofi;
+
+    const auto bothValues = j37switches::read (both);
+    check (bothValues.modernMode && ! bothValues.lofiMode,
+           "MODERN wins when both modes are set, because a machine cannot be both");
+
+    j37switches::Handles lofiOnly;
+    lofiOnly.lofiMode = &half;
+
+    const auto lofiValues = j37switches::read (lofiOnly);
+    check (! lofiValues.modernMode && lofiValues.lofiMode,
+           "LOFI at exactly half reads as engaged, the test every switch uses");
+
+    j37switches::Handles belowHalf;
+    belowHalf.lofiMode = &justBelow;
+
+    const auto belowValues = j37switches::read (belowHalf);
+    check (! belowValues.lofiMode,
+           "a mode switch below half is off, so it reaches neither cache");
+
+    // Each type cache clamps to its own list: a restored state that predates a
+    // parameter can hand back anything, and every cache indexes a static table.
+    std::atomic<float> pastEnd { 99.0f };
+    std::atomic<float> negative { -3.0f };
+    std::atomic<float> delayPastEnd { 8.0f };
+
+    j37switches::Handles types;
+    types.valveType = &pastEnd;
+    types.pentodeType = &pastEnd;
+    types.triodeType = &negative;
+    types.transistorType = &pastEnd;
+    types.transformerType = &pastEnd;
+    types.digitalType = &pastEnd;
+    types.vinylType = &pastEnd;
+    types.delayType = &delayPastEnd;
+
+    const auto typeValues = j37switches::read (types);
+    check (typeValues.valveType == valveTypeCount - 1
+           && typeValues.pentodeType == pentodeTypeCount - 1
+           && typeValues.transistorType == transistorTypeCount - 1
+           && typeValues.transformerType == transformerTypeCount - 1
+           && typeValues.digitalType == digitalTypeCount - 1
+           && typeValues.vinylType == vinylTypeCount - 1,
+           "a type past its list clamps to the last entry, OFF, rather than past the table");
+    check (typeValues.triodeType == 0,
+           "a negative type clamps to the first entry rather than under the table");
+    check (typeValues.delayType == 8,
+           "the delay character is NOT clamped: anything past BBD is the modern head");
+
+    // The spindown brake: a missing parameter leaves the flag as the editor set
+    // it, and a stated one overwrites it at the block boundary.
+    std::atomic<bool> held { true };
+    j37switches::storeSpindownHeld (nullptr, held);
+    check (held.load(),
+           "a missing SPINDOWN parameter leaves the held flag untouched");
+
+    std::atomic<float> released { 0.0f };
+    j37switches::storeSpindownHeld (&released, held);
+    check (! held.load(),
+           "a stated SPINDOWN below half releases the brake at the block boundary");
+}
+
 int main()
 {
     std::printf ("SUBFUND subharmonic regression harness\n");
@@ -1667,6 +2148,15 @@ int main()
     testTapeCouplings();
     testGlueOperatingPoints();
     testDelayTime();
+    testTapeOutputStage();
+    testSmootherTargets();
+    testHeadPoles();
+    testVinylSetup();
+    testEqSetup();
+    testParameterSnapshot();
+    testTapeTypeSwitch();
+    testFxTargets();
+    testEngineSwitches();
     testNumericalInputGuards();
     showOldArrangement();
     printChainSpectrum();

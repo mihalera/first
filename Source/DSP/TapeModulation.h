@@ -15,7 +15,7 @@
 //  The conventions of the directory apply, and they are stated in J37Math.h: one
 //  concern per header, the header includes what it needs, and it does not pull JUCE in.
 //  It names `juce::jlimit` and `juce::MathConstants`, which its includer has already
-//  declared - inside the plugin that is JuceHeader.h, under the harness it is
+//  declared - inside the plugin that is PluginProcessor.h (its module headers), under the harness it is
 //  tests/dsp/shim.h, and in tests/dsp/check_headers_juce.sh it is the real
 //  juce_audio_basics. The two other files in this directory that name a `juce::` scalar
 //  helper do the same, for the same reason.

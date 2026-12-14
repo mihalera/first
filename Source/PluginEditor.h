@@ -8,7 +8,27 @@
 
 #include "GUI/TapeScene.h"
 #include "PluginProcessor.h"
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_data_structures/juce_data_structures.h>
+#include <juce_events/juce_events.h>
+#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include <juce_opengl/juce_opengl.h>
+
+// melatonin_inspector is a third-party module, not JUCE, and the generated
+// JuceHeader.h carried it because juce_generate_juce_header writes the
+// linked targets into it. Named here, narrowed to the debug member below.
+#if JUCE_DEBUG
+#include <melatonin_inspector/melatonin_inspector.h>
+#endif
+
+// JUCE's module headers, the same modules the generated JuceHeader.h carried,
+// narrowed to the ones this file uses. `using namespace juce` comes with them,
+// which is what the unqualified names below relied on.
+#if ! DONT_SET_USING_JUCE_NAMESPACE
+using namespace juce;
+#endif
 #include <chrono>
 
 #include <array>
@@ -18,7 +38,6 @@
 #include <functional>
 #include <vector>
 
-#include <juce_opengl/juce_opengl.h>
 
 // The panel's paint kit, its page table and the nine principles it paints with
 // live in Source/GUI/PanelPaint.h and Source/GUI/PanelTabs.h, and they arrive

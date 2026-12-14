@@ -71,6 +71,12 @@ LOOKUP_CALL = re.compile(r'xlat \(\s*"([^"]*)"\s*\)')
 # JUCE's unescaping, and only JUCE's: these five replacements, in this order.
 ESCAPES = (('\\"', '"'), ("\\'", "'"), ("\\t", "\t"), ("\\r", "\r"), ("\\n", "\n"))
 
+# What a TRANSLATABLE string looks like, for the coverage line below: it has a space
+# in it and it is long enough to be a sentence rather than a word. The filter is
+# deliberately loose - it is a report, not a gate, and a false positive costs one
+# sentence in a denominator while a false negative hides real work.
+SENTENCE_MIN_LENGTH = 20
+
 # The C++ compiler understands more than JUCE does. Decoded here so the source side
 # of the comparison is the string the compiler builds.
 CPP_ESCAPES = {'"': '"', "'": "'", "\\": "\\", "n": "\n", "t": "\t", "r": "\r",
@@ -192,6 +198,14 @@ def cpp_strings (path: pathlib.Path) -> list[str]:
     return values
 
 
+def looks_like_sentence (text: str) -> bool:
+    """Whether this literal is user-facing prose rather than a name or a path."""
+    if len(text) < SENTENCE_MIN_LENGTH or " " not in text:
+        return False
+
+    return not text.startswith(("Source/", "ThirdParty/", "http", "/", "\\"))
+
+
 def main () -> int:
     if not TRANSLATIONS.is_dir():
         print(f"check_translations: no translation directory at {TRANSLATIONS}", file=sys.stderr)
@@ -273,6 +287,29 @@ def main () -> int:
     names = ", ".join(path.name for path in tables)
     print(f"check_translations: {len(tables)} table(s) [{names}], {entry_count} entries, "
           f"{len(strings)} distinct strings in {len(sources)} source file(s)")
+
+    # How translated each language is, as a number rather than a feeling. Not a gate:
+    # a half-translated panel that shows English is the deliberate design, so this can
+    # only be reported. The denominator is the sentence-shaped literals in Source/,
+    # which is what a translator has to cover; names, ids and paths are not prose.
+    sentences = {text for text in strings if looks_like_sentence(text)}
+
+    for name in sorted(entries_by_table):
+        translated_keys = set(entries_by_table[name])
+        translated = sum(1 for key in translated_keys if key in sentences)
+        untranslated = len(sentences) - translated
+        share = (100.0 * translated / len(sentences)) if sentences else 100.0
+
+        # The source language needs no sentence entries: its value IS the key it
+        # would look up. Printing "0 %" for it would read as a regression, so the
+        # table whose sentence entries are a rounding error is named as what it is.
+        if sentences and translated < max (5, len(sentences) // 100):
+            print(f"check_translations: coverage {name}: source language - "
+                  f"{untranslated} sentence(s) need no entry here")
+            continue
+
+        print(f"check_translations: coverage {name}: {translated} of {len(sentences)} "
+              f"sentence(s) translated ({share:.0f} %), {untranslated} still English")
     print("check_translations: PASSED - every key is live, every lookup is in every language, "
           "no entry is ambiguous or empty")
     return 0

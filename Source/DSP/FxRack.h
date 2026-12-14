@@ -50,47 +50,16 @@
 #include "Fx/FxPrimitives.h"
 #include "Fx/FxStutter.h"
 
+// The twenty-five amounts themselves live in FxTargets.h: they are read at
+// block rate and handed to setTargets() below, and a reader of the amounts
+// should not have to compile every stage to read them.
+#include "FxTargets.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace j37dsp
 {
-
-/** The twenty-five amounts, as the signal path reads them. A plain struct rather
-    than an array so a stage added here cannot silently take another's control. */
-struct FxTargets
-{
-    float wah = 0.0f;
-    float antiSpike = 0.0f;
-    float gate = 0.0f;
-    float overdrive = 0.0f;
-    float fuzz = 0.0f;
-    float wavefolder = 0.0f;
-    float bitcrusher = 0.0f;
-    float rateCrusher = 0.0f;
-    float ringMod = 0.0f;
-    float octaver = 0.0f;
-    float pitch = 0.0f;
-    float comb = 0.0f;
-    float formant = 0.0f;
-    float dynamicEq = 0.0f;
-    float deEsser = 0.0f;
-    float chorus = 0.0f;
-    float flanger = 0.0f;
-    float phaser = 0.0f;
-    float tremolo = 0.0f;
-    float vibrato = 0.0f;
-    float rotary = 0.0f;
-    float vocoder = 0.0f;
-    float granular = 0.0f;
-    float spectral = 0.0f;
-    float stutter = 0.0f;
-
-    /** SPEED is a rate rather than an amount: half speed, the tape's own speed at
-        the middle, twice at the top. Its neutral position is therefore the middle
-        and not zero, which is why the default is not the default of the rest. */
-    float speed = 0.5f;
-};
 
 class FxRack
 {

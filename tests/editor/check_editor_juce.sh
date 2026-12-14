@@ -69,15 +69,17 @@ RUN_TUS=1
 RUN_PROBE=1
 RUN_HEADERS=1
 RUN_NAMCORE=1
+RUN_NATIVE=1
 
 case "${1:-}" in
     "") ;;
-    tu)      RUN_PROBE=0;   RUN_HEADERS=0; RUN_NAMCORE=0 ;;
-    probe)   RUN_TUS=0;     RUN_HEADERS=0; RUN_NAMCORE=0 ;;
-    headers) RUN_TUS=0;     RUN_PROBE=0;   RUN_NAMCORE=0 ;;
-    namcore) RUN_TUS=0;     RUN_PROBE=0;   RUN_HEADERS=0 ;;
+    tu)      RUN_PROBE=0;   RUN_HEADERS=0; RUN_NAMCORE=0; RUN_NATIVE=0 ;;
+    probe)   RUN_TUS=0;     RUN_HEADERS=0; RUN_NAMCORE=0; RUN_NATIVE=0 ;;
+    headers) RUN_TUS=0;     RUN_PROBE=0;   RUN_NAMCORE=0; RUN_NATIVE=0 ;;
+    namcore) RUN_TUS=0;     RUN_PROBE=0;   RUN_HEADERS=0; RUN_NATIVE=0 ;;
+    native)  RUN_TUS=0;     RUN_PROBE=0;   RUN_HEADERS=0; RUN_NAMCORE=0 ;;
     *)
-        echo "check_editor_juce: usage: $0 [tu|probe|headers|namcore]" >&2
+        echo "check_editor_juce: usage: $0 [tu|probe|headers|namcore|native]" >&2
         exit 2
         ;;
 esac
@@ -164,7 +166,12 @@ EOF
 # is part of the same panel and is built the same way - and because it is the one
 # of the three that no other check touches: the harnesses read extracted spans out
 # of the other files, and nothing extracts GLSL.
-mapfile -t TUS < <(python3 - "${REPO}" <<'PY'
+# tr -d '\r' is not decoration: a Windows python prints its lines with CRLF, and a
+# trailing CR on a path makes "Source/Foo.cpp\r" compare unequal to the same path
+# read from CMakeLists.txt - which reported EVERY translation unit as missing from
+# target_sources on a Windows checkout, and passed on Linux. The separator is
+# stripped here, once, for all three lists below.
+mapfile -t TUS < <(python3 - "${REPO}" <<'PY' | tr -d '\r'
 import pathlib
 import sys
 
@@ -349,7 +356,7 @@ fi
 # branch worth compiling) how it held a copy assignment between two atomics. The
 # TUs are found by the same rule as the list above: whatever includes the probe's
 # header is what has to compile with its flag on.
-mapfile -t PROBE_TUS < <(python3 - "${REPO}" <<'PY'
+mapfile -t PROBE_TUS < <(python3 - "${REPO}" <<'PY' | tr -d '\r'
 import pathlib
 import sys
 
@@ -385,7 +392,7 @@ fi
 # compiled neither. The saved-state header is the one that would have hurt - two
 # translation units with nothing else in common include it, which is exactly when a
 # hidden dependency stops being theoretical.
-mapfile -t OWN_HEADERS < <(python3 - "$(j37_path source)" <<'PY'
+mapfile -t OWN_HEADERS < <(python3 - "$(j37_path source)" <<'PY' | tr -d '\r'
 import pathlib
 import sys
 
@@ -456,7 +463,26 @@ NAM_INCLUDES=(
 if [ "${RUN_NAMCORE}" -eq 1 ]; then
     if [ ! -f "$(j37_path namcore)/NAM/get_dsp.h" ] \
        || [ ! -f "$(j37_path eigen)/Eigen/Dense" ]; then
-        echo "check_editor_juce: ThirdParty/namcore or ThirdParty/eigen is missing -" \
+    # -----------------------------------------------------------------------------
+#  The native rendering backends, with their macros ON (item 6).
+#
+#  NativeRenderer_{D3D11,D3D12,Vulkan}.cpp each guard their whole body behind
+#  J37_NATIVE_<API> && <platform>, and no build defines those macros -
+#  CMakeLists.txt stages all three behind "not complete scene backends yet" -
+#  so the platform jobs compile EMPTY translation units and this repository's
+#  fifty-line glm cascade lived exactly there: code compiled by nobody. This
+#  pass syntax-compiles the three backends with their macro on, on whatever
+#  platform this script runs on. D3D11/D3D12 need a Windows SDK header set
+#  (d3d11.h/d3d12.h) and Vulkan needs vulkan/vulkan.h; both are present on a
+#  Windows checkout with the SDK installed and absent elsewhere, so each file
+#  is attempted only when its headers exist - and the attempt is announced,
+#  so a shape that silently compiled nothing says so on the log line rather
+#  than passing as if it had been checked. Metal is the honest remainder:
+#  NativeRenderer_Metal.mm needs <Metal/Metal.h> and clang's Objective-C++
+#  mode, which exist only on macOS, so it stays compiled by the macOS job
+#  alone. That is stated here rather than discovered.
+
+    echo "check_editor_juce: ThirdParty/namcore or ThirdParty/eigen is missing -" \
              "the NAM Core pass cannot compile the shape it exists for" >&2
         exit 1
     fi
@@ -470,6 +496,44 @@ if [ "${RUN_NAMCORE}" -eq 1 ]; then
         "${REPO}/Source/PluginProcessor.cpp" \
         && echo "  ok  Source/PluginProcessor.cpp (NAM Core on)"
 fi
+
+# -----------------------------------------------------------------------------
+NATIVE_UNITS=()
+if [ "-DJ37_NATIVE_D3D11=1" ]; then :; fi
+
+native_header_present() {
+    printf '#include <%s>\nint main() { return 0; }\n' "$1" \
+        | "${CXX}" -fsyntax-only -Wno-cpp -x c++ - >/dev/null 2>&1
+}
+
+compile_native_unit() {
+    # $1 = source file, $2 = macro to switch its body on.
+    "${CXX}" "${J37_CXX_STD}" -fsyntax-only -Wno-cpp \
+        "${INCLUDES[@]}" "${DEFINES[@]}" -D"$2" "${REPO}/$1" \
+        && echo "  ok  $1 (native macro on)"
+}
+
+if [ "${RUN_NATIVE}" -eq 1 ]; then
+    if native_header_present d3d11.h && native_header_present d3d12.h; then
+        NATIVE_UNITS+=("Source/GUI/NativeRenderer_D3D11.cpp:J37_NATIVE_D3D11=1"
+                      "Source/GUI/NativeRenderer_D3D12.cpp:J37_NATIVE_D3D12=1")
+    else
+        echo "  skip  NativeRenderer_D3D11/D3D12: no Windows SDK headers on this machine -"
+        echo "        their bodies compile on the Windows jobs only"
+    fi
+    if native_header_present vulkan/vulkan.h; then
+        NATIVE_UNITS+=("Source/GUI/NativeRenderer_Vulkan.cpp:J37_NATIVE_VULKAN=1")
+    else
+        echo "  skip  NativeRenderer_Vulkan: no vulkan/vulkan.h on this machine -"
+        echo "        its body compiles where the Vulkan SDK is installed"
+    fi
+    echo "  note  NativeRenderer_Metal.mm needs macOS + Objective-C++; the macOS job owns it"
+    for unit in "${NATIVE_UNITS[@]:-}" ; do
+        [ -n "${unit}" ] || continue
+        compile_native_unit "${unit%%:*}" "${unit#*:}"
+    done
+fi
+
 
 echo "check_editor_juce: ${#TUS[@]} translation unit(s) - the processor, the editor" \
      "and every file they are split into, plus ${#PROBE_TUS[@]} of them again with the" \

@@ -35,6 +35,16 @@
     stereo sum as 0.57 LU instead of 3 - a meter that is fed both channels and
     reports something that is neither of them.
 
+    A mono instance feeds this meter the SAME sample twice, and that is
+    deliberate. The processor's per-sample call passes channelData[0] as both
+    `left` and `right` when the active layout is mono (updateSampleLoudnessMeters
+    in ProcessorSignalPath.cpp), so the two mean squares add and the reading is
+    the sum BS.1770 asks for - the same number a stereo session with the same
+    material in both channels reports, which is why mono and dual-mono agree.
+    The consequence to remember is the one that looks like a bug: the same mono
+    signal fed to ONE channel would read 3 LU lower. Do not "fix" the duplicate:
+    removing it moves every mono mix by 3 LU.
+
     The reading reaches the panel and nothing else. AUTO GAIN does not read this
     meter: the compensator in PluginProcessor.cpp measures block power on the
     signal itself. So a wrong meter here is a wrong NUMBER rather than a wrong

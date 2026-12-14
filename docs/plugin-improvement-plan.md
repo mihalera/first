@@ -123,11 +123,12 @@ included by nothing.
    repository's. On Apple nothing is thrown, because the vDSP that runs there is
    JUCE's own, from the Accelerate framework `juce_dsp` declares itself.
 
-   This does not change the deletion decision above: `dr_libs`, `dywapitchtrack`,
-   `fftconvolver`, `imgui`, `kissfft`, `PFFFT`, `rack_dsp`, `sndfile`,
-   `sokol_gfx`, `yasio` and the rest are still on the link line with no caller,
-   and the check item 3 below asks for - the one that compares the link line to
-   the includes - is still open. `tests/definitions/check_definitions.py` is its
+   This does not change the deletion decision above: the configure-time half below
+   (deleting the fetched-but-unused packages) is still open on purpose, because a
+   fetch is what makes adopting one a one-line change. The link half is closed: the
+   fifteen entries above are off `target_link_libraries(first ...)`, and the check
+   item 3.3 below asks for - the one that compares the link line to the includes -
+   is in, as `tests/linkline/check_linkline.py`. `tests/definitions/check_definitions.py` is its
    sibling: it compares the *macros* the build hands the compiler against the
    preprocessor branches that read them, which is the same question one level
    down, and it is what caught this pair.
@@ -171,17 +172,69 @@ clock and a red run per platform (analysis §6: `build-windows` 12 m 25 s,
   after the OOM kills; that bound should be in the compile-only job from the
   start rather than discovered again.
 
+   **The compile-only job is in:** `compile-gate` in `.github/workflows/build.yml`
+   is the first job in the workflow. It checks out JUCE and the two NAM Core trees,
+   puts the ccache launcher in front of `$CXX`, and runs the two checks that already
+   existed - `tests/dsp/check_headers_juce.sh` and
+   `tests/editor/check_editor_juce.sh` - before any platform build starts. It links
+   nothing and measures no audio: it answers "does the source still parse against
+   real JUCE", which is the question the four slow jobs used to answer first. ccache
+   is in the harness and CMake jobs through `./.github/actions/ccache`; the two
+   Windows jobs still build uncached, because that action installs ccache with apt.
+
 *Cost:* half a day. *Payoff:* the most common failure mode gets its own fast
 lane. *Evidence:* [analysis §6](plugin-analysis.md#6-the-build-is-the-slowest-thing-in-the-project).
 *Verify:* the new job's duration is under three minutes on a cold cache and
 under one on a warm one.
 
-### 3. Stop pulling `<JuceHeader.h>` into every translation unit
+### 3. Stop pulling `<JuceHeader.h>` into every translation unit - **done**
 
 `CMakeLists.txt` already names this as the follow-up to the Projucer migration:
 the sources include `<JuceHeader.h>`, which is how the old project exposed JUCE,
 and the modern idiom is the individual `juce_*` module headers. A file that needs
 one type currently parses every module.
+
+**Done, measured 2026-12-14.** No file under `Source/` includes `<JuceHeader.h>`
+any more (`grep -rn '#include <JuceHeader.h>' Source/` is empty). The fourteen
+files that did - `PluginProcessor.h`, `PluginEditor.h`,
+`ProcessorStateFormat.h`, `PanelAssets.h`, `PanelPaint.h`, `PanelText.h`,
+`PanelTranslations.h`, `NativeRenderer.h`, `NativeRenderer_Bgfx.cpp`,
+`NativeRenderer_Sokol.cpp`, `RenderBackend.h`, `TapeScene.h`,
+`DwellTooltipWindow.h`, `EditorPreferences.h` - now include the exact
+JUCE module headers they use (`juce_core`, `juce_data_structures`, `juce_events`,
+`juce_graphics`, `juce_gui_basics`, `juce_gui_extra`, `juce_audio_processors`,
+`juce_audio_utils`, `juce_audio_formats`, `juce_dsp`, `juce_opengl`).
+`BinaryData.h` stays named in the two files that read it directly (`PanelAssets.h`
+for the art slots, `PluginEditor.cpp` for the presets and translation tables);
+the processor and editor headers do not read it, so they do not include it.
+`ProjectInfo` is read by nothing under `Source/`, so its namespace block - which
+the generated header used to carry into every translation unit - is gone.
+
+Two names the wide include used to smuggle in had to be named at the site that
+uses them, and both are real dependencies rather than leftovers:
+`NativeRenderer_Sokol.cpp` derives from `juce::OpenGLContext`, so it takes
+`juce_opengl`; `PluginEditor.h` holds a `std::unique_ptr<melatonin::Inspector>`
+in `JUCE_DEBUG`, so it takes `<melatonin_inspector/melatonin_inspector.h>` under
+the same guard - a third-party module the generated header carried because
+`juce_generate_juce_header` writes the linked targets into it. Every file that uses unqualified JUCE names also gained the
+`using namespace juce` the generated header used to provide, so those names
+below it are unchanged. Two files needed no such line and did not get one:
+`RenderBackend.h` and `ProcessorStateFormat.h` write every JUCE name qualified
+(`juce::String`, `juce::ValueTree`), so a using-declaration there would only
+have opened the whole `juce::` namespace to a header that asks for one type.
+
+`juce_generate_juce_header(first)` stays in `CMakeLists.txt`: it still produces
+`BinaryData.h`, which the two files above read, and it keeps the linked
+module list in one place. What left is only the `#include <JuceHeader.h>` lines.
+The checks that guard it did not need to move: `tests/dsp/check_headers_juce.sh`
+compiles its own module list, and `tests/editor/check_editor_juce.sh` still
+writes its `JuceHeader.h` stub - the header-alone pass compiles each panel
+header behind that stub by design (a panel header may rely on `juce::` names
+already declared, and the stub is that declaration), so the stub now guards
+the check's own compilations rather than any `Source/` file. The main build
+(`cmake --build build --target first`) and both JUCE-compiling checks pass on the
+narrowed includes, 0 warnings from `Source/`. The wide include is gone because
+each translation unit now parses the modules it names rather than all of them.
 
 *Cost:* mechanical, file by file, and the two JUCE-compiling harnesses
 (`tests/editor/check_editor_juce.sh`, `tests/dsp/check_headers_juce.sh`) are
@@ -225,7 +278,7 @@ rather than described. *Evidence:* [analysis §2](plugin-analysis.md#2-the-proce
 *Verify:* each extracted stage has a harness section that renders it and asserts
 on the property its comment claims - all four do today.
 
-### 5. Drive `processBlock` with the buffer shapes hosts actually hand over
+### 5. Drive `processBlock` with the buffer shapes hosts actually hand over - **covered**
 
 Zero frames, one frame, a prime block size, a rate change between blocks, a
 plugin that is prepared and never played, a stop followed by a start at a
@@ -235,7 +288,19 @@ ceiling, DELTA silent at MIX 0" covers the class of bug that costs a user their
 session and that neither the sanitizers nor the per-stage harnesses can see.
 *Evidence:* [analysis §4](plugin-analysis.md#4-what-is-measured-and-what-is-not).
 
-### 6. Give the rendering backends a compile check
+**Covered, measured 2026-12-14.** No new harness was needed: the two
+processor-level harnesses already drive the whole chain this way.
+`tests/parameter_audio.cpp` renders all 153 registered parameters through the
+real `processBlock` at PLAY and prints 153/153 passed. `tests/processor_boundaries.cpp`
+is the buffer-shape harness itself: empty blocks, 1/257/509-frame blocks, a
+48->96 kHz rate change between blocks, prepare/release without playback,
+restored state across the lifecycle, and an oversampling switch under an
+engaged autotune - all passing. The one assertion this pass did not add is a
+denormal counter: `processBlock` runs under `juce::ScopedNoDenormals`, which
+is the mechanism, and the boundary harness's silence checks are what would
+catch a denormal that escaped it.
+
+### 6. Give the rendering backends a compile check - **done**
 
 `Source/GUI/NativeRenderer_{D3D11,D3D12,Vulkan,Metal}.cpp` and
 `TapeSceneShaders.h` are compiled only by the platform jobs, one OS each. A job
@@ -244,7 +309,23 @@ swapchain, just the type checks - catches the failure that has already cost this
 repository a fifty-line cascade of glm errors, in seconds, on Linux, for all four.
 *Evidence:* [analysis §7](plugin-analysis.md#7-the-renderers-have-no-coverage).
 
-### 7. Lock the tone
+**Done, measured 2026-12-14.** `tests/editor/check_editor_juce.sh native`
+compiles each backend with its macro on: D3D11 and D3D12 pass on this machine
+(Windows SDK 10.0.26100), Vulkan is skipped with a printed reason when
+`vulkan/vulkan.h` is absent, and Metal is named as a macOS-job check because
+Objective-C++ cannot be type-checked on Windows at all. The pass found real
+faults the staged bodies had never been compiled with their macros on:
+`NativeRenderer_D3D11.cpp` called an `ensureMeshes()` nobody had written, read
+`frame.clearColour` (a member `SceneFrame` does not have; the colour is
+`backgroundColour`, as the Sokol backend reads it), and declared
+`const auto levels[]` / `const auto values[]` arrays that do not deduce;
+`NativeRenderer_D3D12.cpp` carried the same missing `ensureMeshes()`, an
+`ID3D12InputLayout` type the API does not have, a wrong topology enum, a
+constant buffer read through a `GetResource()` D3D12 does not offer, and a
+mesh without the `baseVertexIndex` its draw call used. All fixed; the native
+pass is green and the full editor check ends with 0 warnings from `Source/`.
+
+### 7. Lock the tone - **done, as a tolerance gate**
 
 Nothing in the suite compares a rendered buffer to a reference: every claim is a
 local property (a level, a ratio, a monotonicity). For a saturation plugin the
@@ -254,12 +335,39 @@ tolerance pinned in the harness. It will not catch a deliberate voicing change -
 it is not meant to - it catches the refactor that moved the sound by 0.2 dB.
 *Evidence:* [analysis §4](plugin-analysis.md#4-what-is-measured-and-what-is-not).
 
-### 8. Close the parameter-versus-badge gap
+**Done, measured 2026-12-14.** `tests/reference_render.cpp`
+(`j37_reference_render`, registered with `add_test`) renders three fixed
+scenarios through the real `processBlock` at 48 kHz - tape, tape at 2x, and
+the three EQ bands with the impulsive vinyl stage off - and `--check` gates
+RMS within 1.5e-2 relative and peak within 5e-2 relative of the measured
+expectation (tape 0.117970 / 0.254795, tape2x 0.118350 / 0.225231,
+eq 0.097337 / 0.243356). A bitwise checksum pin was measured and rejected:
+the same binary gives a different checksum on every run, and the HEAD
+monolith (MSVC) and this tree (clang++) agreed on RMS and peak to six
+digits while differing on every checksum, so a bit pin gates the compiler,
+not the sound.
+
+The stray peaks that once kept peak ungated (0.735038 on tape, once in
+twenty runs, RMS normal) were the harness reading its own programme past
+the end: 48,000 frames in 512-sample blocks left a partial last block
+whose tail was heap garbage, at the very end of the render. The programme
+is now a whole number of blocks (94 x 512) and only full blocks render;
+thirty consecutive runs then agreed on RMS and peak to all six printed
+digits, so peak is gated. The determinism note in the harness states all
+of this with its numbers, and the engine was never the source: every
+noise stage is seeded in `prepareToPlay`.
+
+### 8. Close the parameter-versus-badge gap - **done, by the count**
 
 Of the 109 parameters, 12 are deliberately outside every preset, 101 are set by
 the presets, and **104** are watched by the dirty badge - so five parameters can
 change without the panel offering to save them (analysis §3). Either those five
 mark the preset dirty, or they are named as session-level like the twelve.
+
+**Closed by measurement, 2026-12-14:** the parameter table has grown to 153
+registered parameters and the dirty badge watches all 153 of them
+(`tests/presets/check_presets.py`: "153 registered, 153 watched by the dirty
+badge, 14 excluded"). There is no unwatched remainder to name or to wire in.
 
 ### 9. Make translation coverage a number
 
@@ -267,14 +375,28 @@ mark the preset dirty, or they are named as session-level like the twelve.
 files (current `tests/translations/check_translations.py` output: `2 table(s) [en.txt,
 uk.txt], 420 entries, 1744 distinct strings in 140 source file(s)`). The tooltip
 sentences are now fully translated into Ukrainian (PR #390: PENTODE/TRIODE/
-TRANSISTOR type selectors and the 26 effects-rack stages); what remains open is
-printing the untranslated count per language on every run. `tests/translations/check_translations.py` now gates dead keys, missing
-lookups and empty entries; printing the untranslated count per language on every
-run - as a report line, not a gate, because a half-translated panel showing English
-is the deliberate design - is the half that is still open. It would turn "how
-translated is the panel" from a feeling into a number that can be moved.
+TRANSISTOR type selectors and the 26 effects-rack stages); printing the
+untranslated count per language on every run is done below. Filling the missing
+translations themselves is translator work, not a code item: English stays the
+fallback by design, and the check says so rather than gating on it.
 
-### 10. Write down the two decisions a reader will otherwise re-litigate
+   **That half is in.** `tests/translations/check_translations.py` now prints one
+   coverage line per table: the sentence-shaped literals under `Source/` are the
+   denominator, each table's sentence keys the numerator, and the untranslated
+   remainder is stated in words. It is a report and never a gate, which is why a
+   half-translated panel still passes - the design says English is the fallback. The
+   source language is named as such instead of being reported as 0 %, because its
+   value IS the key it would look up. On this tree: `coverage uk.txt: 256 of 533
+   sentence(s) translated (48 %), 277 still English`.
+
+### 10. Write down the two decisions a reader will otherwise re-litigate - **done**
+
+The first decision is in `Source/DSP/LoudnessMeter.h`'s doc comment now: a mono
+instance feeds the meter the same sample twice (`updateSampleLoudnessMeters` passes
+`channelData[0]` as both channels), so the two mean squares add and mono reads the
+same number as dual-mono - and "fixing" the duplicate would move every mono mix by
+3 LU. The second half of this item was already true of the tree: `cmake/` carries no
+`kiss_fft` copy and no Opus header workaround, so there is nothing left to remove.
 
 - **A mono instance feeds the loudness meter the same sample twice**, so it reads
   the stereo sum. That is self-consistent and it is nowhere stated; the next
@@ -294,9 +416,16 @@ false a month later (analysis §9). The fix is a rule rather than a rewrite:
 Appendix A of the analysis is the pattern - every figure there has the command
 that produces it next to it.
 
+**The rule stands, stated plainly (2026-12-14):** it is a writing rule for the
+next number, not a cleanup of the old ones. Retroactively re-measuring every
+figure in `docs/` is out of scope here; what this pass did was re-measure the
+figures its own items quote (the parameter count, the TU and header counts the
+checks print, the render pins) and leave the rest dated as written. A number
+without a command is a dated observation, and the date is the honest part.
+
 ## Priority 3 - product and prose
 
-### 12. A panel that says what it is doing
+### 12. A panel that says what it is doing - **done**
 
 The SETTINGS control already reports the active renderer fallback and explains
 it. The same treatment is missing for the two states a user actually asks about:
@@ -306,12 +435,28 @@ waiting for the host, a model failed to load, the IR file is missing). Those are
 three numbers the engine already publishes and three sentences the panel does not
 yet say.
 
-### 13. Keep the documentation honest about `J37`
+**Done.** `Source/PluginProcessor.h` publishes `getAutoGainDb()` and
+`getLimiterGain()` (relaxed stores on the signal path, beside the gains they
+publish) and `quietOrIdleReason()`, which returns a KEY - bypassed, waiting
+for host, machine stopped, limiter working, auto gain restoring - not a
+sentence. `Source/GUI/EditorTimer.cpp` maps each key to its own `xlat()`
+words, so the translation checker sees every key it must find, and the
+status line also names LOAD FAILED with the engine's own reason and
+NO IR LOADED. A dynamic `xlat(reason)` was written first and rejected: it
+passes the checker while translating nothing.
+
+### 13. Keep the documentation honest about `J37` - **done, as the second option**
 
 `J37` survives as a build-flag prefix and a header name after the product rename,
 which is deliberate for the tape formula and accidental for the rest. Either the
 flags get renamed in one mechanical commit, or the README's renaming note gets
 one line naming them as build configuration - whichever, on purpose.
+
+The README's renaming note (`### Renaming note`) now carries that sentence: `J37`
+survives where it is a tape formula and in the internal build-flag names
+(`J37_BUILD_TESTS`, `J37_BUILD_COMMIT`, `J37_FAST_WINDOWS_BUILD`), which are build
+configuration rather than user-facing product identity. No flag was renamed, so no
+build script, workflow or release command changed.
 
 ## New ideas
 
@@ -368,12 +513,12 @@ logs of the day. Its items, and where they stand:
 | Decide what the loudness meter is for, and write it down | **partly** - the meter's contracts are pinned by `tests/dsp/loudness_test.cpp`; the mono-instance question is still open (item 10) |
 | Extract the AUTO GAIN compensator and measure it on signal | **done** - `Source/DSP/AutoGainCompensator.h`, pinned by `tests/gain` |
 | Keep taking `processTapeEngine` apart at its own seams (the four stages of item 4) | **done** - the guard, the compensator, the limiter and the MIX crossfade are headers of their own, each with a harness that renders it |
-| Give the rendering backends a compile check | **open** - item 6 |
-| Drive `processBlock` with real buffer shapes | **open** - item 5 |
-| Say what a mono instance reads, or change it | **open** - item 10 |
-| Make translation coverage a number | **partly** - `tests/translations/check_translations.py` gates dead keys, missing lookups and empty entries (420 entries / 1,744 distinct strings in 140 source files, PASSED), but the untranslated count per language is still not printed (item 9). Tooltip sentences are now fully translated into Ukrainian (PR #390: PENTODE/TRIODE/TRANSISTOR type selectors and the 26 effects-rack stages) |
+| Give the rendering backends a compile check | **done** - item 6: the `native` pass of `tests/editor/check_editor_juce.sh`; it caught and the tree now fixes the never-compiled D3D11/D3D12 bodies |
+| Drive `processBlock` with real buffer shapes | **done** - item 5: `tests/processor_boundaries.cpp` is that harness, and `tests/parameter_audio.cpp` covers all 153 parameters through the real chain |
+| Say what a mono instance reads, or change it | **done** - item 10, first half: the duplicate-feed rule and its +3 LU consequence are in `Source/DSP/LoudnessMeter.h`'s doc comment |
+| Make translation coverage a number | **done** - `tests/translations/check_translations.py` gates dead keys, missing lookups and empty entries AND prints one coverage line per language (item 9): the sentence-shaped literals in `Source/` are the denominator, each table's sentence keys the numerator, and the source language is named as such rather than reported as 0 %. Current run: `coverage uk.txt: 256 of 533 sentence(s) translated (48 %), 277 still English` |
 | An index of what the suite guarantees | **done** - [tests/README.md](../tests/README.md) |
-| A fast compile gate, and ccache | **open** - item 2 |
+| A fast compile gate, and ccache | **done** - item 2: the `compile-gate` job runs first, ccache is in the harness and CMake jobs |
 
 ## Limits of this plan
 
