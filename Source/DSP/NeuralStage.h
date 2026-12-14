@@ -268,7 +268,11 @@ struct NeuralStage
     /**
         Loads a model from RTNeural's JSON format. Returns false - leaving any
         previously loaded model untouched but the stage inactive - when the text is
-        empty, malformed, or RTNeural is not in the build.
+        empty, malformed, RTNeural is not in the build, or the model is not
+        one-in/one-out. The stage feeds a model one sample through a
+        one-element frame, so a multichannel RTNeural model would run on the
+        wrong data and sound wrong instead of refusing to load - the same
+        refusal NamBackend makes for a .nam model that is not one-in/one-out.
 
         RTNeural's parser takes a parsed nlohmann::json (or an input stream), NOT a
         string, so the text is parsed here first. This is RTNeural's own wire
@@ -292,7 +296,8 @@ struct NeuralStage
             // user cannot act on.
             const auto parsed = nlohmann::json::parse (json.toStdString());
             parsedModel = RTNeural::json_parser::parseJson<float> (parsed, false);
-            if (parsedModel == nullptr)
+            if (parsedModel == nullptr || parsedModel->layers.empty()
+                || parsedModel->getInSize() != 1 || parsedModel->getOutSize() != 1)
                 return false;
         }
         catch (...)

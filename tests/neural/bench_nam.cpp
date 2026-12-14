@@ -254,6 +254,188 @@ bool rendersFinite (const std::vector<float>& produced)
     return ! produced.empty();
 }
 
+
+//  The per-model measurement blocks that used to sit inline in `main`. Each
+//  one returns false exactly where the block it replaces returned 1 from
+//  `main` (a model that did not load or did not prepare is a failed
+//  measurement, not a slow one), which keeps `main`'s own decision count down
+//  to the sequence of calls.
+bool measureGeneratedWaveNetStage (const nlohmann::json& waveNet,
+                                   const std::vector<float>& signal,
+                                   std::vector<Row>& rows)
+{
+    NeuralStage stage;
+
+    const auto built = stage.buildFromNam (waveNet);
+    stage.adoptPendingModel();
+
+    if (! built || ! stage.isActive())
+    {
+        fail ("the shipping stage refused the generated 16-channel WaveNet");
+        return false;
+    }
+
+    stage.setSampleRates (sampleRate, sampleRate);
+
+    std::vector<float> produced;
+    produced.reserve (signal.size());
+
+    for (const auto sample : signal)
+        produced.push_back (stage.process (sample, 1.0f));
+
+    if (! rendersFinite (produced))
+        fail ("the 16-channel WaveNet produced a sample that is not finite");
+
+    rows.push_back ({ "WaveNet 16ch / 10 dilations", "stage (NAM)",
+                      measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
+
+    stage.clear();
+    return true;
+}
+
+bool measureGeneratedWaveNetBackend (const nlohmann::json& waveNet,
+                                     const std::vector<float>& signal,
+                                     std::vector<Row>& rows)
+{
+    j37dsp::NamBackend backend;
+
+    const auto loaded = backend.load (waveNet);
+
+    if (! loaded)
+    {
+        fail ("NamBackend refused the generated WaveNet: " + backend.lastError());
+        return false;
+    }
+
+    backend.prepare (backend.modelSampleRate());
+
+    if (! backend.isPrepared())
+    {
+        fail ("the generated WaveNet loaded but could not be prepared at its own rate");
+        return false;
+    }
+
+    rows.push_back ({ "WaveNet 16ch / 10 dilations", "NamBackend",
+                      measure (signal, [&backend] (float x) { return backend.process (x); }) });
+    return true;
+}
+
+bool measureGeneratedLstmStage (const nlohmann::json& lstm,
+                                const std::vector<float>& signal,
+                                std::vector<Row>& rows)
+{
+    NeuralStage stage;
+
+    const auto built = stage.buildFromNam (lstm);
+    stage.adoptPendingModel();
+
+    if (! built || ! stage.isActive())
+    {
+        fail ("the shipping stage refused the generated LSTM");
+        return false;
+    }
+
+    stage.setSampleRates (sampleRate, sampleRate);
+
+    rows.push_back ({ "LSTM 20 cells", "stage (NAM)",
+                      measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
+
+    stage.clear();
+    return true;
+}
+
+bool measureGeneratedLstmBackend (const nlohmann::json& lstm,
+                                  const std::vector<float>& signal,
+                                  std::vector<Row>& rows)
+{
+    j37dsp::NamBackend backend;
+
+    const auto loaded = backend.load (lstm);
+
+    if (! loaded)
+    {
+        fail ("NamBackend refused the generated LSTM: " + backend.lastError());
+        return false;
+    }
+
+    backend.prepare (backend.modelSampleRate());
+
+    if (! backend.isPrepared())
+    {
+        fail ("the generated LSTM loaded but could not be prepared at its own rate");
+        return false;
+    }
+
+    rows.push_back ({ "LSTM 20 cells", "NamBackend",
+                      measure (signal, [&backend] (float x) { return backend.process (x); }) });
+    return true;
+}
+
+bool measureWaveNetFixture (const std::string& fixtures,
+                            const std::vector<float>& signal,
+                            std::vector<Row>& rows)
+{
+    nlohmann::json fixture;
+    std::string why;
+
+    if (! readJson (fixtures + "/wavenet_small.nam", fixture, why))
+    {
+        fail (why);
+        return false;
+    }
+
+    j37dsp::NamBackend backend;
+
+    if (! backend.load (fixture))
+    {
+        fail ("NamBackend refused the WaveNet fixture: " + backend.lastError());
+        return false;
+    }
+
+    backend.prepare (backend.modelSampleRate());
+
+    if (! backend.isPrepared())
+    {
+        fail ("the WaveNet fixture loaded but could not be prepared at its own rate");
+        return false;
+    }
+
+    rows.push_back ({ "WaveNet fixture (2ch / 2 dil)", "NamBackend",
+                      measure (signal, [&backend] (float x) { return backend.process (x); }) });
+    return true;
+}
+
+bool measureLstmFixture (const std::string& fixtures,
+                         const std::vector<float>& signal,
+                         std::vector<Row>& rows)
+{
+    nlohmann::json fixture;
+    std::string why;
+
+    if (! readJson (fixtures + "/lstm_small.nam", fixture, why))
+    {
+        fail (why);
+        return false;
+    }
+
+    NeuralStage stage;
+
+    const auto built = stage.buildFromNam (fixture);
+    stage.adoptPendingModel();
+
+    if (! built || ! stage.isActive())
+    {
+        fail ("the shipping stage refused the LSTM fixture");
+        return false;
+    }
+
+    stage.setSampleRates (sampleRate, sampleRate);
+
+    rows.push_back ({ "LSTM fixture (4 cells)", "stage (NAM)",
+                      measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
+    return true;
+}
+
 } // namespace
 
 int main (int argc, char** argv)
@@ -292,6 +474,10 @@ int main (int argc, char** argv)
     //     setSampleRates. NAM Core builds every architecture, LSTM included,
     //     so both rows below are NAM Core's - that IS the shipping dispatch,
     //     not a benchmark-only arrangement.
+    //
+    //     Each block lives in its own helper (above `main`): building a stage,
+    //     rendering the finite check, and timing it is one job, and four copies
+    //     of it inline made `main` a decision count no reviewer could follow.
     // -------------------------------------------------------------------------
     const auto waveNet = j37nam::standardWaveNet();
     const auto lstm = j37nam::standardLstm();
@@ -301,100 +487,17 @@ int main (int argc, char** argv)
     std::printf ("                    LSTM 20 cells / 1 layer, %d weights\n",
                  static_cast<int> (lstm.at ("weights").size()));
 
-    {
-        NeuralStage stage;
+    if (! measureGeneratedWaveNetStage (waveNet, signal, rows))
+        return 1;
 
-        const auto built = stage.buildFromNam (waveNet);
-        stage.adoptPendingModel();
+    if (! measureGeneratedWaveNetBackend (waveNet, signal, rows))
+        return 1;
 
-        if (! built || ! stage.isActive())
-        {
-            fail ("the shipping stage refused the generated 16-channel WaveNet");
-            return 1;
-        }
+    if (! measureGeneratedLstmStage (lstm, signal, rows))
+        return 1;
 
-        stage.setSampleRates (sampleRate, sampleRate);
-
-        std::vector<float> produced;
-        produced.reserve (signal.size());
-
-        for (const auto sample : signal)
-            produced.push_back (stage.process (sample, 1.0f));
-
-        if (! rendersFinite (produced))
-            fail ("the 16-channel WaveNet produced a sample that is not finite");
-
-        rows.push_back ({ "WaveNet 16ch / 10 dilations", "stage (NAM)",
-                          measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
-
-        stage.clear();
-    }
-
-    {
-        j37dsp::NamBackend backend;
-
-        const auto loaded = backend.load (waveNet);
-
-        if (! loaded)
-        {
-            fail ("NamBackend refused the generated WaveNet: " + backend.lastError());
-            return 1;
-        }
-
-        backend.prepare (backend.modelSampleRate());
-
-        if (! backend.isPrepared())
-        {
-            fail ("the generated WaveNet loaded but could not be prepared at its own rate");
-            return 1;
-        }
-
-        rows.push_back ({ "WaveNet 16ch / 10 dilations", "NamBackend",
-                          measure (signal, [&backend] (float x) { return backend.process (x); }) });
-    }
-
-    {
-        NeuralStage stage;
-
-        const auto built = stage.buildFromNam (lstm);
-        stage.adoptPendingModel();
-
-        if (! built || ! stage.isActive())
-        {
-            fail ("the shipping stage refused the generated LSTM");
-            return 1;
-        }
-
-        stage.setSampleRates (sampleRate, sampleRate);
-
-        rows.push_back ({ "LSTM 20 cells", "stage (NAM)",
-                          measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
-
-        stage.clear();
-    }
-
-    {
-        j37dsp::NamBackend backend;
-
-        const auto loaded = backend.load (lstm);
-
-        if (! loaded)
-        {
-            fail ("NamBackend refused the generated LSTM: " + backend.lastError());
-            return 1;
-        }
-
-        backend.prepare (backend.modelSampleRate());
-
-        if (! backend.isPrepared())
-        {
-            fail ("the generated LSTM loaded but could not be prepared at its own rate");
-            return 1;
-        }
-
-        rows.push_back ({ "LSTM 20 cells", "NamBackend",
-                          measure (signal, [&backend] (float x) { return backend.process (x); }) });
-    }
+    if (! measureGeneratedLstmBackend (lstm, signal, rows))
+        return 1;
 
     // -------------------------------------------------------------------------
     //  2. The checked-in fixtures, for scale. These are the models the accuracy
@@ -402,62 +505,11 @@ int main (int argc, char** argv)
     //     is not the cost of a profile - WP3 left the option off precisely
     //     because measuring these two would have said the wrong thing.
     // -------------------------------------------------------------------------
-    {
-        nlohmann::json fixture;
-        std::string why;
+    if (! measureWaveNetFixture (fixtures, signal, rows))
+        return 1;
 
-        if (! readJson (fixtures + "/wavenet_small.nam", fixture, why))
-        {
-            fail (why);
-            return 1;
-        }
-
-        j37dsp::NamBackend backend;
-
-        if (! backend.load (fixture))
-        {
-            fail ("NamBackend refused the WaveNet fixture: " + backend.lastError());
-            return 1;
-        }
-
-        backend.prepare (backend.modelSampleRate());
-
-        if (! backend.isPrepared())
-        {
-            fail ("the WaveNet fixture loaded but could not be prepared at its own rate");
-            return 1;
-        }
-
-        rows.push_back ({ "WaveNet fixture (2ch / 2 dil)", "NamBackend",
-                          measure (signal, [&backend] (float x) { return backend.process (x); }) });
-    }
-
-    {
-        nlohmann::json fixture;
-        std::string why;
-
-        if (! readJson (fixtures + "/lstm_small.nam", fixture, why))
-        {
-            fail (why);
-            return 1;
-        }
-
-        NeuralStage stage;
-
-        const auto built = stage.buildFromNam (fixture);
-        stage.adoptPendingModel();
-
-        if (! built || ! stage.isActive())
-        {
-            fail ("the shipping stage refused the LSTM fixture");
-            return 1;
-        }
-
-        stage.setSampleRates (sampleRate, sampleRate);
-
-        rows.push_back ({ "LSTM fixture (4 cells)", "stage (NAM)",
-                          measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
-    }
+    if (! measureLstmFixture (fixtures, signal, rows))
+        return 1;
 
     report (rows);
 
