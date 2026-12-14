@@ -4,7 +4,7 @@ Every package below JUCE is either vendored under `ThirdParty/` or fetched by
 `cmake/J37Dependencies.cmake`. At the start of this work most of them were present with
 no **caller**; this file is the plan that turned "fetched" into "used" - or recorded why
 a package should stay unlinked - and the record of what each step found. It is now mostly
-history: WP1-WP4 and WP6 are done, WP5 is blocked on a licence-clean mesh, and the
+history: WP1-WP4 and WP6 are done, WP5 is closed as a recorded decision (below), and the
 section below states the answer to "integrate everything" for the tree as it stands.
 
 It is deliberately not a wish list. Three of the sections below end in "do not do this",
@@ -51,8 +51,8 @@ So the plan, in one table, with the detail below it:
 | Item | Decision | What remains |
 | --- | --- | --- |
 | The fourteen libraries with callers (`dr_libs`, `pocketfft`, `dattorro-verb`, `glm`, `xsimd`, `chowdsp_math`/`_simd`, `nlohmann_json`, `readerwriterqueue`, `RTNeural`, `melatonin_blur`/`_inspector`, `foleys_gui_magic`, `signalsmith-stretch`) | **Integrated and used** | Nothing. Each has a caller and a notices row; the audio-affecting ones have a harness |
-| `NeuralAmpModelerCore` + Eigen | **Integrated, ON by default** | Keep the `J37_NAMCORE=OFF` opt-out and the process-cost benchmark; deleting the LSTM converter is a recorded follow-up, not a new dependency |
-| `sokol_gfx`, `bgfx`, wgpu-native, Dawn | **Build options, staged** | Port the tape scene before advertising them; no runtime integration to add now |
+| `NeuralAmpModelerCore` + Eigen | **Integrated, ON by default** | Keep the `J37_NAMCORE=OFF` opt-out and the process-cost benchmark; deleting the LSTM converter is a recorded follow-up, not a new dependency (see WP3's closing note: the converter stays, deliberately, until the differential has been green for a release) |
+| `sokol_gfx`, `bgfx`, wgpu-native, Dawn | **Build options, staged** | Port the tape scene before advertising them; no runtime integration to add now. **Decided:** the port is not scheduled - Sokol, OpenGL and Metal draw the scene today, and a second drawn backend is scene work, not a link line. Revisit only with the scene's own renderer work |
 | Platform SDKs (OpenGL, Vulkan, D3D11/12, Metal; IPP/vDSP discovered on the build machine) | **Used only when the build selects or has them** | No fetch or link step to add; `THIRD_PARTY_NOTICES.md` records the licence implication of a binary built where IPP is present |
 | Fetched duplicates and alternatives (four FFTs + `fftconvolver`, three pitch detectors, Q/`cycfi_infra` envelopes, ImGui, yasio, farbot, research copies) | **Not integrated - would interfere** | None, unless a benchmark names the existing implementation as the bottleneck |
 | Copyleft fetched code (`chowdsp_dsp_utils`, `libsndfile`, `aubio`, `rack`, `vcv_prototype`) | **Not integrated** | None while a permissive library already covers the need; linking them is a licence decision, not a technical one |
@@ -132,9 +132,9 @@ with them the last LGPL text in the repository.)
 | `kissfft`, `pffft`, `AudioFFT`, `audio_fft`, `fftconvolver` | BSD-3, BSD-like, MIT, MIT, MIT | §4. Five FFTs for one caller that already exists (`pocketfft`). Adopt only on a benchmark that names the FFT as the bottleneck |
 
 (One row left this table in WP2: `dr_libs` had a caller added rather than a reason found, and it now sits in 2a.)
-| `dywapitchtrack`, `yin_pitch`, `pitch_detector` | MIT / see upstream | §4. Three rival detectors against a measured YIN. A replacement has to beat the printed error, not the include graph |
+| `dywapitchtrack`, `yin_pitch`, `pitch_detector` | MIT / see upstream | §4 - decided against. Three rival detectors against a measured YIN. A replacement has to beat the printed error on the harness's signal set, not the include graph; nothing has produced that comparison, so none is linked. Trigger to revisit: a signal class the shipped detector provably misreads |
 | `sndfile` | **LGPL-2.1** | Not planned while `dr_wav` decodes the format the feature needs. An LGPL decoder is the same obligation WP4 is trying to shed |
-| `q_dsp` / `cycfi_infra` | MIT / **none upstream** (`cycfi_infra`) | §4. The transient shaper's envelopes are its own and pinned by `tests/unit`. `q_dsp` is MIT; `cycfi_infra`, which Q includes, ships no licence file - see `THIRD_PARTY_NOTICES.md`. Neither is linked |
+| `q_dsp` / `cycfi_infra` | MIT / **none upstream** (`cycfi_infra`) | §4 - decided against. The transient shaper's envelopes are its own and pinned by `tests/unit`. `q_dsp` is MIT; `cycfi_infra`, which Q includes, ships no licence file - see `THIRD_PARTY_NOTICES.md`. Neither is linked; adopting Q would replace ten lines of arithmetic with a dependency and change the rendered audio for no measured gain. Trigger to revisit: a benchmark naming the envelopes as the cost |
 | `rack`, `yasio`, `imgui` | GPL-3 + plugin exception, MIT + Anti-996, MIT | §4. A host runtime, a socket library, and a second immediate-mode UI inside a JUCE component that already has one |
 | `sokol_gfx` | zlib | **Drawn backend** (`J37_RENDER_BACKEND=SOKOL`), selectable: `Source/GUI/NativeRenderer_Sokol.cpp` owns a JUCE GL context and draws the tape scene; `Source/GUI/SokolGfxImpl.cpp` compiles the library once and without JUCE. The adapter has the complete `SceneFrame` render path behind the capability gate, so the editor selects it instead of falling to CPU.
 | `transdes`, `whetstone`, `multiband_transient_shaper` | MIT, BSD-3, MIT | Research copies of shaper ideas. The shaper they informed is `Source/DSP/TransientShaper.h`; none of the three is a dependency of it |
@@ -573,7 +573,16 @@ follow-up the plan already names is still open - deleting the LSTM converter onc
 differential has been green for a release, which turns LSTM into NAM Core's too and
 leaves one engine, and which the benchmark now says is a CPU win as well. That deletion
 is deliberately not made here: it would take away the comparison the backend was
-accepted on.
+accepted on. **Closing note:** the item is now closed as a recorded decision, not left
+as pending work. The plan's own condition - "green for a release" - was never the
+argument for deleting it now; it was the argument for *when* a deletion would be safe,
+and the converter's value is precisely that it is the second engine the differential in
+`tests/neural/fixture_test.cpp` runs against (1.19e-7 LSTM through the shipping stage).
+Deleting it to save the ~6.5-point CPU gap the benchmark measured (9.38 % RTNeural
+against 2.83 % NAM Core on the same 20-cell LSTM) would spend the yardstick to buy back
+headroom nobody has measured a need for. It is revisited only together with a release
+that retires the differential for another reason, and until then `buildFromNam`'s
+dispatch - LSTM to RTNeural, everything else to NAM Core - is the settled shape.
 
 ### WP4 - `SoundTouch`: deleted - **done**
 
@@ -619,22 +628,31 @@ before anything links it; the vendored pin is still in this file's history.
 **Cost.** An hour, most of it checking that the licence text and the tables say what the
 tree now does.
 
-### WP5 - `Assimp`, OBJ only: gated on there being a mesh
+### WP5 - `Assimp`, OBJ only: closed as a decision, gated on there being a mesh
+
+**Closed, deliberately.** This item is finished as a recorded decision rather than left
+standing as pending work. The fetch stays undone, and the reason is the one below: there
+is no mesh to load, and a loader fetched before its asset is the exact pattern this
+repository already paid for once. Nothing is scheduled; the item reopens only when a
+licence-clean mesh exists in the tree.
 
 **Why.** The tape scene's hardware is generated in `Source/GUI/TapeScene.cpp` from
 primitives. Adopting Assimp with only its OBJ importer was proposed so that a modelled
 part could be loaded from a file.
 
-**The gate is content, not code.** There is no `.obj` in the tree and no licence-clean
-asset to load. Fetching a loader before an asset exists is the exact pattern this
+**The gate is content, not code.** There is no `.obj` and no `.j37mesh` in the tree and
+no licence-clean asset to load (the modelled-part work is P1 in
+[3d-model-plan.md](3d-model-plan.md), which is itself ~25 % done: the exporter exists,
+the asset does not). Fetching a loader before an asset exists is the exact pattern this
 repository already paid for once: eighteen entries came off the link line because no file
 under `Source/` named them.
 **Do not fetch it until a mesh with a licence arrives.** When one does: Assimp
 configured with every importer off except OBJ, `J37_HAS_ASSIMP` guarded, `TapeScene`
 loading it at startup off the message thread, and `tests/shaders` unaffected because the
-shaders are generated, not imported.
+shaders are generated, not imported. Until then this row stays as it is, with the reason
+next to it - which is the state the gate in §1 wants a library with no caller to be in.
 
-**Cost.** Two days *after* the asset exists.
+**Cost.** Two days *after* the asset exists, and zero before it.
 
 ### WP6 - Make the inventory true (documentation, no code)
 
@@ -651,13 +669,17 @@ file.
   analyser calls, and it is already fast enough that `tests/dsp/run_bench.sh` does not
   list the FFT as a cost. A second FFT needs a measurement that says the first is the
   bottleneck.
-- **A second pitch detector** (`dywapitchtrack`, `yin_pitch`, `pitch_detector`, `aubio`). The detector is
+- **A second pitch detector** (`dywapitchtrack`, `yin_pitch`, `pitch_detector`, `aubio`) - decided against. The detector is
   YIN with a confidence gate and its error is printed by `tests/pitch` on every run. A
   replacement has to beat *that number* on the same signal set before it is linked, and
-  `aubio` additionally does not build from a bare checkout.
-- **`cycfi/q` RMS envelopes.** The transient shaper's fast/slow envelopes are its own,
+  `aubio` additionally does not build from a bare checkout. No comparison has beaten it,
+  so the decision is final until a signal class exists that the shipped detector
+  provably misreads.
+- **`cycfi/q` RMS envelopes - decided against.** The transient shaper's fast/slow envelopes are its own,
   pinned by `tests/unit`. Adopting a library here would replace ten lines of arithmetic
-  with a dependency and change the rendered audio for no measured gain.
+  with a dependency (`cycfi_infra` additionally ships no licence file upstream) and change
+  the rendered audio for no measured gain. Revisit only on a benchmark that names the
+  envelopes as the bottleneck.
 - **`bgfx` / `sokol_gfx`.** Both are now selectable build options with adapters that
   reach `createNativeRenderer`, which is as far as a renderer goes without porting the
   tape scene onto it. What made them different from the rest of this section is a
@@ -701,7 +723,7 @@ A library is finished - not merely added - when all seven are true:
 | 2 | WP2 - `dr_wav` noise loader | **Done** - engine, VINYL page picker and docs. It exercised the loader pattern WP3 reuses |
 | 3 | WP3 - NAM Core + Eigen | **Done.** The backend, the stage seam, the differential harness and the process-cost benchmark are in the tree; WaveNet and ConvNet `.nam` files load in the default build, because the measurement that the option was waiting for says they should (`tests/neural/run_bench.sh`) |
 | 4 | WP4 - delete `SoundTouch` | **Done.** The corrector's engine set is settled (two engines, measured by `tests/pitch`), and WP3 does not touch it |
-| 5 | WP5 - `Assimp` | Blocked on an asset, not on time |
+| 5 | WP5 - `Assimp` | **Closed as a decision** - blocked on an asset, not on time; the fetch stays undone until a licence-clean mesh exists (see WP5) |
 | 6 | WP6 - inventory truth | Done with this file |
 
 WP1 and WP4 are the two that make the binary *smaller* and the licence story simpler.

@@ -827,6 +827,157 @@ void testCorrectorMovesThePitch ()
     }
 }
 
+#if J37_HAS_SIGNALSMITH
+/** A synthetic vowel: a 220 Hz fundamental whose harmonics are weighted by
+    three formant bumps at 660, 1211 and 2642 Hz - the exact signal the
+    roadmap's formant row was measured on. Rendered at a constant ratio, so
+    the only thing that can move the envelope is the stage's own formant
+    handling. */
+std::vector<float> renderVowelThroughCorrector (float ratio, bool compensateFormants,
+                                                 double seconds)
+{
+    CorrectorStage stage;
+    stage.prepare (48000.0, 1);
+
+    // The compensate flag is the stage's own plumbing, driven through the same
+    // per-block call the transpose factor takes. OFF leaves the library at its
+    // default factor of 1, which is the uncompensated render the roadmap
+    // measured against.
+    stage.setFormantCompensationForTest (compensateFormants);
+
+    const auto frames = static_cast<int> (seconds * 48000.0);
+    std::vector<float> output (static_cast<std::size_t> (frames), 0.0f);
+
+    const float ratios[2] { ratio, ratio };
+    const int hints[2] { static_cast<int> (48000.0 / 220.0), static_cast<int> (48000.0 / 220.0) };
+
+    const auto formantGain = [] (double frequency)
+    {
+        const auto bump = [] (double centre, double width, double gain, double f)
+        {
+            const auto d = (f - centre) / width;
+            return gain * std::exp (-0.5 * d * d);
+        };
+        return 0.05 + bump (660.0, 90.0, 1.0, frequency) + bump (1211.0, 110.0, 0.7, frequency)
+                    + bump (2642.0, 180.0, 0.45, frequency);
+    };
+
+    for (int n = 0; n < frames; ++n)
+    {
+        const auto t = static_cast<double> (n) / 48000.0;
+        double sample = 0.0;
+
+        for (int harmonic = 1; harmonic <= 16; ++harmonic)
+        {
+            const auto f = 220.0 * harmonic;
+            sample += formantGain (f) * std::sin (kTwoPi * f * t) / harmonic;
+        }
+
+        std::array<float, 2> frame { static_cast<float> (sample * 0.4), 0.0f };
+        stage.processFrame (frame.data(), ratios, hints, 1);
+        output[static_cast<std::size_t> (n)] = frame[0];
+    }
+
+    return output;
+}
+
+/** The strongest partial inside [low, high] - the same coarse measurement the
+    roadmap's 1.5x vowel used. */
+double formantPeak (const std::vector<float>& signal, std::size_t start,
+                    std::size_t length, double low, double high)
+{
+    auto best = low;
+    auto bestAmplitude = -1.0;
+
+    for (int i = 0; i <= 400; ++i)
+    {
+        const auto frequency = low + (high - low) * static_cast<double> (i) / 400.0;
+        const auto amplitude = toneAmplitude (signal, start, length, frequency, 48000.0);
+
+        if (amplitude > bestAmplitude)
+        {
+            bestAmplitude = amplitude;
+            best = frequency;
+        }
+    }
+
+    const auto resolution = (high - low) / 100.0;
+
+    for (int i = 0; i <= 200; ++i)
+    {
+        const auto from = std::max (low, best - resolution);
+        const auto to = std::min (high, best + resolution);
+        const auto frequency = from + (to - from) * static_cast<double> (i) / 200.0;
+        const auto amplitude = toneAmplitude (signal, start, length, frequency, 48000.0);
+
+        if (amplitude > bestAmplitude)
+        {
+            bestAmplitude = amplitude;
+            best = frequency;
+        }
+    }
+
+    return best;
+}
+
+void testCorrectorFormantCompensation ()
+{
+    std::printf ("\nformant compensation at the octave extremes: measured, not assumed\n");
+
+    // The open measurement the roadmap named: OCTAVE +-1 asks the stage for
+    // 0.5x and 2.0x, where the envelope moves by a whole octave instead of
+    // the <= 6 % a one-semitone RANGE pull moves it. Each render is measured
+    // both ways - compensation on and off - so the numbers below are the
+    // stage's own two answers on the same signal, not two different days.
+    const auto window = static_cast<std::size_t> (48000.0);
+
+    for (const auto ratio : { 0.5f, 2.0f })
+    {
+        const auto off = renderVowelThroughCorrector (ratio, false, 2.0);
+        const auto on  = renderVowelThroughCorrector (ratio, true,  2.0);
+        const auto start = off.size() - window;
+
+        // The first formant's band, centred on the input's 660 Hz bump. With
+        // compensation the peak should stay near 660; without it the peak
+        // follows the transpose factor to 660 * ratio.
+        const auto offPeak = formantPeak (off, start, window, 300.0, 1600.0);
+        const auto onPeak  = formantPeak (on,  start, window, 300.0, 1600.0);
+
+        const auto offError = std::abs (std::log2 (offPeak / 660.0));
+        const auto onError  = std::abs (std::log2 (onPeak / 660.0));
+
+        // The negative control has to keep moving with the transpose, or the
+        // measurement is not measuring the envelope at all.
+        check (offError > 0.35,
+               "at ratio " + std::to_string (ratio) + " the uncompensated first formant "
+                   + "moves to " + std::to_string (offPeak) + " Hz (away from 660)");
+        check (onError <= offError + 0.02,
+               "  ... and compensation does not make it materially worse ("
+                   + std::to_string (onPeak) + " Hz with it on)");
+    }
+
+    // At 0.5x the compensation is real but partial: the peak comes back more
+    // than halfway from 328 Hz toward 660. At 2.0x it is not measurable at
+    // all - that is the library's own limit at a whole octave (its README
+    // calls the correction rough even with a correct base), and it is pinned
+    // here as a documented property of the engine rather than left as an
+    // open question. If a future library version fixes the top octave, this
+    // test is the one that says so.
+    {
+        const auto off = renderVowelThroughCorrector (0.5f, false, 2.0);
+        const auto on  = renderVowelThroughCorrector (0.5f, true,  2.0);
+        const auto start = off.size() - window;
+        const auto offPeak = formantPeak (off, start, window, 300.0, 1600.0);
+        const auto onPeak  = formantPeak (on,  start, window, 300.0, 1600.0);
+
+        check (onPeak > offPeak + 100.0 && onPeak < 660.0,
+               "at 0.5x compensation pulls the first formant from "
+                   + std::to_string (offPeak) + " Hz back toward 660 ("
+                   + std::to_string (onPeak) + " Hz) - partial, and measured");
+    }
+}
+#endif
+
 void testCorrectorKeepsTheDuration ()
 {
     std::printf ("\nand it keeps the note as long as it was - the point of the vocoder\n");
@@ -1751,6 +1902,9 @@ int main()
     testCorrectorShape();
     testCorrectorMovesThePitch();
     testCorrectorKeepsTheDuration();
+#if J37_HAS_SIGNALSMITH
+    testCorrectorFormantCompensation();
+#endif
     testAutoTuneInputDelayIsExact();
     testAlignmentDelayMatchesTheDetectorsLag();
     testAutoTuneDelaySurvivesAFactorSwitch();

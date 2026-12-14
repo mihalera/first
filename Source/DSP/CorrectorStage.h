@@ -75,7 +75,7 @@
         the material rather than a block, and it is not reported because it was
         not reported before this file existed.
 
-    FORMANT COMPENSATION IS NOT TURNED ON. `setFormantFactor (1, true)` does hold
+    FORMANT COMPENSATION IS TURNED ON. `setFormantFactor (1, true)` holds
     the envelope: on a synthetic vowel with formants at 660, 1211 and 2642 Hz,
     shifted 1.5x, the compensated render keeps them at 798, 1149 and 2604 Hz
     against 896, 1007 and 1928 uncompensated - the tracking is coarse (the
@@ -86,12 +86,23 @@
     of envelope movement, which is what a correcting shifter has always done and is
     inside the ambiguity of the measurement above: at 1.0595x the compensated and
     uncompensated renders agree to within a few Hz. OCTAVE changes that: it can ask
-    this stage for 0.5x or 2.0x, where the envelope moves much further, so the flag
-    is now an open measurement at both octave extremes rather than a settled
-    "not applicable". The stage still leaves it off, and tests/pitch measures what
-    it does claim: the pitch moves by the ratio it is given, the material keeps its
-    duration and its level, and the lookahead is the number the plugin reports to
-    the host.
+    this stage for 0.5x or 2.0x, where the envelope moves by a whole octave. The
+    flag is set per block alongside the transpose factor, and tests/pitch measures
+    both extremes on the same vowel (testCorrectorFormantCompensation): at 0.5x the
+    compensated first formant moves only part of the way back - 548 Hz against
+    328 Hz uncompensated, for a 660 Hz input - and at 2.0x the library's
+    compensation does not move the envelope measurably at all (1342 Hz against
+    1324 Hz, both following the transpose from 660). That is the library's own
+    limit at a whole octave: its README calls the correction rough even with a
+    correct base, and supplying the detector's period as the library's formant
+    base made the 0.5x result worse (328 Hz, nothing), so the library keeps its
+    own estimate. The flag stays on - it is a real partial compensation at 0.5x
+    and no worse than off anywhere else - and OCTAVE's colour change at the top
+    octave is a documented property of the engine, not a stage that forgot to ask.
+    tests/pitch
+    also measures what the stage has always claimed: the pitch moves by the ratio
+    it is given, the material keeps its duration and its level, and the lookahead
+    is the number the plugin reports to the host.
 
     Everything allocated is allocated in prepare(): the library's own buffers,
     the two block rings. processFrame() allocates nothing and locks nothing, which
@@ -149,6 +160,15 @@ struct CorrectorStage
        #else
         return false;
        #endif
+    }
+
+    /** The formant-compensation switch, for the harness: the plugin turns it
+        on once (see the header) and never touches it again, so there is no
+        shipping setter - but tests/pitch proves the flag by rendering the
+        same vowel both ways through this stage. */
+    void setFormantCompensationForTest (bool compensate) noexcept
+    {
+        formantCompensation = compensate;
     }
 
     /** Prepares for a rate and a channel count. Allocates - so this is a
@@ -340,6 +360,13 @@ struct CorrectorStage
                     lastBlockRatios[index] = meanRatio;
                     engine.setTransposeFactor (juce::jlimit (0.5f, 2.0f, meanRatio));
 
+                    // Keep the spectral envelope where the input had it: the
+                    // factor is 1 (no formant shift of its own) and the
+                    // compensation flag is what makes the library divide the
+                    // transpose back out of the envelope. Without this call
+                    // processFormants stays false whatever OCTAVE asks for.
+                    engine.setFormantFactor (1.0f, formantCompensation);
+
                     float* inputChannels[1] { inputRings[index].data() };
                     float* outputChannels[1] { outputRings[index].data() };
                     engine.process (inputChannels, blockFrames,
@@ -439,6 +466,7 @@ private:
     double preparedRate = 48000.0;
     int activeChannels = 2;
     int libraryLatency = 0;
+    bool formantCompensation = true;
     int framesHeld = 0;
     int lastFrameChannels = -1;
     bool blockReady = false;
