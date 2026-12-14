@@ -2,8 +2,8 @@
 //  The machine's output side: the noise floor's band limit, the playback AC
 //  coupling, and the static output calibration.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and it is a PURE function of three numbers - the drive
+//  This is a stage taken out of processTapeEngine(), and it is a PURE function
+//  of three numbers - the drive
 //  curve, the speed scale and the engine rate - so a harness can call it without an
 //  engine, a parameter tree or a block. Nothing here touches audio: what it produces
 //  is three coefficients the block then holds as state.

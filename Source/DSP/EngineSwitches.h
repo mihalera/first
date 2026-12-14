@@ -1,8 +1,8 @@
 // =============================================================================
 //  The machine's switches and type caches, read once per block.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). It was three runs in the middle of that function's
+//  This is a stage taken out of processTapeEngine(). It was three runs in the
+//  middle of that function's
 //  setup: the two mode switches, the delay character cache, and the seven type
 //  caches - ten `param != nullptr ? param->load() : default` reads, each clamped
 //  to its own list where the value indexes a static table.

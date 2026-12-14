@@ -1,8 +1,8 @@
 // =============================================================================
 //  The smoother targets: one block's control values, clamped and defaulted.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). What it moves is the block's "smoother-feeding runs":
+//  This is a stage taken out of processTapeEngine(). What it moves is the
+//  block's "smoother-feeding runs":
 //  forty targets, each of which was a parameter read with a default beside a clamp
 //  beside a setTargetValue call, spread over five prose-heavy sections of the
 //  function. Here they are one function of one struct of raw parameter handles, so a

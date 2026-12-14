@@ -43,8 +43,7 @@
 //  coefficients between them keep leaving processTapeEngine() a group at a time, as pure
 //  stages under Source/DSP/ that the DSP harness measures rather than only compiles: the
 //  block-rate coefficients, the wander, the tape voicing, the couplings, the glue
-//  operating points and the delay head's time are headers of their own now. See
-//  SPLITTING-BIG-FILES.md, section F.
+//  operating points and the delay head's time are headers of their own now.
 // =============================================================================
 #include "PluginProcessor.h"
 

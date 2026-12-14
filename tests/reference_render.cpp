@@ -15,7 +15,7 @@
 //  blocks, transport at PLAY:
 //
 //    - "tape":     the tape machine driven, MIX 100, oversampling OFF - the
-//                  path step F of docs/SPLITTING-BIG-FILES.md moved out of
+//                  path that the stage headers moved out of
 //                  processTapeEngine() (snapshot, tape-type switch, engine
 //                  switches, FX targets, head poles, output stage);
 //    - "tape2x":   the same at 2x oversampling, so the resampled leg is locked

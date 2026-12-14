@@ -3,9 +3,9 @@
 //  envelope's pair, the safety limiter's four and its ceiling, and the anti-phase
 //  guard's own pole.
 //
-//  This is the first stage taken out of processTapeEngine() - a function of 3,367
-//  lines, see the note on step F in SPLITTING-BIG-FILES.md - and it is the stage that
-//  function's own comments point at twice: rebuilding the SAG pair inside the loop was
+//  This is the first stage taken out of processTapeEngine() - a function that
+//  once ran to 3,367 lines - and it is the stage that function's own comments
+//  point at twice: rebuilding the SAG pair inside the loop was
 //  "two std::exp per sample per channel" and rebuilding the limiter's four was "four
 //  std::exp per sample per channel". Every number here is a function of the sample
 //  rate and of CABINET alone, so it is rebuilt once per BLOCK, and the header exists

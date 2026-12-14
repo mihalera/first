@@ -3,8 +3,8 @@
 //  crossfade produces, what the TAPE TYPE switch biases on top of it, what the
 //  INSTRUMENT selector adds, and the clamps that bound the pair.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and it is a PURE function of three numbers - the TONE
+//  This is a stage taken out of processTapeEngine(), and it is a PURE function
+//  of three numbers - the TONE
 //  macro, the TAPE TYPE choice and the INSTRUMENT choice - so a harness can call it
 //  without an engine, a parameter tree or a block. Every claim its prose makes is
 //  checkable and is checked: the crossfade runs from the slow stock to the fast one,

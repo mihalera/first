@@ -1,8 +1,8 @@
 // =============================================================================
 //  The two equalisers' per-block setup.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). It was a lambda capturing the engine's block and
+//  This is a stage taken out of processTapeEngine(). It was a lambda capturing
+//  the engine's block and
 //  taking the parameters as raw JUCE atomics, which made it impossible to call
 //  from a harness; as a function of the four numbers and two switch states a block
 //  already holds, a harness can prepare an EQ and read the coefficient it returns.

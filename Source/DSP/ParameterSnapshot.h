@@ -1,8 +1,8 @@
 // =============================================================================
 //  The block's parameter snapshot: what one block is set up as.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). It was the run of `const auto x = param != nullptr ?
+//  This is a stage taken out of processTapeEngine(). It was the run of
+//  `const auto x = param != nullptr ?
 //  param->load() : default;` reads at the top of that function - forty-odd
 //  scalars, each with the default a missing parameter means, each clamped where
 //  its control is bounded - and the same reads scattered through it: the delay's

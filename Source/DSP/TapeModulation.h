@@ -3,8 +3,8 @@
 //  controls do to the signal's shape, what the SPEED control and the platter do to
 //  the machine's rate, and the two LFO rates the WOW and FLUTTER controls sweep.
 //
-//  This is the second stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). What makes it a stage rather than a block is that it is a
+//  This is the second stage taken out of processTapeEngine(). What makes it a
+//  stage rather than a block is that it is a
 //  PURE function of seven numbers - the four controls, the SPEED choice, the platter's
 //  position and the host's tempo - so a harness can call it without an engine, a
 //  parameter tree or a block. The claims its prose makes are checkable and are checked:

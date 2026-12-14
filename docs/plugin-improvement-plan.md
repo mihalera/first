@@ -269,8 +269,8 @@ reason about separately - and all four are out of the function now:
   hidden, and BOTH legs carry the transport gate - which is the claim the transport
   check can only see as text and a harness can now drive.
 
-What is left of the signal path's own length (see SPLITTING-BIG-FILES.md, step F)
-is the ~1,570 lines of per-block derivations, which is a move rather than a rewrite.
+What is left of the signal path's own length is the ~1,570 lines of
+per-block derivations, which is a move rather than a rewrite.
 
 *Cost:* one stage per sitting, each one a move plus a harness section.
 *Payoff:* the function is shorter, and four audible behaviours are measurable

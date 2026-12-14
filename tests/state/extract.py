@@ -58,7 +58,7 @@ PROCESSOR_SOURCES = [
 
 # Where a header piece is looked for. Most of what this harness cuts is still in
 # PluginProcessor.h; the four non-tape saturation voice lists moved into
-# Source/DSP/SaturationCore.h when their struct did (see SPLITTING-BIG-FILES.md),
+# Source/DSP/SaturationCore.h when their struct did,
 # and the fifth - the vinyl list, which voices VinylStage rather than
 # SaturationCore - stayed behind. So each piece is looked for in every file here
 # and taken from the one that has it: a piece in NEITHER file, or in both, stops

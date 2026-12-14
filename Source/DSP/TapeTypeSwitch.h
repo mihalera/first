@@ -1,8 +1,8 @@
 // =============================================================================
 //  The tape-type change detector: one block of the machine's switch ramp.
 //
-//  This is the last stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). It is not a signal transform, which is why it is a
+//  This is the last stage taken out of processTapeEngine(). It is not a signal
+//  transform, which is why it is a
 //  small function of a small state rather than a struct like the stages before it:
 //  what it does is decide, once per block, whether the FORMULA changed, and if it
 //  did, let the shaper's memory unwind into the new curve instead of jumping.

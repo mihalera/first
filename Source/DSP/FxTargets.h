@@ -1,8 +1,8 @@
 // =============================================================================
 //  The creative effects rack's amounts, read once per block.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). It was twenty-six `param != nullptr ? param->load() :
+//  This is a stage taken out of processTapeEngine(). It was twenty-six
+//  `param != nullptr ? param->load() :
 //  default` reads beside the block loop, and it is the last run of parameter
 //  reads that function held inline.
 //

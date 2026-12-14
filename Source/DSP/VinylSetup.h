@@ -2,8 +2,8 @@
 //  The vinyl stage's per-block setup: the type voices, the platter, the five
 //  record faults and the three selectors that re-voice the playback chain.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). It was a lambda capturing the engine's block, which
+//  This is a stage taken out of processTapeEngine(). It was a lambda capturing
+//  the engine's block, which
 //  made it readable only from inside a 1,000-line function and measurable by
 //  nothing; as a pure function of the two stages, the engine rate, the block's
 //  switch values and the noise department's one gain, a harness can configure two

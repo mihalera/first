@@ -1,8 +1,8 @@
 // =============================================================================
 //  The playback head's two poles, and the tape hiss's two gains.
 //
-//  Both are stages taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and both are pure functions of numbers the block
+//  Both are stages taken out of processTapeEngine(), and both are pure
+//  functions of numbers the block
 //  already holds - the head corners, SPEED's scale, MODERN mode's scale, the rate,
 //  and the noise department's own three terms - so a harness can check them without
 //  an engine, a parameter tree or a block.

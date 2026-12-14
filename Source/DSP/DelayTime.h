@@ -1,8 +1,8 @@
 // =============================================================================
 //  The delay head's time, free-running or tempo-locked.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and it is a PURE function of four numbers - the DELAY
+//  This is a stage taken out of processTapeEngine(), and it is a PURE
+//  function of four numbers - the DELAY
 //  control in free mode, the sync switch, the RATE note choice and the host tempo -
 //  so a harness can call it without an engine, a parameter tree or a block. The note
 //  table it reads is the part worth checking: a quarter at 120 BPM has to be exactly
