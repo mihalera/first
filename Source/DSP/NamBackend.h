@@ -1,12 +1,11 @@
 // =============================================================================
 //  NamBackend - the second inference engine: NeuralAmpModelerCore.
 //
-//  Source/DSP/NeuralStage.h reads .nam files by CONVERTING them to RTNeural's
-//  JSON, which is a re-shape of the flat weight vector and only covers the LSTM
-//  architecture: NAM's WaveNet (and ConvNet, Linear, Sequential) have their own
-//  weight layouts that no single re-shape covers. This header is the other half
-//  of that story - the reference implementation itself, called through NAM
-//  Core's own loader and per-sample loop.
+//  NeuralAmpModelerCore is the reference implementation of the .nam format:
+//  it reads the file and runs every architecture it defines - LSTM, WaveNet,
+//  ConvNet, Linear, Sequential - through its own loader and per-sample loop.
+//  (An earlier shape converted the LSTM architecture alone into RTNeural's
+//  JSON; that converter is gone, and RTNeural now loads only its own format.)
 //
 //  Why it is a separate file with its own guarded half:
 //

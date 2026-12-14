@@ -932,9 +932,9 @@ j37_apply_vendor_libraries(first)
 #  ON by default, because the gate it arrived with - "measured before it is the
 #  default" - has been measured: tests/neural/run_bench.sh prints 14.5 % of one
 #  48 kHz core per mono channel for a 16-channel WaveNet and 2.8 % for an LSTM
-#  on NAM Core, paid only while a model is loaded. `-DJ37_NAMCORE=OFF` is still
-#  the LSTM-only stage that shipped before this option existed, with its
-#  refusal of WaveNet; see the block in J37Dependencies for the numbers.
+#  on NAM Core, paid only while a model is loaded. `-DJ37_NAMCORE=OFF` drops
+#  the .nam engine entirely -- every .nam file is refused, LSTM included;
+#  RTNeural's own JSON format still loads. See the block in J37Dependencies.
 # ------------------------------------------------------------------------------
 if(J37_NAMCORE)
     target_link_libraries(first PRIVATE namcore)
@@ -1135,9 +1135,9 @@ message(STATUS "                RTNeural (neural inference, used by the DYNAMICS
 message(STATUS "                yin_pitch, pitch_detector (MPM), dattorro_verb, sndfile")
 message(STATUS "                nlohmann_json (header only)")
 if(J37_NAMCORE)
-    message(STATUS "                NeuralAmpModelerCore + Eigen (second .nam backend: WaveNet/ConvNet)")
+    message(STATUS "                NeuralAmpModelerCore + Eigen (.nam backend: LSTM/WaveNet/ConvNet)")
 else()
-    message(STATUS "                NeuralAmpModelerCore OFF (-DJ37_NAMCORE=OFF: LSTM-only .nam support)")
+    message(STATUS "                NeuralAmpModelerCore OFF (-DJ37_NAMCORE=OFF: no .nam support)")
 endif()
 message(STATUS "                q_dsp, sokol_gfx, glm (header only)")
 message(STATUS "                Selectable graphics: SOKOL or BGFX (one per build, via J37_RENDER_BACKEND)")

@@ -213,22 +213,22 @@
 #endif
 
 // ------------------------------------------------------------------------------
-//  NeuralAmpModelerCore (NAM Core) + Eigen - the second inference engine.
+//  NeuralAmpModelerCore (NAM Core) + Eigen - the .nam inference engine.
 //
-//  Source/DSP/NeuralStage.h already reads .nam files through RTNeural, and that
-//  path is a CONVERSION: it re-shapes NAM's flat weight vector into RTNeural's
-//  layer JSON, which only the LSTM layout allows. WaveNet and the convolutional
-//  nets have their own layouts, so the reference implementation itself is the
-//  backend for them - Source/DSP/NamBackend.h wraps its loader and its
-//  per-sample loop, and the stage dispatches to it here.
+//  Source/DSP/NamBackend.h wraps NAM Core's own loader and per-sample loop,
+//  and NeuralStage dispatches every .nam file to it: NAM Core is the
+//  reference implementation of every architecture in the format, LSTM
+//  included. (An earlier shape converted the LSTM architecture alone into
+//  RTNeural's JSON; that converter is retired, and RTNeural now loads only
+//  its own format - see the RTNeural probe above.)
 //
 //  ON by default (J37_NAMCORE in cmake/J37Dependencies.cmake), which it became
 //  when the number it was waiting for arrived: tests/neural/run_bench.sh measures
 //  a 16-channel, ten-dilation WaveNet at 14.5 % of one 48 kHz core per mono
 //  channel and a 20-cell LSTM at 2.8 % through NAM Core - only while a model is
-//  loaded, since the stage is a pass-through with none. -DJ37_NAMCORE=OFF keeps
-//  the LSTM-only stage this file described before, refusal included, for a build
-//  that would rather not carry a second inference engine and its compile time.
+//  loaded, since the stage is a pass-through with none. -DJ37_NAMCORE=OFF drops
+//  the .nam engine entirely (every .nam file refused, LSTM included) for a
+//  build that would rather not carry it and its compile time.
 //
 //  TWO headers are probed because NAM Core cannot be used without Eigen: every
 //  NAM header includes <Eigen/Dense>, and the convolutional layers include

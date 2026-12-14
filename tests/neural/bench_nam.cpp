@@ -1,12 +1,13 @@
 // =============================================================================
-//  The process COST of the two .nam engines - WP3's remaining gate, measured.
+//  The process COST of the .nam engine - WP3's remaining gate, measured.
 //
 //      tests/neural/run_bench.sh
 //
 //  WHY THIS EXISTS
 //
 //  WP3 added NeuralAmpModelerCore as the backend for the .nam architectures the
-//  RTNeural converter cannot express, and left its build option OFF by default
+//  old RTNeural converter could not express, and left its build option OFF by
+//  default
 //  with one reason: "no shipped build pays for a convolutional stack it has not
 //  measured." The accuracy half of that gate was measured when the backend
 //  landed - tests/neural/fixture_test.cpp holds both engines to the reference
@@ -44,10 +45,11 @@
 //  flattering itself. An empty visit of the same signal is the loop's own cost:
 //  noise against a 3 microsecond model, most of the number beside a 41-weight
 //  fixture, and a report that did not say so would compare a model with a `for`
-//  loop. And the LSTM is measured on BOTH engines: the shipping dispatch sends
-//  it to RTNeural whenever RTNeural is in the build, but a NAM-Core-only build
-//  runs the same file on NAM Core, and the two are what a user's CPU pays
-//  either way.
+//  loop. The LSTM is measured on NAM Core like every other architecture
+//  (the stage dispatch and the backend directly); before LSTM moved to
+//  NAM Core the RTNeural converter rendered the same 20-cell fixture at
+//  9.38 % of one core against NAM Core's 2.83 %, and that row is retired
+//  with the converter.
 //
 //  HOW TO READ IT
 //
@@ -65,7 +67,7 @@
 // =============================================================================
 
 #include "shim.h"          // tests/dsp/shim.h - the juce stand-ins the DSP headers use
-#include "NeuralStage.h"   // the SHIPPING stage, with the real vendored RTNeural
+#include "NeuralStage.h"   // the SHIPPING stage, with the real vendored NAM Core and RTNeural
 #include "NamBackend.h"    // and NAM Core behind the same stage
 #include "nam_shapes.h"    // the weight layouts and the realistic-size generators
 
@@ -266,7 +268,7 @@ int main (int argc, char** argv)
     const auto signal = makeSignal (samplesPerRun);
 
     std::printf ("\n");
-    std::printf ("MiBoX - .nam inference cost (NAM Core and RTNeural, shipping stage)\n");
+    std::printf ("MiBoX - .nam inference cost (NAM Core, shipping stage)\n");
     std::printf ("  signal          : 110 Hz + 3.1 kHz, %.0f Hz, %d samples per run, %d runs\n",
                  sampleRate, samplesPerRun, repetitions);
     std::printf ("  block size      : one sample - what a per-sample stage can hand a block API\n");
@@ -287,10 +289,9 @@ int main (int argc, char** argv)
     //     Both are loaded exactly the way a build with J37_NAMCORE=ON loads a
     //     file: buildFromNam on the message thread, adoptPendingModel at the
     //     block boundary (the handover the audio thread performs), then
-    //     setSampleRates. The
-    //     stage decides which engine gets which architecture, so the LSTM row
-    //     below is RTNeural's and the WaveNet row is NAM Core's - that IS the
-    //     shipping dispatch, not a benchmark-only arrangement.
+    //     setSampleRates. NAM Core builds every architecture, LSTM included,
+    //     so both rows below are NAM Core's - that IS the shipping dispatch,
+    //     not a benchmark-only arrangement.
     // -------------------------------------------------------------------------
     const auto waveNet = j37nam::standardWaveNet();
     const auto lstm = j37nam::standardLstm();
@@ -366,7 +367,7 @@ int main (int argc, char** argv)
 
         stage.setSampleRates (sampleRate, sampleRate);
 
-        rows.push_back ({ "LSTM 20 cells", "stage (RTNeural)",
+        rows.push_back ({ "LSTM 20 cells", "stage (NAM)",
                           measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
 
         stage.clear();
@@ -454,7 +455,7 @@ int main (int argc, char** argv)
 
         stage.setSampleRates (sampleRate, sampleRate);
 
-        rows.push_back ({ "LSTM fixture (4 cells)", "stage (RTNeural)",
+        rows.push_back ({ "LSTM fixture (4 cells)", "stage (NAM)",
                           measure (signal, [&stage] (float x) { return stage.process (x, 1.0f); }) });
     }
 

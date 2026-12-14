@@ -51,7 +51,7 @@ So the plan, in one table, with the detail below it:
 | Item | Decision | What remains |
 | --- | --- | --- |
 | The fourteen libraries with callers (`dr_libs`, `pocketfft`, `dattorro-verb`, `glm`, `xsimd`, `chowdsp_math`/`_simd`, `nlohmann_json`, `readerwriterqueue`, `RTNeural`, `melatonin_blur`/`_inspector`, `foleys_gui_magic`, `signalsmith-stretch`) | **Integrated and used** | Nothing. Each has a caller and a notices row; the audio-affecting ones have a harness |
-| `NeuralAmpModelerCore` + Eigen | **Integrated, ON by default** | Keep the `J37_NAMCORE=OFF` opt-out and the process-cost benchmark; deleting the LSTM converter is a recorded follow-up, not a new dependency (see WP3's closing note: the converter stays, deliberately, until the differential has been green for a release) |
+| `NeuralAmpModelerCore` + Eigen | **Integrated, ON by default** | Keep the `J37_NAMCORE=OFF` opt-out and the process-cost benchmark. NAM Core builds every `.nam` architecture, LSTM included (the old RTNeural converter is deleted - see WP3's closing note) |
 | `sokol_gfx`, `bgfx`, wgpu-native, Dawn | **Build options, staged** | Port the tape scene before advertising them; no runtime integration to add now. **Decided:** the port is not scheduled - Sokol, OpenGL and Metal draw the scene today, and a second drawn backend is scene work, not a link line. Revisit only with the scene's own renderer work |
 | Platform SDKs (OpenGL, Vulkan, D3D11/12, Metal; IPP/vDSP discovered on the build machine) | **Used only when the build selects or has them** | No fetch or link step to add; `THIRD_PARTY_NOTICES.md` records the licence implication of a binary built where IPP is present |
 | Fetched duplicates and alternatives (four FFTs + `fftconvolver`, three pitch detectors, Q/`cycfi_infra` envelopes, ImGui, yasio, farbot, research copies) | **Not integrated - would interfere** | None, unless a benchmark names the existing implementation as the bottleneck |
@@ -89,8 +89,8 @@ them the honest answer is "nothing I can name", and that is a finding, not an om
 
 | Library | Pin | Licence | Caller |
 | --- | --- | --- | --- |
-| `RTNeural` | vendored `95c3c0f9` | BSD-3 | `Source/DSP/NeuralStage.h`, the LSTM `.nam` path |
-| `NeuralAmpModelerCore` | vendored `0b3d3c97` (v0.6.0) | MIT | `Source/DSP/NamBackend.h` - **on by default** (`J37_NAMCORE`), the WaveNet/ConvNet `.nam` path, measured at 14.5 % of one 48 kHz core per channel |
+| `RTNeural` | vendored `95c3c0f9` | BSD-3 | `Source/DSP/NeuralStage.h`, RTNeural's own JSON format only (`loadFromJson`); it no longer builds any `.nam` file |
+| `NeuralAmpModelerCore` | vendored `0b3d3c97` (v0.6.0) | MIT | `Source/DSP/NamBackend.h` - **on by default** (`J37_NAMCORE`), the whole `.nam` path (LSTM, WaveNet, ConvNet, Linear, Sequential), measured at 14.5 % of one 48 kHz core per channel for a 16-channel WaveNet and 2.8 % for a 20-cell LSTM |
 | `Eigen` | vendored `bc3b3987` (3.5.0) | MPL-2.0 | NAM Core's linear algebra, and nothing else |
 | `dattorro-verb` | vendored `41e976a0` | MIT | `Source/DSP/DattorroRoom.h` |
 | `nlohmann/json` | vendored `v3.12.0` | MIT | preset + model parsing |
@@ -190,7 +190,7 @@ change rather than a corner of this one.
 
 | Library | Licence | When |
 | --- | --- | --- |
-| `Assimp` (OBJ importer only) | BSD-3 | **WP5** - blocked on a licence-clean mesh existing, not on time |
+| `Assimp` (OBJ importer only) | BSD-3 | **WP5** - closed as a decision: fetch only after a licence-clean mesh exists, not on time |
 
 `NeuralAmpModelerCore` and `Eigen` left this table in WP3: both are vendored under
 `ThirdParty/`, pinned by commit, and wired behind `J37_NAMCORE` - see 2a.
@@ -333,10 +333,10 @@ second backend behind that same seam, not a second stage.
    build-time cost, so it was an option until the measurement below said it should be
    the default - which it now is, and the opt-out is `-DJ37_NAMCORE=OFF`.
 3. New `Source/DSP/NamBackend.h`: `bool load(const nlohmann::json&)`, `void prepare(double
-   rate)`, `float process(float)`, `reset()`. **Landed exactly that way.** RTNeural stays
-   the LSTM path and NAM Core takes WaveNet/ConvNet, and it takes LSTM too in a build
-   with NAM but no RTNeural; deleting the converter outright is a follow-up commit, and
-   deliberately not this one - it would delete the differential below.
+   rate)`, `float process(float)`, `reset()`. **Landed exactly that way.** NAM Core
+   takes every architecture, LSTM included; the LSTM converter that preceded it
+   is now deleted (see the closing note below), and RTNeural loads only its own
+   JSON format.
 4. Model loading keeps the IR stage's shape: parse and build on the background thread,
    publish with `activeModel`, retire the old object. NAM Core's `Model` allocates on
    construction and that is exactly why it never happens on the audio thread.
@@ -383,10 +383,10 @@ second pass built the backend behind it:
 - Until the backend landed, the shipping stage REFUSED the WaveNet fixture and that
   refusal was asserted as the known gap rather than as a failure - so it flipped on the
   day there was an engine to accept the file.
-- The WaveNet refusal is GONE where there is a backend. `NeuralStage::buildFromNam`
-  sends an LSTM to the converter (when RTNeural is in the build) and everything else to
-  NAM Core; a build without NAM Core still refuses it, and the harness compiles that
-  build too rather than assuming it.
+- The WaveNet refusal is GONE where there is a backend, and so is the LSTM
+  converter's special path: `NeuralStage::buildFromNam` sends every architecture
+  to NAM Core. A build without NAM Core refuses every `.nam` file, LSTM included,
+  and the harness compiles that build too rather than assuming it.
 
 **What the second pass landed, and why each piece is shaped the way it is.**
 
@@ -428,9 +428,8 @@ second pass built the backend behind it:
 - **One seam in the stage.** `NeuralStage` now holds an `InferenceModel` - `forward` and
   `reset` - with an RTNeural adapter and a NAM Core adapter behind it, so the rate
   bridge, the active pointer, the retirement list and the deferred reset are still
-  written once. LSTM stays on RTNeural even when both are present, because that is what
-  keeps the two engines comparable; NAM Core takes the LSTM too in a build with NAM but
-  without RTNeural.
+  written once. The adapters differ only in which loader built the model: NAM Core
+  builds every `.nam` file, RTNeural builds its own JSON format.
 - **One JSON version in the binary.** RTNeural bundles nlohmann 3.11.1 and includes it
   by relative path; NAM Core's compiler objects take `const nlohmann::json&`. Two copies
   in one translation unit are two TYPES with two mangled names and a linker error, so
@@ -443,17 +442,17 @@ second pass built the backend behind it:
 - **`tests/neural/run.sh` now builds NAM Core** from its own sources (the same glob
   upstream uses) and puts the objects on the link line for the reason above. It then
   compiles the stage in every shape the dispatch has: `fixture_test.cpp` with both
-  engines (the differential build), the same file without NAM Core (the default build,
-  where WaveNet is still refused), and `nam_only_test.cpp` with NAM Core and
-  `J37_HAS_RTNEURAL=0` (where the LSTM has to go to NAM too, because there is no
-  converter). The library compiles in parallel, one job per core, because sixteen Eigen
-  translation units are about a minute serially and the same work is paid again under
-  ASan in CI.
+  engines (the differential build), the same file without NAM Core (the shape where
+  every `.nam` file is refused), and `nam_only_test.cpp` with NAM Core and
+  `J37_HAS_RTNEURAL=0`. The library compiles in parallel, one job per core, because
+  sixteen Eigen translation units are about a minute serially and the same work is
+  paid again under ASan in CI.
 
 **Gate, and what it measured.** LSTM: max abs difference against the reference player
-under -100 dBFS - **1.19e-7** through the shipping converter, and **5.96e-8** between
-that converter and NAM Core's own LSTM on the same fixture (the fourth check in
-`fixture_test.cpp`, printed by every run). WaveNet: the same comparison through NAM Core - **9.31e-10** from the
+under -100 dBFS - **1.19e-7** through the shipping converter at the time, and after
+the converter's deletion **8.94e-8** through NAM Core behind the shipping stage
+(the two-engine differential now compares the stage against NAM Core rendered
+directly, **2.98e-8**). WaveNet: the same comparison through NAM Core - **9.31e-10** from the
 test's own evaluator, **2.79e-8** through the shipping stage, the larger number because
 that path also goes through `RateBridge` and the stage's crossfade. Both are three
 orders under the gate. Every sample is also checked finite and bounded, and clearing the
@@ -521,20 +520,22 @@ Three findings, in the order they matter:
    runs at its own rate so 8x oversampling does not multiply it, and what a build pays
    unconditionally is the object code (about 0.95 MB of `.text` across NAM Core's
    sixteen objects before the linker's dead-strip) and the compile time. A build that
-   would rather not pay either passes `-DJ37_NAMCORE=OFF`, which restores the LSTM-only
-   stage and its WaveNet refusal. The gate said "measured before it is the default";
+   would rather not pay either passes `-DJ37_NAMCORE=OFF`, which leaves it with no
+   `.nam` engine at all - every `.nam` file refused, LSTM included. The gate said
+   "measured before it is the default";
    this is the measurement, and the default follows it rather than staying off for a
    number nobody had.
 2. **The fixtures would have said the wrong thing**, which is why the first pass refused
    to measure them: 1.94 % for the WaveNet fixture against 14.49 % for the real shape,
-   and 1.24 % against 9.38 % for the LSTM. A gate measured on the fixture would have
-   concluded the stack was nearly free.
+   and 1.24 % (through the retired converter) against 9.38 % for the LSTM. A gate
+   measured on the fixture would have concluded the stack was nearly free.
 3. **NAM Core's LSTM is more than three times cheaper than RTNeural's** on the same model
-   (2.83 % against 9.38 %). That is a real argument for the follow-up the plan names -
-   deleting the converter - and it does not change the order: the converter is what the
-   differential comparison runs against, and it stays until that comparison has been
-   green for a release. It does mean the deletion, when it comes, is a CPU win as well
-   as a deletion.
+   (2.83 % against 9.38 %). That was the argument for the follow-up the plan named -
+   deleting the converter - and the deletion has since been made (see the closing
+   note): the converter had already agreed with NAM Core's own LSTM to 5.96e-8 and
+   with the reference player to 1.19e-7, so the differential survived the deletion
+   as a stage-against-oracle comparison, and the ~6.5 points are headroom the
+   stage no longer spends.
 
 The stage's own share is below what this harness can resolve: the two WaveNet rows land
 within a few percent of each other, and which one is nominally lower moves between runs
@@ -568,21 +569,23 @@ backend, the stage seam, the harness split and the documentation. The fixtures w
 right thing to build first: they are what caught the JSON-version collision, the
 pruned-registration failure and the Reset-on-the-audio-thread question, each of which
 compiles and looks right on its own. A third pass closed the last gate: the process-cost
-benchmark, the realistic model shapes it needed, and the default they justify. One
-follow-up the plan already names is still open - deleting the LSTM converter once the
-differential has been green for a release, which turns LSTM into NAM Core's too and
-leaves one engine, and which the benchmark now says is a CPU win as well. That deletion
-is deliberately not made here: it would take away the comparison the backend was
-accepted on. **Closing note:** the item is now closed as a recorded decision, not left
-as pending work. The plan's own condition - "green for a release" - was never the
-argument for deleting it now; it was the argument for *when* a deletion would be safe,
-and the converter's value is precisely that it is the second engine the differential in
-`tests/neural/fixture_test.cpp` runs against (1.19e-7 LSTM through the shipping stage).
-Deleting it to save the ~6.5-point CPU gap the benchmark measured (9.38 % RTNeural
-against 2.83 % NAM Core on the same 20-cell LSTM) would spend the yardstick to buy back
-headroom nobody has measured a need for. It is revisited only together with a release
-that retires the differential for another reason, and until then `buildFromNam`'s
-dispatch - LSTM to RTNeural, everything else to NAM Core - is the settled shape.
+benchmark, the realistic model shapes it needed, and the default they justify.
+**Closing note - the converter deletion, applied.** The follow-up above - delete
+the LSTM converter once the differential has been green for a release - is now
+closed by doing it, not by recording it as pending. The differential did its job:
+the converter agreed with NAM Core's own LSTM to 5.96e-8, and the shipping stage
+agreed with the reference player to 1.19e-7, so NAM Core's LSTM was proven
+against the oracle before it became the only path. `buildFromNam` now sends
+every architecture to NAM Core; `convertLstm` and `isLstm` are deleted; a build
+without NAM Core refuses every `.nam` file, LSTM included. RTNeural stays in
+the binary for one reason only: it loads its own JSON format (`loadFromJson`),
+which is the format Chowdhury's amp and pedal models ship in and no `.nam` file
+uses. The differential in `tests/neural/fixture_test.cpp` now compares the
+shipping stage against NAM Core rendered directly (2.98e-8) and against the
+reference player's oracle (8.94e-8), so no comparison was lost - only the second
+engine on the `.nam` path. The CPU the deletion buys back is the ~6.5-point gap
+the benchmark measured (9.38 % RTNeural against 2.83 % NAM Core on the same
+20-cell LSTM), which NAM Core's LSTM now pays at 2.8 %.
 
 ### WP4 - `SoundTouch`: deleted - **done**
 
@@ -723,7 +726,7 @@ A library is finished - not merely added - when all seven are true:
 | 2 | WP2 - `dr_wav` noise loader | **Done** - engine, VINYL page picker and docs. It exercised the loader pattern WP3 reuses |
 | 3 | WP3 - NAM Core + Eigen | **Done.** The backend, the stage seam, the differential harness and the process-cost benchmark are in the tree; WaveNet and ConvNet `.nam` files load in the default build, because the measurement that the option was waiting for says they should (`tests/neural/run_bench.sh`) |
 | 4 | WP4 - delete `SoundTouch` | **Done.** The corrector's engine set is settled (two engines, measured by `tests/pitch`), and WP3 does not touch it |
-| 5 | WP5 - `Assimp` | **Closed as a decision** - blocked on an asset, not on time; the fetch stays undone until a licence-clean mesh exists (see WP5) |
+| 5 | WP5 - `Assimp` | **Closed as a decision** - gated on an asset, not on time; the fetch stays undone until a licence-clean mesh exists (see WP5) |
 | 6 | WP6 - inventory truth | Done with this file |
 
 WP1 and WP4 are the two that make the binary *smaller* and the licence story simpler.
@@ -736,8 +739,8 @@ architecture, paid only while such a model is loaded.
 
 ### What this leaves open
 
-Nothing else on the list is an integration to make. WP5 is blocked on an asset rather
-than on code, §4 records why the duplicate FFTs, the rival pitch detectors, the Q
+Nothing else on the list is an integration to make. WP5 is closed as a decision
+gated on an asset rather than on code; §4 records why the duplicate FFTs, the rival pitch detectors, the Q
 envelopes and the other UI/runtime toolkits are deliberately not adopted, and the two
 libraries a user can see (the IR and the noise print) already decode what their
 features need. The one common-audio-library question left - reading compressed or

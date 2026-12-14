@@ -1736,8 +1736,8 @@ bool FirstAudioProcessor::loadNeuralModel (const juce::String& modelJson)
 
 bool FirstAudioProcessor::loadNamModel (const juce::String& namJson)
 {
-    // Same two-stages-at-once discipline as loadNeuralModel above, through the
-    // .nam converter: the shared model pointer must not end up describing two
+    // Same two-stages-at-once discipline as loadNeuralModel above, through
+    // NAM Core: the shared model pointer must not end up describing two
     // different networks on the two sides of the image.
 #if J37_HAS_RTNEURAL || J37_HAS_NAMCORE
     lastLoadErrorMessage = {};
@@ -1765,17 +1765,12 @@ bool FirstAudioProcessor::loadNamModel (const juce::String& namJson)
 
         const auto parsed = nlohmann::json::parse (text.toStdString());
 
-        // The architecture is checked HERE only when this build has NO engine for
-        // the other ones, so the panel can say which kind of file arrived. WaveNet
-        // and the convolutional nets are NAM's other architectures and between
-        // them account for most models on the model-sharing sites, so "NEEDS AN
-        // LSTM MODEL" is the one failure a user is most likely to meet in a build
-        // without NAM Core - and a bare "INVALID MODEL" would send them looking
-        // for a corrupt file rather than a different download.
-        //
-        // With NAM Core in the build that check would be a lie: WaveNet is exactly
-        // what the second engine is for, so the decision is left to the stage,
-        // which accepts what either engine can build and refuses the rest.
+        // A build without NAM Core has no engine for .nam files at all - the
+        // architecture check here is only what lets the panel say which kind of
+        // file arrived instead of a bare "INVALID MODEL" that sends the user
+        // looking for a corrupt file. NAM Core builds every architecture in
+        // the format, LSTM included, so with it in the build the decision is
+        // left to the stage.
     #if ! J37_HAS_NAMCORE
         if (! parsed.contains ("architecture") || ! parsed["architecture"].is_string()
             || parsed["architecture"].get<std::string>() != "LSTM")
@@ -1786,7 +1781,7 @@ bool FirstAudioProcessor::loadNamModel (const juce::String& namJson)
     #endif
 
         // The rate the model was TRAINED at. It is the one thing in a .nam file
-        // the converter has no use for and the ENGINE does: a neural net's memory
+        // the loader has no use for and the ENGINE does: a neural net's memory
         // is counted in samples rather than seconds, so a 48 kHz model run on a
         // 192 kHz engine is a different network rather than a brighter one (see
         // RateBridge).
@@ -1795,7 +1790,9 @@ bool FirstAudioProcessor::loadNamModel (const juce::String& namJson)
         // documentation says to assume 48 kHz when it is absent - which is also
         // the rate every .nam model this build is likely to meet was trained at,
         // so that is the assumption, and it only ever changes the model's sound
-        // where the engine is NOT already running at 48 kHz.
+        // where the engine is NOT already running at 48 kHz. NAM Core also
+        // reports the model's rate from its own header; the stage's bridge is
+        // fed this one, so the two agree by construction.
         auto modelRate = 48000.0;
         if (const auto rate = parsed.find ("sample_rate");
             rate != parsed.end() && rate->is_number())
@@ -1853,8 +1850,7 @@ bool FirstAudioProcessor::loadNamModel (const juce::String& namJson)
         else
         {
             lastLoadDetailMessage = "The file was read as a .nam document, but "
-                                    "neither the LSTM converter nor NAM Core could "
-                                    "build a model from it.";
+                                    "NAM Core could not build a model from it.";
         }
     }
 

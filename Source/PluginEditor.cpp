@@ -739,9 +739,9 @@ void FirstAudioProcessorEditor::loadNeuralModelFile (const juce::File& file)
     audioProcessor.setLoadedNeuralName (file.getFileNameWithoutExtension());
     rememberFolder ("lastModelFolder", file);
 
-    // A .nam file goes through its own converter; every other extension
-    // keeps the RTNeural JSON path. Both load the same kind of network -
-    // the wire format is the only thing that differs.
+    // A .nam file goes through NAM Core; every other extension keeps
+    // RTNeural's own JSON path. Both load the same kind of network - the
+    // wire format is the only thing that differs.
     const auto isNam = file.hasFileExtension (".nam");
     const auto text = file.loadFileAsString();
     const bool loaded = isNam ? audioProcessor.loadNamModel (text)

@@ -485,14 +485,14 @@ j37_declare_header_only_library(nlohmann_json "${nlohmann_json_SOURCE_DIR}/singl
 endif ()
 
 # ==============================================================================
-#  NeuralAmpModelerCore (NAM Core) + Eigen - the second `.nam` inference engine.
+#  NeuralAmpModelerCore (NAM Core) + Eigen - the `.nam` inference engine.
 #
-#  Source/DSP/NeuralStage.h converts .nam files to RTNeural's layer JSON, and
-#  that conversion is an LSTM re-shape: NAM's WaveNet (and ConvNet, Linear,
-#  Sequential) store their weights in layouts it cannot express. NAM Core is the
-#  reference implementation of all of them, so it is the backend for everything
-#  the converter does not cover - see Source/DSP/NamBackend.h and WP3 in
-#  docs/library-integration-plan.md.
+#  NAM Core is the reference implementation of every architecture in the
+#  format - LSTM, WaveNet, ConvNet, Linear, Sequential - so it builds every
+#  .nam file the stage loads. (An earlier shape converted the LSTM
+#  architecture alone into RTNeural's JSON and left the rest to NAM Core;
+#  that converter is retired, and RTNeural now loads only its own format.)
+#  See Source/DSP/NamBackend.h and WP3 in docs/library-integration-plan.md.
 #
 #  ON by default, and that default was EARNED rather than assumed. It arrived
 #  OFF, with the reason written down: a second inference engine in the binary -
@@ -503,16 +503,17 @@ endif ()
 #  fixtures):
 #
 #    WaveNet 16ch / 10 dilations   3018 ns/sample   14.5 % of one 48 kHz core
-#    LSTM 20 cells (RTNeural)      1955 ns/sample    9.4 %
 #    LSTM 20 cells (NAM Core)       589 ns/sample    2.8 %
+#  (the RTNeural converter rendered the same LSTM fixture at 1955 ns/sample,
+#  9.4 % - that row is retired with the converter; NAM Core now builds LSTM too)
 #
 #  per MONO CHANNEL, and only while a model of that shape is loaded - the stage
 #  is a bit-exact pass-through with nothing loaded, so the cost is one the user
 #  asks for. The model runs at its own rate through RateBridge, so 8x
 #  oversampling does not multiply these. What a build pays for unconditionally
 #  is the object code and the compile time, and -DJ37_NAMCORE=OFF is the answer
-#  for a build that would rather not: it keeps the LSTM-only stage it had, its
-#  refusal of WaveNet included.
+#  for a build that would rather not: it has no .nam engine at all, and refuses
+#  every .nam file, LSTM included.
 #
 #  A COMPILED library, not a header-only one, so it cannot be registered by an
 #  include directory alone the way the blocks above are. The pattern is the one

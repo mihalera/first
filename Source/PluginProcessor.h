@@ -1010,12 +1010,12 @@ public:
         library is not in the build. */
     bool loadNeuralModel (const juce::String& modelJson);
 
-    /** Loads a NeuralAmpModeler (.nam) model from its raw JSON text. A .nam
-        file is a DIFFERENT wire format from RTNeural's (one flat weight vector
-        shaped by "config" rather than a stack of named layers), so it goes
-        through its own converter in NeuralStage. Returns false - leaving any
-        previously loaded model untouched - when the text does not parse as a
-        .nam file this build can play. */
+    /** Loads a NeuralAmpModeler (.nam) model from its raw JSON text. NAM Core
+        builds every architecture in that format - LSTM included - so this is
+        the .nam loader; RTNeural loads only its own JSON format, through the
+        entry point above. Returns false - leaving any previously loaded
+        model untouched - when the text does not parse as a .nam file this
+        build can play. */
     bool loadNamModel (const juce::String& namJson);
 
     /** Installs the impulse response `file` into the IR cabinet stage.
