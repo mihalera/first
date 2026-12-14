@@ -8,11 +8,12 @@ way in. None of that can be measured against a copy of the code - a copy of the
 parameter table would agree with a copy of the migration by construction - so
 every line the harness runs is cut out of Source/ at build time:
 
-    extracted_preamble.inc   the parameter table's own constants, the six model
-                             name lists from Source/ (four of them now beside
-                             SaturationCore in Source/DSP/), the saved-state
-                             format helpers, and the group functions
-                             createParameterLayout() is built from
+    extracted_preamble.inc   the parameter table's own constants, the model name
+                             lists from Source/ (the saturation ones now beside
+                             SaturationCore in Source/DSP/, the vinyl one in
+                             Source/DSP/VinylTypes.h), the saved-state format
+                             helpers, and the group functions createParameterLayout()
+                             is built from
     extracted_members.inc    createParameterLayout() itself, plus the four
                              processor functions the round trip runs through
     mark_preset_clean.inc    the badge bookkeeping setStateInformation() calls,
@@ -58,13 +59,15 @@ PROCESSOR_SOURCES = [
 
 # Where a header piece is looked for. Most of what this harness cuts is still in
 # PluginProcessor.h; the four non-tape saturation voice lists moved into
-# Source/DSP/SaturationCore.h when their struct did (see SPLITTING-BIG-FILES.md),
-# and the fifth - the vinyl list, which voices VinylStage rather than
-# SaturationCore - stayed behind. So each piece is looked for in every file here
-# and taken from the one that has it: a piece in NEITHER file, or in both, stops
-# the build with the piece named, rather than measuring a list that has quietly
-# stopped being the shipping one.
-HEADER_SOURCES = [HEADER, REPO / "Source" / "DSP" / "SaturationCore.h"]
+# Source/DSP/SaturationCore.h when their struct did, and the fifth - the vinyl
+# list, which voices VinylStage rather than SaturationCore - moved into
+# Source/DSP/VinylTypes.h when the engine's switch caches needed its count. So
+# each piece is looked for in every file here and taken from the one that has
+# it: a piece in NEITHER file, or in both, stops the build with the piece
+# named, rather than measuring a list that has quietly stopped being the
+# shipping one.
+HEADER_SOURCES = [HEADER, REPO / "Source" / "DSP" / "SaturationCore.h",
+                  REPO / "Source" / "DSP" / "VinylTypes.h"]
 
 # The float constants the parameter table's ranges are built from. Each is one
 # line at file scope in the processor's own anonymous namespace.

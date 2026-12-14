@@ -391,6 +391,95 @@ TU="${BUILD}/header_check.cpp"
 
     x += j37delay::effectiveDelayMs (100.0f, true, 2, 120.0);
 
+    // The machine's output side, the fifth group out of processTapeEngine(): the hiss
+    // corner, the DC blocker's pole and the static output trim, as one pure function.
+    // Like the four before it, no harness renders it as audio - what it produces is
+    // three coefficients - so this probe and tests/dsp/subfund_test.cpp's relationship
+    // checks are its automated look.
+    const auto outputStage = j37out::makeTapeOutputStage (0.3f, 1.0f, 48000.0f);
+    x += outputStage.hissBandLimit + outputStage.dcBlockR + outputStage.finalOutputGain;
+
+    // The four stages that followed it out of processTapeEngine(): the playback head's
+    // poles and the hiss's gains, the smoother targets, the vinyl setup and the two
+    // equalisers' setup. They are compiled against real JUCE here and USED, which is
+    // the half that matters for three of them - j37targets takes std::atomic<float>,
+    // j37vinyl names juce::jlimit, and j37eq two of ThreeBandEq's own calls.
+    const auto headPoles = j37head::makeHeadPoles (24000.0f, 8000.0f, 1.0f, 1.0f, 48000.0f);
+    x += headPoles.headGapCoefficient + headPoles.hfPostCoefficient + headPoles.headGapHz;
+
+    const auto hissGains = j37head::makeHissGains (0.6f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f);
+    x += hissGains.gain + hissGains.gatedGain;
+
+    const auto smootherTargets = j37targets::readSmootherTargets ({});
+    x += smootherTargets.tapeSource + smootherTargets.presence + smootherTargets.noiseTrim
+       + smootherTargets.stLink + smootherTargets.inputEqLow + smootherTargets.vinylRumble;
+
+    const auto eqSetup = j37eq::Params { 40.0f, 16000.0f, 1, 0.7f, true, true, true, true };
+    x += j37eq::applyEqSetup (tone, 48000.0f, eqSetup);
+
+    const j37vinyl::Setup vinylSetup { 0, 0, 0, 0, 0, 0.2f, 0.1f, 0.0f, 0.0f, 0.0f };
+    VinylStage vinylLeft, vinylRight;
+    j37vinyl::configureStages (vinylLeft, vinylRight, 48000.0f, vinylSetup, 1.0f);
+    x += vinylLeft.riaaAmount + vinylRight.crackleAmount + vinylLeft.clickIncrement;
+
+    // The block's parameter snapshot, the last group out of processTapeEngine(): the
+    // forty-odd reads at the top of it, and the switches that were read further down.
+    // What this probe adds is real juce::Decibels and juce::jlimit behind two values
+    // the harness's shim has been answering, and that j37params really takes
+    // std::atomic<float> handles rather than a JUCE type.
+    std::atomic<float> snapshotTrim { 3.0f };
+    j37params::Handles snapshotHandles;
+    snapshotHandles.inputDb = &snapshotTrim;
+
+    const auto snapshot = j37params::read (snapshotHandles);
+    x += snapshot.inputGain + snapshot.outputGain + snapshot.mix + snapshot.stereoWidth
+       + snapshot.delayMs + snapshot.delayLowCut + snapshot.delayDamp + snapshot.glueShare
+       + snapshot.vinylDust + snapshot.subFundamental + snapshot.cabinetAmount
+       + j37params::diPadDb (snapshot)
+       + static_cast<float> (snapshot.tracksIndex) + static_cast<float> (snapshot.vinylSpeed);
+
+    // The tape-type change detector, which is a function of the processor's own memory
+    // rather than a transform: this probe hands it a stand-in for that memory and runs
+    // one block of it, which is the half real JUCE can see (juce::roundToInt).
+    int activeTapeType = 0;
+    int tapeTypeCountdown = 0;
+    bool tapeTypeSwitching = false;
+    std::array<float, 3> hysteresisLeft { 0.5f, 0.25f, 0.125f };
+    std::array<float, 3> hysteresisRight { 0.5f, 0.25f, 0.125f };
+    j37tapetype::update ({ activeTapeType, tapeTypeCountdown, tapeTypeSwitching,
+                           hysteresisLeft, hysteresisRight },
+                         { 1, 48000.0f, 512 });
+    x += hysteresisLeft[0] + hysteresisRight[2]
+       + static_cast<float> (activeTapeType) + static_cast<float> (tapeTypeCountdown)
+       + (tapeTypeSwitching ? 1.0f : 0.0f);
+
+    // The creative effects rack's amounts and the machine's switches, read once
+    // per block from std::atomic<float>* handles: the last parameter reads
+    // processTapeEngine() held inline. This probe hands them atomics and reads the
+    // targets and the caches back, which is the surface real JUCE has to declare
+    // (juce::jlimit inside the clamps, and the StringArray the vinyl list converts
+    // to through VinylTypes.h).
+    std::atomic<float> fxProbeWah { 0.75f };
+    std::atomic<float> fxProbeSpeed { 0.25f };
+    j37dsp::FxHandles fxProbeHandles;
+    fxProbeHandles.wah = &fxProbeWah;
+    fxProbeHandles.speed = &fxProbeSpeed;
+    const auto fxProbeTargets = j37dsp::readFxTargets (fxProbeHandles);
+    x += fxProbeTargets.wah + fxProbeTargets.speed + fxProbeTargets.fuzz;
+
+    std::atomic<float> switchProbeModern { 1.0f };
+    std::atomic<float> switchProbeValve { 99.0f };
+    j37switches::Handles switchProbeHandles;
+    switchProbeHandles.modernMode = &switchProbeModern;
+    switchProbeHandles.valveType = &switchProbeValve;
+    const auto switchProbeValues = j37switches::read (switchProbeHandles);
+    x += (switchProbeValues.modernMode ? 1.0f : 0.0f)
+       + static_cast<float> (switchProbeValues.valveType + switchProbeValues.vinylType);
+
+    std::atomic<bool> spindownProbe { false };
+    j37switches::storeSpindownHeld (nullptr, spindownProbe);
+    x += spindownProbe.load() ? 1.0f : 0.0f;
+
     return x + j37math::exp (1.0f) + j37math::log10 (2.0f) + j37math::sqrt (3.0f);
 }
 

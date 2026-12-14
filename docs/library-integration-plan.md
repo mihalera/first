@@ -14,8 +14,6 @@ Read alongside:
 
 - [requested-roadmap-status.md](requested-roadmap-status.md) - the audit of a proposed
   roadmap against what the tree already does;
-- [plugin-improvement-plan.md](plugin-improvement-plan.md) - the review's priorities,
-  including the licence decision this file depends on;
 - [architecture.md](architecture.md) and [tests/README.md](../tests/README.md) - how a
   stage is written and how a stage is measured;
 - [library-candidates.md](library-candidates.md) - the survey this file's plan came out
@@ -203,10 +201,8 @@ change rather than a corner of this one.
 
 **Why.** It was the one library the link line claimed and no file called, and unlike the
 others it is **GPLv3**: a distributed binary that links it takes on an obligation it gets
-nothing for. This is the mechanical half of
-[plugin-improvement-plan.md](plugin-improvement-plan.md) item 1.1: taking the third of
-the three options it lists - ship without the GPLv3 module - rather than shipping under
-GPLv3 or buying the commercial one.
+nothing for. The decision taken was the third of three: ship without the GPLv3 module,
+rather than shipping under GPLv3 or buying the commercial one.
 
 **What was done.** `chowdsp::chowdsp_dsp_utils` left the link line, and the
 `J37_HAS_CHOWDSP_DSP` probe left `Source/DSP/OptionalLibraries.h` with it - it was a

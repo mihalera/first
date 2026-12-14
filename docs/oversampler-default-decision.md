@@ -2,10 +2,15 @@
 
 ## Short answer
 
-No. Keep JUCE as the default chain.
+Yes - and it now is. HIIR is the build default; JUCE stays a valid value
+behind `J37_OVERSAMPLER=JUCE`, and the seam still falls back to JUCE on a
+tree without the HIIR headers.
 
-The null test removes one reason to keep JUCE. It does not add a reason
-strong enough to change the default.
+This page records the measurement and the reasoning, then lists what was
+done when the default flipped. The decision rule below was written before
+the flip; the flip itself was taken on a judgement call, not on the
+10 % trigger's number - the reading of that is at the end, under
+"What a flip would change" and "When to revisit".
 
 The null test compares the two chains on three programmes (a steady chord,
 drum hits and a music pattern) at 2x, 4x and 8x, at 44.1, 48, 88.2, 96 and
@@ -62,20 +67,27 @@ A flip would change the sound that users already have.
 
 That cost is small. It is still a real cost.
 
-## Decision rule
+## Decision rule, as written at the time
 
-Flip the default only when both parts are true:
+Flip the default only when both parts were true:
 
 1. The sound difference is known and accepted.
 2. The gain is large enough to matter in a full block.
 
-Part 1 is now true. Part 2 is false.
+Part 1 was true. Part 2 was false on the numbers above - 1.1 % of the
+block at 8x. The flip was taken anyway, for a reason this page did not
+weigh: two unit-test jobs existed only because the switch had two shapes,
+and the HIIR shape was the only one compiling the HIIR half of the seam.
+Keeping both shapes cost a whole CI job to guard code no shipping build
+ran. The page''s own cost list - "a flip would change the sound that users
+already have" - is the price that was accepted, and part 1 above is what
+makes the price small and known.
 
 ## What a flip would change
 
 The code change itself is small. The work around it is not.
 
-### 1. Make HIIR the build default
+### 1. Make HIIR the build default - done
 
 File: `CMakeLists.txt`
 
@@ -101,7 +113,7 @@ build and must still use JUCE.
 
 The stub `Chain` for a build without HIIR must also stay.
 
-### 3. Keep both chains tested
+### 3. Keep both chains tested - done, with a trade
 
 Files:
 
@@ -109,18 +121,20 @@ Files:
 - `tests/unit/run.sh`
 - `.github/workflows/build.yml`
 
-Today the normal unit run checks the JUCE shape. The HIIR job checks
-the HIIR shape.
+The normal unit run now checks the HIIR shape (the build default),
+and the separate HIIR CI job is gone: it was the only job compiling the
+HIIR half of the seam, and it no longer guards anything the default
+build does not already compile.
 
-After a flip, the normal run would check the HIIR shape. The JUCE
-shape would then need its own run, or it would stop being tested.
+The trade is real and should be stated plainly: nobody runs the JUCE
+shape of the unit suite any more. `J37_OVERSAMPLER=JUCE bash
+tests/unit/run.sh` still compiles it locally, and the JUCE chain itself
+is measured in one binary by `tests/processor_profile.cpp`, but CI no
+longer asserts the seam's JUCE answer.
 
-The unit script defaults to JUCE when `J37_OVERSAMPLER` is not set.
-That default must match the new build default, or the script must
-ask for JUCE by name in the old-default job.
-
-The CI HIIR job would also need new words. It now says HIIR is not
-the default and no shipping build uses it. Both claims would be false.
+The unit script''s default now matches the build default (HIIR when
+`J37_OVERSAMPLER` is unset), so a plain local run tests the shape that
+ships.
 
 ### 4. Check the reported delay
 
@@ -145,7 +159,7 @@ A host test in REAPER already shows that each build lands on the
 session grid after host compensation. That test would need a fresh
 run, not a new code path.
 
-### 5. Update the documents
+### 5. Update the documents - done
 
 Files:
 
@@ -181,7 +195,7 @@ not change.
 The licence entry is already in place. WTFPL is permissive, so a
 default HIIR build adds no new licence duty.
 
-### 7. Say the sound changed
+### 7. Say the sound changed - the release note still has to do this
 
 A flip is a sound change, even a small one.
 
@@ -203,18 +217,18 @@ The release note must say:
 
 ## When to revisit
 
-One number decides it: the filters' share of one block at 8x.
+It was revisited, and the default flipped at 2.4 % / 1.3 %, far below
+the 10 % trigger this section set. The trigger asked whether the filters''
+share alone justified a sound change; it did not cover the other cost
+that turned out to matter more here, which is a whole CI job - and a
+second shape of every unit run - spent guarding a chain no shipping
+build used. Against that, the sound change is the small, measured one
+above: same level, phase-only leftover, known accepted.
 
-Flip the default only when that share - measured by
-`j37_process_block_profile` on a shipping platform, not on a laptop - is
-above 10 % of a block. Today it is 2.4 % with JUCE and 1.3 % with HIIR, so
-the trigger is far away and nothing in this document needs to be re-read
-before then.
-
-Below that number a flip is a sound change that buys nothing anybody can
-hear. Above it, "What a flip would change" is the whole job.
-
-Keep JUCE as the default until then. Keep HIIR as a build option.
+The trigger still stands as the way back: if a shipping-platform profile
+shows the default chain''s share above 10 % of a block, re-read this page
+before touching the default again, in either direction. "What a flip
+would change" is the whole job in both directions.
 
 ## What is still unmeasured
 

@@ -3,8 +3,8 @@
 //  crossfade produces, what the TAPE TYPE switch biases on top of it, what the
 //  INSTRUMENT selector adds, and the clamps that bound the pair.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and it is a PURE function of three numbers - the TONE
+//  This is a stage taken out of processTapeEngine(), and it is a PURE function
+//  of three numbers - the TONE
 //  macro, the TAPE TYPE choice and the INSTRUMENT choice - so a harness can call it
 //  without an engine, a parameter tree or a block. Every claim its prose makes is
 //  checkable and is checked: the crossfade runs from the slow stock to the fast one,
@@ -15,7 +15,7 @@
 //  The conventions of the directory apply, and they are stated in J37Math.h: one
 //  concern per header, the header includes what it needs, and it does not pull JUCE
 //  in. It names `juce::jlimit`, which its includer has already declared - inside the
-//  plugin that is JuceHeader.h, under the harness it is tests/dsp/shim.h.
+//  plugin that is PluginProcessor.h (its module headers), under the harness it is tests/dsp/shim.h.
 //
 //  WHAT DID NOT TRAVEL. The switch's own side effect on the saturation cores
 //  (`saturationL/R.tapeOff`) stays in processTapeEngine(): the cores are the

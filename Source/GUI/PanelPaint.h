@@ -26,12 +26,20 @@
 //
 //  The kit does not include JUCE itself: it names juce::Colour, juce::Graphics,
 //  juce::Rectangle and juce::Font, which its includer has already declared. The
-//  plugin's own JuceHeader.h is the one that does (see PluginEditor.h), which is
+//  plugin's own module headers are the ones that do (see PluginEditor.h), which is
 //  also what keeps this header free of the plugin's build settings.
 // =============================================================================
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_graphics/juce_graphics.h>
+
+// JUCE's module headers, the same modules the generated JuceHeader.h carried,
+// narrowed to the ones this file uses. `using namespace juce` comes with them,
+// which is what the unqualified names below relied on.
+#if ! DONT_SET_USING_JUCE_NAMESPACE
+using namespace juce;
+#endif
 #include "GUI/PanelAssets.h"
 #include <array>
 #include <cmath>

@@ -80,7 +80,7 @@ function(j37_add_harness_target target)
         JucePlugin_IsMidiEffect=0
         JucePlugin_PreferredChannelConfigurations=0)
 
-    #  PluginProcessor.h includes <JuceHeader.h> and the plugin's own DSP headers,
+    #  PluginProcessor.h includes the JUCE module headers and the plugin's own DSP headers,
     #  so this target has to compile against the same include surface the plugin
     #  does: every JUCE module, the generated binary data, and the third-party
     #  headers between them. `first` already carries that whole list, so it is
@@ -140,6 +140,14 @@ j37_add_harness_target(j37_oversampler_null oversampler_null.cpp)
 #  registered with add_test; it is deterministic, so it gates its own setup.
 #  See docs/oversampler-alias.md.
 j37_add_harness_target(j37_oversampler_alias oversampler_alias.cpp)
+
+#  The reference render: the whole chain at
+#  three fixed parameter sets, printed as FNV-1a checksums over the float bits.
+#  It gates the pins in --check mode, so a refactor that moves the sound fails
+#  here rather than in a listener's ear. A deliberate voicing change moves the
+#  pins on purpose; regenerate them in the same commit.
+j37_add_harness_target(j37_reference_render reference_render.cpp)
+add_test(NAME reference_render COMMAND j37_reference_render --check)
 
 #  The header render harness: the real editor painted into a juce::Image at real
 #  window widths, so the state badge's claims - no plate behind the words, no

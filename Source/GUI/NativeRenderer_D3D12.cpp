@@ -7,6 +7,9 @@
  #include <d3d12.h>
  #include <dxgi1_6.h>
  #include <wrl/client.h>
+ #include <cstdint>
+ #include <cstring>
+ #include <utility>
 
 namespace j37::render
 {
@@ -57,6 +60,33 @@ public:
         if (parent == nullptr)
             return fail ("DirectX 12: the host peer exposes no HWND");
 
+        // initialise is a sequence of stages, each of which shuts the whole
+        // renderer down on failure (fail() records the reason first). Split
+        // this way a stage can be read - and its failure path checked -
+        // without the other ten in the way.
+        if (! createDeviceQueueAndFence()
+            || ! createSurfaceAndSwapchain (parent)
+            || ! createAllocatorsAndLists())
+        {
+            shutdown();
+            return false;
+        }
+
+        if (! createRenderTargets())
+        {
+            shutdown();
+            return fail ("DirectX 12: back buffer acquisition failed");
+        }
+
+        frameIndex = 0;
+        initialised = true;
+        failure.clear();
+        return true;
+    }
+
+private:
+    bool createDeviceQueueAndFence()
+    {
         if (FAILED (D3D12CreateDevice (nullptr, D3D_FEATURE_LEVEL_11_0,
                                        IID_PPV_ARGS (&device))))
             return fail ("DirectX 12: device creation failed");
@@ -65,37 +95,37 @@ public:
         queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
         if (FAILED (device->CreateCommandQueue (&queueDesc, IID_PPV_ARGS (&queue))))
         {
-            shutdown();
             return fail ("DirectX 12: command queue creation failed");
         }
 
         if (FAILED (device->CreateFence (fenceValue, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS (&fence))))
         {
-            shutdown();
             return fail ("DirectX 12: fence creation failed");
         }
 
-        fenceEvent = CreateEventExW (nullptr, nullptr, CREATE_EVENT_MANUAL_RESET_EVENT, 0);
+        fenceEvent = CreateEventExW (nullptr, nullptr, 0x00000001 /* CREATE_EVENT_MANUAL_RESET */, 0);
         if (fenceEvent == nullptr)
         {
-            shutdown();
             return fail ("DirectX 12: fence event creation failed");
         }
 
+        return true;
+    }
+
+    bool createSurfaceAndSwapchain (HWND parent)
+    {
         childWindow = CreateWindowExW (0, L"STATIC", L"first-d3d12-surface",
                                        WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                                        position.x, position.y, width, height,
                                        parent, nullptr, GetModuleHandleW (nullptr), nullptr);
         if (childWindow == nullptr)
         {
-            shutdown();
             return fail ("DirectX 12: child window creation failed");
         }
 
         ComPtr<IDXGIFactory4> factory;
         if (FAILED (CreateDXGIFactory2 (0, IID_PPV_ARGS (&factory))))
         {
-            shutdown();
             return fail ("DirectX 12: DXGI factory creation failed");
         }
 
@@ -114,7 +144,6 @@ public:
                                                      nullptr, nullptr, &created))
             || FAILED (created.As (&swapChain)))
         {
-            shutdown();
             return fail ("DirectX 12: swapchain creation failed");
         }
 
@@ -125,10 +154,14 @@ public:
         heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
         if (FAILED (device->CreateDescriptorHeap (&heapDesc, IID_PPV_ARGS (&rtvHeap))))
         {
-            shutdown();
             return fail ("DirectX 12: RTV heap creation failed");
         }
 
+        return true;
+    }
+
+    bool createAllocatorsAndLists()
+    {
         allocators.resize (static_cast<std::size_t> (frameCount));
         commandLists.resize (static_cast<std::size_t> (frameCount));
 
@@ -137,7 +170,6 @@ public:
             if (FAILED (device->CreateCommandAllocator (D3D12_COMMAND_LIST_TYPE_DIRECT,
                                                         IID_PPV_ARGS (&allocators[i]))))
             {
-                shutdown();
                 return fail ("DirectX 12: command allocator creation failed");
             }
 
@@ -145,7 +177,6 @@ public:
                                                    allocators[i].Get(), nullptr,
                                                    IID_PPV_ARGS (&commandLists[i]))))
             {
-                shutdown();
                 return fail ("DirectX 12: command list creation failed");
             }
 
@@ -155,18 +186,10 @@ public:
             frameFenceValues[i] = fenceValue;
         }
 
-        if (! createRenderTargets())
-        {
-            shutdown();
-            return fail ("DirectX 12: back buffer acquisition failed");
-        }
-
-        frameIndex = 0;
-        initialised = true;
-        failure.clear();
         return true;
     }
 
+public:
     void resize (Config config) override
     {
         const auto newWidth = juce::jmax (1, config.width);
@@ -315,11 +338,10 @@ public:
         list->SetPipelineState (pipelineState.Get());
 
         // Set per-frame constant buffer
-        list->SetGraphicsRootConstantBufferView (0, constantBuffer->GetResource()->GetGPUVirtualAddress());
+        list->SetGraphicsRootConstantBufferView (0, constantBuffer->GetGPUVirtualAddress());
 
-        // Set input layout and primitive topology
-        list->IASetPrimitiveTopology (D3D12_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        list->IASetInputLayout (inputLayout.Get());
+        // Set primitive topology (the input layout is part of the pipeline state in D3D12)
+        list->IASetPrimitiveTopology (D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
         // Set vertex and index buffers per mesh
         for (auto& mesh : meshes)
@@ -356,7 +378,7 @@ public:
         auto handle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
         handle.ptr += static_cast<SIZE_T> (activeBackBuffer) * descriptorIncrement();
 
-        const auto values[] { colour.getFloatRed(), colour.getFloatGreen(),
+        const FLOAT values[4] = { colour.getFloatRed(), colour.getFloatGreen(),
                               colour.getFloatBlue(), colour.getFloatAlpha() };
         list->OMSetRenderTargets (1, &handle, FALSE, nullptr);
         list->ClearRenderTargetView (handle, values, 0, nullptr);
@@ -524,7 +546,7 @@ private:
     // Draw-scene resources
     ComPtr<ID3D12RootSignature> rootSignature;
     ComPtr<ID3D12PipelineState> pipelineState;
-    ComPtr<ID3D12InputLayout> inputLayout;
+    // D3D12 has no input-layout object: the layout lives in the pipeline state's input layout, so there is no member to own here. The old ID3D12InputLayout declaration named a type the API does not have.
     struct Mesh
     {
         ComPtr<ID3D12Resource> vertexBuffer;
@@ -534,8 +556,171 @@ private:
         UINT indexCount = 0;
         UINT vertexStride = 0;
         UINT startSlot = 0;
+        UINT baseVertexIndex = 0;
     };
     ComPtr<ID3D12Resource> constantBuffer;
+    // Uploads the frame's shared meshes once, the shape the Sokol backend
+    // and the fixed D3D11 backend use: frame.meshes is immutable and shared,
+    // so the upload is keyed on its address and skipped while gpuMeshes holds
+    // that topology. Each buffer is a committed default-heap resource fed by
+    // an upload-heap copy through the command list and a fence wait, done
+    // here on the message thread outside the frame path: the first frame
+    // that uploads pays it, later frames reuse the buffers.
+    //
+    // CD3DX12 helpers are spelled out by hand: the SDK headers this file
+    // includes carry no d3dx12.h, and a helper that needs its own include
+    // to exist is one more thing no build was checking.
+    std::vector<Mesh>& ensureMeshes (const SceneFrame& frame)
+    {
+        if (uploadedFrom == frame.meshes.get() && ! gpuMeshes.empty())
+            return gpuMeshes;
+
+        gpuMeshes.clear();
+        uploadedFrom = frame.meshes.get();
+
+        if (! frame.meshes || device == nullptr || queue == nullptr)
+            return gpuMeshes;
+
+        gpuMeshes.reserve (frame.meshes->size());
+
+        for (const auto& geometry : *frame.meshes)
+        {
+            if (geometry.indices.empty() || geometry.vertices.empty())
+                continue;
+
+            Mesh mesh;
+            mesh.vertexStride = static_cast<UINT> (sizeof (SceneVertex));
+            mesh.baseVertexIndex = 0;
+            mesh.indexCount = static_cast<UINT> (geometry.indices.size());
+
+            const bool verticesOk = makeGpuBuffer (geometry.vertices.data(),
+                                                geometry.vertices.size() * sizeof (SceneVertex),
+                                                false, mesh.vertexBuffer, mesh.vertexBufferView,
+                                                mesh.indexBufferView, mesh.vertexStride);
+            const bool indicesOk = verticesOk
+                && makeGpuBuffer (geometry.indices.data(),
+                             geometry.indices.size() * sizeof (std::uint32_t),
+                             true, mesh.indexBuffer, mesh.vertexBufferView,
+                             mesh.indexBufferView, mesh.vertexStride);
+
+            if (! indicesOk)
+            {
+                gpuMeshes.clear();
+                uploadedFrom = nullptr;
+                return gpuMeshes;
+            }
+
+            gpuMeshes.push_back (std::move (mesh));
+        }
+
+        return gpuMeshes;
+    }
+
+    bool uploadBufferContents (ID3D12Resource* resource, ID3D12Resource* upload,
+                               const void* data, std::size_t bytes, bool isIndex)
+    {
+        void* mapped = nullptr;
+        if (FAILED (upload->Map (0, nullptr, &mapped)))
+            return false;
+        std::memcpy (mapped, data, bytes);
+        upload->Unmap (0, nullptr);
+
+        const auto allocator = allocators.empty () ? nullptr : allocators.front ().Get ();
+        const auto list = commandLists.empty () ? nullptr : commandLists.front ().Get ();
+        if (allocator == nullptr || list == nullptr)
+            return false;
+
+        if (FAILED (list->Reset (allocator, nullptr)))
+            return false;
+        list->CopyResource (resource, upload);
+        D3D12_RESOURCE_BARRIER barrier {};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
+        barrier.Transition.StateAfter = isIndex ? D3D12_RESOURCE_STATE_INDEX_BUFFER
+                                                : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
+        list->ResourceBarrier (1, &barrier);
+        if (FAILED (list->Close ()))
+            return false;
+
+        ID3D12CommandList* lists[] = { list };
+        queue->ExecuteCommandLists (1, lists);
+
+        const auto signalValue = ++fenceValue;
+        if (FAILED (queue->Signal (fence.Get (), signalValue)))
+            return false;
+        if (fence->GetCompletedValue () < signalValue)
+        {
+            if (fenceEvent == nullptr)
+                fenceEvent = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+            if (fenceEvent == nullptr
+                || FAILED (fence->SetEventOnCompletion (signalValue, fenceEvent)))
+                return false;
+            if (WaitForSingleObject (fenceEvent, INFINITE) != WAIT_OBJECT_0)
+                return false;
+        }
+
+        return true;
+    }
+
+    bool makeGpuBuffer (const void* data, std::size_t bytes, bool isIndex,
+                        ComPtr<ID3D12Resource>& resource,
+                        D3D12_VERTEX_BUFFER_VIEW& vertexView,
+                        D3D12_INDEX_BUFFER_VIEW& indexView,
+                        UINT vertexStride)
+    {
+        D3D12_HEAP_PROPERTIES heapProps {};
+        heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+        D3D12_RESOURCE_DESC desc {};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = static_cast<UINT64> (bytes);
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+        if (FAILED (device->CreateCommittedResource (
+                &heapProps, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_COMMON, nullptr,
+                IID_PPV_ARGS (&resource))))
+            return false;
+
+        D3D12_HEAP_PROPERTIES uploadProps {};
+        uploadProps.Type = D3D12_HEAP_TYPE_UPLOAD;
+        ComPtr<ID3D12Resource> upload;
+        if (FAILED (device->CreateCommittedResource (
+                &uploadProps, D3D12_HEAP_FLAG_NONE, &desc,
+                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                IID_PPV_ARGS (&upload))))
+            return false;
+
+        if (! uploadBufferContents (resource.Get (), upload.Get (), data, bytes, isIndex))
+            return false;
+
+        const auto gpuAddress = resource->GetGPUVirtualAddress ();
+        if (isIndex)
+        {
+            indexView.BufferLocation = gpuAddress;
+            indexView.SizeInBytes = static_cast<UINT> (bytes);
+            indexView.Format = DXGI_FORMAT_R32_UINT;
+        }
+        else
+        {
+            vertexView.BufferLocation = gpuAddress;
+            vertexView.SizeInBytes = static_cast<UINT> (bytes);
+            vertexView.StrideInBytes = vertexStride;
+        }
+        return true;
+    }
+
+
+    std::vector<Mesh> gpuMeshes;
+    const std::vector<SceneMesh>* uploadedFrom = nullptr;
     SIZE_T descriptorIncrementCached = 0;
 };
 }

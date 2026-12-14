@@ -1,8 +1,9 @@
 # The two oversampling chains, subtracted
 
-`-DJ37_OVERSAMPLER=HIIR` switches the plugin's filter chain. The cost of that
-switch is measured in [library-candidates.md](library-candidates.md) §3c: the
-filters are 45 to 65 % cheaper. The **sound** was not measured until this page:
+Two chains sit behind one seam, and HIIR is the default one;
+`-DJ37_OVERSAMPLER=JUCE` switches the plugin back to the other. The cost of
+the HIIR chain is measured in [library-candidates.md](library-candidates.md)
+§3c: the filters are 45 to 65 % cheaper. The **sound** was not measured until this page:
 the two chains are designed to the same specification, but they are not the same
 coefficients, so "the audio is the same" was an assumption.
 

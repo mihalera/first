@@ -25,9 +25,7 @@
 | follow one sample through the plugin | [docs/signal-path.md](docs/signal-path.md) - every stage, in order, with its rate domain and its controls |
 | see what a proposed roadmap would actually cost | [docs/requested-roadmap-status.md](docs/requested-roadmap-status.md) - each item vs. what the tree already does |
 | know what the code is actually like | [docs/plugin-analysis.md](docs/plugin-analysis.md) - the review, with the numbers |
-| know what to do next | [docs/plugin-improvement-plan.md](docs/plugin-improvement-plan.md) |
 | add or adopt a library | [docs/library-candidates.md](docs/library-candidates.md) - every library in the build, the ones fetched but unused, and outside candidates with an adopt/reject verdict; [docs/library-integration-plan.md](docs/library-integration-plan.md) - the gate a dependency passes and the order to do the work in |
-| know how far the long files can be split | [docs/SPLITTING-BIG-FILES.md](docs/SPLITTING-BIG-FILES.md) |
 | know whose code this is | [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) |
 
 ### Contents
@@ -1811,7 +1809,7 @@ this repository carries its licence text. A shipped binary carries none of them.
 | `melatonin_inspector` | commit `9c483f86` | JUCE component inspector, compiled under `JUCE_DEBUG` only. Passive in the shipped build |
 | `melatonin_blur` | `v1.4` | **Used.** Fast shadow/gradient blurring for JUCE Components. Three lights on the panel are `melatonin::DropShadow` now - the panel's own drop shadow (`Source/GUI/PanelPaint.h`) and the knob's halo and cap shadow (`Source/GUI/J37LookAndFeel.cpp`) - each cached against its path and radius, so a repaint at 30 Hz is a blit rather than a blur. The hand-drawn fallbacks (a stack of flat rounded rectangles, and a stack of stroked rings) are still there behind the module's probe |
 | `foleys_gui_magic` | commit `d53d998e` | **Used.** Daniel Walz's declarative GUI framework. Its caller is `Source/GUI/ParameterSheet.h`: the PARAMETERS key on SETTINGS opens a sheet listing every parameter, grouped and ordered by the processor's own parameter tree, with a live attachment per control. The tree, the stylesheet and the layout are foleys'; the palette is the panel's. This module was linked for a long time with only an `#include` and no caller - see `docs/library-candidates.md` §4, item 1 - and the sheet is the use it was waiting for |
-| `hiir` | `1.50`, submodule `ThirdParty/hiir/` | **Used, behind `J37_OVERSAMPLER` (default `JUCE`).** Laurent de Soras's SSE/NEON polyphase-IIR resamplers - the same filter family `juce::dsp::Oversampling` designs. `Source/DSP/Oversampler.h` keeps JUCE's chain as the default and puts this one behind the same five calls, designed to the same `isMaxQuality` specifications; `-DJ37_OVERSAMPLER=HIIR` selects it for a build, `j37::OversamplingBackend::hiir` per object. `tests/processor_profile` times both in one run: 6.1 / 17.1 / 40.4 us at 2x / 4x / 8x against JUCE's 17.5 / 37.8 / 73.8 - 45 to 65 % off the filters, which moves them from 2.4 % of the 8x block to 1.3 %. Its delay is fractional (2.637 / 3.941 / 4.722 samples, measured equal to the design formula), so the build reports a latency up to one sample different from the JUCE build's |
+| `hiir` | `1.50`, submodule `ThirdParty/hiir/` | **Used, as the default oversampling chain behind `J37_OVERSAMPLER` (`JUCE` selects the fallback).** Laurent de Soras's SSE/NEON polyphase-IIR resamplers - the same filter family `juce::dsp::Oversampling` designs. `Source/DSP/Oversampler.h` puts this chain behind the same five calls `juce::dsp::Oversampling` offers, designed to the same `isMaxQuality` specifications, and it is the default; `-DJ37_OVERSAMPLER=JUCE` selects the JUCE chain for a build, `j37::OversamplingBackend::juce` per object. `tests/processor_profile` times both in one run: 6.1 / 17.1 / 40.4 us at 2x / 4x / 8x against JUCE's 17.5 / 37.8 / 73.8 - 45 to 65 % off the filters, which moves them from 2.4 % of the 8x block to 1.3 %. Its delay is fractional (2.637 / 3.941 / 4.722 samples, measured equal to the design formula), so the build reports a latency up to one sample different from the JUCE build's |
 | `xsimd` | `14.3.0` (vendored) | **Used, behind `J37_USE_SIMD_TANH`.** Portable SIMD wrappers (SSE/AVX/NEON). `chowdsp::chowdsp_simd` already wraps xsimd, so this is the same code path rather than a second SIMD layer - and the shaper's own tanh goes through it too: every tanh the saturation core runs is `j37Tanh` (`Source/DSP/HotPathMath.h`), which is xsimd's batch kernel when the option is on: ~2.4 ns per call against std::tanh's ~6.7 ns, ~1.5x off the whole shaper, at a 1.19e-7 curve difference. On by default, because 1.19e-7 is below audibility and the shaper is ~1.5x cheaper for it; `-DJ37_USE_SIMD_TANH=OFF` restores `std::tanh` bit for bit, and `tests/dsp/simd_tanh_test.cpp` builds all three shapes |
 
 Three dev-only libraries are **off by default**, so a plugin build never drags a test
@@ -1950,7 +1948,6 @@ ThirdParty/      the vendored libraries, at the versions CMake would otherwise f
 .github/         CI: the harnesses, and builds for Windows, macOS, Linux and Android
 tests/           what checks what, and what it does not - see tests/README.md
 docs/            architecture, the signal path, the preset guide, the code analysis, saturation notes
-docs/SPLITTING-BIG-FILES.md   how far the long files can be split, and what it costs
 docs/THIRD_PARTY_NOTICES.md   every component the build uses, and its licence
 ```
 
@@ -2013,9 +2010,8 @@ review is complete; this README is not legal advice.
 
 [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every component, its pin and
 its licence; [`docs/plugin-analysis.md` §5](docs/plugin-analysis.md#5-the-link-line-is-larger-than-the-code)
-shows which of them the code actually includes, and
-[`docs/plugin-improvement-plan.md`](docs/plugin-improvement-plan.md#priority-1--what-a-distributed-binary-owes)
-tracks the work needed before distribution.
+shows which of them the code actually includes. The work needed before
+distribution is tracked in [`docs/release-checklist.md`](docs/release-checklist.md).
 
 ## Contributing
 
@@ -2026,7 +2022,6 @@ tracks the work needed before distribution.
   builds in CI. A change to the sound belongs with a harness section that pins what
 changed; a change that moves code belongs with a green
 `tests/editor/check_editor_juce.sh`.
-- **The long files have a recipe**, and it is
-[docs/SPLITTING-BIG-FILES.md](docs/SPLITTING-BIG-FILES.md): move text without editing it,
+- **The long files have a recipe**: move text without editing it,
 name what the move needed, and let the checks that read by anchor fail loudly if
 something was left behind.

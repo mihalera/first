@@ -5,7 +5,7 @@ removes it. This page records the measurement that checks both halves of that
 claim: what each build reports, and what is left after the host compensates.
 
 Host: REAPER 7.86 (x64), VST3, offline render, 44.1 kHz and 48 kHz.
-Builds: the default JUCE chain and `-DJ37_OVERSAMPLER=HIIR`.
+Builds: the default HIIR chain and `-DJ37_OVERSAMPLER=JUCE` (the fallback).
 Harness: `tests/host-latency/`.
 
 ## Method

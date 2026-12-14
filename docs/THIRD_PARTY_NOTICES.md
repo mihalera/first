@@ -221,12 +221,10 @@ linked, and it used to be both.
   them needs the licence question answered first, which is why this row says so
   rather than repeating the MIT of its neighbour.
 
-Before publishing a binary, read the three documents that already say this in
-the build's own words: `cmake/J37Dependencies.cmake` (what each package is for),
-[plugin-analysis.md](plugin-analysis.md#5-the-link-line-is-larger-than-the-code)
-(which entries the source actually uses), and
-[plugin-improvement-plan.md](plugin-improvement-plan.md#priority-1--what-a-distributed-binary-owes)
-(what to do about it).
+Before publishing a binary, read the two documents that already say this in
+the build's own words: `cmake/J37Dependencies.cmake` (what each package is for)
+and [plugin-analysis.md](plugin-analysis.md#5-the-link-line-is-larger-than-the-code)
+(which entries the source actually uses).
 
 ## Licence texts
 

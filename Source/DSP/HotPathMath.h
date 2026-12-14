@@ -17,7 +17,8 @@
 //  The conventions of the directory apply, and they are stated in J37Math.h: one
 //  concern per header, the header includes what it needs, and it does not pull JUCE
 //  in - what these name is `juce::jmax`, `juce::jlimit` and `juce::MathConstants`,
-//  which the plugin's own JuceHeader.h declares and which the DSP harness's shim
+//  which PluginProcessor.h's module headers declare (PluginProcessor.h is the includer in the plugin)
+//  and which the DSP harness's shim
 //  declares in its own words. J37_HAS_XSIMD comes from the probe beside it, included
 //  here for the reason OptionalLibraries.h gives: a header that reads a macro has to
 //  be able to find the file that decides it.

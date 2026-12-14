@@ -3,8 +3,8 @@
 //  controls do to the signal's shape, what the SPEED control and the platter do to
 //  the machine's rate, and the two LFO rates the WOW and FLUTTER controls sweep.
 //
-//  This is the second stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md). What makes it a stage rather than a block is that it is a
+//  This is the second stage taken out of processTapeEngine(). What makes it a
+//  stage rather than a block is that it is a
 //  PURE function of seven numbers - the four controls, the SPEED choice, the platter's
 //  position and the host's tempo - so a harness can call it without an engine, a
 //  parameter tree or a block. The claims its prose makes are checkable and are checked:
@@ -15,7 +15,7 @@
 //  The conventions of the directory apply, and they are stated in J37Math.h: one
 //  concern per header, the header includes what it needs, and it does not pull JUCE in.
 //  It names `juce::jlimit` and `juce::MathConstants`, which its includer has already
-//  declared - inside the plugin that is JuceHeader.h, under the harness it is
+//  declared - inside the plugin that is PluginProcessor.h (its module headers), under the harness it is
 //  tests/dsp/shim.h, and in tests/dsp/check_headers_juce.sh it is the real
 //  juce_audio_basics. The two other files in this directory that name a `juce::` scalar
 //  helper do the same, for the same reason.

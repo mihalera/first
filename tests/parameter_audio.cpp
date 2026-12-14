@@ -26,10 +26,9 @@
 //    2. every test names a registered parameter, and the rows sit in the table's
 //       own order - row i is parameter i.
 //
-//  This is the harness plugin-improvement-plan.md item 5 asked for ("a harness
-//  ... that drives the whole chain") pointed at item 7's question ("nothing in
-//  the suite compares a rendered buffer to a reference"): it drives processBlock
-//  the way a host does and reads the answer back out of the samples.
+//  This harness drives the whole chain the way a host does and reads the
+//  answer back out of the samples: every registered parameter has an audible
+//  test, and the rows sit in the table's own order.
 // =============================================================================
 #include "PluginProcessor.h"
 
@@ -2184,9 +2183,21 @@ static const Row table[] = {
                             continue;
 
                         const auto tone = sine (1000.0, framesPerSecond, 0.05f);
+
+                        // One unmeasured run after each switch: the tape
+                        // machine's own dynamics (sag, detectors, poles) are
+                        // still settling from the noise probe when the level
+                        // changes, and that settle is rate-dependent in sample
+                        // counts. Measured on the first second it reads as a
+                        // cabinet move of ~1 dB at 4x on GCC/Linux while the
+                        // settled level is within 0.3 dB - the convolver is
+                        // linear, the machine's transient is not part of the
+                        // question this check asks.
                         levelEngine.set ("ir_mix", 0.0f);
+                        levelEngine.run (tone, tone);
                         const auto dryTone = levelEngine.run (tone, tone);
                         levelEngine.set ("ir_mix", 100.0f);
+                        levelEngine.run (tone, tone);
                         const auto wetTone = levelEngine.run (tone, tone);
 
                         const auto from = framesPerSecond / 2;

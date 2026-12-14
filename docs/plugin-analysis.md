@@ -1,9 +1,8 @@
 # Plugin analysis: what the code is actually like
 
 A code review of the whole repository, written to be **acted on**: every finding
-below is something you can decide about, and the plan that follows from it is
-[plugin-improvement-plan.md](plugin-improvement-plan.md). Where the two documents
-disagree, this one is the evidence and the plan is the opinion.
+below is something you can decide about. This document is the evidence; a plan
+built on it would be the opinion.
 
 The rule for everything here: **a claim without a command is an opinion.** Each
 section ends with how it was measured, or says plainly that it could not be.
@@ -47,8 +46,7 @@ The largest files, and what they are:
 | 1,000 | `Source/DSP/SaturationCore.h` | nine principles, five type lists, and the normalisation |
 
 `Source/DSP/` holds **26 headers** and `Source/GUI/` **26 files**. Four years of
-"the file is too long to read" work has already been done here (see
-[SPLITTING-BIG-FILES.md](SPLITTING-BIG-FILES.md)), and it shows: the DSP is
+"the file is too long to read" work has already been done here, and it shows: the DSP is
 one concern per header, the editor is one concern per file, and the extraction
 layer in the tests is shrinking rather than growing.
 
@@ -208,8 +206,7 @@ required only transitively (1):
 > `tests/definitions/check_definitions.py` compares every macro the build hands the
 > compiler against the preprocessor branches that read them, and asserts the IPP
 > switch is the one JUCE gates on and is still thrown. What that changes about
-> the link line - and what it does not - is item 1 of
-> [plugin-improvement-plan.md](plugin-improvement-plan.md).
+> the link line - and what it does not - is part of [release-checklist.md](release-checklist.md).
 
 That is the link line. The dependency *menu* is larger still:
 `cmake/J37Dependencies.cmake` declares **42 CPM packages** over 1,222 lines -
@@ -354,12 +351,12 @@ Smaller, but each one is a real trap:
   how much of the 1,014-string panel surface is translated is not printed
   anywhere, and it is the half that actually describes the experience of a
   Ukrainian user.
-- **Documentation drifts.** `docs/plugin-improvement-plan.md` quoted a
-  `processTapeEngine` of 3,367 lines, a `PluginProcessor.h` of 7,605 and a
-  `PluginEditor.cpp` of 9,441; the real numbers today are 3,900 / 1,904 / 2,615
-  for the files and 1,654 for the function. Every one of those was true when it
-  was written and false within a month, which is the argument for putting numbers
-  in a document only when the document also says how to re-measure them.
+- **Documentation drifts.** A plan document once quoted a `processTapeEngine`
+  of 3,367 lines, a `PluginProcessor.h` of 7,605 and a `PluginEditor.cpp` of
+  9,441; the real numbers today are 3,900 / 1,904 / 2,615 for the files and 1,654
+  for the function. Every one of those was true when it was written and false
+  within a month, which is the argument for putting numbers in a document only
+  when the document also says how to re-measure them.
 - **`.vscode/` is committed** while `.gitignore` ignores `.vscode/`. Three files
   are tracked by explicit force-add; changing one of them is a change to
   everybody's editor.

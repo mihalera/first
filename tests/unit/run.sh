@@ -90,9 +90,10 @@ echo "catch2: ${CATCH2_SRC}"
 # unit tests are where a one-function numerical mistake is cheapest to see, and
 # they run in the sanitizer pass for the same reason the harnesses do.
 
-# J37_OVERSAMPLER=HIIR compiles the suite in the shape a HIIR build has, the
-# same switch the CMake configure takes: the define the plugin's target carries,
-# and the include root the library's headers are found by.
+# The suite compiles in the shape the build default has (HIIR), the same switch
+# the CMake configure takes: the define the plugin's target carries, and the
+# include root the library's headers are found by. J37_OVERSAMPLER=JUCE compiles
+# the other shape instead - the one a tree without the submodule builds.
 # tests/unit/oversampler_backend_test.cpp is the test that reads both - it
 # includes Source/DSP/Oversampler.h, so the define changes what is compiled
 # rather than only what is written in the command line.
@@ -107,7 +108,7 @@ echo "catch2: ${CATCH2_SRC}"
 # compiler invocation has no path for. The unit suite is a harness - no chowdsp,
 # no RTNeural, no queue - and HIIR is the one library it opts into here.
 oversampler_flags=()
-if [ "${J37_OVERSAMPLER:-JUCE}" = "HIIR" ]; then
+if [ "${J37_OVERSAMPLER:-HIIR}" = "HIIR" ]; then
     if [ ! -f "${REPO}/ThirdParty/hiir/Upsampler2xSse.h" ]; then
         echo "J37_OVERSAMPLER=HIIR, but ThirdParty/hiir is not checked out."
         echo

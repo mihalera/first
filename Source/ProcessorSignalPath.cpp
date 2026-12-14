@@ -43,8 +43,7 @@
 //  coefficients between them keep leaving processTapeEngine() a group at a time, as pure
 //  stages under Source/DSP/ that the DSP harness measures rather than only compiles: the
 //  block-rate coefficients, the wander, the tape voicing, the couplings, the glue
-//  operating points and the delay head's time are headers of their own now. See
-//  SPLITTING-BIG-FILES.md, section F.
+//  operating points and the delay head's time are headers of their own now.
 // =============================================================================
 #include "PluginProcessor.h"
 
@@ -58,10 +57,14 @@
 #include "DSP/AutoGainCompensator.h"
 #include "DSP/BlockRateCoefficients.h"
 #include "DSP/DelayTime.h"
+#include "DSP/EngineSwitches.h"
+#include "DSP/EqSetup.h"
 #include "DSP/GlueOperatingPoints.h"
+#include "DSP/FxTargets.h"
 #include "DSP/HotPathMath.h"
 #include "DSP/MixCrossfader.h"
 #include "DSP/MultibandPhaseGuard.h"
+#include "DSP/ParameterSnapshot.h"
 #include "DSP/PitchCorrectionRule.h"
 #include "DSP/TapeSaturationDrive.h"
 #include "DSP/TapeTransportFrame.h"
@@ -72,7 +75,12 @@
 #include "DSP/TapeModulation.h"
 #include "DSP/TapeModulationDepth.h"
 #include "DSP/TapeModulationFrame.h"
+#include "DSP/TapeHeadPoles.h"
+#include "DSP/TapeOutputStage.h"
+#include "DSP/TapeSmootherTargets.h"
+#include "DSP/TapeTypeSwitch.h"
 #include "DSP/TapeVoicing.h"
+#include "DSP/VinylSetup.h"
 #include "HotPathProbe.h"
 #include "ScaleDegrees.h"
 
@@ -1263,6 +1271,102 @@ void FirstAudioProcessor::mixOscillatorIntoInput (juce::dsp::AudioBlock<float>& 
     }
 }
 
+//==============================================================================
+//  Two pieces of processTapeEngine()'s block setup, taken out as their own
+//  functions so the engine reads as a sequence of stages: the host tempo
+//  read (one virtual call into the host, before anything derived from it)
+//  and the tone coefficients' refresh (rebuilt only when TONE, the
+//  character or the rate actually moved). Each keeps its original prose
+//  and its original order of reads.
+//==============================================================================
+
+bool FirstAudioProcessor::readHostTempo (bool& hostRolling) noexcept
+{
+    if (auto* hostPlayHead = getPlayHead())
+    {
+        if (auto position = hostPlayHead->getPosition())
+        {
+            if (auto bpm = position->getBpm())
+            {
+                // Guard against a host reporting nonsense during a seek or a
+                // tempo ramp: a zero or negative tempo would divide by zero below.
+                if (*bpm > 1.0 && *bpm < 1000.0)
+                {
+                    hostTempoBpm = *bpm;
+                    hostTempoValid = true;
+                }
+            }
+
+            // A position is what makes the playhead's own answer worth reading:
+            // every format JUCE supports sets the transport state from the host's
+            // own, so a host that supplies timing supplies this too, and a host
+            // that supplies nothing keeps the rolling default above rather than
+            // being read as parked.
+            if (! position->getIsPlaying()
+                && (position->getTimeInSamples().hasValue()
+                    || position->getPpqPosition().hasValue()))
+                hostRolling = false;
+        }
+    }
+
+    return hostRolling;
+}
+
+void FirstAudioProcessor::refreshToneCoefficientsIfNeeded (const j37params::Values& snapshot,
+                                                           float engineSampleRate) noexcept
+{
+    if (std::abs (snapshot.tone - previousTone) > 1.0e-5f
+        || std::abs (snapshot.character - previousCharacter) > 1.0e-5f
+        || std::abs (engineSampleRate - previousToneSampleRate) > 0.5f)
+        updateToneCoefficients (snapshot.tone, engineSampleRate);
+}
+
+//==============================================================================
+//  Two more stages of the engine's block setup, taken out the same way:
+//  publishing the corrector's latency when it changed, and flushing the
+//  transport request the rig settled on. Same order, same prose.
+//==============================================================================
+
+void FirstAudioProcessor::publishCorrectorLatencyIfChanged (float autoTuneStrength) noexcept
+{
+    // The corrector's lookahead is part of the plugin's latency only while the
+    // stage is engaged. That is the whole of the trade the library makes: a phase
+    // vocoder is handed whole blocks, so it runs one block behind, and a session
+    // whose AUTOTUNE is off pays none of it - the stage is not in the path at all,
+    // and neither is the number. See publishReportedLatency().
+    //  The corrector runs at the ENGINE's rate, but the host compensates in
+    //  SESSION samples. `latencyFrames()` is therefore divided by the oversampling
+    //  factor before it joins the oversampler's own (base-rate) latency; without
+    //  that division a 2x session reported twice the corrector delay it had, and
+    //  a 4x one four times, which pulled every other track early.
+    //  The alignment delay is part of that number for the same reason: it is
+    //  real latency the wet path adds, and leaving it out would put every other
+    //  track in the session a detector window early.
+    const auto correctorLatencyEngine = autoTuneStrength > 1.0e-5f
+                                            ? activeCorrector().latencyFrames()
+                                                  + activeAutoTuneInputDelay().frames()
+                                            : 0;
+    const auto correctorLatency = static_cast<int> (
+        std::lround (static_cast<double> (correctorLatencyEngine)
+                     / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))));
+
+    if (correctorLatency != publishedCorrectorLatencySamples)
+    {
+        publishedCorrectorLatencySamples = correctorLatency;
+        publishReportedLatency();
+    }
+}
+
+void FirstAudioProcessor::flushTransportStateRequest() noexcept
+{
+    if (const auto requestedTransportState = transport.takeRequestedState();
+        requestedTransportState >= 0)
+    {
+        transportHostSyncState.store (requestedTransportState, std::memory_order_relaxed);
+        transportHostSyncRequested.store (true, std::memory_order_release);
+    }
+}
+
 void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
                                              juce::MidiBuffer& midiMessages)
 {
@@ -1279,9 +1383,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
 
     // Host automation and editor gestures both update this cached raw parameter;
     // sample it once at the block boundary for the transport engine.
-    if (spindownParam != nullptr)
-        spindownHeld.store (spindownParam->load (std::memory_order_relaxed) >= 0.5f,
-                            std::memory_order_relaxed);
+    j37switches::storeSpindownHeld (spindownParam, spindownHeld);
 
     // processBlock has already expanded oversampled blocks. Build all DSP time
     // constants against the rate of this block, not the host/base rate.
@@ -1325,115 +1427,79 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     neuralL.adoptPendingModel();
     neuralR.adoptPendingModel();
 
-    const auto tapeType = static_cast<int> (tapeTypeParam->load());
-    const auto speed = static_cast<int> (speedParam->load());
-    const auto instrument = (instrumentParam != nullptr)
-                                ? static_cast<int> (instrumentParam->load()) : 0;
-    const auto drive = driveParam->load();
-    const auto bias = biasParam->load();
-    const auto tone = toneParam->load();
-    const auto character = characterParam != nullptr ? characterParam->load() : 0.5f;
-    const auto wow = wowParam->load();
-    const auto flutter = flutterParam->load();
-    const auto mix = (mixParam != nullptr ? mixParam->load() : 50.0f) * 0.01f;
-    const auto outputDb = outputDbParam->load();
-    const auto inputDb = inputDbParam->load();
-    // WIDTH is centred at 50%: 0 is mono, 50 is natural, 100 doubles SIDE.
-    const auto stereoWidth = widthParam != nullptr
-        ? j37dsp::stereoWidthFromControl (widthParam->load()) : 1.0f;
-    state.compressorThreshold = compressorThresholdParam != nullptr ? compressorThresholdParam->load() : -18.0f;
-    state.compressorRatio = compressorRatioParam != nullptr ? compressorRatioParam->load() : 2.0f;
-    state.compressorAttack = compressorAttackParam != nullptr ? compressorAttackParam->load() : 10.0f;
-    state.compressorRelease = compressorReleaseParam != nullptr ? compressorReleaseParam->load() : 120.0f;
-    state.compressorMakeup = compressorMakeupParam != nullptr ? compressorMakeupParam->load() : 0.0f;
-    const auto compressorMix = compressorMixParam != nullptr ? compressorMixParam->load() : 0.0f;
-    state.compressorMixAmount = juce::jlimit (0.0f, 1.0f, compressorMix);
-    state.compressorUpwardAmount = compUpwardParam != nullptr
-                                       ? juce::jlimit (0.0f, 1.0f, compUpwardParam->load()) : 0.0f;
+    //  THE BLOCK'S SNAPSHOT: every parameter this block reads, read ONCE, here.
+    //
+    //  Forty-odd scalars, each with the default a missing parameter means and each
+    //  clamped where its control is bounded, plus the switches that were read further
+    //  down (the delay's sync pair, CABINET, the vinyl selectors, the DI pad and SUB
+    //  FUNDAMENTAL). They used to be locals scattered through this preamble; they are
+    //  one struct now, Source/DSP/ParameterSnapshot.h, so that "what this block is set
+    //  up as" is one place a reader can look - and so a harness can hand the stage
+    //  values and check what it produces (section 20 of tests/dsp/subfund_test.cpp).
+    const auto snapshot = j37params::read ({
+        .tapeType = tapeTypeParam,                 .speed = speedParam,
+        .instrument = instrumentParam,              .drive = driveParam,
+        .bias = biasParam,                          .tone = toneParam,
+        .character = characterParam,                .wow = wowParam,
+        .flutter = flutterParam,                    .mix = mixParam,
+        .outputDb = outputDbParam,                  .inputDb = inputDbParam,
+        .width = widthParam,
+        .compressorThreshold = compressorThresholdParam,
+        .compressorRatio = compressorRatioParam,    .compressorAttack = compressorAttackParam,
+        .compressorRelease = compressorReleaseParam, .compressorMakeup = compressorMakeupParam,
+        .compressorMix = compressorMixParam,        .compressorUpward = compUpwardParam,
+        .autoTuneAmount = autoTuneAmountParam,      .antiPhaseGuard = antiPhaseGuardParam,
+        .tracks = tracksParam,                      .polarity = polarityParam,
+        .autoGain = autoGainParam,                  .glueOn = glueOnParam,
+        .bypass = bypassParam,                      .delta = deltaParam,
+        .delayTime = delayTimeParam,                .delayFeedback = delayFeedbackParam,
+        .delayPingPong = delayPingPongParam,        .delayTone = delayToneParam,
+        .delayLowCut = delayLowCutParam,            .delayDamp = delayDampParam,
+        .delaySync = delaySyncParam,                .delayRate = delayRateParam,
+        .stOffset = stOffsetParam,                  .transportState = transportParam,
+        .cabinet = cabinetParam,
+        .vinylSpeed = vinylSpeedParam,              .vinylGeneration = vinylGenerationParam,
+        .vinylTurntable = vinylTurntableParam,      .vinylCartridge = vinylCartridgeParam,
+        .vinylDust = vinylDustParam,                .vinylScratch = vinylScratchParam,
+        .vinylWarp = vinylWarpParam,                .vinylElectrical = vinylElectricalParam,
+        .vinylClicks = vinylClicksParam,            .diPad = diPadParam,
+        .subFundamental = subFundamentalParam });
 
+    state.compressorThreshold = snapshot.compressorThreshold;
+    state.compressorRatio = snapshot.compressorRatio;
+    state.compressorAttack = snapshot.compressorAttack;
+    state.compressorRelease = snapshot.compressorRelease;
+    state.compressorMakeup = snapshot.compressorMakeup;
+    state.compressorMixAmount = snapshot.compressorMixAmount;
+    state.compressorUpwardAmount = snapshot.compressorUpwardAmount;
+    state.autoTuneStrength = snapshot.autoTuneStrength;
+    state.antiPhaseGuardOn = snapshot.antiPhaseGuardOn;
+    state.polaritySign = snapshot.polaritySign;
+    state.autoGainEnabled = snapshot.autoGainEnabled;
+
+    // -------------------------------------------------------------------------
     // -------------------------------------------------------------------------
     //  THE CREATIVE EFFECTS RACK: twenty-five amounts, read ONCE per block.
     //
-    //  This is the same split every other control in the engine uses - block rate
-    //  sets up, sample rate consumes - and it is what keeps twenty-five atomics
-    //  out of the per-sample loop. The rack smooths each amount at audio rate from
-    //  here (Source/DSP/FxRack.h), so a host writing a parameter between two blocks
-    //  moves a fuzz's gain as a ramp rather than as a step.
-    //
-    //  A parameter with no value (a session saved before the rack existed) reads as
-    //  zero: every stage out of the path, which is exactly the plugin those
-    //  sessions were made with. SPEED is the one whose default is not zero - its
-    //  0.5 is 1x - and that comes from the table, not from this fallback.
+    //  The amounts and the read are Source/DSP/FxTargets.h now; the prose that
+    //  explained them moved with them.
     // -------------------------------------------------------------------------
-    fxTargets.wah = fxWahParam != nullptr ? fxWahParam->load() : 0.0f;
-    fxTargets.antiSpike = fxAntiSpikeParam != nullptr ? fxAntiSpikeParam->load() : 0.0f;
-    fxTargets.gate = fxGateParam != nullptr ? fxGateParam->load() : 0.0f;
-    fxTargets.overdrive = fxOverdriveParam != nullptr ? fxOverdriveParam->load() : 0.0f;
-    fxTargets.fuzz = fxFuzzParam != nullptr ? fxFuzzParam->load() : 0.0f;
-    fxTargets.wavefolder = fxWavefolderParam != nullptr ? fxWavefolderParam->load() : 0.0f;
-    fxTargets.bitcrusher = fxBitcrusherParam != nullptr ? fxBitcrusherParam->load() : 0.0f;
-    fxTargets.rateCrusher = fxRateCrusherParam != nullptr ? fxRateCrusherParam->load() : 0.0f;
-    fxTargets.ringMod = fxRingModParam != nullptr ? fxRingModParam->load() : 0.0f;
-    fxTargets.octaver = fxOctaverParam != nullptr ? fxOctaverParam->load() : 0.0f;
-    fxTargets.pitch = fxPitchParam != nullptr ? fxPitchParam->load() : 0.0f;
-    fxTargets.comb = fxCombParam != nullptr ? fxCombParam->load() : 0.0f;
-    fxTargets.formant = fxFormantParam != nullptr ? fxFormantParam->load() : 0.0f;
-    fxTargets.dynamicEq = fxDynamicEqParam != nullptr ? fxDynamicEqParam->load() : 0.0f;
-    fxTargets.deEsser = fxDeEsserParam != nullptr ? fxDeEsserParam->load() : 0.0f;
-    fxTargets.chorus = fxChorusParam != nullptr ? fxChorusParam->load() : 0.0f;
-    fxTargets.flanger = fxFlangerParam != nullptr ? fxFlangerParam->load() : 0.0f;
-    fxTargets.phaser = fxPhaserParam != nullptr ? fxPhaserParam->load() : 0.0f;
-    fxTargets.tremolo = fxTremoloParam != nullptr ? fxTremoloParam->load() : 0.0f;
-    fxTargets.vibrato = fxVibratoParam != nullptr ? fxVibratoParam->load() : 0.0f;
-    fxTargets.rotary = fxRotaryParam != nullptr ? fxRotaryParam->load() : 0.0f;
-    fxTargets.vocoder = fxVocoderParam != nullptr ? fxVocoderParam->load() : 0.0f;
-    fxTargets.granular = fxGranularParam != nullptr ? fxGranularParam->load() : 0.0f;
-    fxTargets.spectral = fxSpectralParam != nullptr ? fxSpectralParam->load() : 0.0f;
-    // SPEED's neutral is 0.5 (1x), not zero, so a missing parameter has to fall
-    // back to the middle: zero here would mean half speed - a session that never
-    // stated the control would come back an octave down, and the rack would never
-    // close, because isActive() reads this target as off-centre.
-    fxTargets.speed = fxSpeedParam != nullptr ? fxSpeedParam->load() : 0.5f;
-    // STUTTER is an amount like the rest, and a missing parameter means out of
-    // the path - the machine every session written before it existed was.
-    fxTargets.stutter = fxStutterParam != nullptr ? fxStutterParam->load() : 0.0f;
+    fxTargets = j37dsp::readFxTargets ({
+        .wah = fxWahParam,             .antiSpike = fxAntiSpikeParam,
+        .gate = fxGateParam,           .overdrive = fxOverdriveParam,
+        .fuzz = fxFuzzParam,           .wavefolder = fxWavefolderParam,
+        .bitcrusher = fxBitcrusherParam, .rateCrusher = fxRateCrusherParam,
+        .ringMod = fxRingModParam,     .octaver = fxOctaverParam,
+        .pitch = fxPitchParam,         .comb = fxCombParam,
+        .formant = fxFormantParam,     .dynamicEq = fxDynamicEqParam,
+        .deEsser = fxDeEsserParam,     .chorus = fxChorusParam,
+        .flanger = fxFlangerParam,     .phaser = fxPhaserParam,
+        .tremolo = fxTremoloParam,     .vibrato = fxVibratoParam,
+        .rotary = fxRotaryParam,       .vocoder = fxVocoderParam,
+        .granular = fxGranularParam,   .spectral = fxSpectralParam,
+        .speed = fxSpeedParam,         .stutter = fxStutterParam });
     activeFxRack().setTargets (fxTargets);
-    const auto autoTuneAmount = autoTuneAmountParam != nullptr ? autoTuneAmountParam->load() : 0.0f;
-    state.autoTuneStrength = juce::jlimit (0.0f, 1.0f, autoTuneAmount);
-
-    // The corrector's lookahead is part of the plugin's latency only while the
-    // stage is engaged. That is the whole of the trade the library makes: a phase
-    // vocoder is handed whole blocks, so it runs one block behind, and a session
-    // whose AUTOTUNE is off pays none of it - the stage is not in the path at all,
-    // and neither is the number. See publishReportedLatency().
-    //  The corrector runs at the ENGINE's rate, but the host compensates in
-    //  SESSION samples. `latencyFrames()` is therefore divided by the oversampling
-    //  factor before it joins the oversampler's own (base-rate) latency; without
-    //  that division a 2x session reported twice the corrector delay it had, and
-    //  a 4x one four times, which pulled every other track early.
-    //  The alignment delay is part of that number for the same reason: it is
-    //  real latency the wet path adds, and leaving it out would put every other
-    //  track in the session a detector window early.
-    const auto correctorLatencyEngine = state.autoTuneStrength > 1.0e-5f
-                                            ? activeCorrector().latencyFrames()
-                                                  + activeAutoTuneInputDelay().frames()
-                                            : 0;
-    const auto correctorLatency = static_cast<int> (
-        std::lround (static_cast<double> (correctorLatencyEngine)
-                     / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))));
-
-    if (correctorLatency != publishedCorrectorLatencySamples)
-    {
-        publishedCorrectorLatencySamples = correctorLatency;
-        publishReportedLatency();
-    }
-    // The anti-phase guard's switch, read once per block like every other choice.
-    // A missing parameter (a host that restored a session written before the
-    // switch existed) means ON: the guard is protection, and the safe reading of
-    // "not stated" is the state the plugin has always shipped in.
-    state.antiPhaseGuardOn = antiPhaseGuardParam == nullptr
-                                 || antiPhaseGuardParam->load() >= 0.5f;
-
+    publishCorrectorLatencyIfChanged (state.autoTuneStrength);
     // -------------------------------------------------------------------------
     //  MODELED TRACKS: the geometry of the tape, read once per block.
     //
@@ -1459,14 +1525,11 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //                 every real layout, so it reads as thickening rather than
     //                 as an echo, which is exactly what track-to-track bleed is.
     // -------------------------------------------------------------------------
-    const auto tracksIndex = tracksParam != nullptr
-                                 ? juce::jlimit (0, 3, static_cast<int> (tracksParam->load())) : 0;
-
     //       2-track        2+3 (4-track used as 2)     3-track
     //       widest/tightest spacing,       widest spacing,        narrowest tracks,
     //       least crosstalk                least crosstalk        most crosstalk
     // The same geometry table is shared by the state fields and the floor scale.
-    const float trackNoiseScale = configureTrackGeometry (state, tracksIndex,
+    const float trackNoiseScale = configureTrackGeometry (state, snapshot.tracksIndex,
                                                            tracksBleedBufferLength);
 
     // The one-sample floor keeps the bleed line valid at every engine rate.
@@ -1474,54 +1537,25 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // Output-stage switches are read once per block. Polarity is applied to each
     // final sample, after the clean-mono diagnostics, and auto gain gates the slow
     // programme-level compensator.
-    state.polaritySign = (polarityParam != nullptr && polarityParam->load() >= 0.5f) ? -1.0f : 1.0f;
-    state.autoGainEnabled = autoGainParam == nullptr || autoGainParam->load() >= 0.5f;
     // The two glue compressors, as one switch. A missing parameter (a session
     // written before the switch existed) means ON, which is the machine those
     // sessions were made with.
-    glueShareSmoothed.setTargetValue (glueOnParam == nullptr || glueOnParam->load() >= 0.5f
-                                          ? 1.0f : 0.0f);
+    glueShareSmoothed.setTargetValue (snapshot.glueShare);
 
-    inputGainSmoothed.setTargetValue (juce::Decibels::decibelsToGain (inputDb));
-    outputGainSmoothed.setTargetValue (juce::Decibels::decibelsToGain (outputDb));
-    mixSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, mix));
-    widthSmoothed.setTargetValue (stereoWidth);
+    inputGainSmoothed.setTargetValue (snapshot.inputGain);
+    outputGainSmoothed.setTargetValue (snapshot.outputGain);
+    mixSmoothed.setTargetValue (snapshot.mix);
+    widthSmoothed.setTargetValue (snapshot.stereoWidth);
     // BYPASS and DELTA are read here as plain flags for the smoother targets;
     // processBypassedBlock above read them for its own early-out.
-    const auto bypassRequested = bypassParam != nullptr && bypassParam->load() >= 0.5f;
-    const auto deltaRequested = deltaParam != nullptr && deltaParam->load() >= 0.5f;
-    bypassSmoothed.setTargetValue (bypassRequested ? 0.0f : 1.0f);
-    deltaListenSmoothed.setTargetValue (deltaRequested ? 1.0f : 0.0f);
+    bypassSmoothed.setTargetValue (snapshot.bypassRequested ? 0.0f : 1.0f);
+    deltaListenSmoothed.setTargetValue (snapshot.deltaRequested ? 1.0f : 0.0f);
 
-    // Delay, stereo offset, noise trim and transport state. All read once per block
-    // and fed to smoothers, so none of them can step the signal.
-    const auto delayMs = delayTimeParam != nullptr ? delayTimeParam->load() : 0.0f;
-    // The second head has ONE control and this is it: the tapped output's level
-    // is its return amount, which is what a single LEVEL knob on a tape machine
-    // means (TIME says where the head is, LEVEL says how loud its output is - see
-    // the parameter's own note). It used to be two members bound to the SAME
-    // parameter id under two different names, one called feedback and one called
-    // level, which is an invitation to someone later "fixing" the level and
-    // silently changing the decay instead.
-    const auto delayFeedback = delayFeedbackParam != nullptr ? delayFeedbackParam->load() : 0.0f;
-    const auto delayPingPong = delayPingPongParam != nullptr ? delayPingPongParam->load() : 0.0f;
-    const auto delayTone = juce::jlimit (0.0f, 1.0f,
-                                        delayToneParam != nullptr ? delayToneParam->load() : 0.5f);
-    const auto delayLowCut = juce::jlimit (20.0f, 500.0f,
-                                           delayLowCutParam != nullptr ? delayLowCutParam->load() : 80.0f);
-    const auto delayDamp = juce::jlimit (0.0f, 1.0f,
-                                         delayDampParam != nullptr ? delayDampParam->load() : 0.0f);
-    state.delayTone = delayTone;
-    state.delayDamp = delayDamp;
-    const auto stOffsetUs = stOffsetParam != nullptr ? stOffsetParam->load() : 0.0f;
-    const auto noiseAmount = noiseParam != nullptr ? noiseParam->load() : 0.5f;
-    const auto noiseLvlAmount = noiseLvlParam != nullptr ? noiseLvlParam->load() : 1.0f;
-    // The transport state, read once per block from the parameter. The engine reads
-    // it here and does not write it: the state it settles on by itself (START
-    // arriving at speed, or a hold released on a stopped machine) leaves the rig as a
-    // request, and the editor's timer is what turns that into a host notification.
-    const auto transportState = transportParam != nullptr
-                                    ? static_cast<int> (transportParam->load()) : 1;
+    // Delay, stereo offset, noise trim and transport state are all in the snapshot above
+    // and fed to smoothers from here, so none of them can step the signal. The two the
+    // per-sample loop reads as plain numbers live in the block state.
+    state.delayTone = snapshot.delayTone;
+    state.delayDamp = snapshot.delayDamp;
 
     // -----------------------------------------------------------------------
     //  Tempo, from the host.
@@ -1544,35 +1578,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  that never set one, so an unanswered playhead and a parked one are the
     //  same reading - and a key that refused to engage on a host that does not
     //  report would be a worse fault than the one the arm fixes.
-    // -----------------------------------------------------------------------
     bool hostRolling = true;
-
-    if (auto* hostPlayHead = getPlayHead())
-    {
-        if (auto position = hostPlayHead->getPosition())
-        {
-            if (auto bpm = position->getBpm())
-            {
-                // Guard against a host reporting nonsense during a seek or a
-                // tempo ramp: a zero or negative tempo would divide by zero below.
-                if (*bpm > 1.0 && *bpm < 1000.0)
-                {
-                    hostTempoBpm = *bpm;
-                    hostTempoValid = true;
-                }
-            }
-
-            // A position is what makes the playhead's own answer worth reading:
-            // every format JUCE supports sets the transport state from the host's
-            // own, so a host that supplies timing supplies this too, and a host
-            // that supplies nothing keeps the rolling default above rather than
-            // being read as parked.
-            if (! position->getIsPlaying()
-                && (position->getTimeInSamples().hasValue()
-                    || position->getPpqPosition().hasValue()))
-                hostRolling = false;
-        }
-    }
+    readHostTempo (hostRolling);
 
     // -----------------------------------------------------------------------
     //  The delay time, free-running or tempo-locked.
@@ -1585,22 +1592,18 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  RATE selects. A quarter note at 120 BPM is 500 ms, which is the whole
     //  calculation: one beat is 60000/tempo ms, and the ratio scales it.
     // -----------------------------------------------------------------------
-    const bool delaySyncOn = delaySyncParam != nullptr && delaySyncParam->load() >= 0.5f;
-    const auto delayRateIndex = delayRateParam != nullptr
-                                    ? static_cast<int> (delayRateParam->load()) : 2;
-
     // The delay head's time: the DELAY control when free-running, or the host tempo
     // scaled by the RATE note choice when synced. The note table, its clamp and the
     // tempo conversion are a pure function of four numbers, so they are
     // Source/DSP/DelayTime.h - a header the DSP harness calls directly.
-    const float effectiveDelayMs = j37delay::effectiveDelayMs (delayMs, delaySyncOn,
-                                                               delayRateIndex, hostTempoBpm);
+    const float effectiveDelayMs = j37delay::effectiveDelayMs (snapshot.delayMs, snapshot.delaySyncOn,
+                                                               snapshot.delayRateIndex, hostTempoBpm);
 
     delaySamplesSmoothed.setTargetValue (
         juce::jlimit (0.0f, static_cast<float> (juce::jmax (0, delayBufferLength - 1)),
                       effectiveDelayMs * 0.001f * state.engineSampleRate));
-    delayFeedbackSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, delayFeedback));
-    pingPongSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, delayPingPong));
+    delayFeedbackSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, snapshot.delayFeedback));
+    pingPongSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, snapshot.delayPingPong));
 
     // The repeat's tone is a fixed 2.5 kHz tilt; LOW CUT is a one-pole high-pass
     // in the standard DC-blocker form, rebuilt once per block from the rate. Both
@@ -1608,20 +1611,20 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     state.delayToneCoefficient = onePoleCoefficientHz (2500.0f, state.engineSampleRate);
     state.delayFeedbackHpR = juce::jlimit (
         0.5f, 0.9999f,
-        1.0f - (juce::MathConstants<float>::twoPi * delayLowCut) / state.engineSampleRate);
+        1.0f - (juce::MathConstants<float>::twoPi * snapshot.delayLowCut) / state.engineSampleRate);
     state.delayControlCoefficient = onePoleCoefficient (20.0f, state.engineSampleRate);
 
     // DLY DAMP is a low-pass in the FEEDBACK path only. 0 % is bypassed outright
     // (the branch below keeps the old repeat bit-for-bit); above it the cutoff
     // falls from 20 kHz to 500 Hz, so each pass loses a little more top end.
     state.delayFeedbackDampCoefficient = onePoleCoefficientHz (
-        juce::jlimit (500.0f, 20000.0f, 20000.0f * std::pow (0.025f, delayDamp)),
+        juce::jlimit (500.0f, 20000.0f, 20000.0f * std::pow (0.025f, snapshot.delayDamp)),
         state.engineSampleRate);
 
     // ST OFFSET is given in microseconds and converted to samples the same way. Only
     // the magnitude is the read offset; the sign decides WHICH channel is delayed, so
     // a negative value lags the left channel instead of the right.
-    const float stOffsetSamples = std::abs (stOffsetUs) * 1.0e-6f * state.engineSampleRate;
+    const float stOffsetSamples = std::abs (snapshot.stOffsetUs) * 1.0e-6f * state.engineSampleRate;
     // The history has to cover the control's whole travel at THIS engine rate:
     // the delay is a time, and in samples it grows with the rate, so a fixed
     // 64-sample history lost the top of ST OFFSET to oversampling (500 us
@@ -1630,7 +1633,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         juce::jlimit (0.0f,
                       static_cast<float> (stOffsetBuffer.length - 2),
                       stOffsetSamples));
-    state.offsetRightChannel = stOffsetUs >= 0.0f;
+    state.offsetRightChannel = snapshot.stOffsetUs >= 0.0f;
 
     // -----------------------------------------------------------------------
     //  The saturation mix and the amp voicing.
@@ -1640,33 +1643,48 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  inside the core from the SMOOTHED values, so moving a SOURCE knob morphs
     //  the harmonics continuously rather than switching between nine curves.
     // -----------------------------------------------------------------------
-    const auto tapeAmount = tapeSourceParam != nullptr ? tapeSourceParam->load() : 1.0f;
-    const auto valveAmount = valveSourceParam != nullptr ? valveSourceParam->load() : 0.0f;
-    const auto pentodeAmount = pentodeSourceParam != nullptr ? pentodeSourceParam->load() : 0.0f;
-    const auto triodeAmount = triodeSourceParam != nullptr ? triodeSourceParam->load() : 0.0f;
-    const auto transistorAmount = transistorSourceParam != nullptr ? transistorSourceParam->load() : 0.0f;
-    const auto foldAmount = foldSourceParam != nullptr ? foldSourceParam->load() : 0.0f;
-    const auto glassAmount = glassSourceParam != nullptr ? glassSourceParam->load() : 0.0f;
-    const auto transformerAmount = transformerSourceParam != nullptr ? transformerSourceParam->load() : 0.0f;
-    const auto digitalAmount = digitalSourceParam != nullptr ? digitalSourceParam->load() : 0.0f;
-    const auto sagAmount = sagParam != nullptr ? sagParam->load() : 0.0f;
-    const auto presenceAmount = presenceParam != nullptr ? presenceParam->load() : 0.5f;
-    const auto cabinetAmount = cabinetParam != nullptr ? cabinetParam->load() : 0.0f;
-    const auto ampBiasAmount = ampBiasParam != nullptr ? ampBiasParam->load() : 0.5f;
+    // Every one of the block's smoother targets - the nine SOURCE amounts and the
+    // four voicing controls, the transient and neural mixes, the condition and vinyl
+    // controls, the DI box, the two equalisers' band gains and the noise department - is
+    // read, defaulted and clamped by one stage: Source/DSP/TapeSmootherTargets.h. It
+    // carries the prose these sections used to hold, and a harness hands it values and
+    // checks every clamp, so a target cannot drift from its control without a failure.
+    const auto targets = j37targets::readSmootherTargets ({
+        .tapeSource = tapeSourceParam,             .valveSource = valveSourceParam,
+        .pentodeSource = pentodeSourceParam,       .triodeSource = triodeSourceParam,
+        .transistorSource = transistorSourceParam, .foldSource = foldSourceParam,
+        .glassSource = glassSourceParam,           .transformerSource = transformerSourceParam,
+        .digitalSource = digitalSourceParam,       .sag = sagParam,
+        .presence = presenceParam,                 .cabinet = cabinetParam,
+        .ampBias = ampBiasParam,                   .transientAttack = transientAttackParam,
+        .transientSustain = transientSustainParam, .transientMix = transientMixParam,
+        .neuralMix = neuralMixParam,               .irMix = irMixParam,
+        .preamp = preampParam,                     .distortion = distortionParam,
+        .flux = fluxParam,                         .wear = wearParam,
+        .mechanics = mechanicsParam,               .reverbMix = reverbParam,
+        .reverbSize = reverbSizeParam,             .vinyl = vinylParam,
+        .vinylCrackle = vinylCrackleParam,         .vinylRumble = vinylRumbleParam,
+        .di = diParam,                             .diLoad = diLoadParam,
+        .diTransformer = diTransformerParam,
+        .inputEqLow = inputEqLowParam,             .inputEqMid = inputEqMidParam,
+        .inputEqHigh = inputEqHighParam,           .outputEqLow = outputEqLowParam,
+        .outputEqMid = outputEqMidParam,           .outputEqHigh = outputEqHighParam,
+        .noise = noiseParam,                       .noiseLevel = noiseLvlParam,
+        .stLink = stLinkParam });
 
-    tapeSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, tapeAmount));
-    valveSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, valveAmount));
-    pentodeSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, pentodeAmount));
-    triodeSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, triodeAmount));
-    transistorSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, transistorAmount));
-    foldSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, foldAmount));
-    glassSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, glassAmount));
-    transformerSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, transformerAmount));
-    digitalSourceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, digitalAmount));
-    sagSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, sagAmount));
-    presenceSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, presenceAmount));
-    cabinetSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, cabinetAmount));
-    ampBiasSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, ampBiasAmount));
+    tapeSourceSmoothed.setTargetValue (targets.tapeSource);
+    valveSourceSmoothed.setTargetValue (targets.valveSource);
+    pentodeSourceSmoothed.setTargetValue (targets.pentodeSource);
+    triodeSourceSmoothed.setTargetValue (targets.triodeSource);
+    transistorSourceSmoothed.setTargetValue (targets.transistorSource);
+    foldSourceSmoothed.setTargetValue (targets.foldSource);
+    glassSourceSmoothed.setTargetValue (targets.glassSource);
+    transformerSourceSmoothed.setTargetValue (targets.transformerSource);
+    digitalSourceSmoothed.setTargetValue (targets.digitalSource);
+    sagSmoothed.setTargetValue (targets.sag);
+    presenceSmoothed.setTargetValue (targets.presence);
+    cabinetSmoothed.setTargetValue (targets.cabinet);
+    ampBiasSmoothed.setTargetValue (targets.ampBias);
 
     // -----------------------------------------------------------------------
     //  Transient shaper and neural stage.
@@ -1677,20 +1695,11 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  other coefficient is: they cannot change within a block. The stage's own
     //  gain smoother is one of them, so it costs no exp() in the loop.
     // -----------------------------------------------------------------------
-    const auto transientAttackAmount = transientAttackParam != nullptr
-                                           ? transientAttackParam->load() : 0.0f;
-    const auto transientSustainAmount = transientSustainParam != nullptr
-                                            ? transientSustainParam->load() : 0.0f;
-    const auto transientMixAmount = transientMixParam != nullptr
-                                        ? transientMixParam->load() : 0.0f;
-    const auto neuralMixAmount = neuralMixParam != nullptr ? neuralMixParam->load() : 0.0f;
-    const auto irMixAmount = irMixParam != nullptr ? irMixParam->load() : 0.0f;
-
-    transientAttackSmoothed.setTargetValue (juce::jlimit (-1.0f, 1.0f, transientAttackAmount));
-    transientSustainSmoothed.setTargetValue (juce::jlimit (-1.0f, 1.0f, transientSustainAmount));
-    transientMixSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, transientMixAmount));
-    neuralMixSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, neuralMixAmount));
-    irMixSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, irMixAmount));
+    transientAttackSmoothed.setTargetValue (targets.transientAttack);
+    transientSustainSmoothed.setTargetValue (targets.transientSustain);
+    transientMixSmoothed.setTargetValue (targets.transientMix);
+    neuralMixSmoothed.setTargetValue (targets.neuralMix);
+    irMixSmoothed.setTargetValue (targets.irMix);
 
     // ~2 ms transient window against a ~120 ms programme reference: the ratio of
     // the two is what the detector reads as an edge, so the gap between them is
@@ -1708,19 +1717,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  MACHINE's voicing rather than a per-sample coefficient, and a mode is not
     //  something a user sweeps.
     // -----------------------------------------------------------------------
-    const auto preampAmount = preampParam != nullptr ? preampParam->load() : 0.0f;
-    const auto distortionAmount = distortionParam != nullptr ? distortionParam->load() : 0.0f;
-    const auto fluxAmount = fluxParam != nullptr ? fluxParam->load() : 0.5f;
-    const auto wearAmount = wearParam != nullptr ? wearParam->load() : 0.0f;
-    const auto mechanicsAmount = mechanicsParam != nullptr ? mechanicsParam->load() : 0.0f;
-    const auto reverbMix = reverbParam != nullptr ? reverbParam->load() : 0.0f;
-    const auto reverbSize = reverbSizeParam != nullptr ? reverbSizeParam->load() : 0.4f;
-    const auto vinylAmount = vinylParam != nullptr ? vinylParam->load() : 0.0f;
-    const auto vinylCrackle = vinylCrackleParam != nullptr ? vinylCrackleParam->load() : 0.5f;
-    const auto vinylRumble = vinylRumbleParam != nullptr ? vinylRumbleParam->load() : 0.35f;
-
-    preampSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, preampAmount));
-    distortionSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, distortionAmount));
+    preampSmoothed.setTargetValue (targets.preamp);
+    distortionSmoothed.setTargetValue (targets.distortion);
 
     // -----------------------------------------------------------------------
     //  The DI box.
@@ -1737,19 +1735,11 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  this file. The hum increment is the mains frequency the ground loop picks
     //  up (50 Hz), converted the same way.
     // -----------------------------------------------------------------------
-    diSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, diParam != nullptr ? diParam->load() : 0.0f));
-    diLoadSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f,
-                                                 diLoadParam != nullptr ? diLoadParam->load() : 0.0f));
-    diTransformerSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f,
-                                                        diTransformerParam != nullptr
-                                                            ? diTransformerParam->load() : 0.0f));
+    diSmoothed.setTargetValue (targets.di);
+    diLoadSmoothed.setTargetValue (targets.diLoad);
+    diTransformerSmoothed.setTargetValue (targets.diTransformer);
 
-    {
-        static constexpr float padDbValues[4] { 0.0f, -10.0f, -20.0f, -30.0f };
-        const auto padIndex = diPadParam != nullptr
-                                  ? juce::jlimit (0, 3, static_cast<int> (diPadParam->load())) : 0;
-        diPadDb = padDbValues[padIndex];
-    }
+    diPadDb = j37params::diPadDb (snapshot);
 
     // The load's own bandwidth: a very high input impedance is effectively
     // transparent (12 kHz at the neutral end), and a heavy load damps the
@@ -1760,275 +1750,55 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // their band, and 200 Hz is where that starts being audible as "thickness".
     diTransformerCoefficient = onePoleCoefficientHz (200.0f, state.engineSampleRate);
     diHumIncrement = 50.0f / state.engineSampleRate;
-    fluxSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, fluxAmount));
-    wearSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, wearAmount));
-    mechanicsSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, mechanicsAmount));
-    reverbMixSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, reverbMix));
-    reverbSizeSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, reverbSize));
-    vinylSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, vinylAmount));
-    vinylCrackleSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, vinylCrackle));
-    vinylRumbleSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, vinylRumble));
+    fluxSmoothed.setTargetValue (targets.flux);
+    wearSmoothed.setTargetValue (targets.wear);
+    mechanicsSmoothed.setTargetValue (targets.mechanics);
+    reverbMixSmoothed.setTargetValue (targets.reverbMix);
+    reverbSizeSmoothed.setTargetValue (targets.reverbSize);
+    vinylSmoothed.setTargetValue (targets.vinyl);
+    vinylCrackleSmoothed.setTargetValue (targets.vinylCrackle);
+    vinylRumbleSmoothed.setTargetValue (targets.vinylRumble);
 
-    // The two mode switches. They are mutually exclusive BY DESIGN - a machine
-    // cannot be both a modern deck and a deliberately degraded one - so MODERN
-    // wins when both are set, which is the safer of the two to be wrong about.
-    // The raw value of a bool parameter is a float, so it is tested against 0.5 -
-    // exactly how `bypassParam` and `polarityParam` are read. Using it as a bool
-    // directly would compile only because of an implicit conversion and would
-    // read as "not zero", which happens to work here but hides the type.
-    const bool modernRequested = modernModeParam != nullptr && modernModeParam->load() >= 0.5f;
-    const bool lofiRequested = lofiModeParam != nullptr && lofiModeParam->load() >= 0.5f;
-    modernMode = modernRequested;
-    lofiMode = ! modernRequested && lofiRequested;
+    // The two mode switches, the delay character and the seven type caches,
+    // read once per block: Source/DSP/EngineSwitches.h now.
+    const auto switches = j37switches::read ({
+        .modernMode = modernModeParam,       .lofiMode = lofiModeParam,
+        .delayType = delayTypeParam,         .valveType = valveTypeParam,
+        .pentodeType = pentodeTypeParam,     .triodeType = triodeTypeParam,
+        .transistorType = transistorTypeParam, .transformerType = transformerTypeParam,
+        .digitalType = digitalTypeParam,     .vinylType = vinylTypeParam });
+    modernMode = switches.modernMode;
+    lofiMode = switches.lofiMode;
+    delayTypeCached = switches.delayType;
+    valveTypeCached = switches.valveType;
+    pentodeTypeCached = switches.pentodeType;
+    triodeTypeCached = switches.triodeType;
+    transistorTypeCached = switches.transistorType;
+    transformerTypeCached = switches.transformerType;
+    digitalTypeCached = switches.digitalType;
+    vinylTypeCached = switches.vinylType;
 
-    // The delay character, cached as an int so the per-sample loop branches on a
-    // register rather than reading an atomic.
-    delayTypeCached = delayTypeParam != nullptr
-                          ? static_cast<int> (delayTypeParam->load()) : 0;
+    // The vinyl stages' setup, as one stage: the type voices, the platter, the five
+    // record faults and the three selectors that re-voice the playback chain, with the
+    // prose and the three voicing tables they used to carry, are
+    // Source/DSP/VinylSetup.h. The switch values are this block's to read, so they are
+    // snapshotted here and the header applies them.
+    const j37vinyl::Setup vinylSetup {
+        vinylTypeCached,
+        snapshot.vinylSpeed, snapshot.vinylGeneration,
+        snapshot.vinylTurntable, snapshot.vinylCartridge,
+        snapshot.vinylDust, snapshot.vinylScratch, snapshot.vinylWarp,
+        snapshot.vinylElectrical, snapshot.vinylClicks };
 
-    // The five type switches, cached for the same reason. Each is clamped to its
-    // own list before it reaches the engine: a choice parameter should never
-    // exceed its list, but a restored state that predates the parameter could
-    // hand back anything, and every one of these indexes a static table.
-    valveTypeCached = juce::jlimit (0, valveTypeCount - 1,
-                          valveTypeParam != nullptr
-                              ? static_cast<int> (valveTypeParam->load()) : 0);
-    pentodeTypeCached = juce::jlimit (0, pentodeTypeCount - 1,
-                            pentodeTypeParam != nullptr
-                                ? static_cast<int> (pentodeTypeParam->load()) : 0);
-    triodeTypeCached = juce::jlimit (0, triodeTypeCount - 1,
-                           triodeTypeParam != nullptr
-                               ? static_cast<int> (triodeTypeParam->load()) : 0);
-    transistorTypeCached = juce::jlimit (0, transistorTypeCount - 1,
-                               transistorTypeParam != nullptr
-                                   ? static_cast<int> (transistorTypeParam->load()) : 0);
-    transformerTypeCached = juce::jlimit (0, transformerTypeCount - 1,
-                                transformerTypeParam != nullptr
-                                    ? static_cast<int> (transformerTypeParam->load()) : 0);
-    digitalTypeCached = juce::jlimit (0, digitalTypeCount - 1,
-                            digitalTypeParam != nullptr
-                                ? static_cast<int> (digitalTypeParam->load()) : 0);
-    vinylTypeCached = juce::jlimit (0, vinylTypeCount - 1,
-                          vinylTypeParam != nullptr
-                              ? static_cast<int> (vinylTypeParam->load()) : 0);
+    // The noise department's single gain, read from the smoothers at the point the
+    // stage is configured - which is before this block feeds them, exactly as the
+    // lambda read them.
+    const auto recordNoiseLevel = juce::jlimit (
+        0.0f, 2.0f,
+        noiseLvlSmoothed.getCurrentValue() * noiseTrimSmoothed.getCurrentValue());
 
-    // Vinyl setup values are snapshotted once per block for the two stages.
-    {
-        struct VinylSetup
-        {
-            int type, speed, generation, turntable, cartridge;
-            float dust, scratch, warp, electrical, clicks;
-        };
-        const VinylSetup setup { vinylTypeCached,
-            vinylSpeedParam != nullptr ? juce::jlimit (0, 3, static_cast<int> (vinylSpeedParam->load())) : 0,
-            vinylGenerationParam != nullptr ? juce::jlimit (0, 3, static_cast<int> (vinylGenerationParam->load())) : 0,
-            vinylTurntableParam != nullptr ? juce::jlimit (0, 3, static_cast<int> (vinylTurntableParam->load())) : 0,
-            vinylCartridgeParam != nullptr ? juce::jlimit (0, 3, static_cast<int> (vinylCartridgeParam->load())) : 0,
-            vinylDustParam != nullptr ? vinylDustParam->load() : 0.0f,
-            vinylScratchParam != nullptr ? vinylScratchParam->load() : 0.0f,
-            vinylWarpParam != nullptr ? vinylWarpParam->load() : 0.0f,
-            vinylElectricalParam != nullptr ? vinylElectricalParam->load() : 0.0f,
-            vinylClicksParam != nullptr ? vinylClicksParam->load() : 0.0f };
-        const auto configureVinyl = [&] (VinylStage& left, VinylStage& right, float rate, const VinylSetup& values)
-        {
-            const int vinylSpeedIndex = juce::jlimit (0, 3, values.speed);
-            //  OFF is the fourth entry: the platter's ROTATION is not modelled,
-            //  so what is left is the disc itself - no wander, and the fault
-            //  rates at their neutral 33 rpm reference instead of a choice's own.
-            const bool platterOff = vinylSpeedIndex >= 3;
-            const int platterIndex = platterOff ? 0 : vinylSpeedIndex;
-            VinylStage* vinylStages[2] = { &left, &right };
-            // riaa, rumble, crackle, decay, surface
-            static constexpr float vinylVoices[6][5] =
-            {
-                // Standard LP: the reference pressing. Full RIAA, quiet surface.
-                { 0.45f, 1.00f, 0.60f, 0.99850f, 0.00f },
-                // Single: less play per side, wider grooves, a little more top. The
-                // rumble is lower - a single spins faster and the bearing sees less
-                // time under the stylus.
-                { 0.42f, 0.80f, 0.70f, 0.99820f, 0.00f },
-                // Shellac 78: pre-vinyl. Shellac is abrasive, so the surface is
-                // LOUD between every note, the groove hiss is continuous, the
-                // rumble is a wind-up motor's, and there is no RIAA to undo - 78s
-                // predate the curve, so the tilt here is the rougher blunt one.
-                { 0.18f, 1.60f, 1.35f, 0.99700f, 1.00f },
-                // Worn Classic: a well-loved record. The ticks multiply and ring,
-                // the surface hiss rises, the top end has been played off.
-                { 0.40f, 1.15f, 1.60f, 0.99880f, 0.35f },
-                // Dubplate: soft lacquer, loud cut, played minutes after the cut.
-                // Crackle is nearly absent and the RIAA is hot - the lathe was
-                // pushed for a sound system.
-                { 0.55f, 0.90f, 0.25f, 0.99900f, 0.05f },
-                // Half-Speed Master: the cleanest pressing. The lathe tracked at
-                // half speed, so the RIAA is deep and the surface is almost silent.
-                { 0.55f, 0.70f, 0.30f, 0.99920f, 0.02f },
-            };
-
-        // VINYL TYPE = OFF: no DISC at all.
-        //
-        // The record is removed from the turntable, so what is left is the
-        // PLAYBACK CHAIN with nothing in the groove: no RIAA, no crackle, no
-        // rumble, no groove hiss, no surface character. The stage's own controls
-        // (DUST, SCRATCH, WARP, CLICKS, ELECTRICAL) still work, because they
-        // describe the record and the deck modelling rather than the pressing -
-        // but with the disc off they act on a silent groove, so the faults that
-        // need programme (dust, which follows the level) fall silent with it.
-        //
-        // It is the reference state for hearing what the DISC contributes.
-        const bool vinylTypeOff = (values.type == modelOffIndex);
-        const auto& v = vinylVoices[juce::jlimit (0, 5, values.type)];
-        left.riaaAmount = vinylTypeOff ? 0.0f : v[0];
-        left.rumbleAmount = vinylTypeOff ? 0.0f : v[1];
-        left.crackleAmount = vinylTypeOff ? 0.0f : v[2];
-        left.crackleDecay = v[3];
-        left.surfaceNoise = v[4];
-        right.riaaAmount = vinylTypeOff ? 0.0f : v[0];
-        right.rumbleAmount = vinylTypeOff ? 0.0f : v[1];
-        right.crackleAmount = vinylTypeOff ? 0.0f : v[2];
-        right.crackleDecay = v[3];
-        right.surfaceNoise = v[4];
-
-        // VINYL SPEED selects one of the three platter-rate setups.
-        static constexpr float wanderRate[3] = { 0.62f, 1.10f, 3.30f };   // Hz
-        static constexpr float wanderDepth[3] = { 0.010f, 0.016f, 0.028f };
-
-        // The noise department's single gain: NOISE (the mix, whose own parameter
-        // is 0..1 and whose 0.5 is unity) times NOISE LVL (the level of the
-        // sources). Both are smoothed members, and both are READ here rather than
-        // passed down because the five faults below are set on the stage as plain
-        // amounts, not as call arguments like the crackle and the rumble are.
-        const auto recordNoiseLevel = juce::jlimit (
-            0.0f, 2.0f,
-            noiseLvlSmoothed.getCurrentValue() * noiseTrimSmoothed.getCurrentValue());
-
-        for (auto* stage : vinylStages)
-        {
-            stage->vinylWowIncrement = wanderRate[platterIndex] / rate;
-            // The turntable scales the depth (see the voicing below, which runs
-            // after this and overwrites it with the scale applied) - the deck's
-            // stability is what decides how much of the disc's wander you hear.
-            // With the platter's speed OFF there is no wander to scale.
-            stage->speedModulation = platterOff ? 0.0f : wanderDepth[platterIndex];
-
-            // Every one of the four faults' rates is derived from the SAME platter
-            // speed the wander uses, because they are all consequences of how fast
-            // the disc turns: a scratch closes on the stylus once per revolution,
-            // a warp lifts it once per revolution, and a 78's motor hums over a
-            // winding that is not synchronised to a 33's at all. Deriving them from
-            // one number is what makes the faults belong to the SAME record instead
-            // of being four unrelated generators.
-            const float revolutionHz = wanderRate[platterIndex];
-
-            stage->scratchIncrement = revolutionHz / rate;
-            stage->warpIncrement = revolutionHz / rate;
-
-            // The dust's bandwidth is a real corner frequency - the grit sits above
-            // the programme's own top end - converted the same way every other
-            // coefficient here is. It also opens slightly with the platter speed,
-            // because a faster stylus excites finer grit.
-            stage->dustCoefficient = onePoleCoefficientHz (
-                6000.0f + 2000.0f * static_cast<float> (platterIndex), rate);
-
-            // Mains hum is the one rate that is NOT the disc's: it is the supply's.
-            // 50 Hz is the standard outside North America and 60 Hz inside it; the
-            // engine uses the host's declared sample rate to place it and defaults
-            // to 50 Hz, which is the more common supply and the lower, more audible
-            // hum. The second harmonic is set from the same base so the two can
-            // never lose their 2:1 relationship.
-            constexpr float humHz = 50.0f;
-            stage->humIncrement = humHz / rate;
-            stage->humIncrement2 = humHz * 2.0f / rate;
-
-            // The four amounts, read once per block like every other control. They
-            // are squared inside the stage, so the control's travel is gentle at the
-            // bottom (a little dust is a little dust) and the top end is where the
-            // damage actually sounds like damage.
-            //
-            // NOISE and NOISE LVL scale them too. The pointer used to stop at the
-            // crackle and the rumble (those arrive at process() already multiplied),
-            // which left the five RECORD-page faults audible with NOISE at zero - a
-            // record that ticks, hisses and hums while the panel says there is no
-            // noise. The noise department is one department: the mix sets how much
-            // of it reaches the output and the level sets how loud its sources are,
-            // and every source it owns - the tape floor, the disc's surface and the
-            // record's five faults - answers to both.
-            stage->dustAmount = values.dust * recordNoiseLevel;
-            stage->scratchAmount = values.scratch * recordNoiseLevel;
-            stage->warpAmount = values.warp * recordNoiseLevel;
-            stage->electricalAmount = values.electrical * recordNoiseLevel;
-
-            // CLICKS rides the same platter-locked rate as the scratch and the
-            // warp, because the periodic half of it IS a once-per-revolution
-            // event: a pressing fault crossed by the stylus every turn. It answers
-            // to NOISE and NOISE LVL for the same reason the four above do.
-            stage->clickAmount = values.clicks * recordNoiseLevel;
-            stage->clickIncrement = revolutionHz / rate;
-
-            // The split the GENERATION and CARTRIDGE tilts both act around: a
-            // real playback-band boundary at 1.2 kHz, converted the same way
-            // every other coefficient here is. One coefficient, two users, so
-            // the two controls cannot disagree about where the boundary is.
-            stage->cartridgeCoefficient = onePoleCoefficientHz (1200.0f, rate);
-        }
-
-        // ------------------------------------------------------------------
-        //  GENERATION, TURNTABLE and CARTRIDGE - the voicing of the three
-        //  selectors. They are read once per block here, and the stage applies
-        //  them per sample, exactly like the type voices above.
-        // ------------------------------------------------------------------
-        const auto generationIndex = values.generation;
-        const auto turntableIndex = values.turntable;
-        const auto cartridgeIndex = values.cartridge;
-
-        struct GenerationVoice { float topLoss; float bottomLift; float noise; };
-        //  The fourth entry is OFF: a flat pair and no extra noise, so the cut
-        //  contributes nothing to a record that is still being played.
-        static constexpr GenerationVoice generationVoices[4]
-        {
-            { 0.94f, 1.02f, 1.00f },
-            { 1.03f, 1.00f, 0.90f },
-            { 0.80f, 1.08f, 1.35f },
-            { 1.00f, 1.00f, 1.00f },
-        };
-        struct TurntableVoice { float wowScale; float stability; };
-        //  OFF: the platter does not rescale the wander at all, so the disc's
-        //  own speed error is heard exactly as the type set it.
-        static constexpr TurntableVoice turntableVoices[4]
-        {
-            { 1.10f, 1.15f }, { 0.55f, 0.70f }, { 1.35f, 1.55f },
-            { 1.00f, 1.00f },
-        };
-        struct CartridgeVoice { float top; float bottom; float noise; float hiss; };
-        //  OFF: a flat pair and no added noise - nothing is reading the groove
-        //  differently from the reference.
-        static constexpr CartridgeVoice cartridgeVoices[4]
-        {
-            { 0.94f, 1.04f, 1.00f, 1.00f },
-            { 1.12f, 0.96f, 1.05f, 1.30f },
-            { 1.05f, 1.12f, 1.30f, 1.10f },
-            { 1.00f, 1.00f, 1.00f, 1.00f },
-        };
-
-        const auto& generation = generationVoices[generationIndex];
-        const auto& turntable = turntableVoices[turntableIndex];
-        const auto& cartridge = cartridgeVoices[cartridgeIndex];
-        for (auto* stage : vinylStages)
-        {
-            stage->generationTopLoss = generation.topLoss;
-            stage->generationBottomLift = generation.bottomLift;
-            stage->generationNoiseScale = generation.noise;
-            stage->turntableWowScale = turntable.wowScale;
-            stage->turntableStability = turntable.stability;
-            stage->cartridgeTopGain = cartridge.top;
-            stage->cartridgeBottomGain = cartridge.bottom;
-            stage->cartridgeNoiseGain = cartridge.noise * generation.noise;
-            stage->cartridgeHissGain = cartridge.hiss * generation.noise;
-            stage->speedModulation *= turntable.stability;
-            stage->vinylWowIncrement *= turntable.wowScale;
-        }
-        };
-        configureVinyl (vinylL, vinylR, state.engineSampleRate, setup);
-    }
+    j37vinyl::configureStages (vinylL, vinylR, state.engineSampleRate, vinylSetup,
+                               recordNoiseLevel);
 
     // The stage coefficients. Every frequency is converted with
     // onePoleCoefficientHz, so they mean the same thing at every sample rate.
@@ -2077,52 +1847,23 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  and are fed to the smoothies so a drag glides. 0 dB converts to exactly
     //  1.0, which is what keeps a neutral EQ bit-for-bit transparent.
     // -------------------------------------------------------------------------
-    struct EqSetupParameters
-    {
-        std::atomic<float>* hpFrequency;
-        std::atomic<float>* lpFrequency;
-        std::atomic<float>* order;
-        std::atomic<float>* q;
-        std::atomic<float>* hpEnabled;
-        std::atomic<float>* lpEnabled;
-    };
-    const auto configureEq = [] (ThreeBandEq& eq, float rate, const EqSetupParameters& params) -> float
-    {
-        eq.prepare (rate);
-        static constexpr float slopes[6] { 6.0f, 12.0f, 18.0f, 24.0f, 36.0f, 48.0f };
-        const auto orderIndex = params.order != nullptr
-            ? juce::jlimit (0, 5, static_cast<int> (params.order->load())) : 0;
-        eq.prepareFilters (rate,
-                          params.hpFrequency != nullptr ? params.hpFrequency->load() : 20.0f,
-                          params.lpFrequency != nullptr ? params.lpFrequency->load() : 20000.0f,
-                          slopes[orderIndex],
-                          params.q != nullptr ? params.q->load() : 0.7f);
-        if (params.hpEnabled != nullptr && params.hpEnabled->load() < 0.5f)
-            eq.hpActive = false;
-        if (params.lpEnabled != nullptr && params.lpEnabled->load() < 0.5f)
-            eq.lpActive = false;
-        return eq.midBandCoefficient (rate);
-    };
+    // The two equalisers' setup, as one stage: the split coefficients and the two
+    // switches, with the slopes table and the prose that used to live here, are
+    // Source/DSP/EqSetup.h. What is left at the call site is the block's own job -
+    // handing it this build's parameters.
+    state.inputEqMidCoefficient = j37eq::applyEqSetup (inputEq, state.engineSampleRate,
+        j37eq::paramsFrom (inputEqHpFreqParam, inputEqLpFreqParam, inputEqOrderParam, inputEqQParam,
+                  inputEqHpOnParam, inputEqLpOnParam));
+    state.outputEqMidCoefficient = j37eq::applyEqSetup (outputEq, state.engineSampleRate,
+        j37eq::paramsFrom (outputEqHpFreqParam, outputEqLpFreqParam, outputEqOrderParam, outputEqQParam,
+                  outputEqHpOnParam, outputEqLpOnParam));
 
-    state.inputEqMidCoefficient = configureEq (inputEq, state.engineSampleRate,
-        { inputEqHpFreqParam, inputEqLpFreqParam, inputEqOrderParam, inputEqQParam,
-          inputEqHpOnParam, inputEqLpOnParam });
-    state.outputEqMidCoefficient = configureEq (outputEq, state.engineSampleRate,
-        { outputEqHpFreqParam, outputEqLpFreqParam, outputEqOrderParam, outputEqQParam,
-          outputEqHpOnParam, outputEqLpOnParam });
-
-    inputEqLowSmoothed.setTargetValue (
-        juce::Decibels::decibelsToGain (inputEqLowParam != nullptr ? inputEqLowParam->load() : 0.0f));
-    inputEqMidSmoothed.setTargetValue (
-        juce::Decibels::decibelsToGain (inputEqMidParam != nullptr ? inputEqMidParam->load() : 0.0f));
-    inputEqHighSmoothed.setTargetValue (
-        juce::Decibels::decibelsToGain (inputEqHighParam != nullptr ? inputEqHighParam->load() : 0.0f));
-    outputEqLowSmoothed.setTargetValue (
-        juce::Decibels::decibelsToGain (outputEqLowParam != nullptr ? outputEqLowParam->load() : 0.0f));
-    outputEqMidSmoothed.setTargetValue (
-        juce::Decibels::decibelsToGain (outputEqMidParam != nullptr ? outputEqMidParam->load() : 0.0f));
-    outputEqHighSmoothed.setTargetValue (
-        juce::Decibels::decibelsToGain (outputEqHighParam != nullptr ? outputEqHighParam->load() : 0.0f));
+    inputEqLowSmoothed.setTargetValue (targets.inputEqLow);
+    inputEqMidSmoothed.setTargetValue (targets.inputEqMid);
+    inputEqHighSmoothed.setTargetValue (targets.inputEqHigh);
+    outputEqLowSmoothed.setTargetValue (targets.outputEqLow);
+    outputEqMidSmoothed.setTargetValue (targets.outputEqMid);
+    outputEqHighSmoothed.setTargetValue (targets.outputEqHigh);
 
     // -----------------------------------------------------------------------
     //  MODERN mode: the machine re-voiced for a well-maintained 1990s deck.
@@ -2144,7 +1885,9 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // block, which is why they are a stage of their own rather than a run of lines in
     // this preamble - and why the DSP harness can check them: the stage, and the prose
     // that says what each asymmetry is for, are Source/DSP/BlockRateCoefficients.h.
-    configureBlockRateCoefficients (state.engineSampleRate, cabinetAmount);
+    // The block-rate stage takes CABINET as it is rather than through the smoother
+    // targets: it is a shaping term inside the coefficients, not a target of its own.
+    configureBlockRateCoefficients (state.engineSampleRate, snapshot.cabinetAmount);
 
     // The normaliser: the correlation is divided by a slow measure of the frame's
     // own energy, so the guard reads the RATIO of opposition to total energy rather
@@ -2183,10 +1926,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  host notification ever happens on the audio thread.
     // -------------------------------------------------------------------------
     const bool spindownNow = spindownHeld.load (std::memory_order_relaxed);
-    const auto vinylSpeedChoice = vinylSpeedParam != nullptr
-                                      ? static_cast<int> (vinylSpeedParam->load()) : 0;
-    transport.beginBlock (transportState, spindownNow, hostRolling, state.engineSampleRate,
-                          speed, vinylSpeedChoice, hostTempoBpm);
+    transport.beginBlock (snapshot.transportState, spindownNow, hostRolling, state.engineSampleRate,
+                          snapshot.speed, snapshot.vinylSpeedChoice, hostTempoBpm);
 
     // The arm is published with the request rather than inside the per-frame loop:
     // it is block-granular state (the host rolls or it does not, for the whole
@@ -2195,12 +1936,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // beside it: this is an advisory UI value.
     transportArmedPublished.store (transport.armedForHost, std::memory_order_relaxed);
 
-    if (const auto requestedTransportState = transport.takeRequestedState();
-        requestedTransportState >= 0)
-    {
-        transportHostSyncState.store (requestedTransportState, std::memory_order_relaxed);
-        transportHostSyncRequested.store (true, std::memory_order_release);
-    }
+    flushTransportStateRequest();
 
     // The machine's own rate and its four shaping curves, as one stage: the drive,
     // bias, wow and flutter curves, the SPEED control's scale on the platter, and the
@@ -2209,7 +1945,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // what makes the prose it carries (the tempo lock, the clamp, the speed mapping)
     // checkable rather than only readable. The names below are the ones the per-sample
     // loop captures.
-    const auto modulation = j37mod::makeTapeModulation (drive, bias, wow, flutter, speed,
+    const auto modulation = j37mod::makeTapeModulation (snapshot.drive, snapshot.bias, snapshot.wow, snapshot.flutter, snapshot.speed,
                                                         transport.platter(), hostTempoBpm);
     state.driveCurve = modulation.driveCurve;
     const auto biasCurve = modulation.biasCurve;
@@ -2238,9 +1974,9 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // a choice parameter is clamped to tapeStockCount on the way in.
     static_assert (j37voice::tapeModelOffIndex == modelOffIndex,
                    "Source/DSP/TapeVoicing.h's OFF index must be the tape table's modelOffIndex");
-    jassert (tapeType >= 0 && tapeType < tapeStockCount);
+    jassert (snapshot.tapeType >= 0 && snapshot.tapeType < tapeStockCount);
 
-    const auto voicing = j37voice::makeTapeVoicing (character, tapeType, instrument);
+    const auto voicing = j37voice::makeTapeVoicing (snapshot.character, snapshot.tapeType, snapshot.instrument);
     state.tapeCurve = voicing.tapeCurve;
     float tapeAsymmetry = voicing.tapeAsymmetry;
     state.tapeHiss = voicing.tapeHiss;
@@ -2253,46 +1989,18 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // blend redistributes its share among the principles still present. The cores are
     // the processor's own state, which is why that one line stays here (see
     // Source/DSP/TapeVoicing.h).
-    const bool tapeModelOff = (tapeType == modelOffIndex);
+    const bool tapeModelOff = (snapshot.tapeType == modelOffIndex);
     saturationL.tapeOff = tapeModelOff;
     saturationR.tapeOff = tapeModelOff;
 
-    // -------------------------------------------------------------------------
-    //  Tape-type change.
-    //
-    //  Detected once per switch so the shaper's memory can be released at exactly
-    //  that moment, and so the head-damping pole can be moved on the slow ramp instead
-    //  of the 20 ms control ramp. See the note on activeTapeType in the header for why
-    //  ramping the coefficients alone cannot make this continuous: the hysteresis term
-    //  feeds the previous output back through a non-linear function, so stale memory
-    //  inside a new curve is a step no amount of coefficient smoothing can remove.
-    //
-    //  The memory is faded rather than zeroed. Writing zeros would itself be a step -
-    //  the curve would be evaluated against silence for one frame. Halving the three
-    //  history slots lets the state unwind into the new curve over a few samples
-    //  instead of jumping, which is inaudible at any level.
-    // -------------------------------------------------------------------------
-    const bool tapeTypeChanged = (activeTapeType != tapeType);
-
-    if (tapeTypeChanged)
-    {
-        activeTapeType = tapeType;
-
-        for (auto& memory : hystL) memory *= 0.5f;
-        for (auto& memory : hystR) memory *= 0.5f;
-
-        // Hold the slow ramp open long enough to cover the whole travel. The countdown
-        // is in samples, so it scales with the rate like every other time constant.
-        tapeTypeChangeCountdown = juce::roundToInt (state.engineSampleRate * 0.15f);
-    }
-
-    // The switch ramp is only consulted while its countdown is running. Outside that
-    // window the ordinary control ramp owns the pole, so moving a knob keeps its 20 ms
-    // response and only a formula change pays for the slower one.
-    state.tapeTypeSwitching = tapeTypeChangeCountdown > 0;
-
-    if (state.tapeTypeSwitching)
-        tapeTypeChangeCountdown -= numSamples;
+    //  Tape-type change: the detector and the switch ramp it starts, with the prose
+    //  that used to sit here (why the memory is faded rather than zeroed, and why only
+    //  a formula change pays for the slow ramp), are Source/DSP/TapeTypeSwitch.h - a
+    //  header the DSP harness calls directly. What is left at the call site is the
+    //  processor's own memory, handed to it.
+    j37tapetype::update ({ activeTapeType, tapeTypeChangeCountdown, state.tapeTypeSwitching,
+                           hystL, hystR },
+                         { snapshot.tapeType, state.engineSampleRate, numSamples });
 
     // DRIVE has no floor. It used to start at 0.28, which meant the signal was pushed
     // 38 % harder into the saturator even with the control at zero - a large part of why
@@ -2331,7 +2039,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // header the DSP harness calls directly.
     const auto couplings = j37coupling::makeTapeCouplings (mechanicsSmoothed.getCurrentValue(),
                                                            wearSmoothed.getCurrentValue(),
-                                                           driveAmount, tone, wowCurve, flutterCurve);
+                                                           driveAmount, snapshot.tone, wowCurve, flutterCurve);
     state.wearWowCoupling = couplings.wearWowCoupling;
     const float driveHissCoupling = couplings.driveHissCoupling;
     state.headGapModulationMask = couplings.headGapModulationMask;
@@ -2345,10 +2053,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // (head gap, pre-bias, flutter scale). They are rebuilt whenever either control
     // moves, and also whenever the sample rate changes (see
     // resetSampleRateDependentState and setOversamplingFactor).
-    if (std::abs (tone - previousTone) > 1.0e-5f
-        || std::abs (character - previousCharacter) > 1.0e-5f
-        || std::abs (state.engineSampleRate - previousToneSampleRate) > 0.5f)
-        updateToneCoefficients (tone, state.engineSampleRate);
+    refreshToneCoefficientsIfNeeded (snapshot, state.engineSampleRate);
 
     // Feed the ramps from the cached coefficients once per block; the per-sample loop
     // then reads getCurrentValue(), which advances the ramp one sample at a time. Only
@@ -2381,10 +2086,13 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // further out of the audio band, which is what a better-maintained machine
     // actually does. The scale is 1.0 when the mode is off, so the tape machine is
     // bit-for-bit unchanged.
-    const float headGapCoefficient = onePoleCoefficientHz (headGapHz * speedScale * modernHeadGapScale,
-                                                           state.engineSampleRate);
-    const float hfPostCoefficient = onePoleCoefficientHz (headDampingHz * speedScale * modernHeadGapScale,
-                                                          state.engineSampleRate);
+    // The playback head's two poles, with the prose that used to sit above them (the
+    // TONE crossfade, SPEED's damping, MODERN's opening of the losses), are
+    // Source/DSP/TapeHeadPoles.h - a header the DSP harness calls directly.
+    const auto headPoles = j37head::makeHeadPoles (headGapHz, headDampingHz, speedScale,
+                                                  modernHeadGapScale, state.engineSampleRate);
+    const float headGapCoefficient = headPoles.headGapCoefficient;
+    const float hfPostCoefficient = headPoles.hfPostCoefficient;
 
     // Tape hiss is a continuous noise floor, so its density is expressed per sample and
     // therefore scales with the sample rate.
@@ -2407,14 +2115,14 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // NOISE LVL is the trim that acts on the floors themselves. NOISE is the
     // mix of every noise source; this is the level both floors share. It rides
     // the same smoother family, so a drag glides rather than steps.
-    const float hissGain = state.tapeHiss * 0.00042f * modernHissScale
-                         * noiseLvlSmoothed.getCurrentValue()
-                         // A narrower track has a proportionally higher noise
-                         // floor for the same tape, because the signal it carries
-                         // is smaller and the medium's noise is not. This is the
-                         // same geometric fact that costs the low end below -
-                         // one cause, two consequences.
-                         * trackNoiseScale;
+    // The floor's density and its transport-gated version, with the prose that used to
+    // sit around them (the band limit, the missing sqrt(rate) term, MODERN's lower
+    // floor, the track-width scaling and the gate), are Source/DSP/TapeHeadPoles.h.
+    const auto hissGains = j37head::makeHissGains (state.tapeHiss, modernHissScale,
+                                                   noiseLvlSmoothed.getCurrentValue(),
+                                                   trackNoiseScale,
+                                                   state.transportActivityGate,
+                                                   driveHissCoupling);
 
     // The floor is gated by the transport. Tape hiss exists only while the tape is
     // actually MOVING across the head: a machine at rest is silent, because the
@@ -2431,9 +2139,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // gate rather than to the gain, so a machine whose transport is at rest still
     // cannot hiss - the coupling only makes a moving machine louder, which is the
     // physical thing it models.
-    const float gatedHissGain = hissGain * juce::jlimit (0.0f, 1.0f,
-                                                        state.transportActivityGate + driveHissCoupling * 0.6f
-                                                            * state.transportActivityGate);
+    const float gatedHissGain = hissGains.gatedGain;
 
     // The two slow random sources - the MECHANICS drift and the WEAR contact
     // noise - are advanced ONCE per block, not per sample. Both are sub-audio
@@ -2458,14 +2164,13 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // The NOISE control trims the floor on top of the formula's own figure: 0.5 is
     // unity, so the knob starts neutral and the stock's own character is unchanged
     // unless the user asks for a different floor.
-    noiseTrimSmoothed.setTargetValue (juce::jlimit (0.0f, 2.0f, noiseAmount * 2.0f));
-    noiseLvlSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, noiseLvlAmount));
+    noiseTrimSmoothed.setTargetValue (targets.noiseTrim);
+    noiseLvlSmoothed.setTargetValue (targets.noiseLevel);
 
     // ST LINK: 1.0 is fully linked (one shared detector per stage), 0.0 is fully
     // unlinked (two independent detectors). Ramped, because it scales the gain
     // difference between the two paths and a step there is a step in the waveform.
-    const auto stLinkAmount = stLinkParam != nullptr ? stLinkParam->load() : 1.0f;
-    stLinkSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, stLinkAmount));
+    stLinkSmoothed.setTargetValue (targets.stLink);
 
     // Every control-derived coefficient the block needs is in scope by now, so the
     // ramps are fed once here and read per sample with getCurrentValue(): no
@@ -2481,8 +2186,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // when no formula change is happening.
     headDampingSwitchSmoothed.setTargetValue (hfPostCoefficient);
     hissGainSmoothed.setTargetValue (gatedHissGain);
-    subFundamentalSmoothed.setTargetValue (subFundamentalParam != nullptr
-                                               ? subFundamentalParam->load() : 0.0f);
+    subFundamentalSmoothed.setTargetValue (snapshot.subFundamental);
 
     // -----------------------------------------------------------------------
     //  Noise floor.
@@ -2493,33 +2197,20 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  under the programme.
     // -----------------------------------------------------------------------
 
-    // onePoleCoefficient takes MILLISECONDS, so the 16 kHz corner is converted to the
-    // equivalent time constant first: 1 / (2*pi*f). Passing 16000 here would be read as a
-    // 16-second time constant, which would all but remove the hiss instead of shaping it.
-    state.hissBandLimit = onePoleCoefficient (1000.0f / (juce::MathConstants<float>::twoPi * 16000.0f),
-                                                    state.engineSampleRate);
+    // The noise floor's band limit, the playback AC coupling and the static output
+    // calibration are one group: three coefficients, each a pure function of numbers
+    // this block already holds, so they are Source/DSP/TapeOutputStage.h - a header the
+    // DSP harness calls directly. It carries the prose these statements used to: why
+    // the 16 kHz corner is converted to a time constant before onePoleCoefficient sees
+    // it, why the DC blocker's corner is 8 Hz, and why the output trim is close to
+    // unity now that the shaper only compresses when it is pushed.
+    const auto outputStage = j37out::makeTapeOutputStage (state.driveCurve, speedScale,
+                                                          state.engineSampleRate);
+    state.hissBandLimit = outputStage.hissBandLimit;
+    state.dcBlockR = outputStage.dcBlockR;
 
-    // Playback AC coupling: an 8 Hz one-pole DC blocker, rebuilt per block from the
-    // rate. The standard form is y = x - x1 + R*y; R = 1 - 2*pi*fc/rate puts the
-    // corner exactly at fc Hz, and clamping keeps the arithmetic safe at any rate.
-    state.dcBlockR = juce::jlimit (0.5f, 0.9999f,
-                                   1.0f - (juce::MathConstants<float>::twoPi * 8.0f)
-                                             / state.engineSampleRate);
-
-    // Output staging: the loudness the model adds is balanced out here, so OUTPUT
-    // is a clean, calibrated +/- dB trim rather than an extra hidden gain stage.
-    //
-    // This is the STATIC calibration only: it compensates for the fixed gain the
-    // saturation curve adds at a nominal level. The level that is actually lost inside
-    // the shaper as it clamps is tracked per sample in the tape loop (driveCompensation),
-    // so the two do not fight each other - one sets the operating level, the other keeps
-    // the stage gain-neutral as DRIVE and the signal level move.
-    //
-    // Recalibrated for the corrected shaper. The old constants assumed a stage that
-    // saturated at every setting, so they were fighting a permanent loss; now that the
-    // shaper is near-unity at zero drive and only compresses when pushed, the static trim
-    // has to be close to unity as well or the plugin ends up quiet instead of clean.
-    const float driveGainCompensation = j37dsp::tapeDriveGainCompensation (state.driveCurve);
+    // The static calibration itself is part of the group above (j37out::makeTapeOutputStage),
+    // which also carries the note on what it compensates and why it is close to unity.
 
     // -----------------------------------------------------------------------
     //  Compressor-coupled saturation.
@@ -2543,7 +2234,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // post-INPUT reference, so no extra static boost is wanted here - with the tape
     // poles now in the audio range the passband is close to unity and the wet path
     // level-tracks the dry one at any MIX setting.
-    state.finalOutputGain = 0.78f * driveGainCompensation * (0.94f + speedScale * 0.08f);
+    state.finalOutputGain = outputStage.finalOutputGain;
 
     // Continuous pseudo-random tape noise: a 32-bit LCG held per instance, so the
     // hiss is uncorrelated between instances and reproducible for a given one.
@@ -2571,7 +2262,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // pays its reduction back with. It is a pure function of the two trims, the
     // formula and the speed scale, so it is Source/DSP/GlueOperatingPoints.h - a header
     // the DSP harness calls directly.
-    const auto gluePoints = j37glueop::makeGlueOperatingPoints (inputDb, outputDb, tapeType,
+    const auto gluePoints = j37glueop::makeGlueOperatingPoints (snapshot.inputDb, snapshot.outputDb, snapshot.tapeType,
                                                                 speedScale, state.engineSampleRate);
     state.inputThresholdDb = gluePoints.inputThresholdDb;
     state.inputKneeDb = gluePoints.inputKneeDb;
@@ -3833,6 +3524,13 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
                                                        state.compensationCoefficient);
     }
 
+    // Item 12: publish what the compensator is doing, once per block, so the
+    // panel can say "AUTO GAIN is restoring level" instead of leaving a quiet
+    // output unexplained. Relaxed store, message-thread reader, the same
+    // pattern as every other published value on this class.
+    autoGainDbPublished.store (autoGainCompensator.getSmoothedDb(),
+                               std::memory_order_relaxed);
+
     std::array<float, 2> outputSignal {};
     std::array<float, 2> machineDry {};
     for (int channel = 0; channel < state.activeChannels; ++channel)
@@ -4279,6 +3977,11 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
     // rebuilt here (four std::exp per sample per channel, with both branches of a
     // ternary evaluated and one thrown away).
     const auto limiterGain = limiter.process (framePeak);
+
+    // Item 12: publish the gain the limiter just applied, once per block,
+    // beside the compensation above. 1.0 is idle; anything below is the
+    // catch the user hears as a quieter output.
+    limiterGainPublished.store (limiterGain, std::memory_order_relaxed);
 
     for (int channel = 0; channel < state.activeChannels; ++channel)
         outputSignal[static_cast<std::size_t> (channel)] *= limiterGain;

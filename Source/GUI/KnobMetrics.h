@@ -11,7 +11,7 @@
 //
 //  It does not include JUCE, deliberately, and that is what makes the harness
 //  possible: what it uses is juce::jmin, juce::jmax and juce::jlimit, which the
-//  plugin's own JuceHeader.h declares and the harness's stub declares in its own
+//  plugin's own module headers declare (PluginProcessor.h is the includer in the plugin) and the harness's stub declares in its own
 //  words. It is the same arrangement Source/DSP/J37Math.h states for the DSP
 //  headers - a header that pulls JUCE in could not be compiled there at all, and a
 //  header that can only be compiled by the plugin cannot be measured by a harness.

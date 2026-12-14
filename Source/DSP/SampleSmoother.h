@@ -4,7 +4,7 @@
 //  This is the one header in Source/DSP/ that leans on JUCE for more than a
 //  scalar helper: juce::SmoothedValue and its linear smoothing type are the
 //  thing it adapts. It does not include JUCE itself - it relies on its includer
-//  having declared them, which is what the plugin's JuceHeader.h and
+//  having declared them, which is what PluginProcessor.h's module headers and
 //  tests/dsp/check_headers_juce.sh's juce_audio_basics both do, and what keeps
 //  the directory's other convention (see J37Math.h) intact: a header here is
 //  compiled by both the plugin and the check, and neither may be the only one

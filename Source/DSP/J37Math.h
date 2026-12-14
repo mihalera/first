@@ -10,7 +10,7 @@
 //      are measured by the harnesses under tests/, which compile the shipping text
 //      against a small stand-in for JUCE - so a header must not, itself, pull in
 //      JUCE. What it may rely on is the handful of juce:: helpers its includer has
-//      already declared: inside the plugin that is PluginProcessor.h (JuceHeader.h),
+//      already declared: inside the plugin that is PluginProcessor.h (its module headers),
 //      and under tests/*/run.sh it is the harness's shim.h.
 //    - The chowdsp availability macro is decided by PluginProcessor.h, which owns
 //      the conditional include of the library itself. Undefined means 0, which is

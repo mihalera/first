@@ -19,10 +19,10 @@
 //        half-copied: the tail of the host's buffer must not be left holding
 //        stale audio, and this is the case a host with a late block-size change
 //        actually reaches;
-//    default (J37_HAS_HIIR 0, switch absent)
+//    JUCE shape (J37_OVERSAMPLER=JUCE, or J37_HAS_HIIR 0)
 //      * `automatic` answers juce, and an explicit `juce` request answers juce;
 //      * the HIIR stub member compiles and is never chosen.
-//    -DJ37_OVERSAMPLER=HIIR (library present)
+//    HIIR shape (the default: J37_OVERSAMPLER unset or HIIR, library present)
 //      * `automatic` answers HIIR: the switch reaches the code, and the probe
 //        found the header rather than silently answering 0;
 //      * the real Chain builds - the designer runs, the coefficient orders land

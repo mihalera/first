@@ -2,8 +2,8 @@
 //  The machine's device couplings: where one control changes what another one
 //  MEANS.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and it is a PURE function of the signals it couples -
+//  This is a stage taken out of processTapeEngine(), and it is a PURE function
+//  of the signals it couples -
 //  the two slow sources, the drive actually reaching the tape, TONE, and the two
 //  wander curves - so a harness can call it without an engine, a parameter tree or a
 //  block. The claims its prose makes are checkable and are checked: a control at zero

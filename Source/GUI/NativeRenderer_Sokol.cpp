@@ -1,7 +1,17 @@
 ﻿#include "NativeRenderer_Sokol.h"
 
 #if defined (J37_NATIVE_SOKOL)
- #include <JuceHeader.h>
+ #include <juce_core/juce_core.h>
+ #include <juce_gui_basics/juce_gui_basics.h>
+ #include <juce_graphics/juce_graphics.h>
+ #include <juce_opengl/juce_opengl.h>
+ 
+ // JUCE's module headers, the same modules the generated JuceHeader.h carried,
+ // narrowed to the ones this file uses. `using namespace juce` comes with them,
+ // which is what the unqualified names below relied on.
+ #if ! DONT_SET_USING_JUCE_NAMESPACE
+ using namespace juce;
+ #endif
 
  // The declarations only: sokol_gfx's implementation lives in
  // Source/GUI/SokolGfxImpl.cpp, which is compiled without JUCE because JUCE wraps

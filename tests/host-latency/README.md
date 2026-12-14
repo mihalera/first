@@ -27,8 +27,8 @@ py -3 make_noise.py
 py -3 xcorr.py out/juce_48000_3.wav noise48000.npy 48000
 ```
 
-`run_all.sh` expects the two build trees at `build-tests` (JUCE) and
-`build-hiir` (`-DJ37_OVERSAMPLER=HIIR`).
+`run_all.sh` expects the two build trees at `build-tests` (the default
+HIIR chain) and `build-juce` (`-DJ37_OVERSAMPLER=JUCE`).
 
 ## What it does not do
 

@@ -8,7 +8,25 @@
 
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_data_structures/juce_data_structures.h>
+#include <juce_events/juce_events.h>
+#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_dsp/juce_dsp.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include <juce_opengl/juce_opengl.h>
+
+// JUCE's module headers, the same modules the generated JuceHeader.h carried,
+// narrowed to the ones this file uses. `using namespace juce` comes with them,
+// which is what the unqualified names below relied on.
+#if ! DONT_SET_USING_JUCE_NAMESPACE
+using namespace juce;
+#endif
+
 
 // Which optional libraries this build actually has - chowdsp's math and DSP utils,
 // RTNeural, xsimd and the four real-time-safe third-party utilities - is decided in
@@ -35,6 +53,7 @@
 #include "DSP/StereoOffsetBuffer.h"
 #include "DSP/OptionalLibraries.h"
 #include "DSP/Oversampler.h"
+#include "DSP/ParameterSnapshot.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -144,25 +163,12 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 // its text cut out of here.
 #include "DSP/SaturationCore.h"
 
-// -- VINYL ---------------------------------------------------------------------
-// Vinyl is the odd family: its "type" is not a voice on one curve but a record
-// condition, and it does not bias a curve inside SaturationCore at all. The
-// VinylStage the engine already runs carries the mechanism - crackle, rumble and
-// the RIAA playback character - and the VINYL TYPE switch re-voices that stage:
-// how a record is pressed, how worn it is and how the cutting lathe was set up
-// are genuinely different sounds, which is exactly what a type selector means.
-inline constexpr int vinylTypeCount = 7;
-
-inline constexpr std::array<const char*, vinylTypeCount> vinylTypeNames
-{
-    "Standard LP", "Single", "Shellac 78", "Worn Classic", "Dubplate", "Half-Speed Master",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
-};
-
-static_assert (j37model::namesAreComplete (vinylTypeNames),
-               "vinylTypeCount and vinylTypeNames must describe the same number of vinyl types");
-
-inline juce::StringArray vinylTypeNameList() { return j37model::toStringArray (vinylTypeNames); }
+// The vinyl type list - the count, the names and their completeness check -
+// lives in its own header now (Source/DSP/VinylTypes.h), because the
+// engine's switch caches clamp to its count and a header under Source/DSP/
+// cannot include this one. The prose explaining why vinyl is the odd
+// family moved with it.
+#include "DSP/VinylTypes.h"
 
 
 // The amplifier's behaviour around the clipping curve - sag, presence, the
@@ -349,6 +355,24 @@ public:
 
     /** The tape engine proper; processBlock routes into this, oversampled or not. */
     void processTapeEngine (juce::dsp::AudioBlock<float>, juce::MidiBuffer&);
+
+    /** One stage of processTapeEngine()'s setup: the host tempo and rolling
+        read. Writes hostTempoBpm/hostTempoValid and returns the rolling
+        default (true) unless the playhead supplies a parked position. */
+    bool readHostTempo (bool& hostRolling) noexcept;
+
+    /** One stage of the setup: rebuilds the tone coefficients only when
+        TONE, the character or the engine rate moved since the last block. */
+    void refreshToneCoefficientsIfNeeded (const j37params::Values& snapshot,
+                                          float engineSampleRate) noexcept;
+
+    /** One stage of the setup: publishes the corrector's latency when the
+        engaged stages changed what it is, so the host number stays true. */
+    void publishCorrectorLatencyIfChanged (float autoTuneStrength) noexcept;
+
+    /** One stage of the setup: hands the rig's settled transport state to
+        the editor timer atomics instead of calling the host from here. */
+    void flushTransportStateRequest() noexcept;
 
 
     struct BlockContext
@@ -784,6 +808,52 @@ public:
     /** The spindown run-down alone, 0..1, 1 = at speed. Lets the panel show the
         pitch falling away during a hold even while the transport itself is Play. */
     float getSpindownRamp() const noexcept { return spindownRampPublished.load (std::memory_order_relaxed); }
+
+    /** The AUTO GAIN compensator's current correction, in dB of
+        compensationGain (autoGainCompensator.getGain(), published once per
+        block by the audio thread). Lets the panel say WHY the output is
+        quieter or louder than the input when AUTO GAIN is restoring level:
+        a positive number means the compensator is boosting, a negative one
+        means it is cutting. */
+    float getAutoGainDb() const noexcept
+    {
+        return autoGainDbPublished.load (std::memory_order_relaxed);
+    }
+
+    /** The output safety limiter's current gain, 0..1 (1 = not limiting).
+        Published once per block by the audio thread beside the gain it
+        applied. Lets the panel say why the output is quieter: anything
+        below 1.0 is the limiter catching a peak. Item 12. */
+    float getLimiterGain() const noexcept
+    {
+        return limiterGainPublished.load (std::memory_order_relaxed);
+    }
+
+    /** Which reason the header status line should name: why the output is
+        quieter than expected, or why nothing is happening. Priority order
+        mirrors what a user reaching for this text is actually asking:
+        bypassed, then START armed against a stopped host, then the machine
+        at rest, then the limiter catching, then AUTO GAIN restoring.
+        Empty when the chain is simply running.
+        The return value is a KEY, not a sentence: the editor maps each key
+        to its xlat() words (EditorTimer.cpp), the same split the neural and
+        IR readouts use for their state words. Returning display text from
+        here would put untranslatable strings behind a dynamic lookup no
+        checker can see. Item 12. */
+    const char* quietOrIdleReason() const noexcept
+    {
+        if (isBypassed())
+            return "bypassed";
+        if (isTransportArmedForHost())
+            return "waiting for host";
+        if (getTransportRamp() < 0.99f || getSpindownRamp() < 0.99f)
+            return "machine stopped";
+        if (getLimiterGain() < 0.999f)
+            return "limiter working";
+        if (std::abs (getAutoGainDb()) >= 0.1f)
+            return "auto gain restoring";
+        return "";
+    }
 
     /** How hard the output anti-phase guard is currently working, 0..1. Zero means
         the stereo pair is healthy; a rising value means the two sides were found
@@ -2077,6 +2147,12 @@ private:
     // telemetry on this class.
     std::atomic<float> transportRampPublished { 1.0f };
     std::atomic<float> spindownRampPublished { 1.0f };
+
+    // Item 12: the two gains the panel needs to explain a quiet output.
+    // Written once per block by the audio thread (compensationGain in
+    // processOneSample, limiterGain beside it), read relaxed by the editor.
+    std::atomic<float> autoGainDbPublished { 0.0f };
+    std::atomic<float> limiterGainPublished { 1.0f };
 
     // True while the START key is armed against the host (see the arm in
     // TransportRig). Written once per block by the audio thread, beside the

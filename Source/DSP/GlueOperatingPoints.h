@@ -4,8 +4,8 @@
 //  SPEED control stretch them to, the block-rate detector coefficients built from
 //  them, and the makeup each stage pays its reduction back with.
 //
-//  This is a stage taken out of processTapeEngine() (see step F in
-//  SPLITTING-BIG-FILES.md), and it is a PURE function of the two trim controls, the
+//  This is a stage taken out of processTapeEngine(), and it is a PURE function
+//  of the two trim controls, the
 //  tape formula and the SPEED scale: a harness can call it without an engine, a
 //  parameter tree or a block. Its prose is checkable and is checked - the two trims
 //  move every figure the way their names say, a hotter formula tightens the glue, a
