@@ -28,20 +28,20 @@ section after the tables).
 | Item | Status | Where it is |
 | --- | --- | --- |
 | `foleys_gui_magic` in the build | **done (used)** | `CMakeLists.txt` links it, and `Source/GUI/ParameterSheet.h` builds the PARAMETERS sheet from a ValueTree the processor's own parameter tree generates; the panel itself is still the hand-written one |
-| Whole panel authored in foleys XML | **open, and no longer the only use** | the editor is 2,600 lines of computed geometry with a harness that measures it (`tests/layout`); an XML rewrite would have to move that geometry and its checks with it. The sheet is a real foleys surface without that rewrite |
-| Melatonin vector graphics for GR / spectrum | **partial** | `melatonin_blur` is used for the panel's shadows and halos (`Source/GUI/PanelPaint.h`, `J37LookAndFeel.cpp`); the GR readout and spectrum are drawn with `juce::Path` and the analyser's own curve |
+| Whole panel authored in foleys XML | **decided against** | the editor is 2,600 lines of computed geometry with a harness that measures it (`tests/layout`); an XML rewrite would have to move that geometry and its checks with it, for no measured gain. The sheet is a real foleys surface without that rewrite, and `foleys_gui_magic` stays linked for it. Revisit only if the geometry moves to declarative layout for another reason |
+| Melatonin vector graphics for GR / spectrum | **decided against, for now** | `melatonin_blur` is used for the panel's shadows and halos (`Source/GUI/PanelPaint.h`, `J37LookAndFeel.cpp`); the GR readout and spectrum are drawn with `juce::Path` and the analyser's own curve. There is no measured rendering problem on those two surfaces, so there is nothing for a second vector library to fix; adopt it only with a profile that names them as the cost |
 | Localised tooltips through `LocalisedStrings` and `TRANS()` | **done, differently** | `Source/GUI/PanelTranslations.h` uses `LocalisedStrings::translateWithCurrentMappings`; `en.txt` and `uk.txt` ship inside the binary, and `tests/translations/check_translations.py` fails on a dead key, a missing language or an empty entry |
 
 ## Stage 3 - pitch, sub generator, autotune, transient
 
 | Item | Status | Where it is |
 | --- | --- | --- |
-| DywaPitchTrack for the detector | **open** | `Source/DSP/PitchTracker.h` is YIN, with its confidence gate measured by `tests/pitch`. A second detector would need a reason better than "faster", and a harness comparison |
+| DywaPitchTrack for the detector | **decided against** | `Source/DSP/PitchTracker.h` is YIN, with its confidence gate and its error printed by `tests/pitch` on every run. A second detector would need a harness comparison that beats the printed error on the same signal set, not a claim of speed; nothing has produced one, so no second detector is linked. The trigger to revisit is a signal class the shipped detector provably misreads |
 | Sub generator from phase accumulators | **done** | `Source/DSP/SubharmonicGenerator.h` (the undertone series with downward saturation), stage 9 and 21 of [signal-path.md](signal-path.md) |
 | Signalsmith phase vocoder for autotune | **built, OFF by default** | `Source/DSP/CorrectorStage.h` is the stage: the granular shifter by default, signalsmith-stretch behind `-DJ37_CORRECTOR_USE_STRETCH=ON`. The restructure the row above predicted is done - the stage runs on blocks, at the top of `processPostMachineStages()`, and its lookahead is reported to the host. It is OFF because `tests/pitch` measured what it costs: 1216 frames of lookahead at 48 kHz, and a transposition 8 cents wide of the ratio it was given at 1.06x and 32 at 0.94x against the granular engine's sub-cent reading. That 32 is already the GOOD configuration: the error follows the analysis geometry, so eight analyses per window halve what the usual four cost (16 and 57 cents) for no extra latency, and a sixteenth halves it again for four times the analysis work (6.7 % of a core per channel) and still reads 17 cents at 0.94x. A longer window does not close it either - 60 ms reads 13 cents at 1.06x at three times the lookahead. Both shapes are built and measured on every run |
 | **±10 cent dead zone** | **done** | `Source/DSP/PitchCorrectionRule.h`, used by `processAutoTuneSample`, pinned at exact cents by `tests/pitch` |
-| Formant preservation | **not enabled; open with OCTAVE** | The library does compensate: on a synthetic vowel with formants at 660/1211/2642 Hz shifted 1.5x, `setFormantFactor (1, true)` keeps them at 798/1149/2604 Hz where the uncompensated render puts them at 896/1007/1928. What kept it off was the range: at the default RANGE (1 semitone) and OCTAVE 0 the envelope moves by at most 6 %, inside the measurement's own band-tracking error and what a correcting shifter has always done. OCTAVE now lets the stage ask for 0.5x-2.0x, so that reason no longer covers the control: `CorrectorStage.h` still leaves `setFormantFactor` off, and turning it on needs a measurement at both octave extremes. `tests/pitch` prints the pitch it does move |
-| cycfi/q true-RMS envelopes for the transient shaper | **open** | `Source/DSP/TransientShaper.h` has its own fast/slow envelopes, pinned by `tests/unit` |
+| Formant preservation | **done, with a measured limit** | `Source/DSP/CorrectorStage.h` sets `setFormantFactor (1, formantCompensation)` per block beside the transpose factor, and the flag is ON. The library does compensate: on a synthetic vowel with formants at 660/1211/2642 Hz shifted 1.5x, it keeps them at 798/1149/2604 Hz where the uncompensated render puts them at 896/1007/1928. At the octave extremes `tests/pitch` now measures both ways (on the shipping stage, with the detector's period NOT supplied - supplying it as the library's formant base made the result worse): at 0.5x the compensated first formant reads 548 Hz against 328 Hz uncompensated for a 660 Hz input (partial, real), and at 2.0x it does not move measurably (1342 Hz against 1324 Hz, both following the transpose). That top-octave limit is the library's own - its README calls the correction rough even with a correct base - and it is pinned in `testCorrectorFormantCompensation` as a documented property of the engine: OCTAVE +1 changes the vowel's colour the way a pitch shifter does, and OCTAVE -1 only partly holds it. At the default RANGE (1 semitone) and OCTAVE 0 the envelope moves by at most 6 %, inside the measurement's own band-tracking error, which is where the flag costs nothing and helps nothing measurable |
+| cycfi/q true-RMS envelopes for the transient shaper | **decided against** | `Source/DSP/TransientShaper.h` has its own fast/slow envelopes, pinned by `tests/unit`. Adopting Q would replace ten lines of arithmetic with a dependency (and `cycfi_infra`, which Q includes, ships no licence file upstream) and change the rendered audio for no measured gain. The trigger to revisit is a benchmark naming the shaper's envelopes as the cost |
 
 ## Stage 4 - NAM, IR, micro-models, noise loader
 
@@ -58,8 +58,8 @@ section after the tables).
 | Item | Status | Where it is |
 | --- | --- | --- |
 | 3D renderer with shaders and matrices | **done** | `Source/GUI/NativeRenderer_{OpenGL,Metal,Sokol}.cpp`, `TapeSceneShaders.h` (GLSL, checked by `tests/shaders`), `glm` for the matrices. Metal, Sokol and OpenGL all ship the full scene draw today; Vulkan, D3D11 and D3D12 are the pending adapters. |
-| BGFX or WebGPU/Dawn | **built as an option, not as a second renderer** | `bgfx` is now a `J37_RENDER_BACKEND` value with an adapter (`Source/GUI/NativeRenderer_Bgfx.cpp`) that creates a child surface inside the host's peer, initialises bgfx on it and presents a cleared frame. It is staged, not advertised: `hasNativeImplementation()` still returns false, because bgfx draws nothing without shader binaries and this build turns its shaderc tool off. Dawn/wgpu-native remain plumbing in `j37_setup_graphics_backend` that the option does not accept |
-| Assimp with only the OBJ importer | **open** | not fetched; no mesh assets exist in the tree, so there is nothing to import yet |
+| BGFX or WebGPU/Dawn | **built as an option, not as a second renderer** | `bgfx` is now a `J37_RENDER_BACKEND` value with an adapter (`Source/GUI/NativeRenderer_Bgfx.cpp`) that creates a child surface inside the host's peer, initialises bgfx on it and presents a cleared frame. It is staged, not advertised: `hasNativeImplementation()` still returns false, because bgfx draws nothing without shader binaries and this build turns its shaderc tool off. **Decided:** the scene port is not scheduled - Sokol, OpenGL and Metal draw the scene today, and a second drawn backend is a port, not a link line. It is revisited only together with the tape scene's own renderer work, and the trigger is a platform or host where the drawn backends cannot go. Dawn/wgpu-native remain plumbing in `j37_setup_graphics_backend` that the option does not accept |
+| Assimp with only the OBJ importer | **blocked on content, by design** | not fetched; no mesh assets exist in the tree, so there is nothing to import yet. This is WP5 in [library-integration-plan.md](library-integration-plan.md): fetch only after a licence-clean mesh exists - a loader before an asset is the exact pattern that left eighteen entries on the link line. The block is the asset (see [3d-model-plan.md](3d-model-plan.md)), not the code |
 | Sokol GFX as a light pipeline wrapper | **drawn** | `sokol_gfx` is a `J37_RENDER_BACKEND` value with a real adapter (`Source/GUI/NativeRenderer_Sokol.cpp`): it attaches a JUCE `OpenGLContext`, compiles the library once in a JUCE-free TU, clears and presents through JUCE's render callback, and reports the backend it landed on. It draws the tape scene: the adapter has a complete `SceneFrame` render path behind the capability gate, so the editor no longer paints with JUCE as a fallback for this backend. |
 | GLM for camera and Lambert/Phong lighting | **done** | `Source/GUI/TapeScene.*` |
 | Procedural tape-grain / metal-roughness shader driven by DRIVE and the compressor | **partial** | the shaders generate grain and shading from the engine's telemetry; DRIVE and gain reduction are among the values the scene reads |
@@ -120,11 +120,14 @@ analyses at 20 ms, which costs no latency at all.
 - **Formant compensation works, and was wrongly written off.** The header said
 `setFormantFactor (1, true)` changed nothing; on a vowel with formants at 660, 1211 and
 2642 Hz shifted 1.5x it holds them at 798, 1149 and 2604 Hz where the uncompensated
-render puts them at 896, 1007 and 1928. It still is not switched on: at the default
-RANGE (1 semitone) and OCTAVE 0 the envelope moves 6 %, where the compensated and
-uncompensated renders agree to a few Hz. OCTAVE now lets the stage ask for 0.5x-2.0x,
-so that is a default-path measurement rather than a limit of the feature; enabling it
-is an open item at both octave extremes.
+render puts them at 896, 1007 and 1928. It is now switched on in `CorrectorStage`
+(per block, beside the transpose factor), and the octave extremes are measured by
+`tests/pitch` on the shipping stage: at 0.5x the compensation is real but partial
+(548 Hz against 328 Hz uncompensated, for a 660 Hz input), and at 2.0x it is not
+measurable at all (1342 Hz against 1324 Hz) - the library's own limit at a whole
+octave, pinned in `testCorrectorFormantCompensation` rather than left open.
+Supplying the detector's period as the library's formant base was measured too and
+made the 0.5x result worse (328 Hz, nothing), so the library keeps its own estimate.
 
 The tracker's own reading at the bottom of its range is still a few cents low (the
 harness's diagnostic prints -8.6 cents at 55 Hz), so a very low note is inside the
@@ -138,17 +141,15 @@ every run so it stays visible.
    nothing calls; WP2 gave `dr_libs` a caller as the vinyl stage's user noise print,
    which is the shape that argument wanted - a library adopted by USING it.
    The multiband anti-phase guard this list used to open with is done (Stage 5).
-2. **Formant preservation with OCTAVE, and the block-based corrector.** The vocoder
-   itself stays OFF: eight analyses per window halve its error (16/57 cents to 8/32)
-   at the same lookahead, and it is still three times worse than the shifter it would
-   replace. Formant preservation exists in the library and works at 1.5x (the
-   envelope holds to within ~140 Hz where the uncompensated render moves it by 240),
-   but it is still not switched on. The old argument - the stage's ratio is clamped to
-   a semitone, where it changes nothing - no longer covers OCTAVE: the stage can now
-   ask for 0.5x-2.0x, so enabling it needs a measurement at both octave extremes.
-   The remaining next step is the one this list has not had: **a second detector
-   behind `PitchTracker`** would need the harness comparison the Stage 3 row asks
-   for, and nothing else on the list is waiting on code.
+2. ~~**Formant preservation with OCTAVE**~~, done and measured: `CorrectorStage` sets
+   `setFormantFactor (1, true)` per block, `tests/pitch` measures both octave extremes
+   on the shipping stage (0.5x partial, 2.0x at the library's own limit - see Stage 3),
+   and the vocoder itself stays OFF for the separate error reason above: eight analyses
+   per window halve its error (16/57 cents to 8/32) at the same lookahead, and it is
+   still three times worse than the shifter it would replace. Nothing on this list is
+   waiting on code: the remaining open rows are decisions (a second detector, a Q
+   envelope, a foleys panel, a melatonin surface - each with its trigger stated in its
+   row) or content (Assimp, blocked on a licence-clean mesh).
 3. **~~NAM Core + Eigen~~**, done behind the existing `NeuralStage` seam: LSTM still
    goes through RTNeural and everything else through NAM Core, behind `J37_NAMCORE`
    (now ON by default). `tests/neural` builds both shapes and compares both engines
