@@ -53,6 +53,7 @@ using namespace juce;
 #include "DSP/StereoOffsetBuffer.h"
 #include "DSP/OptionalLibraries.h"
 #include "DSP/Oversampler.h"
+#include "DSP/ParameterSnapshot.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -354,6 +355,16 @@ public:
 
     /** The tape engine proper; processBlock routes into this, oversampled or not. */
     void processTapeEngine (juce::dsp::AudioBlock<float>, juce::MidiBuffer&);
+
+    /** One stage of processTapeEngine()'s setup: the host tempo and rolling
+        read. Writes hostTempoBpm/hostTempoValid and returns the rolling
+        default (true) unless the playhead supplies a parked position. */
+    bool readHostTempo (bool& hostRolling) noexcept;
+
+    /** One stage of the setup: rebuilds the tone coefficients only when
+        TONE, the character or the engine rate moved since the last block. */
+    void refreshToneCoefficientsIfNeeded (const j37params::Values& snapshot,
+                                          float engineSampleRate) noexcept;
 
 
     struct BlockContext

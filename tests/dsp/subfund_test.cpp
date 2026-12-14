@@ -1313,6 +1313,32 @@ void testTapeModulation()
 // 11. The tape formula and the instrument selector's voicing
 // -----------------------------------------------------------------------------
 
+namespace
+{
+
+// The clamps bound every combination, which is what keeps the two selectors from
+// reaching a state the machine does not have.
+bool allVoicingCombinationsInRange()
+{
+    bool everyCombinationInRange = true;
+    for (int type = 0; type <= j37voice::tapeModelOffIndex; ++type)
+        for (int instrument = 0; instrument <= 5; ++instrument)
+            for (float tone : { 0.0f, 0.5f, 1.0f })
+            {
+                const auto v = j37voice::makeTapeVoicing (tone, type, instrument);
+                everyCombinationInRange = everyCombinationInRange
+                    && v.tapeCurve >= 1.0f && v.tapeCurve <= 1.8f
+                    && v.tapeAsymmetry >= 0.0f && v.tapeAsymmetry <= 0.4f
+                    && v.tapeHiss >= 0.0f && v.tapeHiss <= 0.6f
+                    && v.headDampingHz >= 4000.0f && v.headDampingHz <= 26000.0f
+                    && v.hysteresis >= 0.1f && v.hysteresis <= 0.7f;
+            }
+
+    return everyCombinationInRange;
+}
+
+} // namespace
+
 void testTapeVoicing()
 {
     std::printf ("\n11. The tape formula and instrument selector's voicing\n");
@@ -1367,25 +1393,10 @@ void testTapeVoicing()
     check (bass.tapeCurve > j37.tapeCurve && guitar.tapeCurve < j37.tapeCurve,
            "BASS bends the hardest and GUITAR the cleanest, on top of the formula's own bias");
 
-    // The clamps bound every combination, which is what keeps the two selectors from
-    // reaching a state the machine does not have.
-    bool everyCombinationInRange = true;
-    for (int type = 0; type <= j37voice::tapeModelOffIndex; ++type)
-        for (int instrument = 0; instrument <= 5; ++instrument)
-            for (float tone : { 0.0f, 0.5f, 1.0f })
-            {
-                const auto v = j37voice::makeTapeVoicing (tone, type, instrument);
-                everyCombinationInRange = everyCombinationInRange
-                    && v.tapeCurve >= 1.0f && v.tapeCurve <= 1.8f
-                    && v.tapeAsymmetry >= 0.0f && v.tapeAsymmetry <= 0.4f
-                    && v.tapeHiss >= 0.0f && v.tapeHiss <= 0.6f
-                    && v.headDampingHz >= 4000.0f && v.headDampingHz <= 26000.0f
-                    && v.hysteresis >= 0.1f && v.hysteresis <= 0.7f;
-            }
-
-    check (everyCombinationInRange,
+    check (allVoicingCombinationsInRange(),
            "every formula, instrument and TONE combination lands inside the machine's designed range");
 }
+
 
 // -----------------------------------------------------------------------------
 // 12. The glue compressors' operating points
@@ -2042,6 +2053,58 @@ void testFxTargets()
 // 23. The machine's switches and type caches
 // -----------------------------------------------------------------------------
 
+namespace
+{
+
+void checkEngineSwitchTypeCaches()
+{
+    // Each type cache clamps to its own list: a restored state that predates a
+    // parameter can hand back anything, and every cache indexes a static table.
+    std::atomic<float> pastEnd { 99.0f };
+    std::atomic<float> negative { -3.0f };
+    std::atomic<float> delayPastEnd { 8.0f };
+
+    j37switches::Handles types;
+    types.valveType = &pastEnd;
+    types.pentodeType = &pastEnd;
+    types.triodeType = &negative;
+    types.transistorType = &pastEnd;
+    types.transformerType = &pastEnd;
+    types.digitalType = &pastEnd;
+    types.vinylType = &pastEnd;
+    types.delayType = &delayPastEnd;
+
+    const auto typeValues = j37switches::read (types);
+    check (typeValues.valveType == valveTypeCount - 1
+           && typeValues.pentodeType == pentodeTypeCount - 1
+           && typeValues.transistorType == transistorTypeCount - 1
+           && typeValues.transformerType == transformerTypeCount - 1
+           && typeValues.digitalType == digitalTypeCount - 1
+           && typeValues.vinylType == vinylTypeCount - 1,
+           "a type past its list clamps to the last entry, OFF, rather than past the table");
+    check (typeValues.triodeType == 0,
+           "a negative type clamps to the first entry rather than under the table");
+    check (typeValues.delayType == 8,
+           "the delay character is NOT clamped: anything past BBD is the modern head");
+}
+
+void checkEngineSwitchSpindown()
+{
+    // The spindown brake: a missing parameter leaves the flag as the editor set
+    // it, and a stated one overwrites it at the block boundary.
+    std::atomic<bool> held { true };
+    j37switches::storeSpindownHeld (nullptr, held);
+    check (held.load(),
+           "a missing SPINDOWN parameter leaves the held flag untouched");
+
+    std::atomic<float> released { 0.0f };
+    j37switches::storeSpindownHeld (&released, held);
+    check (! held.load(),
+           "a stated SPINDOWN below half releases the brake at the block boundary");
+}
+
+} // namespace
+
 void testEngineSwitches()
 {
     std::printf ("\n23. The machine's switches and type caches\n");
@@ -2086,47 +2149,10 @@ void testEngineSwitches()
     check (! belowValues.lofiMode,
            "a mode switch below half is off, so it reaches neither cache");
 
-    // Each type cache clamps to its own list: a restored state that predates a
-    // parameter can hand back anything, and every cache indexes a static table.
-    std::atomic<float> pastEnd { 99.0f };
-    std::atomic<float> negative { -3.0f };
-    std::atomic<float> delayPastEnd { 8.0f };
-
-    j37switches::Handles types;
-    types.valveType = &pastEnd;
-    types.pentodeType = &pastEnd;
-    types.triodeType = &negative;
-    types.transistorType = &pastEnd;
-    types.transformerType = &pastEnd;
-    types.digitalType = &pastEnd;
-    types.vinylType = &pastEnd;
-    types.delayType = &delayPastEnd;
-
-    const auto typeValues = j37switches::read (types);
-    check (typeValues.valveType == valveTypeCount - 1
-           && typeValues.pentodeType == pentodeTypeCount - 1
-           && typeValues.transistorType == transistorTypeCount - 1
-           && typeValues.transformerType == transformerTypeCount - 1
-           && typeValues.digitalType == digitalTypeCount - 1
-           && typeValues.vinylType == vinylTypeCount - 1,
-           "a type past its list clamps to the last entry, OFF, rather than past the table");
-    check (typeValues.triodeType == 0,
-           "a negative type clamps to the first entry rather than under the table");
-    check (typeValues.delayType == 8,
-           "the delay character is NOT clamped: anything past BBD is the modern head");
-
-    // The spindown brake: a missing parameter leaves the flag as the editor set
-    // it, and a stated one overwrites it at the block boundary.
-    std::atomic<bool> held { true };
-    j37switches::storeSpindownHeld (nullptr, held);
-    check (held.load(),
-           "a missing SPINDOWN parameter leaves the held flag untouched");
-
-    std::atomic<float> released { 0.0f };
-    j37switches::storeSpindownHeld (&released, held);
-    check (! held.load(),
-           "a stated SPINDOWN below half releases the brake at the block boundary");
+    checkEngineSwitchTypeCaches();
+    checkEngineSwitchSpindown();
 }
+
 
 int main()
 {

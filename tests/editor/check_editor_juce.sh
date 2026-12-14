@@ -499,7 +499,6 @@ fi
 
 # -----------------------------------------------------------------------------
 NATIVE_UNITS=()
-if [ "-DJ37_NATIVE_D3D11=1" ]; then :; fi
 
 native_header_present() {
     printf '#include <%s>\nint main() { return 0; }\n' "$1" \

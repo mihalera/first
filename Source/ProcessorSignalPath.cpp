@@ -1271,6 +1271,57 @@ void FirstAudioProcessor::mixOscillatorIntoInput (juce::dsp::AudioBlock<float>& 
     }
 }
 
+//==============================================================================
+//  Two pieces of processTapeEngine()'s block setup, taken out as their own
+//  functions so the engine reads as a sequence of stages: the host tempo
+//  read (one virtual call into the host, before anything derived from it)
+//  and the tone coefficients' refresh (rebuilt only when TONE, the
+//  character or the rate actually moved). Each keeps its original prose
+//  and its original order of reads.
+//==============================================================================
+
+bool FirstAudioProcessor::readHostTempo (bool& hostRolling) noexcept
+{
+    if (auto* hostPlayHead = getPlayHead())
+    {
+        if (auto position = hostPlayHead->getPosition())
+        {
+            if (auto bpm = position->getBpm())
+            {
+                // Guard against a host reporting nonsense during a seek or a
+                // tempo ramp: a zero or negative tempo would divide by zero below.
+                if (*bpm > 1.0 && *bpm < 1000.0)
+                {
+                    hostTempoBpm = *bpm;
+                    hostTempoValid = true;
+                }
+            }
+
+            // A position is what makes the playhead's own answer worth reading:
+            // every format JUCE supports sets the transport state from the host's
+            // own, so a host that supplies timing supplies this too, and a host
+            // that supplies nothing keeps the rolling default above rather than
+            // being read as parked.
+            if (! position->getIsPlaying()
+                && (position->getTimeInSamples().hasValue()
+                    || position->getPpqPosition().hasValue()))
+                hostRolling = false;
+        }
+    }
+
+    return hostRolling;
+}
+
+void FirstAudioProcessor::refreshToneCoefficientsIfNeeded (const j37params::Values& snapshot,
+                                                           float engineSampleRate) noexcept
+{
+    if (std::abs (snapshot.tone - previousTone) > 1.0e-5f
+        || std::abs (snapshot.character - previousCharacter) > 1.0e-5f
+        || std::abs (engineSampleRate - previousToneSampleRate) > 0.5f)
+        updateToneCoefficients (snapshot.tone, engineSampleRate);
+
+}
+
 void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
                                              juce::MidiBuffer& midiMessages)
 {
@@ -1507,35 +1558,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  that never set one, so an unanswered playhead and a parked one are the
     //  same reading - and a key that refused to engage on a host that does not
     //  report would be a worse fault than the one the arm fixes.
-    // -----------------------------------------------------------------------
     bool hostRolling = true;
-
-    if (auto* hostPlayHead = getPlayHead())
-    {
-        if (auto position = hostPlayHead->getPosition())
-        {
-            if (auto bpm = position->getBpm())
-            {
-                // Guard against a host reporting nonsense during a seek or a
-                // tempo ramp: a zero or negative tempo would divide by zero below.
-                if (*bpm > 1.0 && *bpm < 1000.0)
-                {
-                    hostTempoBpm = *bpm;
-                    hostTempoValid = true;
-                }
-            }
-
-            // A position is what makes the playhead's own answer worth reading:
-            // every format JUCE supports sets the transport state from the host's
-            // own, so a host that supplies timing supplies this too, and a host
-            // that supplies nothing keeps the rolling default above rather than
-            // being read as parked.
-            if (! position->getIsPlaying()
-                && (position->getTimeInSamples().hasValue()
-                    || position->getPpqPosition().hasValue()))
-                hostRolling = false;
-        }
-    }
+    readHostTempo (hostRolling);
 
     // -----------------------------------------------------------------------
     //  The delay time, free-running or tempo-locked.
@@ -2014,10 +2038,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // (head gap, pre-bias, flutter scale). They are rebuilt whenever either control
     // moves, and also whenever the sample rate changes (see
     // resetSampleRateDependentState and setOversamplingFactor).
-    if (std::abs (snapshot.tone - previousTone) > 1.0e-5f
-        || std::abs (snapshot.character - previousCharacter) > 1.0e-5f
-        || std::abs (state.engineSampleRate - previousToneSampleRate) > 0.5f)
-        updateToneCoefficients (snapshot.tone, state.engineSampleRate);
+    refreshToneCoefficientsIfNeeded (snapshot, state.engineSampleRate);
 
     // Feed the ramps from the cached coefficients once per block; the per-sample loop
     // then reads getCurrentValue(), which advances the ramp one sample at a time. Only
