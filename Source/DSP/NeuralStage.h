@@ -12,8 +12,8 @@
 //      for RTNeural's own two-method API - the only way the guarded half of the
 //      stage is compiled on a machine that has no RTNeural;
 //    * tests/neural/fixture_test.cpp with the REAL RTNeural and the REAL NAM
-//      Core, which is where .nam files are loaded and compared with the
-//      reference player's own output.
+//      Core, which is where .nam files are loaded through NAM Core and compared
+//      with the reference player's own output.
 //
 //  The conventions of Source/DSP/ are stated in J37Math.h. This is the one header
 //  there that includes another one of the directory's files for a reason other
@@ -36,7 +36,7 @@
 #include "NamBackend.h"
 
 #if J37_HAS_RTNEURAL || J37_HAS_NAMCORE
-    // The .nam converter below parses and rebuilds JSON - the type is part of this
+    // The model loaders below parse JSON - the type is part of this
     // header's own interface whenever either engine is compiled - so the header
     // includes it rather than relying on the probe having done so.
     #include <nlohmann/json.hpp>
@@ -73,20 +73,21 @@
         JSON loader builds the right one. A .nam file is different: it is NAM's
         own format, and its model is built by NAM Core.
 
-      - It has TWO ENGINES behind one seam, and the seam is the point. RTNeural
-        runs the LSTM conversion below; NAM Core (`Source/DSP/NamBackend.h`)
-        runs everything else - WaveNet, ConvNet, Linear, Sequential - and the
-        LSTM too in a build that has NAM Core without RTNeural. Which engine
-        builds a given file is `buildFromNam`'s one decision, and nothing else in
-        the stage knows the difference: the rate bridge, the active pointer, the
-        retirement list and the reset requests all talk to an `InferenceModel`,
-        which is one `forward` and one `reset`.
+      - It has TWO ENGINES behind one seam, and the seam is the point. NAM Core
+        (`Source/DSP/NamBackend.h`) builds every .nam file - LSTM, WaveNet,
+        ConvNet, Linear, Sequential. RTNeural builds only its own JSON format
+        (`loadFromJson` below): that is the format Chowdhury's amp and pedal
+        models ship in, and no .nam file uses it. Nothing else in the stage
+        knows which engine built a model: the rate bridge, the active pointer,
+        the retirement list and the reset requests all talk to an
+        `InferenceModel`, which is one `forward` and one `reset`.
 
-      - LSTM stays with RTNeural even when both are in the build. That is not
-        inertia: it is what keeps the two engines MEASURED against each other.
-        tests/neural/fixture_test.cpp drives the same fixture through both and
-        requires their outputs to agree to -100 dBFS; routing LSTM to NAM Core
-        would delete the comparison and leave only the oracle.
+      - The old .nam-to-RTNeural LSTM converter is gone. It existed so the
+        differential test could compare two engines on one fixture; the test
+        now compares NAM Core's LSTM against the reference player's own
+        output directly (tests/neural/fixture_test.cpp), and the converter
+        cost ~9.4 % of one core against NAM Core's ~2.8 % on the same
+        20-cell LSTM.
 
       - It is guarded. J37_HAS_RTNEURAL and J37_HAS_NAMCORE are 0 under the DSP
         harness and where neither library was fetched, and every member below
@@ -347,17 +348,12 @@ struct NeuralStage
     /**
         Builds the stage from a NeuralAmpModeler (.nam) file's parsed JSON.
 
-        Which engine builds it is decided here and nowhere else:
-
-          * an LSTM, in a build with RTNeural, goes through the converter below.
-            That is the path this stage has always had, and keeping it is what
-            makes the differential test possible - the converter and NAM Core
-            render the same fixture and have to agree.
-          * everything else - and an LSTM in a build with NAM Core but without
-            RTNeural - goes to NAM Core, which is the reference implementation of
-            every architecture in the format. Without it those files are still
-            refused rather than half-loaded: "a model that loads and sounds wrong"
-            remains worse than one that fails loudly.
+        NAM Core builds every architecture in the format - LSTM, WaveNet,
+        ConvNet, Linear, Sequential - because it is the reference
+        implementation of the format. Without it the file is refused rather
+        than half-loaded: "a model that loads and sounds wrong" remains worse
+        than one that fails loudly. RTNeural is not consulted here: it loads
+        only its own JSON format, through `loadFromJson` below.
 
         Returns false, leaving the previously loaded model untouched, when no
         engine can build the document.
@@ -367,19 +363,10 @@ struct NeuralStage
         std::unique_ptr<InferenceModel> built;
         lastBuildError.clear();
 
-    #if J37_HAS_RTNEURAL
-        if (isLstm (namJson))
-        {
-            built = convertLstm (namJson);
-
-            if (built == nullptr)
-                lastBuildError = "the LSTM weights are not in a shape the converter reads";
-        }
-    #endif
-
     #if J37_HAS_NAMCORE
-        if (built == nullptr)
-            built = buildWithNamCore (namJson);
+        built = buildWithNamCore (namJson);
+    #else
+        juce::ignoreUnused (namJson);
     #endif
 
         if (built == nullptr)
@@ -390,235 +377,8 @@ struct NeuralStage
         return true;
     }
 
-    #if J37_HAS_RTNEURAL
-    /**
-        Builds the stage from a NeuralAmpModeler (.nam) file's text, through
-        RTNeural's layer JSON.
-
-        A .nam file is a JSON document the NAM core describes in terms of
-        PyTorch's LSTM layout: one flat `weights` vector holding the input
-        kernel, the recurrent kernel and the bias of every layer back to back
-        (each row-major, each in the i / f / c / o gate order PyTorch trains
-        in), then the layer's initial hidden and cell states, and - for the
-        top layer - a linear output head and its bias. RTNeural's JSON
-        describes the SAME network as a stack of named layers, and its LSTMLayer
-        consumes the gates in PyTorch's own order (its setters shuffle them
-        into TensorFlow's layout internally), so the conversion is a re-shape:
-        slice the flat vector by the config's sizes and hand the slices to the
-        loader as "lstm" and "dense" layers.
-
-        One real transposition is involved: NAM puts the four gate blocks on the
-        ROWS of each kernel (PyTorch's row-major [4H x (I+H)]) while
-        RTNeural's loader indexes the same coefficients with the taps on the
-        rows ([in][4H]), so the x- and h-parts of every kernel are read back
-        column-wise. The gate order inside each block is untouched, and the
-        hidden/cell seeds RTNeural's layers start at zero rather than the
-        file's, which differs from the reference player only during the model's
-        own prewarm window and nowhere after it. Any unexpected shape returns
-        null, and the caller turns that into the same "no model" outcome a bad
-        RTNeural file already produces.
-    */
-    std::unique_ptr<InferenceModel> convertLstm (const nlohmann::json& namJson)
-    {
-        std::unique_ptr<RTNeural::Model<float>> parsedModel;
-
-        try
-        {
-            const auto& config = namJson.at ("config");
-            const auto numLayers = config.at ("num_layers").get<int>();
-            const auto inputSize = config.at ("input_size").get<int>();
-            const auto hiddenSize = config.at ("hidden_size").get<int>();
-
-            // Keep all subsequent dimensions and products bounded before doing any
-            // size arithmetic on data supplied by the model file.
-            constexpr int maxLayers = 8;
-            constexpr int maxInputSize = 256;
-            constexpr int maxHiddenSize = 512;
-            if (numLayers < 1 || numLayers > maxLayers
-                || inputSize < 1 || inputSize > maxInputSize
-                || hiddenSize < 1 || hiddenSize > maxHiddenSize)
-                return nullptr;
-
-            // A .nam file's weights array is 1-D JSON. Anything else is not a
-            // shape this converter understands.
-            if (! namJson.contains ("weights") || ! namJson["weights"].is_array())
-                return nullptr;
-
-            const auto& weights = namJson["weights"];
-
-            // Slice offsets, counted exactly as nam::lstm::LSTM consumes the flat
-            // vector: every layer's block is its kernel stored row-major (4H rows
-            // in PyTorch's i/f/g/o gate order by I+H columns of input taps then
-            // recurrent taps), then the flat bias (4H), then the hidden and cell
-            // seeds (H each). Only the first layer has I input taps; deeper ones
-            // take the previous layer's H hidden outputs, so their stride is H+H.
-            // The topmost block additionally carries the output head (out x H,
-            // row-major) and its bias (out), which become the "dense" layer.
-            using Size = std::size_t;
-            const auto hidden = static_cast<Size> (hiddenSize);
-            const auto input = static_cast<Size> (inputSize);
-            const auto layers = static_cast<Size> (numLayers);
-
-            auto checkedMultiply = [] (Size a, Size b, Size& result) noexcept
-            {
-                constexpr auto maxValue = std::numeric_limits<Size>::max();
-                if (a != 0 && b > maxValue / a)
-                    return false;
-                result = a * b;
-                return true;
-            };
-            auto checkedAdd = [] (Size a, Size b, Size& result) noexcept
-            {
-                constexpr auto maxValue = std::numeric_limits<Size>::max();
-                if (b > maxValue - a)
-                    return false;
-                result = a + b;
-                return true;
-            };
-            auto kernelElementsFor = [hidden, &checkedMultiply, &checkedAdd] (Size layerIn, Size& result)
-            {
-                Size taps = 0;
-                if (! checkedAdd (layerIn, hidden, taps)
-                    || ! checkedMultiply (4, hidden, result))
-                    return false;
-                return checkedMultiply (result, taps, result);
-            };
-            auto blockElementsFor = [hidden, &checkedMultiply, &checkedAdd, &kernelElementsFor]
-                                    (Size layerIn, Size& result)
-            {
-                Size kernel = 0, bias = 0, states = 0, partial = 0;
-                return kernelElementsFor (layerIn, kernel)
-                    && checkedMultiply (4, hidden, bias)
-                    && checkedMultiply (2, hidden, states)
-                    && checkedAdd (kernel, bias, partial)
-                    && checkedAdd (partial, states, result);
-            };
-
-            Size expectedElements = 0;
-            if (! checkedAdd (hidden, 1, expectedElements))
-                return nullptr;
-            for (Size layer = 0; layer < layers; ++layer)
-            {
-                Size layerElements = 0;
-                const auto layerInput = layer == 0 ? input : hidden;
-                if (! blockElementsFor (layerInput, layerElements)
-                    || ! checkedAdd (expectedElements, layerElements, expectedElements))
-                    return nullptr;
-            }
-
-            if (weights.size() != expectedElements)
-                return nullptr;
-
-            auto readFlat = [&weights] (Size offset, Size count)
-            {
-                if (offset > weights.size() || count > weights.size() - offset)
-                    throw std::out_of_range ("NAM tensor range is out of bounds");
-                std::vector<float> slice;
-                slice.reserve (count);
-                for (Size i = 0; i < count; ++i)
-                    slice.push_back (weights.at (offset + i).get<float>());
-                return slice;
-            };
-
-            // The head, kept for the [rows][columns] reads the head needs.
-            auto kernel2D = [&readFlat] (Size offset, Size rows, Size columns)
-            {
-                std::vector<std::vector<float>> rowsOut;
-                rowsOut.reserve (rows);
-                for (Size r = 0; r < rows; ++r)
-                    rowsOut.push_back (readFlat (offset + r * columns, columns));
-                return rowsOut;
-            };
-
-            // One layer's kernel block reshaped into the two matrices RTNeural's
-            // loader indexes by: an [inputRows][4H] kernel for the input taps and
-            // an [H][4H] one for the recurrent taps. NAM stores the whole matrix
-            // row-major with the gates on the rows (PyTorch's i/f/g/o order), so
-            // reading it back column-wise moves the taps onto the rows and the
-            // gates into the columns without touching the gate order - exactly
-            // the mapping RTNeural's own setters then regroup per gate.
-            const auto biasElements = static_cast<Size> (4) * hidden;
-            auto splitKernel = [&weights, hidden, biasElements] (Size offset, Size inputRows)
-            {
-                const auto stride = inputRows + hidden;
-                std::vector<std::vector<float>> kernel, recurrent;
-                kernel.reserve (inputRows);
-                recurrent.reserve (hidden);
-                for (Size i = 0; i < inputRows; ++i)
-                {
-                    std::vector<float> row;
-                    row.reserve (biasElements);
-                    for (Size k = 0; k < biasElements; ++k)
-                        row.push_back (weights.at (offset + k * stride + i).get<float>());
-                    kernel.push_back (std::move (row));
-                }
-                for (Size j = 0; j < hidden; ++j)
-                {
-                    std::vector<float> row;
-                    row.reserve (biasElements);
-                    for (Size k = 0; k < biasElements; ++k)
-                        row.push_back (weights.at (offset + k * stride + inputRows + j).get<float>());
-                    recurrent.push_back (std::move (row));
-                }
-                return std::make_pair (std::move (kernel), std::move (recurrent));
-            };
-
-            // The RTNeural document this re-shape produces: `inputSize` inputs,
-            // one "lstm" layer per NAM layer, then the head as a "dense" layer.
-            // The gate order inside each 4H column block stays exactly as
-            // PyTorch trained it - RTNeural's own setters do that regrouping, so
-            // a second permutation here would be a second bug.
-            nlohmann::json layerList = nlohmann::json::array();
-            Size cursor = 0;
-
-            for (Size layer = 0; layer < layers; ++layer)
-            {
-                const auto layerIn = layer == 0 ? input : hidden;
-                Size kernelElements = 0, blockElements = 0;
-                if (! kernelElementsFor (layerIn, kernelElements)
-                    || ! blockElementsFor (layerIn, blockElements)
-                    || cursor > weights.size() || blockElements > weights.size() - cursor)
-                    return nullptr;
-                auto kernelPair = splitKernel (cursor, layerIn);
-                const auto bias = readFlat (cursor + kernelElements, biasElements);
-                cursor += blockElements;
-
-                layerList.push_back ({ { "type", "lstm" },
-                                       { "shape", nlohmann::json::array ({ hiddenSize }) },
-                                       { "weights", nlohmann::json::array (
-                                           { kernelPair.first, kernelPair.second, bias }) } });
-            }
-
-            // The head is stored row-major [out x H]; RTNeural's dense loader
-            // expects [in][out] and transposes on the way in, so each hidden tap
-            // becomes one single-element row.
-            if (cursor > weights.size() || hidden > weights.size() - cursor
-                || weights.size() - cursor - hidden != 1)
-                return nullptr;
-            const auto headWeight = kernel2D (cursor, hidden, 1);
-            const auto headBias = readFlat (cursor + hidden, 1);
-            layerList.push_back ({ { "type", "dense" },
-                                   { "shape", nlohmann::json::array ({ 1 }) },
-                                   { "weights", nlohmann::json::array ({ headWeight, headBias }) } });
-
-            nlohmann::json rtJson { { "in_shape", nlohmann::json::array ({ inputSize }) },
-                                    { "layers", layerList } };
-
-            parsedModel = RTNeural::json_parser::parseJson<float> (rtJson, false);
-            if (parsedModel == nullptr)
-                return nullptr;
-        }
-        catch (...)
-        {
-            return nullptr;
-        }
-
-        return std::make_unique<RtNeuralModel> (std::move (parsedModel));
-    }
-    #endif
-
     #if J37_HAS_NAMCORE
-    /** NAM Core's own loader, for every architecture RTNeural does not convert.
+    /** NAM Core's own loader, for every architecture in the .nam format.
 
         `prepare` runs HERE rather than on the audio thread, because it is the
         call that sizes NAM's ring buffers: the backend is built and sized while
@@ -780,12 +540,6 @@ struct NeuralStage
             }), modelOwners.end());
     }
 
-    static bool isLstm (const nlohmann::json& namJson)
-    {
-        return namJson.contains ("architecture")
-            && namJson["architecture"].is_string()
-            && namJson["architecture"].get<std::string>() == "LSTM";
-    }
 #endif
 
     /** The model's own recurrent state, let go of on a rate change or a model

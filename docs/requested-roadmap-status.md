@@ -47,7 +47,7 @@ section after the tables).
 
 | Item | Status | Where it is |
 | --- | --- | --- |
-| NeuralAmpModelerCore + Eigen | **done** | vendored (`ThirdParty/namcore` @ `0b3d3c97` v0.6.0, `ThirdParty/eigen` @ `bc3b3987`) and linked by default (`J37_NAMCORE`, ON; `-DJ37_NAMCORE=OFF` drops it): `Source/DSP/NamBackend.h` is the backend, `Source/DSP/NeuralStage.h` dispatches LSTM to RTNeural and everything else to NAM Core, and `tests/neural` measures both engines against the reference player (1.19e-7 LSTM, 5.96e-8 converter-vs-NAM, 2.79e-8 WaveNet through the stage). The process cost that its default waited for is printed by `tests/neural/run_bench.sh`: 14.5 % of one 48 kHz core per mono channel for a 16-channel WaveNet, 2.8 % for a 20-cell LSTM on NAM Core - see WP3 |
+| NeuralAmpModelerCore + Eigen | **done** | vendored (`ThirdParty/namcore` @ `0b3d3c97` v0.6.0, `ThirdParty/eigen` @ `bc3b3987`) and linked by default (`J37_NAMCORE`, ON; `-DJ37_NAMCORE=OFF` drops it, and with it every `.nam` engine): `Source/DSP/NamBackend.h` is the backend, and `Source/DSP/NeuralStage.h` sends every `.nam` architecture - LSTM included - to NAM Core. RTNeural remains only for its own JSON format (`loadFromJson`). `tests/neural` measures the stage against the reference player (8.94e-8 LSTM through NAM Core, 2.79e-8 WaveNet; the retired converter measured 1.19e-7 and 5.96e-8 converter-vs-NAM before its deletion). The process cost that its default waited for is printed by `tests/neural/run_bench.sh`: 14.5 % of one 48 kHz core per mono channel for a 16-channel WaveNet, 2.8 % for a 20-cell LSTM on NAM Core - see WP3 |
 | `mNAMEngine->process()` in `processBlock` | **not as written** | model inference on the audio thread is only safe if it allocates and locks nothing; the current stage runs a fixed graph with per-channel state, and the async machinery here is the IR loader's |
 | `juce::dsp::Convolution` IR loader | **done** | `Source/DSP/IrStage.h`: one Convolution per channel, `loadImpulseResponse` for the wait-free background decode, a stereo/mono rule, and a "loading" flag the panel reads |
 | RTNeural micro-models for valve/cabinet | **done (as the neural stage)** | `Source/DSP/NeuralStage.h` + `tests/neural`, which compiles the guarded half with RTNeural stubbed |
@@ -150,12 +150,15 @@ every run so it stays visible.
    waiting on code: the remaining open rows are decisions (a second detector, a Q
    envelope, a foleys panel, a melatonin surface - each with its trigger stated in its
    row) or content (Assimp, blocked on a licence-clean mesh).
-3. **~~NAM Core + Eigen~~**, done behind the existing `NeuralStage` seam: LSTM still
-   goes through RTNeural and everything else through NAM Core, behind `J37_NAMCORE`
-   (now ON by default). `tests/neural` builds both shapes and compares both engines
-   with the reference player on `tests/neural/fixtures/` - the LSTM through the shipping
-   stage (1.19e-7), the converter against NAM Core's own LSTM (5.96e-8), and WaveNet
-   through the stage (2.79e-8) - and `tests/neural/run_bench.sh` prints the process cost
-   the default waited for (14.5 % of one core per mono channel for a 16-channel WaveNet).
-   See WP3 in
+3. **~~NAM Core + Eigen~~**, done behind the existing `NeuralStage` seam: every
+   `.nam` architecture, LSTM included, goes through NAM Core behind `J37_NAMCORE`
+   (now ON by default); RTNeural loads only its own JSON format. The LSTM
+   converter that preceded NAM Core is deleted - it had already agreed with
+   NAM Core's own LSTM to 5.96e-8, which is what made the deletion safe.
+   `tests/neural` builds every shape and compares the stage with the reference
+   player on `tests/neural/fixtures/` - the LSTM through the shipping stage
+   (8.94e-8 through NAM Core; 1.19e-7 through the retired converter), and WaveNet
+   through the stage (2.79e-8) - and `tests/neural/run_bench.sh` prints the
+   process cost the default waited for (14.5 % of one core per mono channel for
+   a 16-channel WaveNet, 2.8 % for a 20-cell LSTM). See WP3 in
    [library-integration-plan.md](library-integration-plan.md).

@@ -27,20 +27,19 @@
 #                 for, which is the only thing on this machine that exercises the
 #                 lines inside `#if J37_HAS_RTNEURAL` with no library fetched;
 #   fixture_test  loads the .nam FIXTURES in tests/neural/fixtures/ against the
-#                 REAL vendored RTNeural AND the REAL vendored NAM Core, drives
-#                 both engines, and compares them with the reference player's own
-#                 output - the WP3 gate;
+#                 REAL vendored NAM Core (and RTNeural, for its own JSON path),
+#                 drives the stage, and compares it with the reference player's
+#                 own output - the WP3 gate;
 #   fixture_test_no_namcore
-#                 the same file compiled WITHOUT NAM Core, which is the shipping
-#                 default (`J37_NAMCORE` is OFF). It asserts that WaveNet is
-#                 refused and that the LSTM path is untouched, which is the other
-#                 half of "a build without the library compiles the same stage it
-#                 always did";
+#                 the same file compiled WITHOUT NAM Core. It asserts that every
+#                 .nam architecture is refused - no .nam engine exists in that
+#                 build - which is the other half of "a build without the library
+#                 compiles the same stage it always did";
 #   nam_only_test
-#                 NAM Core WITHOUT RTNeural, which is the third shape of
-#                 NeuralStage's dispatch: there is no converter, so the LSTM has to
-#                 go to NAM Core too or the one architecture this stage has always
-#                 supported would stop loading the day RTNeural was pruned.
+#                 NAM Core WITHOUT RTNeural, the third shape of the stage's
+#                 dispatch: .nam loading has to work with J37_HAS_RTNEURAL 0, or
+#                 the one architecture this stage has always supported would stop
+#                 loading the day RTNeural was pruned.
 #
 # J37_SANITIZE=address,undefined rides along with the debug build in the workflow,
 # the same way the other harnesses do.

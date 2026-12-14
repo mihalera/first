@@ -98,6 +98,9 @@ std::unique_ptr<Model<T>> parseJson (const nlohmann::json&, bool)
 #elif ! J37_HAS_RTNEURAL
  #error "stage_test.cpp is the build WITH a model: J37_HAS_RTNEURAL must be 1"
 #endif
+#if defined (J37_HAS_NAMCORE) && J37_HAS_NAMCORE
+ #error "stage_test.cpp is the RTNeural-only shape: run.sh must not pass J37_NAMCORE, or .nam loading goes to NAM Core and this stand-in is never called"
+#endif
 
 #include "extracted_dsp.inc"
 
@@ -119,42 +122,26 @@ void check (bool condition, const std::string& what)
     }
 }
 
-/** A minimal LSTM .nam document - one layer, one input, one hidden unit - sized
-    exactly as the converter's own arithmetic expects, so the file takes the
-    shipping path (`architecture`, `config`, the flat `weights`) rather than a
-    shortcut. What is IN the weights does not matter: the stand-in model answers
-    its input. */
-nlohmann::json minimalNamFile()
+/** The stand-in model behind NeuralStage::RtNeuralModel: RTNeural's own
+    `Model<float>`, as the stage wraps it. Made directly here (rather than
+    through a loader) because what is under test is the plumbing around a
+    model - the rate bridge, the handoff, the pass-through - which behaves
+    identically whichever engine built it, and `loadFromJson` cannot be used
+    because the harness's juce::String stand-in is deliberately not a string
+    and cannot carry a document. */
+std::unique_ptr<NeuralStage::InferenceModel> standInModel()
 {
-    const auto numLayers = 1;
-    const auto inputSize = 1;
-    const auto hiddenSize = 1;
-
-    const auto biasElements = 4 * hiddenSize;
-    auto kernel = [&] (int inputRows) { return 4 * hiddenSize * (inputRows + hiddenSize); };
-    const auto expected = hiddenSize + 1 + kernel (inputSize) + biasElements + 2 * hiddenSize;
-
-    nlohmann::json weights = nlohmann::json::array();
-    for (int i = 0; i < expected; ++i)
-        weights.push_back (0.01 * i);
-
-    (void) numLayers;
-
-    return { { "architecture", "LSTM" },
-             { "config", { { "num_layers", numLayers },
-                           { "input_size", inputSize },
-                           { "hidden_size", hiddenSize } } },
-             { "weights", weights } };
+    auto parsed = RTNeural::json_parser::parseJson<float> ({}, false);
+    return std::make_unique<NeuralStage::RtNeuralModel> (std::move (parsed));
 }
 
-/** Installs the stand-in model and hands the stage the two rates. `buildFromNam`
-    rather than `loadFromJson`, because the harness's juce::String stand-in is
-    deliberately not a string (see tests/dsp/shim.h) and reports itself empty. */
+/** Installs the stand-in model and hands the stage the two rates, through the
+    same `publish` both loaders end in. */
 void install (NeuralStage& stage, double modelRate, double engineRate)
 {
     RTNeural::loggedInputs().clear();
     stage.setSampleRates (modelRate, engineRate);
-    check (stage.buildFromNam (minimalNamFile()), "the stage installs a model");
+    stage.publish (standInModel());
     stage.adoptPendingModel();
     check (stage.isActive(), "audio-thread adoption installs and activates the model");
 }
@@ -331,7 +318,7 @@ void testConcurrentModelHandoffs()
     for (int iteration = 0; iteration < 1000; ++iteration)
     {
         stage.setSampleRates (kModelRate, kEngineRate);
-        check (stage.buildFromNam (minimalNamFile()), "concurrent handoff model builds");
+        stage.publish (standInModel());
         if ((iteration % 2) == 0)
             stage.clear();
         stage.reclaimRetiredModel();

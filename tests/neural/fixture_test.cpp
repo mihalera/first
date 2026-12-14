@@ -501,7 +501,7 @@ int main (int argc, char** argv)
            "lstm_small.nam's weights array matches the config's layout ("
                + std::to_string (lstmCount) + " values)");
 
-    std::vector<float> converterOutput;
+    std::vector<float> stageOutput;
 
     if (! lstmConsistent)
     {
@@ -513,8 +513,20 @@ int main (int argc, char** argv)
     {
         NeuralStage stage;
         const auto built = stage.buildFromNam (lstmFile);
+#if J37_HAS_NAMCORE
         check (built, "the shipping stage BUILDS lstm_small.nam");
+#else
+        // A build without NAM Core has no engine for .nam files at all: the
+        // refusal is the correct behaviour, reported as such - the same shape
+        // the WaveNet check below takes in this build.
+        std::printf ("  ..    LSTM is %s in this build - J37_NAMCORE is off, so no\n"
+                     "        .nam engine exists; configure -DJ37_NAMCORE=ON to load it\n",
+                     built ? "ACCEPTED" : "refused");
+        check (! built && ! stage.isActive(),
+               "LSTM is refused without NAM Core, and the stage stays inactive");
+#endif
 
+#if J37_HAS_NAMCORE
         //  The window between the publish and the handover is the PANEL's window,
         //  and it is the one the readout has to answer for: a host with the
         //  transport stopped may not run a block for a while, so a picker that
@@ -529,15 +541,16 @@ int main (int argc, char** argv)
         check (stage.hasModel(), "the installed model survives the handover");
         check (stage.isActive(), "the shipping stage reports the LSTM model as active");
         stage.setSampleRates (fixtureSampleRate, fixtureSampleRate);
+#endif
 
         if (built)
         {
-            converterOutput.reserve (totalFrames);
+            stageOutput.reserve (totalFrames);
 
             for (int frame = 0; frame < totalFrames; ++frame)
-                converterOutput.push_back (stage.process (inputSample (frame), 1.0f));
+                stageOutput.push_back (stage.process (inputSample (frame), 1.0f));
 
-            const auto worst = worstDifference (converterOutput, lstmOracle, windowLength);
+            const auto worst = worstDifference (stageOutput, lstmOracle, windowLength);
             std::printf ("  ..    LSTM: worst difference from the reference player %.3e\n", worst);
             check (worst < tolerance, "LSTM output matches the reference player at frames [32, 48)");
 
@@ -551,32 +564,36 @@ int main (int argc, char** argv)
 
 #if J37_HAS_NAMCORE
     // -------------------------------------------------------------------------
-    //  The LSTM differential: the shipping converter against NAM Core's own LSTM,
-    //  same fixture, same input, sample for sample.
+    //  The LSTM differential: NAM Core's own LSTM behind the shipping stage
+    //  against NAM Core rendered directly, same fixture, same input, sample
+    //  for sample. (The retired RTNeural converter used to be the second
+    //  engine here; the stage check above already compares the same output
+    //  with the reference player's oracle, so the differential now proves
+    //  the stage adds nothing of its own to NAM Core's rendering.)
     // -------------------------------------------------------------------------
-    if (lstmConsistent && ! converterOutput.empty())
+    if (lstmConsistent && ! stageOutput.empty())
     {
-        std::printf ("LSTM: the RTNeural converter against NAM Core's own LSTM\n");
+        std::printf ("LSTM: the shipping stage against NAM Core rendered directly\n");
 
         const auto referenceOutput = renderThroughNamCore (lstmFile);
 
-        if (referenceOutput.size() == converterOutput.size())
+        if (referenceOutput.size() == stageOutput.size())
         {
-            const auto worst = worstDifference (converterOutput, referenceOutput);
-            std::printf ("  ..    LSTM: worst difference between the two engines %.3e\n", worst);
+            const auto worst = worstDifference (stageOutput, referenceOutput);
+            std::printf ("  ..    LSTM: worst difference between the stage and NAM Core %.3e\n", worst);
             check (worst < tolerance,
-                   "the RTNeural converter and NAM Core render the same LSTM samples");
+                   "the shipping stage and NAM Core render the same LSTM samples");
         }
         else
         {
             check (false, "NAM Core rendered the same number of frames as the stage ("
                               + std::to_string (referenceOutput.size()) + " of "
-                              + std::to_string (converterOutput.size()) + ")");
+                              + std::to_string (stageOutput.size()) + ")");
         }
     }
     else
     {
-        check (false, "the LSTM differential runs (skipped: the converter produced no output)");
+        check (false, "the LSTM differential runs (skipped: the stage produced no output)");
     }
 #endif
 
@@ -673,8 +690,8 @@ int main (int argc, char** argv)
         // reported as such rather than as a failure.
         NeuralStage stage;
         const auto built = buildAndAdopt (stage, wavenetFile);
-        std::printf ("  ..    WaveNet is %s in this build - J37_NAMCORE is off, so only the\n"
-                     "        LSTM converter exists; configure -DJ37_NAMCORE=ON to load it\n",
+        std::printf ("  ..    WaveNet is %s in this build - J37_NAMCORE is off, so no\n"
+                     "        .nam engine exists; configure -DJ37_NAMCORE=ON to load it\n",
                      built ? "ACCEPTED" : "refused");
         check (! built && ! stage.isActive(),
                "WaveNet is refused without NAM Core, and the stage stays inactive");
