@@ -26,10 +26,9 @@
 //    2. every test names a registered parameter, and the rows sit in the table's
 //       own order - row i is parameter i.
 //
-//  This is the harness plugin-improvement-plan.md item 5 asked for ("a harness
-//  ... that drives the whole chain") pointed at item 7's question ("nothing in
-//  the suite compares a rendered buffer to a reference"): it drives processBlock
-//  the way a host does and reads the answer back out of the samples.
+//  This harness drives the whole chain the way a host does and reads the
+//  answer back out of the samples: every registered parameter has an audible
+//  test, and the rows sit in the table's own order.
 // =============================================================================
 #include "PluginProcessor.h"
 

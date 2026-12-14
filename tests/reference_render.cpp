@@ -8,9 +8,9 @@
 //    ./build-tests/bin/j37_reference_render            # current tree
 //    ./build-tests/bin/j37_reference_render --check    # against the pins below
 //
-//  This is plugin-improvement-plan.md item 7 ("Lock the tone"): nothing in the
-//  suite compared a rendered buffer to a reference, so a refactor that moved
-//  the sound by 0.2 dB passed every local property check. Three scenarios
+//  Nothing else in the suite compared a rendered buffer to a reference, so a
+//  refactor that moved the sound by 0.2 dB passed every local property check.
+//  Three scenarios
 //  through the real FirstAudioProcessor::processBlock at 48 kHz, 512-sample
 //  blocks, transport at PLAY:
 //

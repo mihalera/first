@@ -8,8 +8,7 @@ audio callback.
 The slot names, dimensions, and fallback contracts live in
 [`Source/GUI/PanelAssetSlots.h`](../Source/GUI/PanelAssetSlots.h). Licensing and
 provenance live in [`manifest.json`](manifest.json). Stable atlas keys and tile
-indices live in [`asset_catalog.json`](asset_catalog.json). The full integration
-plan is [`docs/asset-plan.md`](../docs/asset-plan.md).
+indices live in [`asset_catalog.json`](asset_catalog.json).
 
 ## Shipped slots
 

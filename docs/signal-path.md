@@ -196,8 +196,8 @@ machine produced.
 | the spectrum analyser, with and without its FFT | `tests/spectrum` |
 | session state round trip | `tests/state` |
 
-Every stage on the list [plugin-improvement-plan.md](plugin-improvement-plan.md) item 4
-named now has a harness section of its own: the anti-phase guard (`tests/phase`), the
+Every stage named in the review now has a harness section of its own: the
+anti-phase guard (`tests/phase`), the
 AUTO GAIN compensator (`tests/gain`), the safety limiter (`tests/limiter`) and the MIX
 crossfade (`tests/mix_crossfader`). What is still described here and measured nowhere is
 the sequencing of the loop itself - item 5 drives `processBlock` with the buffer shapes a

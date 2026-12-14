@@ -141,7 +141,7 @@ j37_add_harness_target(j37_oversampler_null oversampler_null.cpp)
 #  See docs/oversampler-alias.md.
 j37_add_harness_target(j37_oversampler_alias oversampler_alias.cpp)
 
-#  The reference render (plugin-improvement-plan.md item 7): the whole chain at
+#  The reference render: the whole chain at
 #  three fixed parameter sets, printed as FNV-1a checksums over the float bits.
 #  It gates the pins in --check mode, so a refactor that moves the sound fails
 #  here rather than in a listener's ear. A deliberate voicing change moves the

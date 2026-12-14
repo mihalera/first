@@ -795,7 +795,7 @@ public:
         block by the audio thread). Lets the panel say WHY the output is
         quieter or louder than the input when AUTO GAIN is restoring level:
         a positive number means the compensator is boosting, a negative one
-        means it is cutting. plugin-improvement-plan.md item 12. */
+        means it is cutting. */
     float getAutoGainDb() const noexcept
     {
         return autoGainDbPublished.load (std::memory_order_relaxed);

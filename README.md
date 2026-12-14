@@ -25,7 +25,6 @@
 | follow one sample through the plugin | [docs/signal-path.md](docs/signal-path.md) - every stage, in order, with its rate domain and its controls |
 | see what a proposed roadmap would actually cost | [docs/requested-roadmap-status.md](docs/requested-roadmap-status.md) - each item vs. what the tree already does |
 | know what the code is actually like | [docs/plugin-analysis.md](docs/plugin-analysis.md) - the review, with the numbers |
-| know what to do next | [docs/plugin-improvement-plan.md](docs/plugin-improvement-plan.md) |
 | add or adopt a library | [docs/library-candidates.md](docs/library-candidates.md) - every library in the build, the ones fetched but unused, and outside candidates with an adopt/reject verdict; [docs/library-integration-plan.md](docs/library-integration-plan.md) - the gate a dependency passes and the order to do the work in |
 | know whose code this is | [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) |
 
@@ -2011,9 +2010,8 @@ review is complete; this README is not legal advice.
 
 [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) lists every component, its pin and
 its licence; [`docs/plugin-analysis.md` §5](docs/plugin-analysis.md#5-the-link-line-is-larger-than-the-code)
-shows which of them the code actually includes, and
-[`docs/plugin-improvement-plan.md`](docs/plugin-improvement-plan.md#priority-1--what-a-distributed-binary-owes)
-tracks the work needed before distribution.
+shows which of them the code actually includes. The work needed before
+distribution is tracked in [`docs/release-checklist.md`](docs/release-checklist.md).
 
 ## Contributing
 

@@ -107,9 +107,9 @@ EXEMPT = {
 #  reason and an owner.
 #
 #  Empty, and deliberately: its last entry was J37_HAS_CHOWDSP_DSP, whose owner
-#  was the licence decision in docs/plugin-improvement-plan.md item 1.1. That
-#  decision was taken the cheap way - the GPLv3 module came off the link line and
-#  the probe out of OptionalLibraries.h - so the allowance is gone with them.
+#  was the licence decision to ship without the GPLv3 module. That decision was
+#  taken the cheap way - the module came off the link line and the probe out of
+#  OptionalLibraries.h - so the allowance is gone with them.
 # -----------------------------------------------------------------------------
 DEFERRED_PROBES = {}
 

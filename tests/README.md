@@ -272,8 +272,7 @@ shipping header* tests the code the plugin compiles.
 
 ## What the suite does **not** cover
 
-Listed here rather than left to be discovered, because each one is a proposal in
-[docs/plugin-improvement-plan.md](../docs/plugin-improvement-plan.md):
+Listed here rather than left to be discovered:
 
 - **`processBlock`'s boundaries and state across lifecycle changes.** `j37_processor_boundary_tests` calls the real
   processor with zero-, one-, and prime-sized blocks, checks finite output and

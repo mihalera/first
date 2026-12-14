@@ -510,11 +510,11 @@ endif()
 #  Generated JuceHeader.h
 #
 #  No plugin source includes <JuceHeader.h> any more: each file names the exact
-#  JUCE module headers it uses (plugin-improvement-plan.md item 3, done). This call
+#  JUCE module headers it uses. This call
 #  stays because it still generates BinaryData.h, which PanelAssets.h and
 #  PluginEditor.cpp include directly, and it keeps the target's module list in one
 #  place. The generated header itself is therefore produced but unread by Source/;
-#  removing the call is a build cleanup of its own, not part of item 3.
+#  removing the call is a build cleanup of its own.
 # ------------------------------------------------------------------------------
 juce_generate_juce_header(first)
 

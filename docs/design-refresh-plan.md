@@ -662,8 +662,8 @@ caption, and a keyboard-only pass reaches every container and insert.
 
 - Windows Release build with zero warnings.
 - Run the matrix in section 11.
-- Update [architecture.md](architecture.md), [asset-plan.md](asset-plan.md),
-  `README.md` and [signal-path.md](signal-path.md) where the chain changed.
+- Update [architecture.md](architecture.md), `README.md` and
+  [signal-path.md](signal-path.md) where the chain changed.
 - Review [release-checklist.md](release-checklist.md).
 
 **Done when:** the matrix is green or every gap is written down.
