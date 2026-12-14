@@ -1,13 +1,15 @@
 // =============================================================================
 //  The oversampling seam: one interface, two filter chains.
 //
-//  The plugin has always resampled through `juce::dsp::Oversampling` with the
-//  polyphase IIR half-band design. This header keeps that as the default and puts
-//  Laurent de Soras's HIIR library behind the same five calls, so the two can be
+//  The plugin resamples through Laurent de Soras's HIIR library, behind the
+//  same five calls `juce::dsp::Oversampling` offers, so the two chains can be
 //  measured through exactly the same `processBlock` rather than compared from
-//  memory. `J37_OVERSAMPLER=HIIR` in CMake selects the second chain for a whole
-//  build; `j37::OversamplingBackend::hiir` selects it per object, which is what
-//  tests/processor_profile.cpp uses to time both in ONE binary.
+//  memory. HIIR is the default chain; the JUCE chain is still here behind
+//  `J37_OVERSAMPLER=JUCE` for a whole build, and `j37::OversamplingBackend::juce`
+//  per object - which is what tests/processor_profile.cpp uses to time both in
+//  ONE binary. A build whose checkout has no HIIR headers runs JUCE in either
+//  case (see chooseBackend below); the default flip and its reasons are in
+//  docs/oversampler-default-decision.md.
 //
 //  Why the seam exists at all: HIIR is the same filter family JUCE designs - a
 //  two-path polyphase allpass cascade - but its classes are the library's own

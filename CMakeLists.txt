@@ -591,23 +591,22 @@ endif()
 #  target that is linked only in one configuration would make
 #  tests/linkline/check_linkline.py's two questions disagree with each other.
 #
-#  J37_OVERSAMPLER decides which chain the BUILD uses. JUCE is the default
-#  because it is the one the plugin shipped with - the same polyphase IIR family,
-#  designed by HIIR's author - and the measurement behind switching is in
-#  docs/library-candidates.md §4 and docs/oversampler-default-decision.md.
-#  HIIR is selected here for a whole-build A/B:
+#  J37_OVERSAMPLER decides which chain the BUILD uses. HIIR is the default
+#  since the flip recorded in docs/oversampler-default-decision.md: it is 45 to
+#  65 % cheaper on the filters and the null test there accepts the (phase-only)
+#  difference from the JUCE chain. JUCE stays a valid value, and the seam falls
+#  back to it on a tree without the HIIR submodule - see Oversampler.h.
+#  The JUCE chain is selected here for a whole-build A/B:
 #
-#      cmake -B build-hiir -DJ37_OVERSAMPLER=HIIR -DJ37_BUILD_TESTS=ON
-#      cmake --build build-hiir --target j37_process_block_profile
+#      cmake -B build-juce -DJ37_OVERSAMPLER=JUCE -DJ37_BUILD_TESTS=ON
+#      cmake --build build-juce --target j37_process_block_profile
 #
 #  tests/processor_profile.cpp also times both chains inside ONE binary, so the
 #  per-filter comparison does not need a second build tree at all.
 #
-#  The default is a measurement, not a preference. docs/oversampler-default-decision.md
-#  records what the two chains cost and how they differ, and the ONE trigger
-#  that would flip this default: the filters' share of a block above 10 % on a
-#  shipping platform. Change the value below only when that trigger is met, and
-#  read that document first - the steps of a flip are listed there.
+#  docs/oversampler-default-decision.md records what the two chains cost, how
+#  they differ, and why the default is HIIR now. Change the value below only
+#  with a fresh measurement that says so, and read that document first.
 # ------------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/hiir/Upsampler2xSse.h")
     #  The include root is ThirdParty, not ThirdParty/hiir: every HIIR header
@@ -622,13 +621,13 @@ endif()
 #  "JUCE" would have become OFF and the HIIR branch would have looked selected
 #  while the switch said default. The guard below also repairs a cache entry left
 #  as a BOOL by that first version, which would otherwise keep winning.
-set(J37_OVERSAMPLER "JUCE" CACHE STRING
-    "Oversampling filter chain: JUCE (polyphase IIR, default) or HIIR (the library's SIMD classes)")
+set(J37_OVERSAMPLER "HIIR" CACHE STRING
+    "Oversampling filter chain: HIIR (SIMD polyphase IIR, default) or JUCE (polyphase IIR)")
 set_property(CACHE J37_OVERSAMPLER PROPERTY STRINGS JUCE HIIR)
 
 if(NOT J37_OVERSAMPLER STREQUAL "JUCE" AND NOT J37_OVERSAMPLER STREQUAL "HIIR")
-    set(J37_OVERSAMPLER "JUCE" CACHE STRING
-        "Oversampling filter chain: JUCE (polyphase IIR, default) or HIIR (the library's SIMD classes)" FORCE)
+    set(J37_OVERSAMPLER "HIIR" CACHE STRING
+        "Oversampling filter chain: HIIR (SIMD polyphase IIR, default) or JUCE (polyphase IIR)" FORCE)
 endif()
 
 if(J37_OVERSAMPLER STREQUAL "HIIR")

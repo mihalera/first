@@ -305,10 +305,11 @@
 //
 //  The alternative oversampling filter chain: the same two-path polyphase
 //  allpass design `juce::dsp::Oversampling` builds, in the library's own SIMD
-//  classes rather than JUCE's scalar loop. The plugin's default backend is still
-//  JUCE - `J37_OVERSAMPLER=HIIR` is the switch that selects this one - so the
-//  probe answers "is the header here and can this target run it", not "is it in
-//  use". tests/processor_profile.cpp reads it and measures both.
+//  classes rather than JUCE's scalar loop. It is the plugin's default backend
+//  (`J37_OVERSAMPLER=JUCE` selects the JUCE chain instead), so the probe answers
+//  "is the header here and can this target run it" - which is what decides
+//  whether the default can be honoured at all. tests/processor_profile.cpp reads
+//  it and measures both.
 //
 //  The class set is chosen by architecture because the library ships one per
 //  instruction set and none of them is portable to the others: SSE on x86,

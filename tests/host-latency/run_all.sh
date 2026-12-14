@@ -11,11 +11,12 @@ INST="/c/Program Files/Common Files/VST3/MiBoX.vst3"
 REAPER="/c/Program Files/REAPER (x64)/reaper.exe"
 RES="$(cygpath -w "$PWD/reaper.ini")"
 
-for BE in juce hiir; do
-    if [ "$BE" = "juce" ]; then
+for BE in hiir juce; do
+    if [ "$BE" = "hiir" ]; then
+        #  The default chain: a plain build-tests tree now carries HIIR.
         SRC=../../build-tests/first_artefacts/Release/VST3/MiBoX.vst3
     else
-        SRC=../../build-hiir/first_artefacts/Release/VST3/MiBoX.vst3
+        SRC=../../build-juce/first_artefacts/Release/VST3/MiBoX.vst3
     fi
     rm -rf "$INST"
     cp -r "$SRC" "$INST"
