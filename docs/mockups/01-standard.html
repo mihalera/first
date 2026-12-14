@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MiBoX - standard view</title>
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<div class="app standard">
+
+    <header class="topbar">
+        <div class="brand"><b>MiBoX</b><span>MACHINE</span></div>
+        <div class="preset"><b>BRITISH VALVE</b><span class="chev">&#9662;</span></div>
+        <div class="ab"><span class="on">A</span><span>B</span></div>
+        <div class="spacer"></div>
+        <div class="iconbtn">&#8630;</div>
+        <div class="iconbtn">&#8631;</div>
+        <div class="engine"><b>4&times;</b><span>OVS</span></div>
+        <div class="bypass">BYPASS</div>
+        <div class="iconbtn">SET</div>
+    </header>
+
+    <section class="chainbar">
+        <div class="clabel">CHAIN</div>
+        <div class="chip"><span class="n">01</span><span class="dot"></span><span class="cname">INPUT</span></div>
+        <div class="chip on"><span class="n">03</span><span class="dot"></span><span class="cname">TAPE</span></div>
+        <div class="chip"><span class="n">04</span><span class="dot"></span><span class="cname">SATURATION</span></div>
+        <div class="chip"><span class="n">05</span><span class="dot"></span><span class="cname">DELAY</span></div>
+        <div class="chip"><span class="n">06</span><span class="dot"></span><span class="cname">SPACE</span></div>
+        <div class="chip"><span class="n">07</span><span class="dot"></span><span class="cname">VINYL</span></div>
+        <div class="chip"><span class="n">08</span><span class="dot"></span><span class="cname">DYNAMICS</span></div>
+        <div class="chip"><span class="n">09</span><span class="dot"></span><span class="cname">RACK</span></div>
+        <div class="chip"><span class="n">10</span><span class="dot"></span><span class="cname">AUTOTUNE</span></div>
+        <div class="chip"><span class="n">11</span><span class="dot"></span><span class="cname">OUTPUT</span></div>
+        <div class="chip add">+ EQ</div>
+        <div class="chainfade">&#8250;</div>
+    </section>
+
+    <section class="ribbon">
+        <div class="rlabel">WORKING SET</div>
+
+        <div class="card">
+            <div class="ctop"><span class="cname">INPUT</span><span class="cstage">01</span></div>
+            <div class="cval">-6.2 <small>dB</small></div>
+            <div class="cmix">MIX 100</div>
+            <div class="cbar"><i style="width:44%"></i></div>
+        </div>
+
+        <div class="card on">
+            <div class="ctop"><span class="cname">TAPE</span><span class="cstage">03</span></div>
+            <div class="cval">TONE 62</div>
+            <div class="cmix">MIX 100</div>
+            <div class="cbar"><i style="width:62%"></i></div>
+        </div>
+
+        <div class="card">
+            <div class="ctop"><span class="cname">SATURATION</span><span class="cstage">04</span></div>
+            <div class="cval">DRIVE 45</div>
+            <div class="cmix">MIX 100</div>
+            <div class="cbar"><i style="width:45%"></i></div>
+        </div>
+
+        <div class="card">
+            <div class="ctop"><span class="cname">DELAY</span><span class="cstage">05</span></div>
+            <div class="cval">24 <small>%</small></div>
+            <div class="cmix">MIX 100</div>
+            <div class="cbar"><i style="width:24%"></i></div>
+        </div>
+
+        <div class="card">
+            <div class="ctop"><span class="cname">SPACE</span><span class="cstage">06</span></div>
+            <div class="cval">38 <small>%</small></div>
+            <div class="cmix">MIX 100</div>
+            <div class="cbar"><i style="width:38%"></i></div>
+        </div>
+
+        <div class="card">
+            <div class="ctop"><span class="cname">EQ 1</span><span class="cstage">+</span></div>
+            <div class="cval">+3.5 <small>dB</small></div>
+            <div class="cmix">MIX 100</div>
+            <div class="cbar"><i style="width:57%"></i></div>
+        </div>
+
+        <div class="minimap">
+            <i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i>
+            <div class="view"></div>
+        </div>
+    </section>
+
+    <main class="stage">
+        <section class="module">
+            <div class="mhead">
+                <div class="stagebox">03</div>
+                <div class="mtitle">
+                    <h1>TAPE</h1>
+                    <p>STAGE 03 &middot; TONE</p>
+                </div>
+                <div class="subchips">
+                    <div class="pill on">CORE</div>
+                    <div class="pill">AMP</div>
+                    <div class="pill">MODELS</div>
+                </div>
+                <div class="pill mix">MIX 100</div>
+                <div class="btn">RESET</div>
+            </div>
+
+            <div class="mbody">
+                <div class="reelpanel">
+                    <div class="rptop"><span>TAPE ENGINE</span><span>15 IPS</span></div>
+                    <div class="reel">
+                        <div class="tapepath"></div>
+                        <div class="hub l"></div>
+                        <div class="hub r"></div>
+                    </div>
+                    <div class="rpbot"><span>1/4 INCH</span><span>CALIBRATED</span></div>
+                    <div class="grain"></div>
+                </div>
+
+                <div class="gaugewrap">
+                    <div class="gw big">
+                        <div class="gauge big" data-p="0.62">
+                            <svg viewBox="0 0 100 100">
+                                <circle class="track" cx="50" cy="50" r="42"></circle>
+                                <circle class="val" cx="50" cy="50" r="42"></circle>
+                            </svg>
+                            <div class="gvalue">62</div>
+                            <div class="needle" style="transform: translate(-50%, -100%) rotate(32deg)"></div>
+                            <div class="gaugecap"></div>
+                        </div>
+                        <div class="glabel">TONE</div>
+                    </div>
+
+                    <div class="gw">
+                        <div class="gauge" data-p="0.33">
+                            <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"></circle><circle class="val" cx="50" cy="50" r="42"></circle></svg>
+                            <div class="gvalue">33</div>
+                        </div>
+                        <div class="glabel">SPEED</div>
+                    </div>
+
+                    <div class="gw">
+                        <div class="gauge" data-p="0.18">
+                            <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"></circle><circle class="val" cx="50" cy="50" r="42"></circle></svg>
+                            <div class="gvalue">18</div>
+                        </div>
+                        <div class="glabel">WOW</div>
+                    </div>
+
+                    <div class="gw">
+                        <div class="gauge" data-p="0.12">
+                            <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"></circle><circle class="val" cx="50" cy="50" r="42"></circle></svg>
+                            <div class="gvalue">12</div>
+                        </div>
+                        <div class="glabel">FLUTTER</div>
+                    </div>
+
+                    <div class="gw">
+                        <div class="gauge" data-p="0.74">
+                            <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"></circle><circle class="val" cx="50" cy="50" r="42"></circle></svg>
+                            <div class="gvalue">74</div>
+                        </div>
+                        <div class="glabel">TAPE MIX</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mfoot">
+                <span>BIAS <b>0.0</b></span>
+                <span>HEADROOM <b>-0.2 dB</b></span>
+                <span>NOISE <b>-84 dB</b></span>
+                <span class="auto">AUTO GAIN</span>
+            </div>
+        </section>
+
+        <aside class="io">
+            <div class="iohead"><b>I/O</b><span>LEVELS</span></div>
+            <div class="iostats"><span>IN <b>-6.2</b></span><span>PEAK <b>-1.8</b></span></div>
+
+            <div class="iomet">
+                <div class="ticks"><span>0</span><span>-6</span><span>-12</span><span>-24</span><span>-48</span></div>
+                <div class="metercol">
+                    <div class="meter clip"><div class="fill" style="height:64%"></div><div class="peak" style="bottom:68%"></div><div class="top"></div></div>
+                    <div class="mlabel">L</div>
+                </div>
+                <div class="metercol">
+                    <div class="meter clip"><div class="fill" style="height:59%"></div><div class="peak" style="bottom:63%"></div><div class="top"></div></div>
+                    <div class="mlabel">R</div>
+                </div>
+            </div>
+
+            <div class="gr"><span>GR</span><div class="bar"><i></i></div><span>-2.4</span></div>
+
+            <div class="iobottom"><span>OUT <b>-3.4 dB</b></span><span>LAT <b>0.0 ms</b></span></div>
+        </aside>
+    </main>
+
+    <footer class="master">
+        <div class="mdial"><div class="ring" style="--v:50"></div><div class="lab"><span>INPUT</span><b>-6.2</b></div></div>
+        <div class="mdial"><div class="ring" style="--v:100"></div><div class="lab"><span>MIX</span><b>100</b></div></div>
+        <div class="mdial"><div class="ring" style="--v:72"></div><div class="lab"><span>OUTPUT</span><b>-3.4</b></div></div>
+        <div class="mdial"><div class="ring" style="--v:38"></div><div class="lab"><span>WIDTH</span><b>38</b></div></div>
+
+        <div class="sep"></div>
+
+        <div class="transport">
+            <div class="tbtn play">&#9654;</div>
+            <div class="tbtn">&#9632;</div>
+        </div>
+        <div class="deck">DECK</div>
+
+        <div class="outmeter">
+            <div class="bar"><i></i></div>
+            <div class="ocap"><span>OUT</span><span>-3.4 dB</span></div>
+        </div>
+
+        <div class="cpu">CPU 12% &nbsp; 3.4 ms &nbsp; 4&times;</div>
+    </footer>
+
+</div>
+
+<script>
+document.querySelectorAll('.gauge').forEach(function (g) {
+    var p = parseFloat(g.dataset.p || '0.5');
+    var arc = 197.9;
+    var val = g.querySelector('.val');
+    if (val) val.style.strokeDasharray = (p * arc).toFixed(1) + ' 263.9';
+});
+</script>
+</body>
+</html>
