@@ -5,6 +5,7 @@
  // and JUCE's own Apple-only header, go before our .h.
  #import <Metal/Metal.h>
  #import <QuartzCore/CAMetalLayer.h>
+ #import <AppKit/AppKit.h>
  #import <simd/simd.h>
  #include "NativeRenderer_Metal.h"
 
@@ -60,7 +61,7 @@ simd_float4 colour3(const std::array<float, 3>& c)
     return {c[0], c[1], c[2], 1.0f};
 }
 
-class MetalRenderer final : public NativeRenderer
+class MetalRenderer final : public j37::render::NativeRenderer
 {
     struct GpuMesh
     {
