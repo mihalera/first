@@ -230,16 +230,18 @@ namespace j37panel
                     "pair stands and RVB LOW where the room stops hearing the "
                     "sub-bass.",
                      6, 1, { 33, 34, 66, 67, 68, 72 } },
-        //  transient_attack (54), transient_sustain (55), transient_mix (56).
+        //  transient_attack (61), transient_sustain (62), transient_mix (63),
+        //  transient_attack_time (100), transient_release_time (101).
         //  The stage that acts on the finished signal's envelope rather than on
         //  the waveform - it changes how the sound MOVES without adding a
-        //  harmonic.
+        //  harmonic. ATK TIME/REL TIME set the detector windows in ms.
         { "DYN", "The stage that shapes the FINISHED signal's envelope. ATK "
                  "sharpens (positive) or softens (negative) the attack of each "
                  "event; SUS lengthens (positive) or shortens (negative) what "
                  "follows the attack, its body and ring; TR MIX is how much of "
-                 "the shaped signal reaches the output.",
-                     3, 1, { 61, 62, 63 } },
+                 "the shaped signal reaches the output. ATK TIME and REL TIME "
+                 "set the detector's own windows in milliseconds.",
+                     5, 1, { 61, 62, 63, 100, 101 } },
         //  out_low, out_mid, out_high and their three corners.
         { "OUT EQ", "The output equaliser, after the machine and before the output "
                     "trim. Nothing downstream responds to what it does, so it "

@@ -1658,6 +1658,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .presence = presenceParam,                 .cabinet = cabinetParam,
         .ampBias = ampBiasParam,                   .transientAttack = transientAttackParam,
         .transientSustain = transientSustainParam, .transientMix = transientMixParam,
+        .transientAttackTime = transientAttackTimeParam,
+        .transientReleaseTime = transientReleaseTimeParam,
         .neuralMix = neuralMixParam,               .irMix = irMixParam,
         .preamp = preampParam,                     .distortion = distortionParam,
         .flux = fluxParam,                         .wear = wearParam,
@@ -1698,15 +1700,21 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     transientAttackSmoothed.setTargetValue (targets.transientAttack);
     transientSustainSmoothed.setTargetValue (targets.transientSustain);
     transientMixSmoothed.setTargetValue (targets.transientMix);
+    transientAttackTimeSmoothed.setTargetValue (targets.transientAttackTime);
+    transientReleaseTimeSmoothed.setTargetValue (targets.transientReleaseTime);
     neuralMixSmoothed.setTargetValue (targets.neuralMix);
     irMixSmoothed.setTargetValue (targets.irMix);
 
-    // ~2 ms transient window against a ~120 ms programme reference: the ratio of
-    // the two is what the detector reads as an edge, so the gap between them is
-    // the effect's whole time constant. 30 ms on the applied gain keeps the ride
-    // a ride rather than a per-sample multiply of the envelope's own wobble.
-    transientFastCoefficient = onePoleCoefficient (2.0f, state.engineSampleRate);
-    transientSlowCoefficient = onePoleCoefficient (120.0f, state.engineSampleRate);
+    // The fast window against the slow reference: the ratio of the two is what
+    // the detector reads as an edge, so the gap between them is the effect's
+    // whole time constant. Both knobs are smoothed in milliseconds, so a sweep
+    // moves the poles continuously instead of stepping them. 30 ms on the
+    // applied gain keeps the ride a ride rather than a per-sample multiply of
+    // the envelope's own wobble.
+    transientFastCoefficient = onePoleCoefficient (transientAttackTimeSmoothed.getCurrentValue(),
+                                                   state.engineSampleRate);
+    transientSlowCoefficient = onePoleCoefficient (transientReleaseTimeSmoothed.getCurrentValue(),
+                                                   state.engineSampleRate);
     transientGainCoefficient = onePoleCoefficient (30.0f, state.engineSampleRate);
 
     // -----------------------------------------------------------------------

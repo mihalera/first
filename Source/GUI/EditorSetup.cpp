@@ -86,6 +86,16 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         slider.textFromValueFunction = [] (double value) { return juce::String(value, 1) + " dB"; };
         slider.valueFromTextFunction = [] (const juce::String& text)
         { return juce::jlimit(-12.0, 12.0, text.getDoubleValue()); };
+    } else if (id == "transient_attack_time") {
+        slider.setRange(0.1, 100.0, 0.1);
+        slider.setSkewFactorFromMidPoint(2.0);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "transient_release_time") {
+        slider.setRange(5.0, 500.0, 1.0);
+        slider.setSkewFactorFromMidPoint(120.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
     } else if (id == "transient_attack" || id == "transient_sustain") {
         slider.setRange(-1.0, 1.0, 0.001);
         slider.setNumDecimalPlacesToDisplay(0);

@@ -62,6 +62,6 @@ void main()
         vDetail = t * 40.0;
     }
 
-    vNormal = normalize((u.normalMatrix * vec4(aNormal, 0.0)).xyz);
+    vNormal = normalize(u.normalMatrix * aNormal);
     gl_Position = u.viewProjection * u.model * vec4(p, 1.0);
 }

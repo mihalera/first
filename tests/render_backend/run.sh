@@ -22,5 +22,7 @@ build_and_run opengl -DJ37_RENDER_BACKEND_OPENGL=1
 build_and_run sokol -DJ37_RENDER_BACKEND_SOKOL=1 -DJ37_NATIVE_SOKOL=1
 build_and_run d3d11 -DJ37_RENDER_BACKEND_D3D11=1 -DJ37_NATIVE_D3D11=1
 build_and_run d3d12 -DJ37_RENDER_BACKEND_D3D12=1 -DJ37_NATIVE_D3D12=1
+build_and_run vulkan -DJ37_RENDER_BACKEND_VULKAN=1 -DJ37_NATIVE_VULKAN=1
+build_and_run bgfx -DJ37_RENDER_BACKEND_BGFX=1 -DJ37_NATIVE_BGFX=1
 
-echo "backend choice tests passed (AUTO, OPENGL, SOKOL, D3D11, D3D12)"
+echo "backend choice tests passed (AUTO, OPENGL, SOKOL, D3D11, D3D12, VULKAN, BGFX)"

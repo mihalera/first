@@ -247,13 +247,17 @@ if(J37_RENDER_BACKEND STREQUAL "OPENGL")
 elseif(J37_RENDER_BACKEND STREQUAL "VULKAN")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_VULKAN=1)
     find_package(Vulkan QUIET)
-    # J37_NATIVE_VULKAN is deliberately NOT set here yet. It means "this adapter
-    # draws the complete SceneFrame", not "the SDK is installed": the Vulkan
-    # adapter still owns the clear/present half and its scene path is staged
-    # behind docs/backend-implementation-plan-vulkan-shaders.md. Setting it here
-    # made a Vulkan build select a native renderer whose drawScene was incomplete
-    # (and, at the time of this check, did not compile). The backend value remains
-    # selectable as PENDING and resolves to the CPU fallback.
+    # Complete scene backend: NativeRenderer_Vulkan.cpp draws the full
+    # SceneFrame (SPIR-V from cmake/VulkanShaderGen.cmake, render pass with
+    # depth, per-draw uniform blocks). J37_NATIVE_VULKAN means "the adapter
+    # draws", and VulkanShaderGen drops it again when no validator is found,
+    # so a machine without glslang keeps the CPU fallback instead of a
+    # renderer that cannot compile its shaders.
+    if(Vulkan_FOUND)
+        list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_VULKAN=1)
+    endif()
+    # VK_USE_PLATFORM_WIN32_KHR=1 is added below as a compile definition,
+    include(cmake/VulkanShaderGen.cmake)
 elseif(J37_RENDER_BACKEND STREQUAL "METAL")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_METAL=1)
     if(APPLE)
@@ -279,9 +283,16 @@ elseif(J37_RENDER_BACKEND STREQUAL "SOKOL")
     list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_SOKOL=1)
 elseif(J37_RENDER_BACKEND STREQUAL "BGFX")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_BGFX=1)
-    # Staged: bgfx's shaderc tool is off in this build, so it presents a cleared
-    # surface rather than the tape scene. It stays a selectable PENDING value and
-    # the CPU fallback draws the deck.
+    # Complete scene backend when shaderc is available: cmake/BgfxShaderGen.cmake
+    # builds bgfx's shaderc tool and compiles the tape-scene .sc shaders into the
+    # generated TapeSceneBgfxCompiled.h. J37_NATIVE_BGFX=1 means "the adapter
+    # draws"; it is appended below only when shaderc ran, exactly like the
+    # Vulkan branch above, so a machine without the tool stays PENDING/CPU.
+    set(J37_BGFX_NATIVE_CANDIDATE TRUE)
+    include(cmake/BgfxShaderGen.cmake)
+    if(J37_BGFX_SHADERS_AVAILABLE)
+        list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_BGFX=1)
+    endif()
 elseif(J37_RENDER_BACKEND STREQUAL "CPU")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_CPU=1)
 elseif(NOT J37_RENDER_BACKEND STREQUAL "AUTO")
@@ -298,7 +309,7 @@ elseif((J37_RENDER_BACKEND STREQUAL "D3D11" OR J37_RENDER_BACKEND STREQUAL "D3D1
 elseif(J37_RENDER_BACKEND STREQUAL "VULKAN")
     find_package(Vulkan QUIET)
     if(NOT Vulkan_FOUND)
-        message(WARNING "Vulkan SDK not found; CPU fallback will be used")
+        message(WARNING "J37_RENDER_BACKEND=VULKAN selected but the Vulkan SDK/loader was not found; CPU fallback will be used")
     endif()
 endif()
 
@@ -647,6 +658,14 @@ endif()
 if(TARGET Vulkan::Vulkan)
     target_link_libraries(first PRIVATE Vulkan::Vulkan)
 endif()
+if(J37_RENDER_BACKEND STREQUAL "VULKAN" AND TARGET J37_VULKAN_SHADERS)
+    target_include_directories(first PRIVATE "${CMAKE_BINARY_DIR}/generated/vulkan")
+    add_dependencies(first J37_VULKAN_SHADERS)
+endif()
+if(J37_RENDER_BACKEND STREQUAL "BGFX" AND TARGET J37_BGFX_SHADERS)
+    target_include_directories(first PRIVATE "${CMAKE_BINARY_DIR}/generated/bgfx")
+    add_dependencies(first J37_BGFX_SHADERS)
+endif()
 if(WIN32 AND (J37_RENDER_BACKEND STREQUAL "D3D11" OR J37_RENDER_BACKEND STREQUAL "D3D12"))
     target_link_libraries(first PRIVATE d3d11 d3dcompiler dxgi dxguid)
 endif()
@@ -660,8 +679,8 @@ endif()
 
 # WGPU and DAWN stay inside j37_setup_graphics_backend without being accepted by
 # J37_RENDER_BACKEND, because neither has an adapter here yet. What this target
-# compiles is OpenGL, Metal, SOKOL, D3D11 and D3D12 as complete scene backends;
-# Vulkan and BGFX are selectable PENDING values whose adapters present only a
+# compiles is OpenGL, Metal, SOKOL, D3D11, D3D12 and VULKAN as complete scene
+# backends; BGFX is a selectable PENDING value whose adapter presents only a
 # cleared surface. SOKOL is the desktop default and OPENGL the Android default;
 # RenderBackend.h routes the staged native values to the CPU fallback until their
 # drawScene path is complete.
@@ -1061,6 +1080,7 @@ endif()
 target_compile_definitions(first PUBLIC
     ${J37_RENDER_DEFINITIONS}
     ${J37_NATIVE_RENDER_DEFINITIONS}
+    $<$<AND:$<BOOL:${WIN32}>,$<STREQUAL:${J37_RENDER_BACKEND},VULKAN>>:VK_USE_PLATFORM_WIN32_KHR=1>
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_WEB_BROWSER=0

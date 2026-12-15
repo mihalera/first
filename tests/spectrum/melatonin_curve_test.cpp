@@ -132,6 +132,15 @@ double microsBetween (std::chrono::steady_clock::time_point a,
     return std::chrono::duration<double, std::micro> (b - a).count();
 }
 
+/** A blurred COPY of `src` (CachedBlur renders into its own cache and hands
+    back a reference; the copy keeps the pixels after the next render). */
+juce::Image softenedRef (melatonin::CachedBlur& blur, const juce::Image& src)
+{
+    const auto& blurred = blur.render (src);
+    juce::Image copy (blurred);
+    return copy;
+}
+
 } // namespace
 
 int main()
@@ -239,6 +248,110 @@ int main()
                      current.getWidth() * current.getHeight());
         check (differing > 0,
                "blur changes pixels (it softens a raster; it cannot reproduce the stroke)");
+    }
+
+// --- pixel difference between the shipped stroke and the blur candidate --
+    // Point 4's second half is visual: does the candidate LOOK the same?
+    // A blur softens every edge it touches, so no, and by a measurable
+    // amount: report the differing-pixel share and the worst/mean channel
+    // delta for a radius-1 and the radius-6 candidate, and (when
+    // J37_MEL_PNG_OUT names a directory) write current.png, blur6.png and an
+    // amplified difference image there so the answer can be looked at, not
+    // just claimed. The shipped stroke is a vector curve: its 1.4 px core
+    // line is one colour over a few pixels. The blurred copy spreads that
+    // line over roughly 2*radius pixels at reduced contrast, which is a
+    // different picture even at the mildest radius that does anything.
+    {
+        struct DiffStats { std::size_t differing = 0; int maxDelta = 0; double meanDelta = 0.0; };
+        const auto diffStats = [] (const juce::Image& a, const juce::Image& b)
+        {
+            DiffStats s;
+            const juce::Image::BitmapData da (a, juce::Image::BitmapData::readOnly);
+            const juce::Image::BitmapData db (b, juce::Image::BitmapData::readOnly);
+            double sum = 0.0;
+            const auto total = static_cast<std::size_t> (a.getWidth() * a.getHeight());
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                {
+                    const auto ca = da.getPixelColour (x, y);
+                    const auto cb = db.getPixelColour (x, y);
+                    const auto d = juce::jmax (juce::jmax (std::abs (ca.getRed() - cb.getRed()),
+                                                           std::abs (ca.getGreen() - cb.getGreen())),
+                                               std::abs (ca.getBlue() - cb.getBlue()));
+                    if (d > 0) ++s.differing;
+                    s.maxDelta = juce::jmax (s.maxDelta, d);
+                    sum += d;
+                }
+            s.meanDelta = total > 0 ? sum / static_cast<double> (total) : 0.0;
+            return s;
+        };
+
+        const auto report = [&] (const char* label, const juce::Image& candidate)
+        {
+            const auto s = diffStats (current, candidate);
+            const auto total = current.getWidth() * current.getHeight();
+            std::printf ("  %s vs current: %zu of %d pixels differ (%.1f%%), max channel delta %d, mean %.2f\n",
+                         label, s.differing, total,
+                         total > 0 ? 100.0 * static_cast<double> (s.differing) / total : 0.0,
+                         s.maxDelta, s.meanDelta);
+            return s;
+        };
+
+        {
+            melatonin::CachedBlur soft1 (1);
+            const auto s1 = report ("CachedBlur(r=1)", softenedRef (soft1, current));
+            check (s1.differing > 0, "even a radius-1 blur changes the picture");
+        }
+
+        juce::Image blurred6;
+        {
+            melatonin::CachedBlur soft6 (6);
+            blurred6 = softenedRef (soft6, current);
+            const auto s6 = report ("CachedBlur(r=6)", blurred6);
+            check (s6.maxDelta > 32,
+                   "the radius-6 candidate is far from the shipped stroke at its edges");
+        }
+
+        // Optional PNGs for looking at the answer. Off unless asked. JUCE's
+        // environment lookup keeps the read on JUCE's own cross-platform
+        // helper (a raw getenv is deprecated by the MSVC CRT).
+        const auto outPath = juce::SystemStats::getEnvironmentVariable ("J37_MEL_PNG_OUT", {});
+        if (outPath.isNotEmpty())
+        {
+            const juce::File outDir { outPath };
+            outDir.createDirectory();
+            const auto writePng = [&] (const juce::Image& img, const char* name)
+            {
+                juce::FileOutputStream stream (outDir.getChildFile (juce::String (name)));
+                if (stream.openedOk())
+                    juce::PNGImageFormat().writeImageToStream (img, stream);
+            };
+            writePng (current, "current_path.png");
+            writePng (blurred6, "blur6.png");
+
+            // Amplified difference: |current - blur| * 4, grey on black.
+            juce::Image diff (juce::Image::ARGB, current.getWidth(), current.getHeight(), true);
+            {
+                const juce::Image::BitmapData da (current, juce::Image::BitmapData::readOnly);
+                const juce::Image::BitmapData db (blurred6, juce::Image::BitmapData::readOnly);
+                const juce::Image::BitmapData dd (diff, juce::Image::BitmapData::writeOnly);
+                for (int y = 0; y < current.getHeight(); ++y)
+                    for (int x = 0; x < current.getWidth(); ++x)
+                    {
+                        const auto ca = da.getPixelColour (x, y);
+                        const auto cb = db.getPixelColour (x, y);
+                        const auto d = juce::jmin (255, 4 * juce::jmax (juce::jmax (std::abs (ca.getRed() - cb.getRed()),
+                                                                                  std::abs (ca.getGreen() - cb.getGreen())),
+                                                                      std::abs (ca.getBlue() - cb.getBlue())));
+                        dd.setPixelColour (x, y, juce::Colour (static_cast<juce::uint8> (d),
+                                                               static_cast<juce::uint8> (d),
+                                                               static_cast<juce::uint8> (d)));
+                    }
+            }
+            writePng (diff, "diff_x4.png");
+            std::printf ("  wrote current_path.png, blur6.png, diff_x4.png to %s\n",
+                         outPath.toRawUTF8());
+        }
     }
 
     // (b) on a changing curve the candidate is not cheaper than the path it

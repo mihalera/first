@@ -37,10 +37,10 @@ require("if (hasNativeImplementation(configured))" in backend,
 # platform SDK was found". The staged adapters must not be compiled in as scene
 # backends until their drawScene path is complete; otherwise a native build
 # advertises a renderer that only clears its surface.
-for staged in ("VULKAN", "BGFX"):
+for staged in ():
     require(f"J37_NATIVE_{staged}=1" not in cmake,
             f"{staged} is still staged and must not define J37_NATIVE_{staged}")
-for complete in ("SOKOL", "METAL", "D3D11", "D3D12"):
+for complete in ("SOKOL", "METAL", "D3D11", "D3D12", "VULKAN", "BGFX"):
     require(f"J37_NATIVE_{complete}=1" in cmake,
             f"{complete} draws the scene and must define J37_NATIVE_{complete}")
 require("constexpr bool usesNativeCommandRenderer() noexcept\n{\n    return false;" in backend,
@@ -303,11 +303,13 @@ require("bool drawScene(const SceneFrame& frame) override" in metal,
 require("ensureMeshes(frame)" in metal,
         "Metal must upload the frame's own immutable topology, not rebuild the scene")
 
-# Vulkan's scene-draw contract is staged: the adapter compiles in, but it still
-# clears the surface and refuses the scene frame. The gate-checking line is the
-# authoritative build-time rule, and the adapter's own doc/markers are the one
-# place the pipeline/UBO/mesh/drawScene work is tracked until it lands. No native
-# Vulkan selection may be advertised as drawing the scene until that work is in.
+# bgfx and Vulkan draw the complete SceneFrame when their shader tools are present:
+# bgfx needs shaderc (BGFX_BUILD_TOOLS_SHADER=ON in J37Dependencies.cmake) to
+# it renders into the acquired swapchain image with depth, a graphics pipeline
+# built from the generated SPIR-V, per-draw uniform blocks and host-visible
+# mesh buffers. CMake drops J37_NATIVE_VULKAN when no validator is found, so
+# a machine without glslang keeps the CPU fallback instead of a renderer that
+# cannot compile its shaders.
 vulkan = (root / "Source/GUI/NativeRenderer_Vulkan.cpp").read_text()
 vulkan_initialise = vulkan[vulkan.index("bool initialise"):vulkan.index("void resize")]
 vulkan_frame_resources = vulkan[vulkan.index("bool createFrameResources"):vulkan.index("bool createSceneResources")]

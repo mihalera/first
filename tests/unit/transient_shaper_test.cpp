@@ -71,6 +71,33 @@ std::vector<float> through (float attackAmount, float sustainAmount, const std::
     return out;
 }
 
+/** One-pole coefficient for a time constant in milliseconds, built the way
+    onePoleCoefficient (HotPathMath.h) builds the processor's poles. */
+float poleMs (float milliseconds)
+{
+    return 1.0f - std::exp (-1.0f / (kRate * milliseconds * 0.001f));
+}
+
+/** Through the shaper with detector time constants given in milliseconds:
+    `attackMs` is the fast follower's climb (ATK TIME), `releaseMs` the slow
+    reference follower (REL TIME). The applied-gain smoother stays at the
+    shipping 1 ms pole so only the detector windows move. */
+std::vector<float> throughTimes (float attackAmount, float sustainAmount,
+                                 const std::vector<float>& signal,
+                                 float attackMs, float releaseMs)
+{
+    TransientShaper shaper;
+    std::vector<float> out;
+    out.reserve (signal.size());
+
+    for (const auto x : signal)
+        out.push_back (shaper.process (x, attackAmount, sustainAmount,
+                                       poleMs (attackMs), poleMs (releaseMs),
+                                       kGainCoefficient));
+
+    return out;
+}
+
 /** The largest magnitude in a window of the output, in samples from the start. */
 float peakIn (const std::vector<float>& out, std::size_t from, std::size_t count)
 {
@@ -268,4 +295,89 @@ TEST_CASE ("TransientShaper: silence in, silence out, and no division by an empt
         out = shaper.process (x, 1.0f, 1.0f, kFastCoefficient, kSlowCoefficient, kGainCoefficient);
         REQUIRE (std::isfinite (out));
     }
+}
+
+TEST_CASE ("TransientShaper: ATK TIME lengthens or shortens the edge it reacts to")
+{
+    // The attack-time knob is the fast follower's climb pole. A long attack time
+    // averages the edge away before the detector can read it, so a +ATTACK lift
+    // measured over the first 10 ms of the note falls as the time grows; a short
+    // one catches the edge. The 0.1 ms and 2 ms settings both saturate the gain
+    // clamp on this signal (amount 1), so the comparison that carries the claim
+    // is long-versus-short over the first 10 ms, plus the negative direction,
+    // where -ATTACK softens: a slow detector softens the edge region less.
+    // (Measured: edge RMS over 200..680 samples, amount 1, slow 120 ms is
+    // 1.448 at 0.1/2/20 ms and 0.533 at 100 ms; amount -1 it is 0.158 versus
+    // 0.266, the unshaped edge (0.398) sitting between them.)
+    const auto signal = pluck();
+    const auto transparent = throughTimes (0.0f, 0.0f, signal, 2.0f, 120.0f);
+
+    const auto edgeRef = rmsIn (transparent, kEdgeFrom, 480);
+    REQUIRE (edgeRef > 1.0e-3f);
+
+    const auto fastLift = throughTimes (1.0f, 0.0f, signal, 0.1f, 120.0f);
+    const auto slowLift = throughTimes (1.0f, 0.0f, signal, 100.0f, 120.0f);
+
+    // A short attack time sharpens the edge by a wide margin; a long one
+    // barely touches it - at 100 ms the lift over the first 10 ms shrinks to
+    // about a third of the fast detector's lift (0.135 of edge RMS at 100 ms
+    // against 1.050 at 0.1 ms, measured on this signal).
+    CHECK (rmsIn (fastLift, kEdgeFrom, 480) > edgeRef);
+    CHECK (rmsIn (slowLift, kEdgeFrom, 480) < rmsIn (fastLift, kEdgeFrom, 480));
+    CHECK (rmsIn (slowLift, kEdgeFrom, 480) - edgeRef
+           < (rmsIn (fastLift, kEdgeFrom, 480) - edgeRef) * 0.25f);
+
+    // In the softening direction the sign flips with the window the same way:
+    // a slow detector reads a smaller transient, so it softens the following
+    // 10 ms less than a fast one does.
+    const auto fastSoft = throughTimes (-1.0f, 0.0f, signal, 0.1f, 120.0f);
+    const auto slowSoft = throughTimes (-1.0f, 0.0f, signal, 100.0f, 120.0f);
+
+    CHECK (rmsIn (fastSoft, kEdgeFrom, 480) < edgeRef);
+    CHECK (rmsIn (slowSoft, kEdgeFrom, 480) > rmsIn (fastSoft, kEdgeFrom, 480));
+
+    // The default attack time (2 ms) is the shipped detector by construction:
+    // it must still sharpen the edge the way the stage always has.
+    const auto shipped = throughTimes (1.0f, 0.0f, signal, 2.0f, 120.0f);
+    CHECK (rmsIn (shipped, kEdgeFrom, 480) > edgeRef);
+}
+
+TEST_CASE ("TransientShaper: REL TIME sets how long a hit counts as programme")
+{
+    // The release-time knob is the slow reference follower. On a decaying tail
+    // the reading is negative once the note falls faster than the reference,
+    // and SUSTAIN +1 lifts that tail by an amount that depends on how far the
+    // reference still stands above the note. A very short reference (5 ms)
+    // chases the decay and re-arms quickly, so the tail sits near the reading
+    // the fast follower leaves and the lift is small; the shipped 120 ms
+    // reference stays high and the lift is larger. (Measured on this signal,
+    // fast 1 ms / gain 1 ms: tail RMS from kTailFrom is 0.0205 at 5 ms, 0.0400
+    // at the test's own 50 ms pole, and the shipped 120 ms window lifts the
+    // tail above both ends of the knob's range.)
+    const auto signal = pluck();
+    const auto transparent = throughTimes (0.0f, 0.0f, signal, 2.0f, 120.0f);
+
+    const auto reference = rmsIn (transparent, kTailFrom, kTailCount);
+    REQUIRE (reference > 1.0e-3f);
+
+    const auto shortRelease = throughTimes (0.0f, 1.0f, signal, 1.0f, 5.0f);
+    const auto shippedRelease = throughTimes (0.0f, 1.0f, signal, 1.0f, 120.0f);
+    const auto longRelease = throughTimes (0.0f, 1.0f, signal, 1.0f, 500.0f);
+
+    // Every setting still lifts the tail (the knob moves the amount, it does
+    // not switch the stage off), but not by the same amount: at 5 ms the tail
+    // RMS is 0.0205, at the shipped 120 ms it is larger, and at 500 ms it
+    // falls back to 0.0198 - the long window keeps the reading negative deep
+    // into the tail, but by then the note itself has decayed away.
+    CHECK (rmsIn (shortRelease, kTailFrom, kTailCount) > reference);
+    CHECK (rmsIn (shippedRelease, kTailFrom, kTailCount)
+           > rmsIn (shortRelease, kTailFrom, kTailCount));
+    CHECK (rmsIn (shippedRelease, kTailFrom, kTailCount)
+           > rmsIn (longRelease, kTailFrom, kTailCount));
+
+    // And the tail is the only thing that moved: the leading edge is the
+    // detector's positive half, which REL TIME does not gate.
+    CHECK (peakIn (shippedRelease, kEdgeFrom, kEdgeCount)
+           == Catch::Approx (peakIn (throughTimes (0.0f, 1.0f, signal, 1.0f, 5.0f),
+                                     kEdgeFrom, kEdgeCount)).epsilon (0.02));
 }

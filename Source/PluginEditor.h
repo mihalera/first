@@ -64,7 +64,7 @@ using namespace juce;
 
 // The parameter sheet: every parameter in one scrollable list, laid out by
 // foleys_gui_magic from the processor's own tree. Built lazily on first open,
-// because 109 attachments are not something an editor that never shows the
+// because 111 attachments are not something an editor that never shows the
 // sheet should pay for. Its header decides the J37_HAS_PARAMETER_SHEET probe;
 // without the CPM dependency tree (the JUCE-only harness) the class is a stub
 // with `available == false` and the editor does not offer the button.

@@ -57,6 +57,12 @@ constexpr int nativeCheckCode = 6;
 #elif defined (J37_RENDER_BACKEND_D3D12) && defined (J37_NATIVE_D3D12)
 constexpr auto expectedNative = Backend::directX12;
 constexpr int nativeCheckCode = 7;
+#elif defined (J37_RENDER_BACKEND_VULKAN) && defined (J37_NATIVE_VULKAN)
+constexpr auto expectedNative = Backend::vulkan;
+constexpr int nativeCheckCode = 8;
+#elif defined (J37_RENDER_BACKEND_BGFX) && defined (J37_NATIVE_BGFX)
+constexpr auto expectedNative = Backend::bgfx;
+constexpr int nativeCheckCode = 9;
 #elif defined (J37_RENDER_BACKEND_OPENGL)
 constexpr auto expectedNative = Backend::openGL;
 constexpr int nativeCheckCode = 3;
@@ -73,6 +79,10 @@ int checkConfigured ()
     return checkNativeBackend (Backend::directX11, true) ? 0 : nativeCheckCode;
 #elif defined (J37_RENDER_BACKEND_D3D12) && defined (J37_NATIVE_D3D12)
     return checkNativeBackend (Backend::directX12, true) ? 0 : nativeCheckCode;
+#elif defined (J37_RENDER_BACKEND_VULKAN) && defined (J37_NATIVE_VULKAN)
+    return checkNativeBackend (Backend::vulkan, true) ? 0 : nativeCheckCode;
+#elif defined (J37_RENDER_BACKEND_BGFX) && defined (J37_NATIVE_BGFX)
+    return checkNativeBackend (Backend::bgfx, true) ? 0 : nativeCheckCode;
 #elif defined (J37_RENDER_BACKEND_OPENGL)
     return checkNativeBackend (Backend::openGL, false) ? 0 : nativeCheckCode;
 #else

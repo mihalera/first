@@ -353,6 +353,8 @@ constexpr Expect uniqueExpectations[] =
     { "transient_sustain", 'F', "Transient Sustain", 0.0f, -1.0f, 1.0f, 0.001f, 0.0f, "", 0,
       noOptions },
     { "transient_mix", 'F', "Transient Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "transient_attack_time", 'F', "Transient Attack Time", 2.0f, 0.1f, 100.0f, 0.1f, 2.0f, "ms", 0, noOptions },
+    { "transient_release_time", 'F', "Transient Release Time", 120.0f, 5.0f, 500.0f, 1.0f, 120.0f, "ms", 0, noOptions },
 
     // -- addModelMixControls ----------------------------------------------------
     { "neural_mix", 'F', "Neural Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
