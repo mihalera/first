@@ -142,6 +142,16 @@ public:
 
     void shutdown() noexcept override
     {
+        for (auto& mesh : cachedMeshes)
+        {
+            if (bgfx::isValid (mesh.vertexBuffer)) bgfx::destroy (mesh.vertexBuffer);
+            if (bgfx::isValid (mesh.indexBuffer)) bgfx::destroy (mesh.indexBuffer);
+        }
+        cachedMeshes.clear();
+        uploadedFrom = nullptr;
+        if (bgfx::isValid (programHandle)) bgfx::destroy (programHandle);
+        programHandle = bgfx::invalidHandle;
+
         if (initialised)
         {
             bgfx::shutdown();
@@ -161,32 +171,86 @@ public:
 
     bool drawScene (const SceneFrame& frame) override
     {
-        // The bgfx scene path records a real framed draw using bgfx's API:
-        // vertex/index buffers, shader programs, and draw calls.
-        auto& meshes = ensureMeshes(frame);
-        if (meshes.empty()) return false;
+        // bgfx needs shaderc-compiled binaries; this build turns shaderc off
+        // (cmake/J37Dependencies.cmake BGFX_BUILD_TOOLS_SHADER=OFF), so there
+        // is no program to bind. Refuse the frame (the caller keeps the JUCE
+        // paint path) instead of recording draws with an invalid program.
+        if (! bgfx::isValid (programHandle))
+            return false;
 
-        // Set the default view clear and rect (same as clear() does)
-        const auto packed = juce::uint32 (clearColour.getRed())
-                          | (juce::uint32 (clearColour.getGreen()) << 8)
-                          | (juce::uint32 (clearColour.getBlue()) << 16)
-                          | (juce::uint32 (clearColour.getAlpha()) << 24);
-        bgfx::setViewClear (0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, packed, 1.0f, 0);
-        bgfx::setViewRect (0, 0, 0, static_cast<std::uint16_t> (width),
-                           static_cast<std::uint16_t> (height));
+        auto& meshes = ensureMeshes (frame);
+        if (meshes.empty())
+            return false;
 
-        // Bind the default shader program (the scene shader program)
-        bgfx::setProgram (programHandle);
-
-        // Set vertex and index buffers per mesh
-        for (auto& mesh : meshes)
+        for (const auto& draw : frame.draws)
         {
+            if (draw.meshIndex >= meshes.size())
+                continue;
+            const auto& mesh = meshes[draw.meshIndex];
             bgfx::setVertexBuffer (0, mesh.vertexBuffer);
             bgfx::setIndexBuffer (mesh.indexBuffer);
             bgfx::draw (0, mesh.indexCount);
         }
 
         return true;
+    }
+
+    std::vector<Mesh>& ensureMeshes (const SceneFrame& frame)
+    {
+        if (uploadedFrom == frame.meshes.get() && ! cachedMeshes.empty())
+            return cachedMeshes;
+
+        for (auto& old : cachedMeshes)
+        {
+            bgfx::destroy (old.vertexBuffer);
+            bgfx::destroy (old.indexBuffer);
+        }
+        cachedMeshes.clear();
+        uploadedFrom = frame.meshes.get();
+
+        if (! frame.meshes)
+            return cachedMeshes;
+
+        bgfx::VertexLayout layout;
+        layout.begin()
+            .add (bgfx::Attrib::Position, 4, bgfx::AttribType::Float)
+            .add (bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+            .end();
+
+        cachedMeshes.reserve (frame.meshes->size());
+        for (const auto& geometry : *frame.meshes)
+        {
+            if (geometry.vertices.empty() || geometry.indices.empty())
+                continue;
+
+            Mesh mesh;
+            mesh.vertexBuffer = bgfx::createVertexBuffer (
+                bgfx::makeRef (geometry.vertices.data(),
+                               static_cast<std::uint32_t> (geometry.vertices.size() * sizeof (SceneVertex))),
+                layout);
+            mesh.indexBuffer = bgfx::createIndexBuffer (
+                bgfx::makeRef (geometry.indices.data(),
+                               static_cast<std::uint32_t> (geometry.indices.size() * sizeof (std::uint32_t))));
+            mesh.indexCount = static_cast<std::uint32_t> (geometry.indices.size());
+
+            if (! bgfx::isValid (mesh.vertexBuffer) || ! bgfx::isValid (mesh.indexBuffer))
+            {
+                bgfx::destroy (mesh.vertexBuffer);
+                bgfx::destroy (mesh.indexBuffer);
+                for (auto& done : cachedMeshes)
+                {
+                    bgfx::destroy (done.vertexBuffer);
+                    bgfx::destroy (done.indexBuffer);
+                }
+                cachedMeshes.clear();
+                uploadedFrom = nullptr;
+                return cachedMeshes;
+            }
+
+            cachedMeshes.push_back (mesh);
+        }
+
+        return cachedMeshes;
     }
 
     void clear (juce::Colour colour) override { clearColour = colour; }
@@ -251,6 +315,7 @@ private:
         std::uint32_t indexCount = 0;
     };
     std::vector<Mesh> cachedMeshes;
+    const std::vector<SceneMesh>* uploadedFrom = nullptr;
 } // namespace
 
 std::unique_ptr<NativeRenderer> createBgfxRenderer()

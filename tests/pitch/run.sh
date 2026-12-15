@@ -69,3 +69,31 @@ else
     echo "note: ThirdParty/signalsmith-stretch is not checked out - the vocoder shape of"
     echo "      the corrector was not compiled or measured by this run."
 fi
+
+# The Dywa comparison pass (point 1 of the five instructions): the same harness
+# built a third time with -DJ37_HAS_DYWA=1 and dywapitchtrack.c compiled as its
+# own C translation unit, so the YIN-vs-Dywa numbers testYinVsDywa() prints are
+# measured on the identical signals the shipping detector is pinned on above.
+# The library arrives through CPM (see j37_path dywapitchtrack in
+# tests/lib/harness.sh); when the CPM cache is absent - a fresh checkout that
+# has not configured yet - the pass is skipped with a note rather than failing
+# a harness whose baseline passes do not need it.
+DYWA=""
+if DYWA="$(j37_path dywapitchtrack 2>/dev/null)" && [ -f "${DYWA}/dywapitchtrack.c" ]; then
+    echo
+    echo "--- YIN (shipping) vs DywaPitchTrack comparison (J37_HAS_DYWA) ---"
+
+    "${CC}" -O2 -c "${DYWA}/dywapitchtrack.c" -o "${BUILD}/dywapitchtrack.o"
+
+    "${CXX}" "${J37_CXX_STD}" -O2 "${J37_WARNINGS[@]}" \
+        "${sanitize_flags[@]}" -DJ37_HAS_DYWA=1 \
+        -I "${HERE}" -I "${BUILD}" -I "${SOURCE}" -I "${DYWA}" \
+        "${HERE}/pitch_test.cpp" "${BUILD}/dywapitchtrack.o" -o "${BUILD}/pitch_test_dywa"
+
+    "${BUILD}/pitch_test_dywa"
+else
+    echo
+    echo "note: dywapitchtrack (CPM cache) is not present - the YIN-vs-Dywa"
+    echo "      comparison was not compiled or measured by this run. Configure once"
+    echo "      (cmake -S . -B build) to fetch it, then re-run this harness."
+fi

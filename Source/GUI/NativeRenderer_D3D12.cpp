@@ -5,6 +5,8 @@
 #if defined (J37_NATIVE_D3D12) && JUCE_WINDOWS
  #include <windows.h>
  #include <d3d12.h>
+ #include <d3dcompiler.h>
+ #include "TapeSceneDirectXShaders.h"
  #include <dxgi1_6.h>
  #include <wrl/client.h>
  #include <cstdint>
@@ -72,10 +74,11 @@ public:
             return false;
         }
 
-        if (! createRenderTargets())
+        if (! createRenderTargets() || ! createDepthStencil() || ! createConstantBuffer()
+            || ! ensurePipeline())
         {
             shutdown();
-            return fail ("DirectX 12: back buffer acquisition failed");
+            return fail ("DirectX 12: back buffer or scene pipeline creation failed");
         }
 
         frameIndex = 0;
@@ -231,7 +234,7 @@ public:
             return;
         }
 
-        if (! createRenderTargets())
+        if (! createRenderTargets() || ! createDepthStencil())
         {
             shutdown();
             failure = "DirectX 12: back buffer recreation failed";
@@ -264,6 +267,13 @@ public:
         for (auto& buffer : backBuffers)
             buffer.Reset();
 
+        gpuMeshes.clear();
+        uploadedFrom = nullptr;
+        pipelineState.Reset();
+        rootSignature.Reset();
+        constantBuffer.Reset();
+        depthStencil.Reset();
+        dsvHeap.Reset();
         rtvHeap.Reset();
         swapChain.Reset();
         commandLists.clear();
@@ -325,37 +335,59 @@ public:
 
     bool drawScene (const SceneFrame& frame) override
     {
-        // The D3D12 scene path records a real framed draw into the back buffer
-        // using the command list, root signature, pipeline state, per-frame
-        // constant buffer and per-mesh vertex/index buffers.
-        auto& meshes = ensureMeshes(frame);
-        if (meshes.empty()) return false;
+        if (activeSlot >= commandLists.size() || ! pipelineReady)
+            return false;
+        if (! ensureMeshesBool (frame))
+            return false;
 
         auto* list = commandLists[activeSlot].Get();
+        if (list == nullptr)
+            return false;
 
-        // Set root signature and pipeline state
+        auto rtv = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+        rtv.ptr += static_cast<SIZE_T> (activeBackBuffer) * descriptorIncrement();
+        D3D12_CPU_DESCRIPTOR_HANDLE dsv {};
+        if (depthStencilViewValid)
+            dsv = dsvHeap->GetCPUDescriptorHandleForHeapStart();
+        list->OMSetRenderTargets (1, &rtv, FALSE, depthStencilViewValid ? &dsv : nullptr);
+
         list->SetGraphicsRootSignature (rootSignature.Get());
         list->SetPipelineState (pipelineState.Get());
 
-        // Set per-frame constant buffer
-        list->SetGraphicsRootConstantBufferView (0, constantBuffer->GetGPUVirtualAddress());
-
-        // Set primitive topology (the input layout is part of the pipeline state in D3D12)
+        D3D12_VIEWPORT viewport {};
+        viewport.Width = static_cast<FLOAT> (width);
+        viewport.Height = static_cast<FLOAT> (height);
+        viewport.MinDepth = 0.0f;
+        viewport.MaxDepth = 1.0f;
+        list->RSSetViewports (1, &viewport);
+        D3D12_RECT scissor {};
+        scissor.right = width;
+        scissor.bottom = height;
+        list->RSSetScissorRects (1, &scissor);
         list->IASetPrimitiveTopology (D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-        // Set vertex and index buffers per mesh
-        for (auto& mesh : meshes)
+        void* mapped = nullptr;
+        if (FAILED (constantBuffer->Map (0, nullptr, &mapped)))
+            return false;
+
+        bool drewAny = false;
+        for (const auto& draw : frame.draws)
         {
-            UINT stride = mesh.vertexStride;
-            UINT offset = 0;
-            list->IASetVertexBuffers (mesh.startSlot, 1, &mesh.vertexBufferView);
+            if (draw.meshIndex >= gpuMeshes.size())
+                continue;
+
+            const auto uniforms = packBlock (frame, draw);
+            std::memcpy (mapped, &uniforms, sizeof (uniforms));
+            list->SetGraphicsRootConstantBufferView (0, constantBuffer->GetGPUVirtualAddress());
+
+            const auto& mesh = gpuMeshes[draw.meshIndex];
+            list->IASetVertexBuffers (0, 1, &mesh.vertexBufferView);
             list->IASetIndexBuffer (&mesh.indexBufferView);
-
-            // Draw indexed
-            list->DrawIndexedInstanced (mesh.indexCount, 1, mesh.baseVertexIndex, 0, 0);
+            list->DrawIndexedInstanced (mesh.indexCount, 1, 0, 0, 0);
+            drewAny = true;
         }
-
-        return true;
+        constantBuffer->Unmap (0, nullptr);
+        return drewAny;
     }
 
     void clear (juce::Colour colour) override
@@ -383,10 +415,7 @@ public:
         list->OMSetRenderTargets (1, &handle, FALSE, nullptr);
         list->ClearRenderTargetView (handle, values, 0, nullptr);
 
-        D3D12_RESOURCE_BARRIER toPresent = toTarget;
-        toPresent.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-        toPresent.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
-        list->ResourceBarrier (1, &toPresent);
+        // The RT transition is undone in endFrame(), after the draw.
     }
 
     void endFrame() override
@@ -406,6 +435,14 @@ public:
         }
 
         auto* list = commandLists[activeSlot].Get();
+
+        D3D12_RESOURCE_BARRIER toPresent {};
+        toPresent.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        toPresent.Transition.pResource = backBuffers[activeBackBuffer].Get();
+        toPresent.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        toPresent.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+        toPresent.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        list->ResourceBarrier (1, &toPresent);
 
         if (FAILED (list->Close()))
         {
@@ -468,6 +505,188 @@ private:
             : 0;
     }
 
+    directx::SceneUniforms packBlock (const SceneFrame& frame, const SceneDraw& draw) const noexcept
+    {
+        float packedParams[3] {};
+        switch (draw.material)
+        {
+            case SceneMaterial::tapePack:
+                packedParams[0] = draw.parameters[0];
+                packedParams[1] = draw.parameters[1];
+                break;
+            case SceneMaterial::ribbon:
+                packedParams[0] = draw.parameters[0];
+                break;
+            case SceneMaterial::controlPanel:
+                packedParams[0] = draw.parameters[0];
+                packedParams[1] = draw.parameters[1];
+                packedParams[2] = draw.parameters[2];
+                break;
+            case SceneMaterial::knob:
+                packedParams[0] = draw.parameters[0];
+                break;
+            case SceneMaterial::key:
+                packedParams[1] = draw.parameters[1];
+                break;
+            case SceneMaterial::glow:
+                packedParams[0] = draw.parameters[0];
+                break;
+            case SceneMaterial::solid:
+                break;
+        }
+        const float globals[3] { frame.timeSeconds, frame.drive, frame.glow };
+        return directx::packSceneUniforms (frame.viewProjection.data(), draw.model.data(),
+                                           draw.normalMatrix.data(), draw.baseColour.data(),
+                                           draw.highlightColour.data(), packedParams,
+                                           static_cast<float> (draw.material),
+                                           frame.textureWeights.data(), globals,
+                                           frame.lightDirection.data());
+    }
+
+    bool createDepthStencil()
+    {
+        if (device == nullptr)
+            return false;
+
+        if (dsvHeap == nullptr)
+        {
+            D3D12_DESCRIPTOR_HEAP_DESC heapDesc {};
+            heapDesc.NumDescriptors = 1;
+            heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+            if (FAILED (device->CreateDescriptorHeap (&heapDesc, IID_PPV_ARGS (&dsvHeap))))
+                return false;
+        }
+
+        D3D12_HEAP_PROPERTIES heapProps {};
+        heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+        D3D12_RESOURCE_DESC desc {};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        desc.Width = static_cast<UINT64> (width);
+        desc.Height = static_cast<UINT> (height);
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_D32_FLOAT;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+
+        D3D12_CLEAR_VALUE clearValue {};
+        clearValue.Format = DXGI_FORMAT_D32_FLOAT;
+        clearValue.DepthStencil.Depth = 1.0f;
+
+        depthStencil.Reset();
+        if (FAILED (device->CreateCommittedResource (&heapProps, D3D12_HEAP_FLAG_NONE, &desc,
+                                                     D3D12_RESOURCE_STATE_DEPTH_WRITE, &clearValue,
+                                                     IID_PPV_ARGS (&depthStencil))))
+            return false;
+
+        D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc {};
+        dsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
+        dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+        device->CreateDepthStencilView (depthStencil.Get(), &dsvDesc,
+                                        dsvHeap->GetCPUDescriptorHandleForHeapStart());
+        depthStencilViewValid = true;
+        return true;
+    }
+
+    bool createConstantBuffer()
+    {
+        D3D12_HEAP_PROPERTIES heapProps {};
+        heapProps.Type = D3D12_HEAP_TYPE_UPLOAD;
+
+        D3D12_RESOURCE_DESC desc {};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = (sizeof (directx::SceneUniforms) + 255) & ~static_cast<UINT64> (255);
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+        constantBuffer.Reset();
+        return SUCCEEDED (device->CreateCommittedResource (&heapProps, D3D12_HEAP_FLAG_NONE, &desc,
+                                                           D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                           IID_PPV_ARGS (&constantBuffer)));
+    }
+
+    bool ensurePipeline()
+    {
+        if (pipelineReady)
+            return true;
+        if (device == nullptr)
+            return false;
+
+        ComPtr<ID3DBlob> vertexBlob;
+        ComPtr<ID3DBlob> pixelBlob;
+        ComPtr<ID3DBlob> errors;
+        if (FAILED (D3DCompile (directx::vertexShader, sizeof (directx::vertexShader) - 1,
+                                nullptr, nullptr, nullptr, "tapeSceneVertex", "vs_5_0",
+                                D3DCOMPILE_ENABLE_STRICTNESS, 0, &vertexBlob, &errors))
+            || FAILED (D3DCompile (directx::fragmentShader, sizeof (directx::fragmentShader) - 1,
+                                   nullptr, nullptr, nullptr, "tapeSceneFragment", "ps_5_0",
+                                   D3DCOMPILE_ENABLE_STRICTNESS, 0, &pixelBlob, &errors)))
+            return false;
+
+        D3D12_ROOT_PARAMETER rootParam {};
+        rootParam.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        rootParam.Descriptor.ShaderRegister = 0;
+        rootParam.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+        D3D12_ROOT_SIGNATURE_DESC rootDesc {};
+        rootDesc.NumParameters = 1;
+        rootDesc.pParameters = &rootParam;
+        rootDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+
+        ComPtr<ID3DBlob> rootBlob;
+        ComPtr<ID3DBlob> rootErrors;
+        if (FAILED (D3D12SerializeRootSignature (&rootDesc, D3D_ROOT_SIGNATURE_VERSION_1,
+                                                 &rootBlob, &rootErrors))
+            || FAILED (device->CreateRootSignature (0, rootBlob->GetBufferPointer(),
+                                                    rootBlob->GetBufferSize(),
+                                                    IID_PPV_ARGS (&rootSignature))))
+            return false;
+
+        const D3D12_INPUT_ELEMENT_DESC elements[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        };
+
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC pso {};
+        pso.pRootSignature = rootSignature.Get();
+        pso.VS = { vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize() };
+        pso.PS = { pixelBlob->GetBufferPointer(), pixelBlob->GetBufferSize() };
+        pso.InputLayout = { elements, 2 };
+        pso.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        pso.SampleMask = UINT_MAX;
+        pso.NumRenderTargets = 1;
+        pso.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+        pso.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+        pso.SampleDesc.Count = 1;
+        auto& raster = pso.RasterizerState;
+        raster.FillMode = D3D12_FILL_MODE_SOLID;
+        raster.CullMode = D3D12_CULL_MODE_NONE;
+        auto& blend = pso.BlendState.RenderTarget[0];
+        blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+        auto& depth = pso.DepthStencilState;
+        depth.DepthEnable = TRUE;
+        depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+        depth.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+
+        if (FAILED (device->CreateGraphicsPipelineState (&pso, IID_PPV_ARGS (&pipelineState))))
+            return false;
+
+        pipelineReady = true;
+        return true;
+    }
+
+    bool ensureMeshesBool (const SceneFrame& frame)
+    {
+        auto& meshes = ensureMeshes (frame);
+        return meshes.size() == (frame.meshes != nullptr ? frame.meshes->size() : 0)
+            || ! meshes.empty();
+    }
+
     bool createRenderTargets()
     {
         if (swapChain == nullptr || device == nullptr || rtvHeap == nullptr)
@@ -524,6 +743,10 @@ private:
     ComPtr<ID3D12Fence> fence;
     ComPtr<IDXGISwapChain3> swapChain;
     ComPtr<ID3D12DescriptorHeap> rtvHeap;
+    ComPtr<ID3D12DescriptorHeap> dsvHeap;
+    ComPtr<ID3D12Resource> depthStencil;
+    bool depthStencilViewValid = false;
+    bool pipelineReady = false;
     std::vector<ComPtr<ID3D12CommandAllocator>> allocators;
     std::vector<ComPtr<ID3D12GraphicsCommandList>> commandLists;
     ComPtr<ID3D12Resource> backBuffers[3];
@@ -625,13 +848,19 @@ private:
         std::memcpy (mapped, data, bytes);
         upload->Unmap (0, nullptr);
 
-        const auto allocator = allocators.empty () ? nullptr : allocators.front ().Get ();
-        const auto list = commandLists.empty () ? nullptr : commandLists.front ().Get ();
-        if (allocator == nullptr || list == nullptr)
+        // A dedicated allocator/list pair, never a frame slot: an upload made
+        // while a frame is open must not touch the list that frame records
+        // into (the old code Reset()ed commandLists.front(), which is the
+        // active frame's list whenever slot 0 is in flight).
+        ComPtr<ID3D12CommandAllocator> allocator;
+        ComPtr<ID3D12GraphicsCommandList> list;
+        if (FAILED (device->CreateCommandAllocator (D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                                    IID_PPV_ARGS (&allocator)))
+            || FAILED (device->CreateCommandList (0, D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                                  allocator.Get(), nullptr,
+                                                  IID_PPV_ARGS (&list))))
             return false;
 
-        if (FAILED (list->Reset (allocator, nullptr)))
-            return false;
         list->CopyResource (resource, upload);
         D3D12_RESOURCE_BARRIER barrier {};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -645,7 +874,7 @@ private:
         if (FAILED (list->Close ()))
             return false;
 
-        ID3D12CommandList* lists[] = { list };
+        ID3D12CommandList* lists[] = { list.Get () };
         queue->ExecuteCommandLists (1, lists);
 
         const auto signalValue = ++fenceValue;

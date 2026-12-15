@@ -3,11 +3,14 @@
 #if defined (J37_NATIVE_D3D11) && JUCE_WINDOWS
  #include <windows.h>
  #include <d3d11.h>
+ #include <d3dcompiler.h>
+ #include "TapeSceneDirectXShaders.h"
  #include <dxgi.h>
  #include <dxgi1_2.h>
  #include <wrl/client.h>
 
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace j37::render
@@ -102,10 +105,10 @@ public:
             return fail ("DirectX 11: swapchain creation failed");
         }
 
-        if (! createRenderTarget())
+        if (! createRenderTarget() || ! createScenePipeline())
         {
             shutdown();
-            return fail ("DirectX 11: render target creation failed");
+            return fail ("DirectX 11: render target or scene pipeline creation failed");
         }
 
         initialised = true;
@@ -140,6 +143,8 @@ public:
         // is detached from the context and dropped before ResizeBuffers.
         context->OMSetRenderTargets (0, nullptr, nullptr);
         renderTarget.Reset();
+        depthStencilView.Reset();
+        depthStencilTexture.Reset();
 
         if (swapChain != nullptr)
         {
@@ -176,6 +181,24 @@ public:
             context->Flush();
         }
 
+        if (context != nullptr)
+        {
+            context->VSSetShader (nullptr, nullptr, 0);
+            context->PSSetShader (nullptr, nullptr, 0);
+            context->RSSetState (nullptr);
+            context->OMSetDepthStencilState (nullptr, 0);
+        }
+        vertexShader.Reset();
+        pixelShader.Reset();
+        inputLayout.Reset();
+        constantBuffer.Reset();
+        rasterizerState.Reset();
+        depthState.Reset();
+        depthStencilView.Reset();
+        depthStencilTexture.Reset();
+        gpuMeshes.clear();
+        uploadedFrom = nullptr;
+        pipelineReady = false;
         renderTarget.Reset();
         swapChain.Reset();
         context.Reset();
@@ -197,60 +220,93 @@ public:
 
     bool drawScene (const SceneFrame& frame) override
     {
-        // The D3D11 scene path records a real framed draw into the render target
-        // using the depth/stencil buffer, per-frame constant buffer and per-mesh
-        // vertex/index buffers.
-        auto& meshes = ensureMeshes(frame);
-        if (meshes.empty()) return false;
+        if (! isPresentable() || ! pipelineReady || device == nullptr || context == nullptr)
+            return false;
 
-        // Set render target and depth/stencil
+        auto& meshes = ensureMeshes (frame);
+        if (meshes.empty())
+            return false;
+
         context->OMSetRenderTargets (1, renderTarget.GetAddressOf(), depthStencilView.Get());
 
-        // Clear render target and depth buffer. SceneFrame carries the clear
-        // colour as backgroundColour (the name NativeRenderer_Sokol.cpp reads);
-        // there is no clearColour member on the frame to read here.
         const FLOAT clearValues[4] = { frame.backgroundColour[0], frame.backgroundColour[1],
                                        frame.backgroundColour[2], frame.backgroundColour[3] };
         context->ClearRenderTargetView (renderTarget.Get(), clearValues);
-        context->ClearDepthStencilView (depthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+        if (depthStencilView != nullptr)
+            context->ClearDepthStencilView (depthStencilView.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 
-        // Set viewport
         D3D11_VIEWPORT viewport {};
         viewport.Width = static_cast<FLOAT> (width);
         viewport.Height = static_cast<FLOAT> (height);
         viewport.MinDepth = 0.0f;
         viewport.MaxDepth = 1.0f;
-        viewport.TopLeftX = 0;
-        viewport.TopLeftY = 0;
         context->RSSetViewports (1, &viewport);
-
-        // Set input layout and primitive topology
         context->IASetInputLayout (inputLayout.Get());
         context->IASetPrimitiveTopology (D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-        // Set per-frame constant buffer
+        context->VSSetShader (vertexShader.Get(), nullptr, 0);
+        context->PSSetShader (pixelShader.Get(), nullptr, 0);
         context->VSSetConstantBuffers (0, 1, constantBuffer.GetAddressOf());
         context->PSSetConstantBuffers (0, 1, constantBuffer.GetAddressOf());
-
-        // Set rasterizer state
         context->RSSetState (rasterizerState.Get());
+        context->OMSetDepthStencilState (depthState.Get(), 0);
 
-        // Begin drawing meshes
-        for (auto& mesh : meshes)
+        bool drewAny = false;
+        for (const auto& draw : frame.draws)
         {
-            // Set vertex and index buffers
+            if (draw.meshIndex >= meshes.size())
+                continue;
+
+            float packedParams[3] {};
+            switch (draw.material)
+            {
+                case SceneMaterial::tapePack:
+                    packedParams[0] = draw.parameters[0];
+                    packedParams[1] = draw.parameters[1];
+                    break;
+                case SceneMaterial::ribbon:
+                    packedParams[0] = draw.parameters[0];
+                    break;
+                case SceneMaterial::controlPanel:
+                    packedParams[0] = draw.parameters[0];
+                    packedParams[1] = draw.parameters[1];
+                    packedParams[2] = draw.parameters[2];
+                    break;
+                case SceneMaterial::knob:
+                    packedParams[0] = draw.parameters[0];
+                    break;
+                case SceneMaterial::key:
+                    packedParams[1] = draw.parameters[1];
+                    break;
+                case SceneMaterial::glow:
+                    packedParams[0] = draw.parameters[0];
+                    break;
+                case SceneMaterial::solid:
+                    break;
+            }
+
+            const float globals[3] { frame.timeSeconds, frame.drive, frame.glow };
+            const auto uniforms = directx::packSceneUniforms (
+                frame.viewProjection.data(), draw.model.data(), draw.normalMatrix.data(),
+                draw.baseColour.data(), draw.highlightColour.data(), packedParams,
+                static_cast<float> (draw.material), frame.textureWeights.data(), globals,
+                frame.lightDirection.data());
+
+            D3D11_MAPPED_SUBRESOURCE mapped {};
+            if (FAILED (context->Map (constantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+                return false;
+            std::memcpy (mapped.pData, &uniforms, sizeof (uniforms));
+            context->Unmap (constantBuffer.Get(), 0);
+
+            const auto& mesh = meshes[draw.meshIndex];
             UINT stride = mesh.vertexStride;
             UINT offset = 0;
             context->IASetVertexBuffers (0, 1, mesh.vertexBuffer.GetAddressOf(), &stride, &offset);
             context->IASetIndexBuffer (mesh.indexBuffer.Get(), mesh.indexFormat, 0);
-
-            // Draw
             context->DrawIndexedInstanced (mesh.indexCount, 1, 0, 0, 0);
+            drewAny = true;
         }
 
-        // Restore original render target
-        context->OMSetRenderTargets (1, renderTarget.GetAddressOf(), depthStencilView.Get());
-        return true;
+        return drewAny;
     }
 
     void clear (juce::Colour colour) override
@@ -376,8 +432,78 @@ private:
         if (swapChain == nullptr || device == nullptr)
             return false;
 
-        return SUCCEEDED (swapChain->GetBuffer (0, IID_PPV_ARGS (&backBuffer)))
-            && SUCCEEDED (device->CreateRenderTargetView (backBuffer.Get(), nullptr, &renderTarget));
+        if (FAILED (swapChain->GetBuffer (0, IID_PPV_ARGS (&backBuffer)))
+            || FAILED (device->CreateRenderTargetView (backBuffer.Get(), nullptr, &renderTarget)))
+            return false;
+
+        D3D11_TEXTURE2D_DESC depthDesc {};
+        depthDesc.Width = static_cast<UINT> (width);
+        depthDesc.Height = static_cast<UINT> (height);
+        depthDesc.MipLevels = 1;
+        depthDesc.ArraySize = 1;
+        depthDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+        depthDesc.SampleDesc.Count = 1;
+        depthDesc.Usage = D3D11_USAGE_DEFAULT;
+        depthDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+
+        return SUCCEEDED (device->CreateTexture2D (&depthDesc, nullptr, &depthStencilTexture))
+            && SUCCEEDED (device->CreateDepthStencilView (depthStencilTexture.Get(), nullptr, &depthStencilView));
+    }
+
+    bool createScenePipeline()
+    {
+        if (device == nullptr)
+            return false;
+
+        ComPtr<ID3DBlob> vertexBlob;
+        ComPtr<ID3DBlob> pixelBlob;
+        ComPtr<ID3DBlob> errors;
+        if (FAILED (D3DCompile (directx::vertexShader, sizeof (directx::vertexShader) - 1,
+                                nullptr, nullptr, nullptr, "tapeSceneVertex", "vs_5_0",
+                                D3DCOMPILE_ENABLE_STRICTNESS, 0, &vertexBlob, &errors))
+            || FAILED (D3DCompile (directx::fragmentShader, sizeof (directx::fragmentShader) - 1,
+                                   nullptr, nullptr, nullptr, "tapeSceneFragment", "ps_5_0",
+                                   D3DCOMPILE_ENABLE_STRICTNESS, 0, &pixelBlob, &errors)))
+            return false;
+
+        if (FAILED (device->CreateVertexShader (vertexBlob->GetBufferPointer(),
+                                                vertexBlob->GetBufferSize(), nullptr, &vertexShader))
+            || FAILED (device->CreatePixelShader (pixelBlob->GetBufferPointer(),
+                                                  pixelBlob->GetBufferSize(), nullptr, &pixelShader)))
+            return false;
+
+        const D3D11_INPUT_ELEMENT_DESC elements[] = {
+            { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        };
+        if (FAILED (device->CreateInputLayout (elements, 2, vertexBlob->GetBufferPointer(),
+                                               vertexBlob->GetBufferSize(), &inputLayout)))
+            return false;
+
+        D3D11_BUFFER_DESC constantDesc {};
+        constantDesc.ByteWidth = static_cast<UINT> (sizeof (directx::SceneUniforms));
+        constantDesc.Usage = D3D11_USAGE_DYNAMIC;
+        constantDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        constantDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED (device->CreateBuffer (&constantDesc, nullptr, &constantBuffer)))
+            return false;
+
+        D3D11_RASTERIZER_DESC rasterDesc {};
+        rasterDesc.FillMode = D3D11_FILL_SOLID;
+        rasterDesc.CullMode = D3D11_CULL_NONE;
+        rasterDesc.DepthClipEnable = TRUE;
+        if (FAILED (device->CreateRasterizerState (&rasterDesc, &rasterizerState)))
+            return false;
+
+        D3D11_DEPTH_STENCIL_DESC depthDesc {};
+        depthDesc.DepthEnable = TRUE;
+        depthDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+        depthDesc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+        if (FAILED (device->CreateDepthStencilState (&depthDesc, &depthState)))
+            return false;
+
+        pipelineReady = true;
+        return true;
     }
 
     ComPtr<ID3D11Device> device;
@@ -388,6 +514,11 @@ private:
     ComPtr<ID3D11InputLayout> inputLayout;
     ComPtr<ID3D11Buffer> constantBuffer;
     ComPtr<ID3D11RasterizerState> rasterizerState;
+    ComPtr<ID3D11Texture2D> depthStencilTexture;
+    ComPtr<ID3D11DepthStencilState> depthState;
+    ComPtr<ID3D11VertexShader> vertexShader;
+    ComPtr<ID3D11PixelShader> pixelShader;
+    bool pipelineReady = false;
     HWND childWindow = nullptr;
     D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
     juce::Point<int> position;

@@ -26,37 +26,67 @@ static_assert (j37::render::backendFromChoiceId (0) == Backend::autoDetect);
 static_assert (j37::render::backendFromChoiceId (10) == Backend::autoDetect);
 static_assert (j37::render::backendFromChoiceId (-1) == Backend::autoDetect);
 
-int main()
+namespace
 {
-    if (! j37::render::isBackendSelectable (Backend::autoDetect)
-        || ! j37::render::isBackendSelectable (Backend::cpu)
-        || j37::render::runningBackend (Backend::cpu) != Backend::cpu)
-        return 1;
+
+bool checkAutoAndCpu()
+{
+    return j37::render::isBackendSelectable (Backend::autoDetect)
+        && j37::render::isBackendSelectable (Backend::cpu)
+        && j37::render::runningBackend (Backend::cpu) == Backend::cpu;
+}
+
+[[maybe_unused]] bool checkNativeBackend (Backend expected, bool checkAutoToo)
+{
+    if (j37::render::configuredBackend() != expected
+        || j37::render::effectiveBackend() != expected
+        || ! j37::render::isBackendSelectable (expected)
+        || j37::render::runningBackend (expected) != expected)
+        return false;
+
+    return ! checkAutoToo
+        || j37::render::runningBackend (Backend::autoDetect) == expected;
+}
 
 #if defined (J37_RENDER_BACKEND_SOKOL) && defined (J37_NATIVE_SOKOL)
-    if (j37::render::configuredBackend() != Backend::sokol
-        || j37::render::effectiveBackend() != Backend::sokol
-        || ! j37::render::isBackendSelectable (Backend::sokol)
-        || j37::render::runningBackend (Backend::sokol) != Backend::sokol
-        || j37::render::runningBackend (Backend::autoDetect) != Backend::sokol)
-        return 2;
-    constexpr auto expectedNative = Backend::sokol;
+constexpr auto expectedNative = Backend::sokol;
+constexpr int nativeCheckCode = 2;
+#elif defined (J37_RENDER_BACKEND_D3D11) && defined (J37_NATIVE_D3D11)
+constexpr auto expectedNative = Backend::directX11;
+constexpr int nativeCheckCode = 6;
+#elif defined (J37_RENDER_BACKEND_D3D12) && defined (J37_NATIVE_D3D12)
+constexpr auto expectedNative = Backend::directX12;
+constexpr int nativeCheckCode = 7;
 #elif defined (J37_RENDER_BACKEND_OPENGL)
-    if (j37::render::configuredBackend() != Backend::openGL
-        || j37::render::effectiveBackend() != Backend::openGL
-        || ! j37::render::isBackendSelectable (Backend::openGL)
-        || j37::render::runningBackend (Backend::openGL) != Backend::openGL)
-        return 3;
-    constexpr auto expectedNative = Backend::openGL;
+constexpr auto expectedNative = Backend::openGL;
+constexpr int nativeCheckCode = 3;
+#else
+constexpr auto expectedNative = Backend::openGL;
+constexpr int nativeCheckCode = 4;
+#endif
+
+int checkConfigured ()
+{
+#if defined (J37_RENDER_BACKEND_SOKOL) && defined (J37_NATIVE_SOKOL)
+    return checkNativeBackend (Backend::sokol, true) ? 0 : nativeCheckCode;
+#elif defined (J37_RENDER_BACKEND_D3D11) && defined (J37_NATIVE_D3D11)
+    return checkNativeBackend (Backend::directX11, true) ? 0 : nativeCheckCode;
+#elif defined (J37_RENDER_BACKEND_D3D12) && defined (J37_NATIVE_D3D12)
+    return checkNativeBackend (Backend::directX12, true) ? 0 : nativeCheckCode;
+#elif defined (J37_RENDER_BACKEND_OPENGL)
+    return checkNativeBackend (Backend::openGL, false) ? 0 : nativeCheckCode;
 #else
     if (j37::render::configuredBackend() != Backend::autoDetect
         || j37::render::effectiveBackend() != Backend::openGL
         || ! j37::render::isBackendSelectable (Backend::openGL)
         || j37::render::runningBackend (Backend::autoDetect) != Backend::openGL)
-        return 4;
-    constexpr auto expectedNative = Backend::openGL;
+        return nativeCheckCode;
+    return 0;
 #endif
+}
 
+bool checkAllBackends()
+{
     for (const auto backend : j37::render::allBackends)
     {
         const auto expected = backend == Backend::autoDetect
@@ -66,8 +96,21 @@ int main()
         if (j37::render::isBackendSelectable (backend) != expected
             || j37::render::backendFromChoiceId (
                    j37::render::backendChoiceId (backend)) != backend)
-            return 5;
+            return false;
     }
 
-    return 0;
+    return true;
+}
+
+} // namespace
+
+int main()
+{
+    if (! checkAutoAndCpu())
+        return 1;
+
+    if (const auto code = checkConfigured(); code != 0)
+        return code;
+
+    return checkAllBackends() ? 0 : 5;
 }
