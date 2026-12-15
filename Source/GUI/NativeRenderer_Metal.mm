@@ -461,6 +461,7 @@ private:
     std::shared_ptr<std::atomic<bool>> observerLifetime = std::make_shared<std::atomic<bool>> (true);
     std::shared_ptr<const std::vector<SceneMesh>> uploadedMeshes;
     id<MTLDevice> metalDevice = nil;
+    CAMetalLayer* metalLayer = nil;
     id<MTLCommandQueue> commandQueue = nil;
     id<MTLCommandBuffer> commandBuffer = nil;
     id<CAMetalDrawable> drawable = nil;
