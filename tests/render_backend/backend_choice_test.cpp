@@ -36,7 +36,7 @@ bool checkAutoAndCpu()
         && j37::render::runningBackend (Backend::cpu) == Backend::cpu;
 }
 
-bool checkNativeBackend (Backend expected, bool checkAutoToo)
+[[maybe_unused]] bool checkNativeBackend (Backend expected, bool checkAutoToo)
 {
     if (j37::render::configuredBackend() != expected
         || j37::render::effectiveBackend() != expected
