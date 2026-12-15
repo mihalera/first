@@ -12,7 +12,6 @@
  #include <cstdint>
  #include <cstring>
  #include <utility>
-
 namespace j37::render
 {
 namespace
@@ -57,6 +56,7 @@ public:
         position = { config.positionX, config.positionY };
         frameCount = juce::jlimit (2, 3, config.framesInFlight);
         vsyncInterval = juce::jlimit (0, 4, config.vsyncInterval);
+        validation = config.validation;
 
         auto* parent = static_cast<HWND> (peer->getNativeHandle());
         if (parent == nullptr)
@@ -90,6 +90,16 @@ public:
 private:
     bool createDeviceQueueAndFence()
     {
+        // D3D11 already honours Config::validation; D3D12 ignored it, so a
+        // hang arrived with no layer message at all. Enabling the debug layer
+        // has to happen before the device exists to catch creation errors.
+        if (validation)
+        {
+            ComPtr<ID3D12Debug> debug;
+            if (SUCCEEDED (D3D12GetDebugInterface (IID_PPV_ARGS (&debug))))
+                debug->EnableDebugLayer();
+        }
+
         if (FAILED (D3D12CreateDevice (nullptr, D3D_FEATURE_LEVEL_11_0,
                                        IID_PPV_ARGS (&device))))
             return fail ("DirectX 12: device creation failed");
@@ -106,7 +116,14 @@ private:
             return fail ("DirectX 12: fence creation failed");
         }
 
-        fenceEvent = CreateEventExW (nullptr, nullptr, 0x00000001 /* CREATE_EVENT_MANUAL_RESET */, 0);
+        // SetEventOnCompletion needs EVENT_MODIFY_STATE on the handle: a
+        // default-deny DACL from CreateEventExW with dwFlags 0 refuses it with
+        // E_ACCESSDENIED, which is why every mesh upload died at the fence wait.
+        SECURITY_ATTRIBUTES securityAttributes {};
+        securityAttributes.nLength = sizeof (securityAttributes);
+        securityAttributes.bInheritHandle = FALSE;
+        fenceEvent = CreateEventExW (&securityAttributes, nullptr,
+                                     CREATE_EVENT_MANUAL_RESET, EVENT_MODIFY_STATE | SYNCHRONIZE);
         if (fenceEvent == nullptr)
         {
             return fail ("DirectX 12: fence event creation failed");
@@ -309,8 +326,11 @@ public:
         // not signal means the GPU is gone or wedged, and blocking the editor's
         // message thread forever would take the whole host down with it. A
         // dropped frame is the correct answer here, not a shutdown.
-        if (fence->GetCompletedValue() < frameFenceValues[slot])
+                if (fence->GetCompletedValue() < frameFenceValues[slot])
         {
+            // Manual-reset events stay signalled: reset before registering
+            // this wait, or a later wait returns on an older fence value.
+            ResetEvent (fenceEvent);
             if (FAILED (fence->SetEventOnCompletion (frameFenceValues[slot], fenceEvent)))
             {
                 shutdown();
@@ -335,14 +355,28 @@ public:
 
     bool drawScene (const SceneFrame& frame) override
     {
-        if (activeSlot >= commandLists.size() || ! pipelineReady)
+        // Smoke diagnostic: name the exact gate that refused the frame instead
+        // of one silent false for four different failures.
+        const auto refuse = [this] (const char* reason) {
+            lastDrawRefusal = juce::String ("DirectX 12 drawScene refused: ") + reason
+                              + " (pipelineReady=" + juce::String (pipelineReady ? 1 : 0)
+                              + ", meshes=" + juce::String (static_cast<int> (gpuMeshes.size ()))
+                              + ", activeSlot=" + juce::String (static_cast<int> (activeSlot)) + ")";
+            failure = lastDrawRefusal;
             return false;
+        };
+        if (activeSlot >= commandLists.size () || ! pipelineReady)
+            return refuse (activeSlot >= commandLists.size () ? "no active frame slot" : "pipeline is not ready");
         if (! ensureMeshesBool (frame))
-            return false;
+        {
+            // Keep the upload stage and HRESULT next to the frame refusal:
+            // a dropped frame must still name why its meshes never arrived.
+            return refuse ((juce::String ("mesh upload failed: ") + lastDrawRefusal).toRawUTF8 ());
+        }
 
         auto* list = commandLists[activeSlot].Get();
         if (list == nullptr)
-            return false;
+            return refuse ("the active command list is null");
 
         auto rtv = rtvHeap->GetCPUDescriptorHandleForHeapStart();
         rtv.ptr += static_cast<SIZE_T> (activeBackBuffer) * descriptorIncrement();
@@ -368,7 +402,7 @@ public:
 
         void* mapped = nullptr;
         if (FAILED (constantBuffer->Map (0, nullptr, &mapped)))
-            return false;
+            return refuse ("the constant buffer would not map");
 
         bool drewAny = false;
         for (const auto& draw : frame.draws)
@@ -387,6 +421,8 @@ public:
             drewAny = true;
         }
         constantBuffer->Unmap (0, nullptr);
+        if (! drewAny)
+            return refuse ("no draw had a usable mesh");
         return drewAny;
     }
 
@@ -415,7 +451,17 @@ public:
         list->OMSetRenderTargets (1, &handle, FALSE, nullptr);
         list->ClearRenderTargetView (handle, values, 0, nullptr);
 
+        if (depthStencilViewValid && depthStencil != nullptr)
+        {
+            const auto dsv = dsvHeap->GetCPUDescriptorHandleForHeapStart ();
+            list->ClearDepthStencilView (dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+        }
+
         // The RT transition is undone in endFrame(), after the draw.
+
+        // Depth is cleared here, in the same list that draws: OMSetRenderTargets
+        // in drawScene() binds the DSV, and a clear recorded into a closed list
+        // by another routine never reaches the GPU.
     }
 
     void endFrame() override
@@ -471,8 +517,12 @@ public:
         // DXGI_STATUS_OCCLUDED is the host minimising the editor, not a fault.
         if (FAILED (presentResult) && presentResult != DXGI_STATUS_OCCLUDED)
         {
+            const auto removedReason = device != nullptr ? device->GetDeviceRemovedReason() : S_OK;
+            failure = "DirectX 12: device removed (Present HRESULT "
+                    + juce::String::toHexString (static_cast<int> (presentResult))
+                    + ", device reason "
+                    + juce::String::toHexString (static_cast<int> (removedReason)) + ")";
             shutdown();
-            failure = "DirectX 12: device removed";
         }
     }
 
@@ -482,6 +532,9 @@ public:
     {
         if (! initialised)
             return failure;
+
+        if (lastDrawRefusal.isNotEmpty ())
+            return lastDrawRefusal;
 
         return "DirectX 12 with " + juce::String (frameCount) + " frames in flight";
     }
@@ -645,7 +698,10 @@ private:
             || FAILED (device->CreateRootSignature (0, rootBlob->GetBufferPointer(),
                                                     rootBlob->GetBufferSize(),
                                                     IID_PPV_ARGS (&rootSignature))))
+        {
+            failure = "DirectX 12 drawScene refused: root signature creation failed";
             return false;
+        }
 
         const D3D12_INPUT_ELEMENT_DESC elements[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
@@ -674,7 +730,10 @@ private:
         depth.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
 
         if (FAILED (device->CreateGraphicsPipelineState (&pso, IID_PPV_ARGS (&pipelineState))))
+        {
+            failure = "DirectX 12 drawScene refused: graphics pipeline creation failed";
             return false;
+        }
 
         pipelineReady = true;
         return true;
@@ -739,6 +798,7 @@ private:
     }
 
     ComPtr<ID3D12Device> device;
+    bool validation = false;
     ComPtr<ID3D12CommandQueue> queue;
     ComPtr<ID3D12Fence> fence;
     ComPtr<IDXGISwapChain3> swapChain;
@@ -760,6 +820,10 @@ private:
     juce::Point<int> position;
     juce::Colour clearColour;
     juce::String failure;
+    // The last stage that refused a frame. Kept apart from `failure` because
+    // status() must still report a working renderer after a dropped frame,
+    // while a caller that saw drawScene() return false needs the exact gate.
+    juce::String lastDrawRefusal;
     int width = 1;
     int height = 1;
     int frameCount = 2;
@@ -842,9 +906,16 @@ private:
     bool uploadBufferContents (ID3D12Resource* resource, ID3D12Resource* upload,
                                const void* data, std::size_t bytes, bool isIndex)
     {
-        void* mapped = nullptr;
-        if (FAILED (upload->Map (0, nullptr, &mapped)))
+        const auto describeFailure = [this] (const char* stage, HRESULT hr) {
+            lastDrawRefusal = juce::String ("DirectX 12 mesh upload failed at ") + stage
+                              + " (HRESULT " + juce::String::toHexString (static_cast<int> (hr)) + ")";
+            failure = lastDrawRefusal;
             return false;
+        };
+
+        void* mapped = nullptr;
+        if (const auto mapResult = upload->Map (0, nullptr, &mapped); FAILED (mapResult))
+            return describeFailure ("Map", mapResult);
         std::memcpy (mapped, data, bytes);
         upload->Unmap (0, nullptr);
 
@@ -854,41 +925,41 @@ private:
         // active frame's list whenever slot 0 is in flight).
         ComPtr<ID3D12CommandAllocator> allocator;
         ComPtr<ID3D12GraphicsCommandList> list;
-        if (FAILED (device->CreateCommandAllocator (D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                                    IID_PPV_ARGS (&allocator)))
-            || FAILED (device->CreateCommandList (0, D3D12_COMMAND_LIST_TYPE_DIRECT,
-                                                  allocator.Get(), nullptr,
-                                                  IID_PPV_ARGS (&list))))
-            return false;
+        if (const auto createResult = device->CreateCommandAllocator (D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                                                      IID_PPV_ARGS (&allocator)); FAILED (createResult))
+            return describeFailure ("CreateCommandAllocator", createResult);
+        const auto createResult = device->CreateCommandList (0, D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                                              allocator.Get (), nullptr,
+                                                              IID_PPV_ARGS (&list));
+        if (FAILED (createResult))
+            return describeFailure ("CreateCommandList", createResult);
 
         list->CopyResource (resource, upload);
-        D3D12_RESOURCE_BARRIER barrier {};
-        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-        barrier.Transition.pResource = resource;
-        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
-        barrier.Transition.StateAfter = isIndex ? D3D12_RESOURCE_STATE_INDEX_BUFFER
-                                                : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
-        list->ResourceBarrier (1, &barrier);
-        if (FAILED (list->Close ()))
-            return false;
+        // The destination was created in COMMON, which for a buffer is the
+        // same state the input assembler reads it in, so no transition is
+        // recorded: a COMMON -> VERTEX_AND_CONSTANT_BUFFER barrier on a
+        // resource the runtime still tracks as COMMON is a state error, and
+        // on this driver it removes the device instead of naming one.
+        if (const auto closeResult = list->Close (); FAILED (closeResult))
+            return describeFailure ("Close", closeResult);
 
         ID3D12CommandList* lists[] = { list.Get () };
         queue->ExecuteCommandLists (1, lists);
 
         const auto signalValue = ++fenceValue;
-        if (FAILED (queue->Signal (fence.Get (), signalValue)))
-            return false;
+        if (const auto signalResult = queue->Signal (fence.Get (), signalValue); FAILED (signalResult))
+            return describeFailure ("Signal", signalResult);
         if (fence->GetCompletedValue () < signalValue)
         {
             if (fenceEvent == nullptr)
                 fenceEvent = CreateEventW (nullptr, FALSE, FALSE, nullptr);
-            if (fenceEvent == nullptr
-                || FAILED (fence->SetEventOnCompletion (signalValue, fenceEvent)))
-                return false;
+            if (fenceEvent == nullptr)
+                return describeFailure ("CreateEventW", E_FAIL);
+            ResetEvent (fenceEvent);
+            if (const auto eventResult = fence->SetEventOnCompletion (signalValue, fenceEvent); FAILED (eventResult))
+                return describeFailure ("SetEventOnCompletion", eventResult);
             if (WaitForSingleObject (fenceEvent, INFINITE) != WAIT_OBJECT_0)
-                return false;
+                return describeFailure ("WaitForSingleObject", E_FAIL);
         }
 
         return true;

@@ -1,0 +1,48 @@
+# Manual Metal scene smoke on a macOS runner.
+#
+# Why manual: the Metal adapter (NativeRenderer_Metal.mm) cannot run on
+# Windows or Linux, and the ordinary macOS plugin build only compiles it.
+# This job builds the real JUCE smoke program with J37_NATIVE_METAL=1 and
+# asks the adapter to initialise, draw real TapeScene frames into its child
+# view, resize once, and shut down.
+#
+# Run from the Actions tab: "Render smoke (Metal)" -> Run workflow.
+# It is deliberately not a push/pull-request gate: it is slow and needs the
+# runner's GUI session, which the regular build jobs do not have.
+#
+# Two runner facts shape the steps below:
+#   - /bin/bash on a macOS runner is 3.2, so the job must not rely on
+#     bash-4 behaviour. run.sh is written to that floor; `shell: bash`
+#     resolves to the same interpreter either way.
+#   - The smoke opens a window, so it needs a window server. GitHub's
+#     macOS runners provide one, but headless CI jobs have no GUI session;
+#     the smoke prints its refusal line by line, so a missing display shows
+#     up as a FAIL with the adapter's own reason, not as a silent pass.
+#
+# The harness needs no configure step: it compiles the JUCE modules and the
+# shipping GUI sources directly with clang++, exactly as it does on Windows.
+
+name: Render smoke (Metal)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metal-smoke:
+    name: Metal scene smoke (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Build and run the Metal smoke
+        shell: bash
+        run: bash tests/render_smoke/run.sh metal

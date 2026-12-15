@@ -66,6 +66,19 @@ section after the tables).
 | Procedural tape-grain / metal-roughness shader driven by DRIVE and the compressor | **partial** | the shaders generate grain and shading from the engine's telemetry; DRIVE and gain reduction are among the values the scene reads |
 | Multiband Linkwitz-Riley crossover + correlation-driven M/S squeeze | **done** | `Source/DSP/MultibandPhaseGuard.h`: the frame is split by Linkwitz-Riley 4th-order crossovers at 200 Hz and 2 kHz, each band's own correlation decides that band's rotation, and the rotation is orthogonal (side folds into mid, so the fix costs no level). A frame with no opposition comes back bit for bit, and `tests/phase` measures the per-band side energy that proves the fault's band is the band that moves. Separate from - and never mixed with - stage 18's undertone phase-lock in `processOneSample` |
 
+## Runtime smoke result
+
+| Backend | This machine | Evidence |
+| --- | --- | --- |
+| DirectX 11 | PASS | `render-smoke directx11 PASS drew DirectX 11 on feature level 11.0` |
+| DirectX 12 | PASS | `render-smoke directx12 PASS drew DirectX 12 with 2 frames in flight` |
+| Vulkan | PASS with the scratch SDK/stub import library | `render-smoke vulkan PASS drew Vulkan swapchain ready`; clean machines without an SDK still report SKIP |
+| bgfx | PASS with the scratch shaderc build | `render-smoke bgfx PASS drew bgfx on Direct3D 12` |
+| Sokol | PASS | `render-smoke sokol PASS drew sokol_gfx on OpenGL core, 4x MSAA` |
+| Metal | Not run here | Needs macOS. The manual workflow `.github/workflows/render-smoke-metal.yml` builds and runs the same smoke on a macOS runner; run it from the Actions tab |
+
+The combined smoke run ended with `render-smoke: 4 backend(s) drew, 0 skipped for a missing SDK/tool` and exit 0. This uses a Windows/RTX 4050 environment and scratch dependencies for Vulkan and bgfx; it does not prove those backends on a clean machine without their SDKs or shader tools. Sokol was added to the same harness afterwards and also drew. Metal still needs a macOS run.
+
 ## Items that should not be applied as written
 
 - **`JUCE_DSP_USE_INTEL_IPP=1`.** `grep -r` over `JUCE/modules` finds nothing. The

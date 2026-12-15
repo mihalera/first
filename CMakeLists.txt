@@ -283,16 +283,15 @@ elseif(J37_RENDER_BACKEND STREQUAL "SOKOL")
     list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_SOKOL=1)
 elseif(J37_RENDER_BACKEND STREQUAL "BGFX")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_BGFX=1)
-    # Complete scene backend when shaderc is available: cmake/BgfxShaderGen.cmake
-    # builds bgfx's shaderc tool and compiles the tape-scene .sc shaders into the
-    # generated TapeSceneBgfxCompiled.h. J37_NATIVE_BGFX=1 means "the adapter
-    # draws"; it is appended below only when shaderc ran, exactly like the
-    # Vulkan branch above, so a machine without the tool stays PENDING/CPU.
+    # Complete scene backend when shaderc is available. cmake/BgfxShaderGen.cmake
+    # compiles the tape-scene .sc shaders into the generated
+    # TapeSceneBgfxCompiled.h, but it needs the shadercExecutable target that
+    # j37_setup_graphics_backend() creates when it fetches bgfx.cmake - so it
+    # runs after that call near the target link below, not here. J37_NATIVE_BGFX=1
+    # means "the adapter draws"; it is appended below only when shaderc ran,
+    # exactly like the Vulkan branch above, so a machine without the tool stays
+    # PENDING/CPU.
     set(J37_BGFX_NATIVE_CANDIDATE TRUE)
-    include(cmake/BgfxShaderGen.cmake)
-    if(J37_BGFX_SHADERS_AVAILABLE)
-        list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_BGFX=1)
-    endif()
 elseif(J37_RENDER_BACKEND STREQUAL "CPU")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_CPU=1)
 elseif(NOT J37_RENDER_BACKEND STREQUAL "AUTO")
@@ -937,6 +936,10 @@ if(J37_RENDER_BACKEND STREQUAL "SOKOL")
     target_link_libraries(first PRIVATE sokol_gfx)
 elseif(J37_RENDER_BACKEND STREQUAL "BGFX")
     j37_setup_graphics_backend(first)
+    include(cmake/BgfxShaderGen.cmake)
+    if(J37_BGFX_SHADERS_AVAILABLE)
+        list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_BGFX=1)
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------
