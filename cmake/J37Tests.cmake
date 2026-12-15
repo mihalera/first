@@ -41,7 +41,7 @@ if(J37_BUILD_TESTS)
     CPMAddPackage(
         NAME nanobench
         GITHUB_REPOSITORY martinus/nanobench
-        GIT_TAG v4.6.0
+        GIT_TAG v4.7.0
         EXCLUDE_FROM_ALL YES
         SYSTEM YES)
 endif()
