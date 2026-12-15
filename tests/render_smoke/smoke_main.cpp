@@ -19,9 +19,12 @@
 #if JUCE_WINDOWS
  #define NOMINMAX 1
  #include <windows.h>
-#elif JUCE_MAC
- #import <AppKit/AppKit.h>
 #endif
+// No <AppKit/AppKit.h> here: this file uses no NS* type (the macOS pump goes
+// through JUCE's MessageManager), and importing AppKit after JuceHeader.h's
+// `using namespace juce;` makes Carbon's `Point` typedef ambiguous with
+// juce::Point<...> - the same trap NativeRenderer_Metal.mm avoids by putting
+// Apple headers first.
 
 #include <cstdio>
 #include <memory>
