@@ -1,11 +1,14 @@
-#include "NativeRenderer_Metal.h"
-#if defined (J37_NATIVE_METAL) && JUCE_MAC
+#if defined (J37_NATIVE_METAL) && (defined (__APPLE__) || JUCE_MAC)
+ // JUCE before Metal would break: NativeRenderer.h's global
+ // `using namespace juce;` makes Carbon's `Component` typedef ambiguous
+ // when Metal pulls Foundation -> CoreServices. So every Apple header,
+ // and JUCE's own Apple-only header, go before our .h.
  #import <Metal/Metal.h>
  #import <QuartzCore/CAMetalLayer.h>
  #import <simd/simd.h>
+ #include "NativeRenderer_Metal.h"
 
 #include "TapeSceneMetalShaders.h"
-#include <juce_gui_extra/embedding/juce_NSViewComponent.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
