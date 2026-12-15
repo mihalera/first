@@ -253,7 +253,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 150> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 152> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "

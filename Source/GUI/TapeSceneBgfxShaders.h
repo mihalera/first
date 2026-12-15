@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
-#include <bgfx/bgfx.h>
 
 namespace j37::render::bgfxshaders
 {
@@ -161,16 +160,4 @@ inline constexpr unsigned char kCompiledFragmentShader[] = {};
 inline constexpr std::size_t kCompiledVertexShaderBytes = 0;
 inline constexpr std::size_t kCompiledFragmentShaderBytes = 0;
 
-/** Build the bgfx::MemoryRef a compiled shaderc blob needs, or an empty
-    MemoryRef (invalid shader) when no blob was embedded. The blob's own
-    header words tell bgfx which backend type it targets, so one pair of
-    binaries serves every renderer type this build may pick. */
-inline bgfx::MemoryRef compiledShader (bool vertex)
-{
-    const auto* data = vertex ? kCompiledVertexShader : kCompiledFragmentShader;
-    const auto bytes = vertex ? kCompiledVertexShaderBytes : kCompiledFragmentShaderBytes;
-    if (data == nullptr || bytes == 0)
-        return bgfx::MemoryRef{};
-    return bgfx::copy (data, static_cast<std::uint32_t> (bytes));
-}
 } // namespace j37::render::bgfxshaders

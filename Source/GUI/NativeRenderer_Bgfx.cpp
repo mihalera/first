@@ -300,6 +300,21 @@ public:
         return cachedMeshes;
     }
 
+    /** The bgfx::MemoryRef for one embedded shaderc blob, or an empty one
+        when no blob was embedded (no shaderc-compiled binaries in this
+        build). The blob's own header words tell bgfx which backend type it
+        targets, so one pair of binaries serves every renderer type. */
+    static bgfx::MemoryRef compiledShader (bool vertex)
+    {
+        const auto* data = vertex ? bgfxshaders::kCompiledVertexShader
+                                  : bgfxshaders::kCompiledFragmentShader;
+        const auto bytes = vertex ? bgfxshaders::kCompiledVertexShaderBytes
+                                   : bgfxshaders::kCompiledFragmentShaderBytes;
+        if (data == nullptr || bytes == 0)
+            return bgfx::MemoryRef{};
+        return bgfx::copy (data, static_cast<std::uint32_t> (bytes));
+    }
+
     /** Creates the scene program from the shaderc binaries embedded by
         cmake/BgfxShaderGen.cmake. Until those binaries are in the header the
         program stays invalid, and drawScene then refuses the frame honestly
@@ -314,10 +329,8 @@ public:
         // land in TapeSceneBgfxShaders.h next to the sources. Without them the
         // handles below stay invalid on purpose: a source string is not a
         // program, and handing one to bgfx::createShader would be a lie.
-        // Without embedded binaries there is nothing honest to hand createShader,
-        // so the program stays invalid and drawScene refuses the frame.
-        const auto vertexMemory = bgfxshaders::compiledShader (true);
-        const auto fragmentMemory = bgfxshaders::compiledShader (false);
+        const auto vertexMemory = compiledShader (true);
+        const auto fragmentMemory = compiledShader (false);
         if (vertexMemory.data == nullptr || fragmentMemory.data == nullptr)
             return;
 

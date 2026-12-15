@@ -31,19 +31,8 @@ def main():
         f"inline constexpr unsigned char {args.symbol}[] = {{{values}}};",
         f"inline constexpr std::size_t {args.symbol}Bytes = {len(data)};",
     ]
-    if not args.append:
-        block += [
-            "",
-            "/** Build the bgfx::MemoryRef a compiled shaderc blob needs (see TapeSceneBgfxShaders.h). */",
-            "inline bgfx::MemoryRef compiledShader (bool vertex)",
-            "{",
-            "    const auto* data = vertex ? kCompiledVertexShader : kCompiledFragmentShader;",
-            "    const auto bytes = vertex ? kCompiledVertexShaderBytes : kCompiledFragmentShaderBytes;",
-            "    if (data == nullptr || bytes == 0)",
-            "        return bgfx::MemoryRef{};",
-            "    return bgfx::copy (data, static_cast<std::uint32_t> (bytes));",
-            "}",
-        ]
+
+    block.append("")
 
     header = pathlib.Path(args.header)
     if args.append:
@@ -59,7 +48,6 @@ def main():
             "#pragma once",
             "#include <cstddef>",
             "#include <cstdint>",
-            "#include <bgfx/bgfx.h>",
             "",
             "namespace j37::render::bgfxshaders",
             "{",
