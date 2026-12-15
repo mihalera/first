@@ -327,6 +327,9 @@ run_backend() {
     local build_status=$?
     if [ "${build_status}" -ne 0 ]; then
         echo "render-smoke ${id} FAIL build failed; compiler output:"
+        # The error lines first: a tail of the log is all JUCE_DEBUG-redefine
+        # noise on macOS and hides the actual failure.
+        grep -E "error:|undefined symbol|ld: " "${BUILD}/build_${id}.log" | head -60
         tail -40 "${BUILD}/build_${id}.log"
         return 1
     fi
