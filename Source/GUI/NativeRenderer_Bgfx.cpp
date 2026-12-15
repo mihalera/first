@@ -56,6 +56,24 @@ namespace
 class BgfxRenderer final : public NativeRenderer
 {
 public:
+    // bgfx handles are plain `struct { uint16_t idx; }` with no default
+    // constructor, so every handle starts at kInvalidHandle explicitly;
+    // an uninitialised programHandle was read as a live handle by
+    // shutdown() before bgfx::init, and destroy() then dereferenced the
+    // null bgfx context.
+    BgfxRenderer()
+    {
+        for (auto& handle : uniformHandles)
+            handle = bgfx::UniformHandle { bgfx::kInvalidHandle };
+    }
+
+    struct Mesh
+    {
+        bgfx::VertexBufferHandle vertexBuffer { bgfx::kInvalidHandle };
+        bgfx::IndexBufferHandle indexBuffer { bgfx::kInvalidHandle };
+        std::uint32_t indexCount = 0;
+    };
+
     bool initialise (juce::Component& component, Config config) override
     {
         shutdown();
@@ -163,13 +181,19 @@ public:
         }
         cachedMeshes.clear();
         uploadedFrom = nullptr;
-        if (bgfx::isValid (programHandle)) bgfx::destroy (programHandle);
-        programHandle = bgfx::invalidHandle;
-        for (auto& uniform : uniformHandles)
+        // destroy() dereferences the bgfx context: only after a successful
+        // init may the resource destroys run. Before init every handle is
+        // invalid anyway, and after shutdown the reset below already ran.
+        if (initialised)
         {
-            if (bgfx::isValid (uniform)) bgfx::destroy (uniform);
-            uniform = bgfx::invalidHandle;
+            if (bgfx::isValid (programHandle)) bgfx::destroy (programHandle);
+            for (auto& uniform : uniformHandles)
+                if (bgfx::isValid (uniform)) bgfx::destroy (uniform);
         }
+        programHandle = bgfx::ProgramHandle { bgfx::kInvalidHandle };
+        for (auto& uniform : uniformHandles)
+            uniform = bgfx::UniformHandle { bgfx::kInvalidHandle };
+        cachedMeshes.clear();
 
         if (initialised)
         {
@@ -232,7 +256,10 @@ public:
                 continue;
             const auto& mesh = meshes[draw.meshIndex];
 
-            setDrawUniforms (frame, draw);
+            // u_model is bgfx's built-in bone-matrix array: the model matrix
+            // goes through setTransform, not setUniform. u_model is also not
+            // created in ensureProgram (it is not a user uniform).
+            bgfx::setTransform (draw.model.data ());
             bgfx::setVertexBuffer (0, mesh.vertexBuffer);
             bgfx::setIndexBuffer (mesh.indexBuffer);
             bgfx::setState (state);
@@ -300,18 +327,18 @@ public:
         return cachedMeshes;
     }
 
-    /** The bgfx::MemoryRef for one embedded shaderc blob, or an empty one
-        when no blob was embedded (no shaderc-compiled binaries in this
-        build). The blob's own header words tell bgfx which backend type it
-        targets, so one pair of binaries serves every renderer type. */
-    static bgfx::MemoryRef compiledShader (bool vertex)
+    /** The bgfx::Memory for one embedded shaderc blob, or nullptr when no
+        blob was embedded (no shaderc-compiled binaries in this build). The
+        blob's own header words tell bgfx which backend type it targets, so
+        one pair of binaries serves every renderer type. */
+    static const bgfx::Memory* compiledShader (bool vertex)
     {
         const auto* data = vertex ? bgfxshaders::kCompiledVertexShader
                                   : bgfxshaders::kCompiledFragmentShader;
         const auto bytes = vertex ? bgfxshaders::kCompiledVertexShaderBytes
                                    : bgfxshaders::kCompiledFragmentShaderBytes;
         if (data == nullptr || bytes == 0)
-            return bgfx::MemoryRef{};
+            return nullptr;
         return bgfx::copy (data, static_cast<std::uint32_t> (bytes));
     }
 
@@ -331,7 +358,7 @@ public:
         // program, and handing one to bgfx::createShader would be a lie.
         const auto vertexMemory = compiledShader (true);
         const auto fragmentMemory = compiledShader (false);
-        if (vertexMemory.data == nullptr || fragmentMemory.data == nullptr)
+        if (vertexMemory == nullptr || fragmentMemory == nullptr)
             return;
 
         const auto vertexShader = bgfx::createShader (vertexMemory);
@@ -346,15 +373,19 @@ public:
 
         programHandle = bgfx::createProgram (vertexShader, fragmentShader, true);
 
+        // u_viewProjection and u_normalMatrix are mat4 in the .sc source.
+        // u_model is not created here: bgfx owns it as a built-in array and
+        // drawScene sets it with bgfx::setTransform.
         const auto uniformNames =
         {
-            "u_viewProjection", "u_model", "u_normalMatrix", "u_baseColour",
+            "u_viewProjection", "u_normalMatrix", "u_baseColour",
             "u_highlightColour", "u_parameters", "u_globals", "u_lightDirection",
         };
         auto slot = 0;
         for (const auto* name : uniformNames)
         {
-            const auto type = slot == UNormalMatrix ? bgfx::UniformType::Mat4 : bgfx::UniformType::Vec4;
+            const auto type = (slot == UViewProjection || slot == UNormalMatrix)
+                                ? bgfx::UniformType::Mat4 : bgfx::UniformType::Vec4;
             uniformHandles[static_cast<std::size_t> (slot)] = bgfx::createUniform (name, type);
             ++slot;
         }
@@ -381,7 +412,6 @@ public:
         // model matrix, so the 3x3 normal matrix is expanded into the last row
         // and column of a 4x4 identity before upload.
         const auto normalMatrix4 = fillNormalMatrix4 (draw.normalMatrix);
-        bgfx::setUniform (uniformHandles[UModel], draw.model.data(), 1);
         bgfx::setUniform (uniformHandles[UNormalMatrix], normalMatrix4.data(), 1);
         bgfx::setUniform (uniformHandles[UBaseColour], draw.baseColour.data(), 1);
         const float highlight[4] = { draw.highlightColour[0], draw.highlightColour[1],
@@ -486,7 +516,6 @@ private:
     enum UniformIndex
     {
         UViewProjection = 0,
-        UModel,
         UNormalMatrix,
         UBaseColour,
         UHighlightColour,
@@ -495,16 +524,11 @@ private:
         ULightDirection,
         UniformCount
     };
-    std::array<bgfx::UniformHandle, UniformCount> uniformHandles;
-    bgfx::ProgramHandle programHandle = bgfx::invalidHandle;
-    struct Mesh
-    {
-        bgfx::VertexBufferHandle vertexBuffer;
-        bgfx::IndexBufferHandle indexBuffer;
-        std::uint32_t indexCount = 0;
-    };
+    std::array<bgfx::UniformHandle, UniformCount> uniformHandles {};
+    bgfx::ProgramHandle programHandle { bgfx::kInvalidHandle };
     std::vector<Mesh> cachedMeshes;
     const std::vector<SceneMesh>* uploadedFrom = nullptr;
+};
 } // namespace
 
 std::unique_ptr<NativeRenderer> createBgfxRenderer()

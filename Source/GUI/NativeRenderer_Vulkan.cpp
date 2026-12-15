@@ -11,6 +11,10 @@
  #if JUCE_WINDOWS
   #define NOMINMAX 1
   #include <windows.h>
+  // JUCE may already have included windows.h without NOMINMAX (smoke harness
+  // builds all JUCE modules first); the macros break std::min/std::max.
+  #undef min
+  #undef max
  #endif
 #include "TapeSceneVulkanShaders.h"
 #if __has_include("J37VulkanSceneSpirv.h")

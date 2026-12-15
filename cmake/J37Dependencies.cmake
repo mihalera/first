@@ -1359,7 +1359,10 @@ CPMAddPackage(
 # ------------------------------------------------------------------------------
 function(j37_setup_graphics_backend target)
     if(J37_RENDER_BACKEND STREQUAL "BGFX")
-        set(BGFX_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+        # BGFX_BUILD_TOOLS must stay ON for shadercExecutable to exist at all
+        # (BGFX_BUILD_TOOLS_SHADER is a dependent option of it); every other
+        # tool stays off below.
+        set(BGFX_BUILD_TOOLS ON CACHE BOOL "" FORCE)
         set(BGFX_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
         set(BGFX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(BGFX_BUILD_TOOLS_BIN2C OFF CACHE BOOL "" FORCE)

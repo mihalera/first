@@ -20,7 +20,7 @@ float valueNoise(vec2 p)
 	vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x),
-	           mix(hash2(i + vec2(0.0, 1.0)), u.x), u.y);
+	           mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
 void main()
@@ -64,7 +64,7 @@ void main()
 		// controlPanel: base texture plus a panel-half-extent vignette.
 		colour += grain + shimmer - wear;
 		float brush = 0.965 + 0.035 * abs(fract(vLocal.y * 46.0) - 0.5) * 2.0;
-		vec2 panelHalf = max(abs(u_parameters.xy), vec2(0.0001));
+		vec2 panelHalf = max(abs(u_parameters.xy), vec2_splat(0.0001));
 		vec2 panelUv = face / panelHalf;
 		colour *= 1.0 - 0.28 * smoothstep(0.35, 1.15, length(panelUv));
 		gl_FragColor = vec4(clamp(colour * brush, 0.0, 1.0), 1.0);
@@ -76,7 +76,7 @@ void main()
 		// modulated by the frame glow.
 		colour += grain + shimmer - wear;
 		float r = length(vLocal);
-		float angle = atan(vLocal.x, vLocal.y);
+		float angle = atan2(vLocal.y, vLocal.x);
 		float t = clamp((angle - u_parameters.x) / 0.30, 0.0, 1.0);
 		float arc = smoothstep(0.70, 0.80, r) * (1.0 - smoothstep(0.90, 0.99, r));
 		colour += u_highlightColour.rgb * arc * (1.0 - t) * (0.35 + 0.65 * u_globals.z);
