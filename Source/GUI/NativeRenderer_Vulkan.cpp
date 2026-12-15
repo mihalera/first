@@ -329,6 +329,97 @@ private:
         return false;
     }
 
+    // Retires an acquired-but-unpresented image: transitions it to PRESENT
+    // and submits it so the acquire semaphore is consumed. Returns false
+    // when the caller must shut down.
+    bool retireAcquiredImage (std::size_t slot) noexcept
+    {
+        if (! acquiredSemaphorePending)
+            return true;
+
+        if (activeImage >= swapchainImages.size())
+        {
+            shutdown();
+            return false;
+        }
+
+        VkCommandBuffer recoveryCommand = VK_NULL_HANDLE;
+        VkCommandBufferAllocateInfo allocation { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+        allocation.commandPool = commandPool;
+        allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocation.commandBufferCount = 1;
+        if (vkAllocateCommandBuffers (device, &allocation, &recoveryCommand) != VK_SUCCESS)
+        {
+            shutdown();
+            return false;
+        }
+
+        VkCommandBufferBeginInfo beginInfo { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if (vkBeginCommandBuffer (recoveryCommand, &beginInfo) != VK_SUCCESS)
+        {
+            vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
+            shutdown();
+            return false;
+        }
+
+        VkImageMemoryBarrier toPresent { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+        toPresent.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        toPresent.srcAccessMask = 0;
+        toPresent.dstAccessMask = 0;
+        toPresent.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        toPresent.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        toPresent.image = swapchainImages[activeImage];
+        toPresent.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vkCmdPipelineBarrier (recoveryCommand, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                              VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0,
+                              0, nullptr, 0, nullptr, 1, &toPresent);
+
+        if (vkEndCommandBuffer (recoveryCommand) != VK_SUCCESS)
+        {
+            vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
+            shutdown();
+            return false;
+        }
+
+        VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+        VkSubmitInfo consume { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        consume.waitSemaphoreCount = 1;
+        consume.pWaitSemaphores = &imageAvailable[slot];
+        consume.pWaitDstStageMask = &waitStage;
+        consume.commandBufferCount = 1;
+        consume.pCommandBuffers = &recoveryCommand;
+        if (vkQueueSubmit (queue, 1, &consume, VK_NULL_HANDLE) != VK_SUCCESS
+            || vkQueueWaitIdle (queue) != VK_SUCCESS)
+        {
+            vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
+            shutdown();
+            return false;
+        }
+
+        vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
+        acquiredSemaphorePending = false;
+
+        VkPresentInfoKHR present { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
+        present.swapchainCount = 1;
+        present.pSwapchains = &swapchain;
+        present.pImageIndices = &activeImage;
+        if (vkQueuePresentKHR (presentQueue, &present) != VK_SUCCESS)
+        {
+            shutdown();
+            return false;
+        }
+
+        if (vkQueueWaitIdle (presentQueue) != VK_SUCCESS)
+        {
+            shutdown();
+            return false;
+        }
+
+        return true;
+    }
+
     void recreateSwapchainAfterAcquireFailure (std::size_t slot) noexcept
     {
         if (! imageAcquired)
@@ -344,89 +435,8 @@ private:
         // The acquire semaphore cannot be abandoned: submit an image transition
         // and present the acquired image so both the semaphore and swapchain
         // ownership are retired through Vulkan's normal presentation path.
-        if (acquiredSemaphorePending)
-        {
-            if (activeImage >= swapchainImages.size())
-            {
-                shutdown();
-                return;
-            }
-
-            VkCommandBuffer recoveryCommand = VK_NULL_HANDLE;
-            VkCommandBufferAllocateInfo allocation { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
-            allocation.commandPool = commandPool;
-            allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-            allocation.commandBufferCount = 1;
-            if (vkAllocateCommandBuffers (device, &allocation, &recoveryCommand) != VK_SUCCESS)
-            {
-                shutdown();
-                return;
-            }
-
-            VkCommandBufferBeginInfo beginInfo { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-            beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-            if (vkBeginCommandBuffer (recoveryCommand, &beginInfo) != VK_SUCCESS)
-            {
-                vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
-                shutdown();
-                return;
-            }
-
-            VkImageMemoryBarrier toPresent { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
-            toPresent.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-            toPresent.srcAccessMask = 0;
-            toPresent.dstAccessMask = 0;
-            toPresent.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            toPresent.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            toPresent.image = swapchainImages[activeImage];
-            toPresent.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-            vkCmdPipelineBarrier (recoveryCommand, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                                  VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0,
-                                  0, nullptr, 0, nullptr, 1, &toPresent);
-
-            if (vkEndCommandBuffer (recoveryCommand) != VK_SUCCESS)
-            {
-                vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
-                shutdown();
-                return;
-            }
-
-            VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-            VkSubmitInfo consume { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-            consume.waitSemaphoreCount = 1;
-            consume.pWaitSemaphores = &imageAvailable[slot];
-            consume.pWaitDstStageMask = &waitStage;
-            consume.commandBufferCount = 1;
-            consume.pCommandBuffers = &recoveryCommand;
-            if (vkQueueSubmit (queue, 1, &consume, VK_NULL_HANDLE) != VK_SUCCESS
-                || vkQueueWaitIdle (queue) != VK_SUCCESS)
-            {
-                vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
-                shutdown();
-                return;
-            }
-
-            vkFreeCommandBuffers (device, commandPool, 1, &recoveryCommand);
-            acquiredSemaphorePending = false;
-
-            VkPresentInfoKHR present { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
-            present.swapchainCount = 1;
-            present.pSwapchains = &swapchain;
-            present.pImageIndices = &activeImage;
-            if (vkQueuePresentKHR (presentQueue, &present) != VK_SUCCESS)
-            {
-                shutdown();
-                return;
-            }
-
-            if (vkQueueWaitIdle (presentQueue) != VK_SUCCESS)
-            {
-                shutdown();
-                return;
-            }
-        }
-
+        if (acquiredSemaphorePending && ! retireAcquiredImage (slot))
+            return;
         vkDeviceWaitIdle (device);
         if (imageAcquired && ! acquiredSemaphorePending
             && slot < imageAvailable.size() && imageAvailable[slot] != VK_NULL_HANDLE)
@@ -727,6 +737,15 @@ private:
         info.clipped = VK_TRUE;
         if (vkCreateSwapchainKHR (device, &info, nullptr, &swapchain) != VK_SUCCESS)
             return false;
+        if (! fetchSwapchainImages (format.format, extent))
+            return false;
+        return true;
+    }
+
+    // vkGetSwapchainImagesKHR may report VK_INCOMPLETE when the count grows
+    // between the two calls; retry a few times before giving up.
+    bool fetchSwapchainImages (VkFormat format, VkExtent2D extent) noexcept
+    {
         uint32_t actualCount = 0;
         auto result = vkGetSwapchainImagesKHR (device, swapchain, &actualCount, nullptr);
         if (result != VK_SUCCESS || actualCount == 0)
@@ -742,7 +761,7 @@ private:
             if (result == VK_SUCCESS && actualCount > 0)
             {
                 swapchainImages.resize (actualCount);
-                swapchainFormat = format.format;
+                swapchainFormat = format;
                 presentExtent = extent;
                 return true;
             }
@@ -1010,23 +1029,9 @@ private:
             || j37_vulkan_vert_spirv_words < 16 || j37_vulkan_frag_spirv_words < 16)
             return false;
 
-        auto makeModule = [this] (const unsigned char* code, std::uint32_t words) noexcept
-        {
-            VkShaderModuleCreateInfo info { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
-            info.codeSize = static_cast<std::size_t> (words) * sizeof (std::uint32_t);
-            info.pCode = reinterpret_cast<const std::uint32_t*> (code);
-            VkShaderModule module = VK_NULL_HANDLE;
-            return vkCreateShaderModule (device, &info, nullptr, &module) == VK_SUCCESS ? module : VK_NULL_HANDLE;
-        };
-
-        const auto vertModule = makeModule (j37_vulkan_vert_spirv, j37_vulkan_vert_spirv_words);
-        const auto fragModule = makeModule (j37_vulkan_frag_spirv, j37_vulkan_frag_spirv_words);
-        if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE)
-        {
-            if (vertModule != VK_NULL_HANDLE) vkDestroyShaderModule (device, vertModule, nullptr);
-            if (fragModule != VK_NULL_HANDLE) vkDestroyShaderModule (device, fragModule, nullptr);
+        VkShaderModule vertModule = VK_NULL_HANDLE, fragModule = VK_NULL_HANDLE;
+        if (! createShaderModules (vertModule, fragModule))
             return false;
-        }
 
         const VkPipelineShaderStageCreateInfo stages[] = {
             { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0,
@@ -1105,6 +1110,28 @@ private:
         return result == VK_SUCCESS && defaultGraphicsPipeline != VK_NULL_HANDLE;
     }
 
+    VkShaderModule makeShaderModule (const unsigned char* code, std::uint32_t words) noexcept
+    {
+        VkShaderModuleCreateInfo info { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+        info.codeSize = static_cast<std::size_t> (words) * sizeof (std::uint32_t);
+        info.pCode = reinterpret_cast<const std::uint32_t*> (code);
+        VkShaderModule module = VK_NULL_HANDLE;
+        return vkCreateShaderModule (device, &info, nullptr, &module) == VK_SUCCESS ? module : VK_NULL_HANDLE;
+    }
+
+    bool createShaderModules (VkShaderModule& vertModule, VkShaderModule& fragModule) noexcept
+    {
+        vertModule = makeShaderModule (j37_vulkan_vert_spirv, j37_vulkan_vert_spirv_words);
+        fragModule = makeShaderModule (j37_vulkan_frag_spirv, j37_vulkan_frag_spirv_words);
+        if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE)
+        {
+            if (vertModule != VK_NULL_HANDLE) vkDestroyShaderModule (device, vertModule, nullptr);
+            if (fragModule != VK_NULL_HANDLE) vkDestroyShaderModule (device, fragModule, nullptr);
+            return false;
+        }
+        return true;
+    }
+
     bool drawScene (const SceneFrame& frame) override
     {
         if (! sceneReady || ! imageAcquired || activeSlot == invalidIndex
@@ -1137,7 +1164,56 @@ private:
         vkCmdBeginRenderPass (command, &beginInfo, VK_SUBPASS_CONTENTS_INLINE);
 
         vkCmdBindPipeline (command, VK_PIPELINE_BIND_POINT_GRAPHICS, defaultGraphicsPipeline);
+        return recordDraw (command, frame, meshes);
+    }
 
+    float packedParameter (const SceneDraw& draw, int index) noexcept
+    {
+        switch (draw.material)
+        {
+            case SceneMaterial::tapePack:
+            case SceneMaterial::controlPanel:
+                return draw.parameters[static_cast<std::size_t> (index)];
+            case SceneMaterial::ribbon:
+            case SceneMaterial::knob:
+            case SceneMaterial::glow:
+                return index == 0 ? draw.parameters[0] : 0.0f;
+            case SceneMaterial::key:
+                return index == 1 ? draw.parameters[1] : 0.0f;
+            case SceneMaterial::solid:
+                return 0.0f;
+        }
+        return 0.0f;
+    }
+
+    bool recordOneDraw (VkCommandBuffer command, void* mapped, const SceneFrame& frame,
+                        const SceneDraw& draw, const MeshBinding& mesh, std::uint32_t drawNumber) noexcept
+    {
+        float packedParams[3] { packedParameter (draw, 0), packedParameter (draw, 1),
+                                packedParameter (draw, 2) };
+        const float globals[3] { frame.timeSeconds, frame.drive, frame.glow };
+        const auto uniforms = vulkan::packVulkanSceneUniforms (
+            frame.viewProjection.data(), draw.model.data(), draw.normalMatrix.data(),
+            draw.baseColour.data(), frame.highlightColour.data(), packedParams,
+            static_cast<float> (draw.material), frame.textureWeights.data(), globals,
+            frame.lightDirection.data());
+        auto* dst = static_cast<unsigned char*> (mapped) + drawNumber * kUniformBlockBytes;
+        std::memcpy (dst, &uniforms, sizeof (uniforms));
+
+        const auto set = descriptorSets[activeSlot];
+        vkCmdBindDescriptorSets (command, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                 defaultPipelineLayout, 0, 1, &set, 1, &drawNumber);
+        const VkBuffer vertexBuffers[] { mesh.vertex };
+        const VkDeviceSize offsets[] { 0 };
+        vkCmdBindVertexBuffers (command, 0, 1, vertexBuffers, offsets);
+        vkCmdBindIndexBuffer (command, mesh.index, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed (command, mesh.indexCount, 1, 0, 0, 0);
+        return true;
+    }
+
+    bool recordDraw (VkCommandBuffer command, const SceneFrame& frame,
+                     const std::vector<MeshBinding>& meshes) noexcept
+    {
         void* mapped = nullptr;
         const auto mapResult = vkMapMemory (device, uniformMemorys[activeSlot], 0,
                                             kUniformBufferBytes, 0, &mapped);
@@ -1157,50 +1233,9 @@ private:
             if (mesh.indexCount == 0 || mesh.vertex == VK_NULL_HANDLE || mesh.index == VK_NULL_HANDLE)
                 continue;
 
-            float packedParams[3] {};
-            switch (draw.material)
-            {
-                case SceneMaterial::tapePack:
-                    packedParams[0] = draw.parameters[0];
-                    packedParams[1] = draw.parameters[1];
-                    break;
-                case SceneMaterial::ribbon:
-                    packedParams[0] = draw.parameters[0];
-                    break;
-                case SceneMaterial::controlPanel:
-                    packedParams[0] = draw.parameters[0];
-                    packedParams[1] = draw.parameters[1];
-                    packedParams[2] = draw.parameters[2];
-                    break;
-                case SceneMaterial::knob:
-                    packedParams[0] = draw.parameters[0];
-                    break;
-                case SceneMaterial::key:
-                    packedParams[1] = draw.parameters[1];
-                    break;
-                case SceneMaterial::glow:
-                    packedParams[0] = draw.parameters[0];
-                    break;
-                case SceneMaterial::solid:
-                    break;
-            }
-            const float globals[3] { frame.timeSeconds, frame.drive, frame.glow };
-            const auto uniforms = vulkan::packVulkanSceneUniforms (
-                frame.viewProjection.data(), draw.model.data(), draw.normalMatrix.data(),
-                draw.baseColour.data(), frame.highlightColour.data(), packedParams,
-                static_cast<float> (draw.material), frame.textureWeights.data(), globals,
-                frame.lightDirection.data());
-            auto* dst = static_cast<unsigned char*> (mapped) + drawNumber * kUniformBlockBytes;
-            std::memcpy (dst, &uniforms, sizeof (uniforms));
 
-            const auto set = descriptorSets[activeSlot];
-            vkCmdBindDescriptorSets (command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                     defaultPipelineLayout, 0, 1, &set, 1, &drawNumber);
-            const VkBuffer vertexBuffers[] { mesh.vertex };
-            const VkDeviceSize offsets[] { 0 };
-            vkCmdBindVertexBuffers (command, 0, 1, vertexBuffers, offsets);
-            vkCmdBindIndexBuffer (command, mesh.index, 0, VK_INDEX_TYPE_UINT32);
-            vkCmdDrawIndexed (command, mesh.indexCount, 1, 0, 0, 0);
+            recordOneDraw (command, mapped, frame, draw, mesh, drawNumber);
+
             ++drawNumber;
             drewAny = true;
         }

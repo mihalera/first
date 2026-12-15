@@ -71,7 +71,7 @@ constexpr auto expectedNative = Backend::openGL;
 constexpr int nativeCheckCode = 4;
 #endif
 
-int checkConfigured ()
+int checkConfiguredNative ()
 {
 #if defined (J37_RENDER_BACKEND_SOKOL) && defined (J37_NATIVE_SOKOL)
     return checkNativeBackend (Backend::sokol, true) ? 0 : nativeCheckCode;
@@ -86,13 +86,20 @@ int checkConfigured ()
 #elif defined (J37_RENDER_BACKEND_OPENGL)
     return checkNativeBackend (Backend::openGL, false) ? 0 : nativeCheckCode;
 #else
+    return -1;
+#endif
+}
+
+int checkConfigured ()
+{
+    if (const auto code = checkConfiguredNative (); code >= 0)
+        return code;
     if (j37::render::configuredBackend() != Backend::autoDetect
         || j37::render::effectiveBackend() != Backend::openGL
         || ! j37::render::isBackendSelectable (Backend::openGL)
         || j37::render::runningBackend (Backend::autoDetect) != Backend::openGL)
         return nativeCheckCode;
     return 0;
-#endif
 }
 
 bool checkAllBackends()
