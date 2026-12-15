@@ -199,11 +199,11 @@ run_backend() {
             extra_libs=(-L "${vk_lib_dir}" -lvulkan-1)
             ;;
         sokol)
-            if [ ! -f "${REPO}/Source/GUI/SokolGfxImpl.cpp" ] || [ ! -f "${REPO}/ThirdParty/sokol/sokol_gfx.h" ]; then
+            if [ ! -f "${REPO}/Source/GUI/SokolGfxImpl.cpp" ] || [ ! -f "$(j37_path thirdparty)/sokol/sokol_gfx.h" ]; then
                 echo "render-smoke sokol SKIP no sokol_gfx implementation or headers in this tree"
                 return 77
             fi
-            extra_includes=(-I "${REPO}/ThirdParty/sokol")
+            extra_includes=(-I "$(j37_path thirdparty)/sokol")
             ;;
         metal)
             if [ "$(uname -s)" != "Darwin" ]; then
