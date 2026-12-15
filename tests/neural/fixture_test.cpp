@@ -44,6 +44,11 @@
 //      so in a printed line rather than as a failure, because that build is a
 //      legitimate configuration rather than a regression.
 //
+//   6. RTNeural's own JSON format, against the real loader: a two-input and a
+//      two-output Dense model are refused by loadFromJson before they are
+//      published - the stage hands a model one sample through a one-element
+//      frame, so either shape would run on the wrong data rather than fail.
+//
 //  The WaveNet evaluator below stays TEST INFRASTRUCTURE, not a backend: it
 //  implements exactly the shape the fixture declares and refuses every other
 //  shape, so it cannot quietly grow into a second implementation of the thing NAM
@@ -695,6 +700,69 @@ int main (int argc, char** argv)
                      built ? "ACCEPTED" : "refused");
         check (! built && ! stage.isActive(),
                "WaveNet is refused without NAM Core, and the stage stays inactive");
+    }
+#endif
+
+#if J37_HAS_RTNEURAL
+    // -------------------------------------------------------------------------
+    //  RTNeural's own JSON format, against the REAL vendored loader - the
+    //  refusal loadFromJson makes for a model that is not one-in/one-out.
+    //
+    //  NeuralStage feeds a model one sample at a time through a one-element
+    //  frame, so a model with two inputs or two outputs would still LOAD
+    //  under RTNeural but run on the wrong shape of data. loadFromJson
+    //  refuses it before it is published, the same refusal NamBackend makes
+    //  for a .nam model that is not one-in/one-out. Two documents are
+    //  enough: one whose FIRST layer takes two inputs, and one whose last
+    //  layer produces two outputs - they exercise the two halves of the
+    //  getInSize()/getOutSize() check separately, because a document that
+    //  failed both would pass with only one half of the check written.
+    //
+    //  The documents are written out here rather than loaded from a fixture
+    //  file: they are two Dense layers with hand-set weights, and a file
+    //  would only hide the arithmetic the check is about. Each goes through
+    //  RTNeural's own parseJson FIRST, as a sanity check that the document
+    //  really is the shape it claims - a document that parseJson itself
+    //  rejects would make the loadFromJson check pass for the wrong reason.
+    // -------------------------------------------------------------------------
+    {
+        //  in_shape [2], one Dense layer 2 -> 1: a two-input model.
+        const std::string twoInputs =
+            "{\"in_shape\": [2], \"layers\": [{\"type\": \"dense\", "
+            "\"shape\": [1], \"weights\": [[[1.0], [0.0]], [0.0]]}]}";
+
+        const auto parsedTwoInputs =
+            RTNeural::json_parser::parseJson<float> (nlohmann::json::parse (twoInputs), false);
+        check (parsedTwoInputs != nullptr && parsedTwoInputs->getInSize() == 2
+                   && parsedTwoInputs->getOutSize() == 1,
+               "the two-input RTNeural document parses as a 2-in/1-out model");
+
+        NeuralStage stage;
+        check (! stage.loadFromJson (twoInputs),
+               "loadFromJson refuses a two-input RTNeural model");
+        check (! stage.hasModel() && ! stage.isActive()
+                   && stage.process (inputSample (3), 1.0f) == inputSample (3),
+               "a refused two-input model leaves the stage a bit-exact pass-through");
+    }
+
+    {
+        //  in_shape [1], one Dense layer 1 -> 2: a two-output model.
+        const std::string twoOutputs =
+            "{\"in_shape\": [1], \"layers\": [{\"type\": \"dense\", "
+            "\"shape\": [2], \"weights\": [[[1.0, 1.0]], [0.0, 0.0]]}]}";
+
+        const auto parsedTwoOutputs =
+            RTNeural::json_parser::parseJson<float> (nlohmann::json::parse (twoOutputs), false);
+        check (parsedTwoOutputs != nullptr && parsedTwoOutputs->getInSize() == 1
+                   && parsedTwoOutputs->getOutSize() == 2,
+               "the two-output RTNeural document parses as a 1-in/2-out model");
+
+        NeuralStage stage;
+        check (! stage.loadFromJson (twoOutputs),
+               "loadFromJson refuses a two-output RTNeural model");
+        check (! stage.hasModel() && ! stage.isActive()
+                   && stage.process (inputSample (3), 1.0f) == inputSample (3),
+               "a refused two-output model leaves the stage a bit-exact pass-through");
     }
 #endif
 
