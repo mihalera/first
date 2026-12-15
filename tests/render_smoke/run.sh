@@ -40,7 +40,7 @@ done
 # shell/COM import libraries.
 JUCE_CPP=()
 JUCE_C_SOURCES=("$(j37_path juce)/juce_core/juce_core_zlib.c")
-for module in juce_core juce_events juce_data_structures juce_graphics juce_gui_basics juce_opengl; do
+for module in juce_core juce_events juce_data_structures juce_graphics juce_gui_basics juce_opengl juce_gui_extra; do
     for src in "$(j37_path juce)/${module}/${module}.cpp" "$(j37_path juce)/${module}/${module}_"*.cpp; do
         [ -f "${src}" ] && JUCE_CPP+=("${src}")
     done
@@ -58,6 +58,7 @@ cat > "${BUILD}/JuceHeader.h" <<'EOF'
 #include <juce_events/juce_events.h>
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_opengl/juce_opengl.h>
 #include <juce_data_structures/juce_data_structures.h>
 #if ! DONT_SET_USING_JUCE_NAMESPACE
@@ -74,6 +75,7 @@ DEFINES=(
     -DJUCE_MODULE_AVAILABLE_juce_events=1
     -DJUCE_MODULE_AVAILABLE_juce_graphics=1
     -DJUCE_MODULE_AVAILABLE_juce_gui_basics=1
+    -DJUCE_MODULE_AVAILABLE_juce_gui_extra=1
     -DJUCE_MODULE_AVAILABLE_juce_opengl=1
     -DJucePlugin_Name='"J37"'
     -DJucePlugin_IsSynth=0
@@ -196,6 +198,8 @@ run_backend() {
                 echo "render-smoke metal SKIP Metal requires macOS"
                 return 77
             fi
+            extra_defs+=(-DJUCE_MAC=1)
+            extra_libs=(-framework Metal -framework QuartzCore -framework AppKit -framework Foundation)
             ;;
         bgfx)
             if [ -z "${bgfx_build_dir}" ] || [ ! -f "${bgfx_build_dir}/generated/bgfx/TapeSceneBgfxCompiled.h" ] || [ -z "${bgfx_src_dir}" ] || [ ! -f "${bgfx_src_dir}/bgfx/include/bgfx/bgfx.h" ]; then
@@ -250,22 +254,41 @@ run_backend() {
     esac
     local extra_sources=()
     case "${id}" in
-        sokol) extra_sources=("${REPO}/Source/GUI/SokolGfxImpl.cpp") ;;
-        metal) extra_sources=("${REPO}/Source/GUI/NativeRenderer_Metal.mm") ;;
+        sokol) extra_sources=()
+               adapter="${REPO}/Source/GUI/NativeRenderer_Sokol.cpp"
+               extra_sources+=("${REPO}/Source/GUI/SokolGfxImpl.cpp") ;;
+        metal) adapter=""
+               extra_sources=("${REPO}/Source/GUI/NativeRenderer_Metal.mm") ;;
     esac
 
     echo "render-smoke ${id} building with ${native_macro}"
-    # Metal is Objective-C++: the .mm file must not be compiled as plain C++.
-    # Pass it through the compiler's ObjC++ mode explicitly on macOS.
-    local objc_flags=()
-    [ "${id}" = "metal" ] && objc_flags=(-x objective-c++)
+    # Metal is Objective-C++: compile the adapter separately with that mode,
+    # so the rest of the program stays plain C++ (a global -x would make
+    # every TU it precedes Objective-C++).
+    local adapter_object=""
+    if [ "${id}" = "metal" ]; then
+        adapter_object="${BUILD}/metal_adapter.o"
+        if ! "${CXX}" "${J37_CXX_STD}" -O1 -Wno-cpp -Wno-unused-parameter \
+            -x objective-c++ \
+            "${INCLUDES[@]}" "${extra_includes[@]}" \
+            "${DEFINES[@]}" -D"${backend_macro}" -D"${native_macro}" "${extra_defs[@]}" \
+            -c "${extra_sources[0]}" -o "${adapter_object}" > "${BUILD}/build_${id}.log" 2>&1; then
+            echo "render-smoke metal FAIL the Metal adapter did not compile:"
+            tail -40 "${BUILD}/build_${id}.log"
+            return 1
+        fi
+        extra_sources=()
+    fi
+    local object_flags=()
+    [ -n "${adapter_object}" ] && object_flags=("${adapter_object}")
     "${CXX}" "${J37_CXX_STD}" -O1 -Wno-cpp -Wno-unused-parameter \
         "${INCLUDES[@]}" "${extra_includes[@]}" \
-        "${DEFINES[@]}" -D"${backend_macro}" -D"${native_macro}" "${extra_defs[@]}" "${objc_flags[@]}" \
+        "${DEFINES[@]}" -D"${backend_macro}" -D"${native_macro}" "${extra_defs[@]}" \
         "${HERE}/smoke_main.cpp" \
         "${REPO}/Source/GUI/NativeRenderer.cpp" \
         "${adapter}" \
         "${extra_sources[@]}" \
+        "${object_flags[@]}" \
         "${REPO}/Source/GUI/SceneFrame.cpp" \
         "${REPO}/Source/GUI/TapeScene.cpp" \
         "${REPO}/Source/GUI/TapeSceneFrame.cpp" \
