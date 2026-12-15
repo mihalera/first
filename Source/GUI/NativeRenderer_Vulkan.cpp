@@ -1172,6 +1172,7 @@ private:
         switch (draw.material)
         {
             case SceneMaterial::tapePack:
+                return index < 2 ? draw.parameters[static_cast<std::size_t> (index)] : 0.0f;
             case SceneMaterial::controlPanel:
                 return draw.parameters[static_cast<std::size_t> (index)];
             case SceneMaterial::ribbon:
