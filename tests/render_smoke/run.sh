@@ -15,7 +15,10 @@
 # Sokol needs its implementation TU (SokolGfxImpl.cpp) linked next to the
 # adapter; Metal needs the .mm adapter compiled as Objective-C++.
 
-set -uo pipefail
+# No -u: macOS runners ship bash 3.2, where expanding an empty array under
+# set -u is an unbound-variable error, and several backend branches below
+# legitimately pass empty flag lists.
+set -o pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/harness.sh"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,7 +44,16 @@ done
 JUCE_CPP=()
 JUCE_C_SOURCES=("$(j37_path juce)/juce_core/juce_core_zlib.c")
 for module in juce_core juce_events juce_data_structures juce_graphics juce_gui_basics juce_opengl juce_gui_extra; do
-    for src in "$(j37_path juce)/${module}/${module}.cpp" "$(j37_path juce)/${module}/${module}_"*.cpp; do
+    # On macOS each module's entry TU is Objective-C++: juce_<module>.mm,
+    # which #includes juce_<module>.cpp. Compiling that .cpp as plain C++
+    # fails on its #import lines, so take the .mm that JUCE's own build
+    # takes. The numbered splits stay .cpp on every platform.
+    if [ "$(uname -s)" = "Darwin" ] && [ -f "$(j37_path juce)/${module}/${module}.mm" ]; then
+        JUCE_CPP+=("$(j37_path juce)/${module}/${module}.mm")
+    else
+        JUCE_CPP+=("$(j37_path juce)/${module}/${module}.cpp")
+    fi
+    for src in "$(j37_path juce)/${module}/${module}_"*.cpp; do
         [ -f "${src}" ] && JUCE_CPP+=("${src}")
     done
 done
@@ -198,8 +210,16 @@ run_backend() {
                 echo "render-smoke metal SKIP Metal requires macOS"
                 return 77
             fi
-            extra_defs+=(-DJUCE_MAC=1)
-            extra_libs=(-framework Metal -framework QuartzCore -framework AppKit -framework Foundation)
+            # JUCE_MAC comes from juce_TargetPlatform.h on Apple compilers;
+            # defining it on the command line as well is at best noise.
+            # Frameworks: Metal/QuartzCore/AppKit/Foundation for the adapter
+            # and NSViewComponent, the rest for the JUCE GUI modules this
+            # program links (Cocoa and friends for the *_mac.cpp code,
+            # IOKit for juce_gui_extra's HID imports, OpenGL for juce_opengl).
+            extra_libs=(-framework Metal -framework QuartzCore -framework AppKit -framework Foundation
+                        -framework Cocoa -framework CoreAudio -framework CoreGraphics
+                        -framework CoreText -framework IOKit -framework Security
+                        -framework Carbon -framework OpenGL)
             ;;
         bgfx)
             if [ -z "${bgfx_build_dir}" ] || [ ! -f "${bgfx_build_dir}/generated/bgfx/TapeSceneBgfxCompiled.h" ] || [ -z "${bgfx_src_dir}" ] || [ ! -f "${bgfx_src_dir}/bgfx/include/bgfx/bgfx.h" ]; then
@@ -281,12 +301,17 @@ run_backend() {
     fi
     local object_flags=()
     [ -n "${adapter_object}" ] && object_flags=("${adapter_object}")
+    # An empty "${adapter}" reaches clang++ as an empty filename argument
+    # ("error: no input files"), so the adapter is passed through an array
+    # that is empty for Metal, whose object is already built above.
+    local adapter_flags=()
+    [ -n "${adapter}" ] && adapter_flags=("${adapter}")
     "${CXX}" "${J37_CXX_STD}" -O1 -Wno-cpp -Wno-unused-parameter \
         "${INCLUDES[@]}" "${extra_includes[@]}" \
         "${DEFINES[@]}" -D"${backend_macro}" -D"${native_macro}" "${extra_defs[@]}" \
         "${HERE}/smoke_main.cpp" \
         "${REPO}/Source/GUI/NativeRenderer.cpp" \
-        "${adapter}" \
+        "${adapter_flags[@]}" \
         "${extra_sources[@]}" \
         "${object_flags[@]}" \
         "${REPO}/Source/GUI/SceneFrame.cpp" \
