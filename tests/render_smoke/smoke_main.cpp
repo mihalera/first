@@ -19,6 +19,8 @@
 #if JUCE_WINDOWS
  #define NOMINMAX 1
  #include <windows.h>
+#elif JUCE_MAC
+ #import <AppKit/AppKit.h>
 #endif
 
 #include <cstdio>
@@ -55,10 +57,11 @@ struct SmokeResult
 
 void pumpMessages (int milliseconds)
 {
+    const auto stop = juce::Time::getMillisecondCounter() + static_cast<juce::uint32> (milliseconds);
+#if JUCE_WINDOWS
     // JUCE_MODAL_LOOPS_PERMITTED is off in this build and JUCE 9's
     // MessageManager has no dispatchPendingMessages(): drive the native
     // message queue directly, which is what makes a peer appear.
-    const auto stop = juce::Time::getMillisecondCounter() + static_cast<juce::uint32> (milliseconds);
     for (;;)
     {
         MSG message {};
@@ -73,6 +76,13 @@ void pumpMessages (int milliseconds)
             break;
         juce::Thread::sleep (2);
     }
+#elif JUCE_MAC
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (milliseconds);
+    (void) stop;
+#else
+    (void) stop;
+    juce::Thread::sleep (milliseconds);
+#endif
 }
 
 std::string toStdString (const juce::String& value)
@@ -122,6 +132,13 @@ SmokeResult runOne (j37::render::Backend backend, const char* backendId, bool co
         return result;
     }
 
+    if (backend == j37::render::Backend::sokol)
+        // Sokol's device appears on JUCE's GL thread after attach. Pump the
+        // message queue until the first GL frame has run, or report the
+        // refusal exactly instead of failing on the first beginFrame().
+        for (auto waited = 0; waited < 2000 && ! renderer->isPresentable(); waited += 10)
+            pumpMessages (10);
+
     TapeScene scene;
     if (peerOwner.getPeer() == nullptr)
     {
@@ -141,11 +158,26 @@ SmokeResult runOne (j37::render::Backend backend, const char* backendId, bool co
         }
         if (! renderer->beginFrame())
         {
-            std::printf ("render-smoke %-10s beginFrame=false fatal=%d status=%s\n",
-                         result.backendId, renderer->hasFatalFailure () ? 1 : 0,
-                         toStdString (renderer->status ()).c_str ());
-            result.status = "FAIL beginFrame refused the frame";
-            break;
+            if (backend == j37::render::Backend::sokol)
+            {
+                pumpMessages (200);
+                if (! renderer->beginFrame())
+                {
+                    std::printf ("render-smoke %-10s beginFrame=false fatal=%d status=%s\n",
+                                 result.backendId, renderer->hasFatalFailure () ? 1 : 0,
+                                 toStdString (renderer->status ()).c_str ());
+                    result.status = "FAIL beginFrame refused the frame";
+                    break;
+                }
+            }
+            else
+            {
+                std::printf ("render-smoke %-10s beginFrame=false fatal=%d status=%s\n",
+                             result.backendId, renderer->hasFatalFailure () ? 1 : 0,
+                             toStdString (renderer->status ()).c_str ());
+                result.status = "FAIL beginFrame refused the frame";
+                break;
+            }
         }
         renderer->clear (juce::Colours::black);
         const auto drewThisFrame = renderer->drawScene (frame);
@@ -154,6 +186,11 @@ SmokeResult runOne (j37::render::Backend backend, const char* backendId, bool co
                      renderer->hasFatalFailure () ? 1 : 0, renderer->isInitialised () ? 1 : 0);
         drewAny = drewAny || drewThisFrame;
         renderer->endFrame();
+        if (backend == j37::render::Backend::sokol)
+            // Sokol only submits the frame to JUCE's GL thread here. Pump
+            // messages until that thread has presented it, so a failed
+            // device setup is seen by this loop, not lost after the test.
+            pumpMessages (200);
         result.fatalAfter = renderer->hasFatalFailure();
         if (! drewThisFrame)
         {
@@ -177,6 +214,8 @@ SmokeResult runOne (j37::render::Backend backend, const char* backendId, bool co
             renderer->clear (juce::Colours::black);
             drewAny = renderer->drawScene (resizedFrame) && drewAny;
             renderer->endFrame();
+            if (backend == j37::render::Backend::sokol)
+                pumpMessages (200);
         }
         else
         {
@@ -221,6 +260,18 @@ bool isCompiledIn (j37::render::Backend backend)
         #else
             return false;
         #endif
+        case j37::render::Backend::sokol:
+        #if defined (J37_NATIVE_SOKOL)
+            return true;
+        #else
+            return false;
+        #endif
+        case j37::render::Backend::metal:
+        #if defined (J37_NATIVE_METAL)
+            return true;
+        #else
+            return false;
+        #endif
         default:
             return false;
     }
@@ -249,6 +300,8 @@ int main (int, char**)
             { j37::render::Backend::directX12, "directx12" },
             { j37::render::Backend::vulkan, "vulkan" },
             { j37::render::Backend::bgfx, "bgfx" },
+            { j37::render::Backend::sokol, "sokol" },
+            { j37::render::Backend::metal, "metal" },
         };
 
         for (const auto& testCase : cases)

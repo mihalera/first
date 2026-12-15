@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Runtime smoke for the native scene adapters (Vulkan, DirectX 11, DirectX 12, bgfx).
-# tests/render_backend compiles adapters with a stub JUCE and never calls them.
-# This builds a real JUCE program, opens a hidden window, and asks each
-# compiled-in adapter to initialise, draw real TapeScene frames, resize, shut down.
+# Runtime smoke for the native scene adapters (DirectX 11/12, Vulkan, bgfx,
+# Sokol, Metal). tests/render_backend compiles adapters with a stub JUCE and
+# never calls drawScene; this builds a real JUCE program, opens a hidden
+# window, and asks each compiled-in adapter to initialise, draw real
+# TapeScene frames, resize, shut down.
 #
-#   tests/render_smoke/run.sh [d3d11|d3d12|vulkan|bgfx|all]   (default: all)
+#   tests/render_smoke/run.sh [d3d11|d3d12|vulkan|bgfx|sokol|metal|all]   (default: all)
 #
 # Exit 0 = every backend built on this machine drew. A backend that cannot be
 # built here prints SKIP with the missing piece and is never counted as pass.
 # One binary per backend: adapter bodies are selected by J37_NATIVE_* macros,
 # exactly as CMakeLists.txt selects them for the plugin.
+#
+# Sokol needs its implementation TU (SokolGfxImpl.cpp) linked next to the
+# adapter; Metal needs the .mm adapter compiled as Objective-C++.
 
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/harness.sh"
@@ -180,6 +184,19 @@ run_backend() {
             extra_defs=(-DVK_USE_PLATFORM_WIN32_KHR=1)
             extra_libs=(-L "${vk_lib_dir}" -lvulkan-1)
             ;;
+        sokol)
+            if [ ! -f "${REPO}/Source/GUI/SokolGfxImpl.cpp" ] || [ ! -f "${REPO}/ThirdParty/sokol/sokol_gfx.h" ]; then
+                echo "render-smoke sokol SKIP no sokol_gfx implementation or headers in this tree"
+                return 77
+            fi
+            extra_includes=(-I "${REPO}/ThirdParty/sokol")
+            ;;
+        metal)
+            if [ "$(uname -s)" != "Darwin" ]; then
+                echo "render-smoke metal SKIP Metal requires macOS"
+                return 77
+            fi
+            ;;
         bgfx)
             if [ -z "${bgfx_build_dir}" ] || [ ! -f "${bgfx_build_dir}/generated/bgfx/TapeSceneBgfxCompiled.h" ] || [ -z "${bgfx_src_dir}" ] || [ ! -f "${bgfx_src_dir}/bgfx/include/bgfx/bgfx.h" ]; then
                 echo "render-smoke bgfx SKIP no scratch bgfx build (configure once with -DJ37_RENDER_BACKEND=BGFX; set J37_BGFX_BUILD_DIR/J37_BGFX_SRC)"
@@ -231,13 +248,24 @@ run_backend() {
             fi
             ;;
     esac
+    local extra_sources=()
+    case "${id}" in
+        sokol) extra_sources=("${REPO}/Source/GUI/SokolGfxImpl.cpp") ;;
+        metal) extra_sources=("${REPO}/Source/GUI/NativeRenderer_Metal.mm") ;;
+    esac
+
     echo "render-smoke ${id} building with ${native_macro}"
+    # Metal is Objective-C++: the .mm file must not be compiled as plain C++.
+    # Pass it through the compiler's ObjC++ mode explicitly on macOS.
+    local objc_flags=()
+    [ "${id}" = "metal" ] && objc_flags=(-x objective-c++)
     "${CXX}" "${J37_CXX_STD}" -O1 -Wno-cpp -Wno-unused-parameter \
         "${INCLUDES[@]}" "${extra_includes[@]}" \
-        "${DEFINES[@]}" -D"${backend_macro}" -D"${native_macro}" "${extra_defs[@]}" \
+        "${DEFINES[@]}" -D"${backend_macro}" -D"${native_macro}" "${extra_defs[@]}" "${objc_flags[@]}" \
         "${HERE}/smoke_main.cpp" \
         "${REPO}/Source/GUI/NativeRenderer.cpp" \
         "${adapter}" \
+        "${extra_sources[@]}" \
         "${REPO}/Source/GUI/SceneFrame.cpp" \
         "${REPO}/Source/GUI/TapeScene.cpp" \
         "${REPO}/Source/GUI/TapeSceneFrame.cpp" \
@@ -270,7 +298,9 @@ one() {
         d3d12)  run_backend d3d12  D3D12  J37_RENDER_BACKEND_D3D12=1  J37_NATIVE_D3D12=1 ;;
         vulkan) run_backend vulkan Vulkan J37_RENDER_BACKEND_VULKAN=1 J37_NATIVE_VULKAN=1 ;;
         bgfx)   run_backend bgfx   Bgfx   J37_RENDER_BACKEND_BGFX=1   J37_NATIVE_BGFX=1 ;;
-        *) echo "render-smoke: unknown backend '$1' (want d3d11|d3d12|vulkan|bgfx|all)" >&2; return 2 ;;
+        sokol)  run_backend sokol  Sokol  J37_RENDER_BACKEND_SOKOL=1  J37_NATIVE_SOKOL=1 ;;
+        metal)  run_backend metal  Metal  J37_RENDER_BACKEND_METAL=1  J37_NATIVE_METAL=1 ;;
+        *) echo "render-smoke: unknown backend '$1' (want d3d11|d3d12|vulkan|bgfx|sokol|metal|all)" >&2; return 2 ;;
     esac
     st=$?
     case "${st}" in
@@ -282,7 +312,7 @@ one() {
 }
 
 if [ "${WANT}" = "all" ]; then
-    for b in d3d11 d3d12 vulkan bgfx; do one "${b}" || true; done
+    for b in d3d11 d3d12 vulkan bgfx sokol metal; do one "${b}" || true; done
     echo "render-smoke: ${built} backend(s) drew, ${skipped} skipped for a missing SDK/tool"
 else
     one "${WANT}" || true

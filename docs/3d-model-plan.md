@@ -163,7 +163,7 @@ mistake is a refusal rather than a memory report from a user.
 bash tests/scene_models/run.sh                          # format, refusals, budget, slot table
 J37_SANITIZE=address,undefined bash tests/scene_models/run.sh
 bash tests/scene_frame/run.sh                           # the frame the model becomes part of
-bash tests/render_smoke/run.sh all                      # runtime draw check for D3D11/D3D12/Vulkan/bgfx where SDKs/tools exist
+bash tests/render_smoke/run.sh all                      # runtime draw check for D3D11/D3D12/Vulkan/bgfx/Sokol/(Metal on macOS) where SDKs/tools exist
 bash tests/editor/check_editor_juce.sh                  # the header compiles in the plugin
 ```
 
