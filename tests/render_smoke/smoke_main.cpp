@@ -11,6 +11,15 @@
 // The frame comes from the shipping TapeScene, so the geometry and the draws
 // are the ones the editor hands to the adapters, not a triangle invented here.
 
+// Apple headers FIRST. JuceHeader.h ends with `using namespace juce;`, and
+// including any Carbon header (CoreFoundation pulls MacTypes.h) after that
+// makes Carbon's `Point` typedef ambiguous with juce::Point<...> - the same
+// trap NativeRenderer_Metal.mm avoids by putting Apple headers first.
+// JUCE_MAC is not defined yet at this point, so gate on __APPLE__.
+#if defined (__APPLE__)
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
+
 #include <JuceHeader.h>
 
 #include "GUI/NativeRenderer.h"
@@ -20,11 +29,6 @@
  #define NOMINMAX 1
  #include <windows.h>
 #endif
-// No <AppKit/AppKit.h> here: this file uses no NS* type (the macOS pump goes
-// through JUCE's MessageManager), and importing AppKit after JuceHeader.h's
-// `using namespace juce;` makes Carbon's `Point` typedef ambiguous with
-// juce::Point<...> - the same trap NativeRenderer_Metal.mm avoids by putting
-// Apple headers first.
 
 #include <cstdio>
 #include <memory>
@@ -80,8 +84,22 @@ void pumpMessages (int milliseconds)
         juce::Thread::sleep (2);
     }
 #elif JUCE_MAC
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (milliseconds);
-    (void) stop;
+    // JUCE_MODAL_LOOPS_PERMITTED is 0 in this build (JUCE's default), so
+    // MessageManager::runDispatchLoopUntil() is not declared. Drive the
+    // CFRunLoop the way JUCE's own (omitted) implementation does and let
+    // JUCE's runloop source drain the queued messages and timers; the
+    // Apple-event half of that implementation is not needed here because
+    // no native event needs dispatching - peers appear from JUCE's own
+    // message queue once it runs.
+    const auto endTime = CFAbsoluteTimeGetCurrent()
+                       + static_cast<double> (milliseconds) * 0.001;
+    while (CFAbsoluteTimeGetCurrent() < endTime)
+    {
+        CFRunLoopRunInMode (kCFRunLoopDefaultMode,
+                            juce::jmin (0.01, endTime - CFAbsoluteTimeGetCurrent()),
+                            true);
+        juce::Thread::sleep (1);
+    }
 #else
     (void) stop;
     juce::Thread::sleep (milliseconds);
