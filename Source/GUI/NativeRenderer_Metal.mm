@@ -7,7 +7,12 @@
  #import <QuartzCore/CAMetalLayer.h>
  #import <AppKit/AppKit.h>
  #import <simd/simd.h>
- #include "NativeRenderer_Metal.h"
+ #include <juce_core/juce_core.h>
+ #include <juce_events/juce_events.h>
+ #include <juce_graphics/juce_graphics.h>
+ #include <juce_gui_basics/juce_gui_basics.h>
+ #include <juce_gui_extra/embedding/juce_NSViewComponent.h>
+#include "NativeRenderer_Metal.h"
 
 #include "TapeSceneMetalShaders.h"
 #include <algorithm>
