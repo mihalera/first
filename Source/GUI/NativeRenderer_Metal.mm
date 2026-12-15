@@ -487,6 +487,7 @@ std::unique_ptr<NativeRenderer> createMetalRenderer()
 }
 }
 #else
+#include "NativeRenderer_Metal.h"
 namespace j37::render
 {
 std::unique_ptr<NativeRenderer> createMetalRenderer() { return {}; }
