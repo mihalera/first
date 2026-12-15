@@ -521,7 +521,7 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
 
     // The PARAMETERS key is a keyed string as well, and its sheet's captions
     // were translated with the table that was installed when it was BUILT. The
-    // sheet is created once and kept (109 attachments are not rebuilt on every
+    // sheet is created once and kept (111 attachments are not rebuilt on every
     // press), so the honest way to re-language it is to release it: the next
     // press builds a sheet in the language the user just chose. Re-setting 109
     // captions in place would be the same work with a second code path.

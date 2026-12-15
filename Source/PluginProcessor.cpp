@@ -115,7 +115,8 @@ namespace
             "delay_sync", "delay_rate", "tuning_tonic", "tuning_mode", "autotune_amount",
             "autotune_speed", "autotune_range", "autotune_octave", "autotune_tolerance", "autotune_gate",
             "comp_threshold", "comp_ratio", "comp_attack", "comp_release", "comp_makeup", "comp_mix",
-            "transient_attack", "transient_sustain", "transient_mix", "neural_mix", "ir_mix",
+            "transient_attack", "transient_sustain", "transient_mix",
+            "transient_attack_time", "transient_release_time", "neural_mix", "ir_mix",
             "glue_on",
             "fx_wah", "fx_anti_spike", "fx_gate", "fx_overdrive", "fx_fuzz",
             "fx_wavefolder", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
@@ -409,6 +410,8 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "transient_attack", &FirstAudioProcessor::transientAttackParam },
         { "transient_sustain", &FirstAudioProcessor::transientSustainParam },
         { "transient_mix", &FirstAudioProcessor::transientMixParam },
+        { "transient_attack_time", &FirstAudioProcessor::transientAttackTimeParam },
+        { "transient_release_time", &FirstAudioProcessor::transientReleaseTimeParam },
         { "neural_mix", &FirstAudioProcessor::neuralMixParam },
         { "ir_mix", &FirstAudioProcessor::irMixParam },
         { "glue_on", &FirstAudioProcessor::glueOnParam },
@@ -565,8 +568,9 @@ void FirstAudioProcessor::auditFactoryPresets()
         //   spindown     the same argument: it is how the machine STOPS, so
         //               loading a preset with it on would stop the machine for
         //               a user who never asked for that.
-        //   transient_*  and neural_mix. All four default to their NEUTRAL value -
-        //               both transient amounts are 0, both mixes are 0 - so a
+        //   transient_*  and neural_mix. All five transient controls default to
+        //               their NEUTRAL value (amounts and mix 0, times 2 ms and
+        //               120 ms - the detector the stage shipped with), so a
         //               preset that does not state them loads to the stage being
         //               absent, which is exactly what every preset written before
         //               these controls existed intends. Stating them would also
@@ -579,7 +583,8 @@ void FirstAudioProcessor::auditFactoryPresets()
         const std::set<juce::String> intentionallyNotPresettable {
             "bypass", "delta", "ui_sounds", "language", "anti_phase_guard",
             "transport", "spindown",
-            "transient_attack", "transient_sustain", "transient_mix", "neural_mix",
+            "transient_attack", "transient_sustain", "transient_mix",
+            "transient_attack_time", "transient_release_time", "neural_mix",
             "ir_mix",
             // OSC is the same KIND of entry as bypass and delta: a listening state
             // rather than a property of a sound. A factory preset that switched the
@@ -1230,6 +1235,8 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &transientAttackSmoothed, controlRampSeconds },
         { &transientSustainSmoothed, controlRampSeconds },
         { &transientMixSmoothed, controlRampSeconds },
+        { &transientAttackTimeSmoothed, controlRampSeconds },
+        { &transientReleaseTimeSmoothed, controlRampSeconds },
         { &neuralMixSmoothed, controlRampSeconds },
         { &irMixSmoothed, controlRampSeconds },
     };
@@ -1289,6 +1296,10 @@ void FirstAudioProcessor::seedControlSmoothers()
         transientSustainParam != nullptr ? transientSustainParam->load() : 0.0f);
     transientMixSmoothed.setCurrentAndTargetValue (
         transientMixParam != nullptr ? transientMixParam->load() : 0.0f);
+    transientAttackTimeSmoothed.setCurrentAndTargetValue (
+        transientAttackTimeParam != nullptr ? transientAttackTimeParam->load() : 2.0f);
+    transientReleaseTimeSmoothed.setCurrentAndTargetValue (
+        transientReleaseTimeParam != nullptr ? transientReleaseTimeParam->load() : 120.0f);
     neuralMixSmoothed.setCurrentAndTargetValue (
         neuralMixParam != nullptr ? neuralMixParam->load() : 0.0f);
     irMixSmoothed.setCurrentAndTargetValue (
@@ -1338,11 +1349,17 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     transientL.reset();
     transientR.reset();
 
-    // ~2 ms transient window, ~120 ms programme reference: the gap between the two
-    // is what the detector reads as an edge. The gain smoother is slower than the
-    // control ramp so the ride stays a ride rather than following the waveform.
-    transientFastCoefficient = onePoleCoefficient (2.0f, engineRateFloat);
-    transientSlowCoefficient = onePoleCoefficient (120.0f, engineRateFloat);
+    // The detector's time constants at their defaults (2 ms transient window,
+    // 120 ms programme reference): the gap between the two is what the detector
+    // reads as an edge. Per block the smoothed knobs rebuild these poles. The
+    // gain smoother is slower than the control ramp so the ride stays a ride
+    // rather than following the waveform.
+    transientFastCoefficient = onePoleCoefficient (
+        transientAttackTimeParam != nullptr ? transientAttackTimeParam->load() : 2.0f,
+        engineRateFloat);
+    transientSlowCoefficient = onePoleCoefficient (
+        transientReleaseTimeParam != nullptr ? transientReleaseTimeParam->load() : 120.0f,
+        engineRateFloat);
     transientGainCoefficient = onePoleCoefficient (30.0f, engineRateFloat);
 
     // The multiband compressor runs inside the oversampled engine loop, so it is

@@ -24,7 +24,7 @@
 //      than a copy: a constant in two files is two constants.
 //
 //  tests/state/extract.py cuts the groups, the constants and createParameterLayout()
-//  out of THIS file and compiles them, and counts the parameters they build (109) -
+//  out of THIS file and compiles them, and counts the parameters they build (111) -
 //  so a group that stops being extracted is a failing check rather than a table that
 //  quietly holds fewer parameters than the plugin has.
 // =============================================================================
@@ -43,7 +43,7 @@ namespace
 //==============================================================================
 //  The parameter table, built in groups.
 //
-//  createParameterLayout() used to be one 1,100-line function: 109 parameters,
+//  createParameterLayout() used to be one 1,100-line function: 111 parameters,
 //  the full comment for each, and nothing between them to say where the deck ended
 //  and the vinyl stage began. It is now a short function that calls one function
 //  per group, so a group can be read on its own and a new parameter has an obvious
@@ -1495,6 +1495,26 @@ namespace
                                                                 "Transient Mix",
                                                                 percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
+        // The detector's two time constants, in milliseconds. ATTACK TIME is the
+        // fast follower's climb (the ~2 ms pole the stage shipped with): a shorter
+        // time catches a sharper edge, a longer one averages the edge away.
+        // RELEASE TIME is the slow reference follower (the ~120 ms pole): it sets
+        // how long a hit counts as "programme" against which the next edge is
+        // read, so it decides what counts as sustain. Both defaults are the old
+        // hard-coded values, so a session that predates the knobs is unchanged.
+        // The skews centre each knob on its old default.
+        auto attackTimeRange = juce::NormalisableRange<float> (0.1f, 100.0f, 0.1f);
+        attackTimeRange.setSkewForCentre (2.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "transient_attack_time", 1 },
+                                                                "Transient Attack Time",
+                                                                attackTimeRange, 2.0f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        auto releaseTimeRange = juce::NormalisableRange<float> (5.0f, 500.0f, 1.0f);
+        releaseTimeRange.setSkewForCentre (120.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "transient_release_time", 1 },
+                                                                "Transient Release Time",
+                                                                releaseTimeRange, 120.0f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("ms")));
     }
 
     /** The wet/dry positions of the learned-model and impulse-response stages.

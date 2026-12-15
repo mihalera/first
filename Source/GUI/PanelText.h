@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 100;
+inline constexpr std::size_t controlCount = 102;
 
 namespace j37panel
 {
@@ -224,7 +224,12 @@ namespace j37panel
         { "comp_upward",     "UPWARD",    0.0,   "COMP"      },
         // The stutter, appended for the same reason as every row above: the tab
         // table refers to controls by index, so a new stage takes the next one.
-        { "fx_stutter",      "STUTTER",   0.0,   "PITCH"     }
+        { "fx_stutter",      "STUTTER",   0.0,   "PITCH"     },
+        // The transient detector's time constants, appended so no tab index
+        // moves. Defaults are the shipping detector (2 ms / 120 ms), matching
+        // the parameter defaults two views away.
+        { "transient_attack_time", "ATK TIME", 2.0, "DYN" },
+        { "transient_release_time", "REL TIME", 120.0, "DYN" }
     } };
 
     // A tooltip for EVERY parameter - this is what shows when the user hovers.
@@ -248,7 +253,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 150> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 152> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -548,6 +553,15 @@ namespace j37panel
           "passes untouched; at 100 it is the fully shaped one. In between "
           "the two are crossfaded, so the amount of shaping can be dialled "
           "in rather than switched. Default 0 percent." },
+        ParameterTooltip{ "transient_attack_time", "ATK TIME - how fast the transient detector "
+          "climbs onto an edge, in milliseconds. Short catches the sharpest "
+          "click; long averages the edge away and softens the punch. "
+          "Default 2 ms - the detector the stage shipped with." },
+        ParameterTooltip{ "transient_release_time", "REL TIME - how long a hit counts as "
+          "programme for the slow reference follower, in milliseconds. Short "
+          "re-arms the detector quickly, so dense material gets shaped note "
+          "by note; long keeps the reference high, so only a real edge "
+          "stands out. Default 120 ms - the shipping reference." },
         ParameterTooltip{ "neural_mix", "NEURAL - the wet/dry position of the optional "
           "learned model. The model is not a knob: it is a file loaded with "
           "LOAD MODEL on the MODELS tab, and the network itself (a Dense "

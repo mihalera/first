@@ -5,7 +5,7 @@
 //
 //  tests/parameters/unique_test.cpp pins every parameter's TABLE row - the
 //  numbers the host automates. This harness asks the question those rows cannot:
-//  what does each parameter do to SOUND. Every one of the 149 parameters gets
+//  what does each parameter do to SOUND. Every one of the 155 parameters gets
 //  its own unique audible test, rendered through the shipping processor - the
 //  real FirstAudioProcessor, its real processBlock, no editor, no host:
 //
@@ -2108,6 +2108,30 @@ static const Row table[] = {
         note = "mix0=" + std::to_string (hd) + " mix100=" + std::to_string (hw);
         const auto fail0 = failures;
         check (std::abs (hd - hw) > 0.5, "transient mix blends");
+        return failures == fail0;
+    } },
+{ "transient_attack_time", "transient attack time sets the detector climb", [] (std::string& note) {
+        const int F = 2 * framesPerSecond;
+        const auto t = burstTrain (F, 440.0, 0.5f, 960, 9600);
+        const auto fast = renderMono ({{ "transient_attack", 1.0f }, { "transient_mix", 100.0f }, { "transient_attack_time", 0.1f }}, t);
+        const auto slow = renderMono ({{ "transient_attack", 1.0f }, { "transient_mix", 100.0f }, { "transient_attack_time", 100.0f }}, t);
+        auto head = [] (const std::vector<float>& s) { return windowRmsAvg (s, 0, 10560, 240, 480, 8); };
+        const double hf = dbOf (head (fast.left)), hs = dbOf (head (slow.left));
+        note = "attack_time0.1=" + std::to_string (hf) + " attack_time100=" + std::to_string (hs);
+        const auto fail0 = failures;
+        check (hf > hs + 0.5, "fast attack time sharpens the onset more");
+        return failures == fail0;
+    } },
+{ "transient_release_time", "transient release time sets the programme window", [] (std::string& note) {
+        const int F = 2 * framesPerSecond;
+        const auto t = burstTrain (F, 440.0, 0.5f, 960, 9600);
+        const auto shortRel = renderMono ({{ "transient_sustain", 1.0f }, { "transient_mix", 100.0f }, { "transient_release_time", 5.0f }}, t);
+        const auto shipped = renderMono ({{ "transient_sustain", 1.0f }, { "transient_mix", 100.0f }, { "transient_release_time", 120.0f }}, t);
+        auto tail = [] (const std::vector<float>& s) { return windowRmsAvg (s, 0, 10560, 960, 480, 8); };
+        const double ts = dbOf (tail (shortRel.left)), tl = dbOf (tail (shipped.left));
+        note = "release5=" + std::to_string (ts) + " release120=" + std::to_string (tl);
+        const auto fail0 = failures;
+        check (std::abs (ts - tl) > 0.5, "transient release time changes the tail");
         return failures == fail0;
     } },
 { "neural_mix", "neural mix is bit-for-bit (no model)", [] (std::string& note) {

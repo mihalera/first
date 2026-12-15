@@ -1363,7 +1363,9 @@ function(j37_setup_graphics_backend target)
         set(BGFX_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
         set(BGFX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(BGFX_BUILD_TOOLS_BIN2C OFF CACHE BOOL "" FORCE)
-        set(BGFX_BUILD_TOOLS_SHADER OFF CACHE BOOL "" FORCE)
+        # shaderc compiles the tape-scene .sc shaders (cmake/BgfxShaderGen.cmake);
+        # without it the BGFX adapter cannot honestly claim to draw the scene.
+        set(BGFX_BUILD_TOOLS_SHADER ON CACHE BOOL "" FORCE)
         set(BGFX_BUILD_TOOLS_GEOMETRY OFF CACHE BOOL "" FORCE)
         set(BGFX_BUILD_TOOLS_TEXTURE OFF CACHE BOOL "" FORCE)
         set(BGFX_CONFIG_VIDEO OFF CACHE BOOL "" FORCE)

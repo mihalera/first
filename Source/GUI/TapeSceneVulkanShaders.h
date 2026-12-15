@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include <cstring>
 
 namespace j37::render::vulkan
 {
@@ -51,7 +52,7 @@ struct VulkanSceneUniforms
 {
     float viewProjection[16];
     float model[16];
-    float normalMatrix[9];
+    float normalMatrix[12]; // std140 mat3: three vec3 columns, stride 16 bytes, pad slots 3/7/11
     float baseColour[4];
     float highlightColour[4];
     float parameters[4];   // xyz = per-material parameters[0..2]; w = material selector
@@ -68,14 +69,58 @@ struct VulkanSceneVertex
     float normal[3];
 };
 
-// Static anchor declarations the Vulkan adapter includes once SPIR-V is embedded.
-// These are the symbols the build-generated *_spirv.h headers define. Until the
-// build plumbing is wired, these are the names the Vulkan shader path must
-// eventually consume.
-extern const unsigned char VulkanSceneShaders_vert_spirv[];
-extern const unsigned int VulkanSceneShaders_vert_spirv_words;
+inline constexpr std::size_t kVulkanSceneUniformsBytes = 256; // 0..255: see offsets below
+static_assert (sizeof (VulkanSceneUniforms) == kVulkanSceneUniformsBytes,
+               "std140 uniform block size drifted");
 
-extern const unsigned char VulkanSceneShaders_frag_spirv[];
-extern const unsigned int VulkanSceneShaders_frag_spirv_words;
+/** Packs one draw into the std140 block the GLSL reads.
+    Byte offsets: viewProjection 0, model 64, normalMatrix 128 (mat3 columns
+    at 128/144/160, stride 16), baseColour 176, highlightColour 192,
+    parameters 208, globals 224, lightDirection 240. Matrices arrive
+    column-major (GLM order in SceneFrame/SceneDraw) and GLSL mat4 is
+    column-major too, so they copy straight across; only the mat3 column
+    stride differs from the source mat4 (4 floats per column). */
+inline VulkanSceneUniforms packVulkanSceneUniforms (const float viewProjection[16],
+                                                    const float model[16],
+                                                    const float normalMatrix16[16],
+                                                    const float baseColour[4],
+                                                    const float highlightColour[3],
+                                                    const float parametersIn[3],
+                                                    float material,
+                                                    const float textureWeights[3],
+                                                    const float globalsIn[3],  // time, drive, glow
+                                                    const float lightDirection[3]) noexcept
+{
+    VulkanSceneUniforms u {};
+    std::memcpy (u.viewProjection, viewProjection, sizeof (u.viewProjection));
+    std::memcpy (u.model, model, sizeof (u.model));
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r)
+            u.normalMatrix[c * 4 + r] = normalMatrix16[c * 4 + r];
+    std::memcpy (u.baseColour, baseColour, sizeof (u.baseColour));
+    u.highlightColour[0] = highlightColour[0];
+    u.highlightColour[1] = highlightColour[1];
+    u.highlightColour[2] = highlightColour[2];
+    u.highlightColour[3] = 1.0f;
+    u.parameters[0] = parametersIn[0];
+    u.parameters[1] = parametersIn[1];
+    u.parameters[2] = parametersIn[2];
+    u.parameters[3] = material;
+    u.globals[0] = globalsIn[0];
+    u.globals[1] = globalsIn[1];
+    u.globals[2] = globalsIn[2];
+    u.globals[3] = textureWeights[2];
+    u.lightDirection[0] = lightDirection[0];
+    u.lightDirection[1] = lightDirection[1];
+    u.lightDirection[2] = lightDirection[2];
+    u.lightDirection[3] = textureWeights[1];
+    return u;
+}
+
+// SPIR-V definitions live in the build-generated J37VulkanSceneSpirv.h
+// (cmake/VulkanShaderGen.cmake): j37_vulkan_vert_spirv[],
+// j37_vulkan_frag_spirv[] and their *_words counts. The Vulkan adapter
+// includes that header; nothing is declared extern here.
+
 
 } // namespace j37::render::vulkan

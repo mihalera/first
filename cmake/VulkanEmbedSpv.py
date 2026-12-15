@@ -46,11 +46,11 @@ def to_c_array(name: str, data: bytes, placeholder: bool, input: Path) -> str:
                      "and is a placeholder for CI only.")
     lines.append("#pragma once")
     lines.append("#include <stddef.h>")
-    lines.append("extern const unsigned char %s[];" % (name,))
-    lines.append("extern const unsigned int %s_words;" % (name,))
+    lines.append("// Definitions only. The umbrella header includes this file once,")
+    lines.append("// so no extern declaration is emitted.")
     lines.append("")
     lines.append("// Definitions.")
-    lines.append("static const unsigned char %s[] = {" % (name,))
+    lines.append("alignas(16) static const unsigned char %s[] = {" % (name,))
     if placeholder:
         lines.append("    // No SPIR-V bytes available for this stage in this build.")
     else:

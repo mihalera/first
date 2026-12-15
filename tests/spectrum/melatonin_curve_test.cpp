@@ -132,6 +132,202 @@ double microsBetween (std::chrono::steady_clock::time_point a,
     return std::chrono::duration<double, std::micro> (b - a).count();
 }
 
+/** A blurred COPY of `src` (CachedBlur renders into its own cache and hands
+    back a reference; the copy keeps the pixels after the next render). */
+juce::Image softenedRef (melatonin::CachedBlur& blur, const juce::Image& src)
+{
+    const auto& blurred = blur.render (src);
+    juce::Image copy (blurred);
+    return copy;
+}
+
+struct DiffStats { std::size_t differing = 0; int maxDelta = 0; double meanDelta = 0.0; };
+
+int channelDelta (juce::Colour a, juce::Colour b)
+{
+    return juce::jmax (juce::jmax (std::abs (a.getRed() - b.getRed()),
+                                   std::abs (a.getGreen() - b.getGreen())),
+                       std::abs (a.getBlue() - b.getBlue()));
+}
+
+DiffStats diffStats (const juce::Image& a, const juce::Image& b)
+{
+    DiffStats s;
+    const juce::Image::BitmapData da (a, juce::Image::BitmapData::readOnly);
+    const juce::Image::BitmapData db (b, juce::Image::BitmapData::readOnly);
+    double sum = 0.0;
+    const auto total = static_cast<std::size_t> (a.getWidth() * a.getHeight());
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+        {
+            const auto ca = da.getPixelColour (x, y);
+            const auto cb = db.getPixelColour (x, y);
+            const auto d = channelDelta (ca, cb);
+            if (d > 0) ++s.differing;
+            s.maxDelta = juce::jmax (s.maxDelta, d);
+            sum += d;
+        }
+    s.meanDelta = total > 0 ? sum / static_cast<double> (total) : 0.0;
+    return s;
+}
+
+juce::Image amplifiedDiff (const juce::Image& a, const juce::Image& b)
+{
+    juce::Image diff (juce::Image::ARGB, a.getWidth(), a.getHeight(), true);
+    const juce::Image::BitmapData da (a, juce::Image::BitmapData::readOnly);
+    const juce::Image::BitmapData db (b, juce::Image::BitmapData::readOnly);
+    const juce::Image::BitmapData dd (diff, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+        {
+            const auto ca = da.getPixelColour (x, y);
+            const auto cb = db.getPixelColour (x, y);
+            const auto d = juce::jmin (255, 4 * channelDelta (ca, cb));
+            dd.setPixelColour (x, y, juce::Colour (static_cast<juce::uint8> (d),
+                                                   static_cast<juce::uint8> (d),
+                                                   static_cast<juce::uint8> (d)));
+        }
+    return diff;
+}
+
+void writePngFile (const juce::File& dir, const juce::Image& img, const char* name)
+{
+    juce::FileOutputStream stream (dir.getChildFile (juce::String (name)));
+    if (stream.openedOk())
+        juce::PNGImageFormat().writeImageToStream (img, stream);
+}
+
+DiffStats reportDiff (const juce::Image& current, const char* label, const juce::Image& candidate)
+{
+    const auto s = diffStats (current, candidate);
+    const auto total = current.getWidth() * current.getHeight();
+    std::printf ("  %s vs current: %zu of %d pixels differ (%.1f%%), max channel delta %d, mean %.2f\n",
+                 label, s.differing, total,
+                 total > 0 ? 100.0 * static_cast<double> (s.differing) / total : 0.0,
+                 s.maxDelta, s.meanDelta);
+    return s;
+}
+
+void checkBlurChangesPixels (const juce::Image& current)
+{
+    melatonin::CachedBlur softened (1);
+    const auto& out = softened.render (current);
+    check (out.isValid() && out.getWidth() == current.getWidth()
+               && out.getHeight() == current.getHeight(),
+           "CachedBlur(r=1) keeps the source dimensions");
+
+    std::size_t differing = 0;
+    const juce::Image::BitmapData a (current, juce::Image::BitmapData::readOnly);
+    const juce::Image::BitmapData b (out, juce::Image::BitmapData::readOnly);
+    for (int y = 0; y < current.getHeight(); ++y)
+        for (int x = 0; x < current.getWidth(); ++x)
+            if (a.getPixelColour (x, y) != b.getPixelColour (x, y))
+                ++differing;
+    std::printf ("  pixels changed by a radius-1 blur: %zu of %d\n", differing,
+                 current.getWidth() * current.getHeight());
+    check (differing > 0,
+           "blur changes pixels (it softens a raster; it cannot reproduce the stroke)");
+}
+
+void checkBlurDiff (const juce::Image& current)
+{
+    {
+        melatonin::CachedBlur soft1 (1);
+        const auto s1 = reportDiff (current, "CachedBlur(r=1)", softenedRef (soft1, current));
+        check (s1.differing > 0, "even a radius-1 blur changes the picture");
+    }
+
+    juce::Image blurred6;
+    {
+        melatonin::CachedBlur soft6 (6);
+        blurred6 = softenedRef (soft6, current);
+        const auto s6 = reportDiff (current, "CachedBlur(r=6)", blurred6);
+        check (s6.maxDelta > 32,
+               "the radius-6 candidate is far from the shipped stroke at its edges");
+    }
+
+    // Optional PNGs for looking at the answer. Off unless asked. JUCE's
+    // environment lookup keeps the read on JUCE's own cross-platform
+    // helper (a raw getenv is deprecated by the MSVC CRT).
+    const auto outPath = juce::SystemStats::getEnvironmentVariable ("J37_MEL_PNG_OUT", {});
+    if (outPath.isNotEmpty())
+    {
+        const juce::File outDir { outPath };
+        outDir.createDirectory();
+        writePngFile (outDir, current, "current_path.png");
+        writePngFile (outDir, blurred6, "blur6.png");
+        writePngFile (outDir, amplifiedDiff (current, blurred6), "diff_x4.png");
+        std::printf ("  wrote current_path.png, blur6.png, diff_x4.png to %s\n",
+                     outPath.toRawUTF8());
+    }
+}
+
+double measurePathUs (const std::array<float, 24>& bands, juce::Rectangle<float> area,
+                      int cellW, int cellH, int frames)
+{
+    juce::Image scratch (juce::Image::ARGB, cellW, cellH, true);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < frames; ++i)
+    {
+        juce::Graphics g (scratch);
+        g.fillAll (juce::Colours::black);
+        drawCurrentPath (g, bands, area);
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    return microsBetween (t0, t1) / frames;
+}
+
+double measureChangingBlurUs (const std::array<float, 24>& bands, juce::Rectangle<float> area,
+                              int cellW, int cellH, int frames)
+{
+    melatonin::CachedBlur blur (6);
+    juce::Image scratch (juce::Image::ARGB, cellW, cellH, true);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < frames; ++i)
+    {
+        // Simulate a moving curve: nudge one band per frame so the
+        // source image really differs and the cache cannot shortcut.
+        auto moved = bands;
+        moved[static_cast<std::size_t> (i % 24)] += (i % 2 == 0 ? 1.5f : -1.5f);
+
+        juce::Image src (juce::Image::ARGB, cellW, cellH, true);
+        {
+            juce::Graphics g (src);
+            g.fillAll (juce::Colours::black);
+            drawCurrentPath (g, moved, area);
+        }
+
+        const auto& blurred = blur.render (src);
+        juce::Graphics g (scratch);
+        g.drawImageAt (blurred, 0, 0);
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    return microsBetween (t0, t1) / frames;
+}
+
+void measureCachedBlurUs (int cellW, int cellH, int frames)
+{
+    melatonin::CachedBlur blur (6);
+    // Warm the cache with one render so the loop measures the cached path.
+    {
+        juce::Image warm (juce::Image::ARGB, cellW, cellH, true);
+        juce::Graphics g (warm);
+        g.fillAll (juce::Colours::black);
+        blur.render (warm);
+    }
+    juce::Image scratch (juce::Image::ARGB, cellW, cellH, true);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < frames; ++i)
+    {
+        const auto& blurred = blur.render();
+        juce::Graphics g (scratch);
+        g.drawImageAt (blurred, 0, 0);
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    std::printf ("  candidate CachedBlur (unchanged, cached): %.1f us/frame\n",
+                 microsBetween (t0, t1) / frames);
+}
+
 } // namespace
 
 int main()
@@ -155,66 +351,18 @@ int main()
 
     // --- time the current path over N frames ------------------------------
     constexpr int frames = 200;
-    juce::Image scratch (juce::Image::ARGB, cellW, cellH, true);
-    {
-        const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < frames; ++i)
-        {
-            juce::Graphics g (scratch);
-            g.fillAll (juce::Colours::black);
-            drawCurrentPath (g, bands, area);
-        }
-        const auto t1 = std::chrono::steady_clock::now();
-        std::printf ("  current juce::Path: %.1f us/frame\n",
-                     microsBetween (t0, t1) / frames);
-    }
+    std::printf ("  current juce::Path: %.1f us/frame\n",
+                 measurePathUs (bands, area, cellW, cellH, frames));
 
     // --- the candidate: blur the rasterised current picture ---------------
     // CachedBlur only helps when the source is UNCHANGED (its whole design);
     // a spectrum curve changes every tick, so measure the changing case:
     // a fresh blur per frame, then blit. Also measure the unchanged case,
     // which is the only one where the cache can win.
-    melatonin::CachedBlur blur (6);
-
-    double candidateChangingUs = 0.0;
-    {
-        const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < frames; ++i)
-        {
-            // Simulate a moving curve: nudge one band per frame so the
-            // source image really differs and the cache cannot shortcut.
-            auto moved = bands;
-            moved[static_cast<std::size_t> (i % 24)] += (i % 2 == 0 ? 1.5f : -1.5f);
-
-            juce::Image src (juce::Image::ARGB, cellW, cellH, true);
-            {
-                juce::Graphics g (src);
-                g.fillAll (juce::Colours::black);
-                drawCurrentPath (g, moved, area);
-            }
-
-            const auto& blurred = blur.render (src);
-            juce::Graphics g (scratch);
-            g.drawImageAt (blurred, 0, 0);
-        }
-        const auto t1 = std::chrono::steady_clock::now();
-        candidateChangingUs = microsBetween (t0, t1) / frames;
-        std::printf ("  candidate CachedBlur (changing curve): %.1f us/frame\n",
-                     candidateChangingUs);
-    }
-
-    {
-        const auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < frames; ++i)
-        {
-            const auto& blurred = blur.render();
-            juce::Graphics g (scratch);
-            g.drawImageAt (blurred, 0, 0);
-        }
-        const auto t1 = std::chrono::steady_clock::now();
-        std::printf ("  candidate CachedBlur (unchanged, cached): %.1f us/frame\n",
-                     microsBetween (t0, t1) / frames);
-    }
+    const auto candidateChangingUs = measureChangingBlurUs (bands, area, cellW, cellH, frames);
+    std::printf ("  candidate CachedBlur (changing curve): %.1f us/frame\n",
+                 candidateChangingUs);
+    measureCachedBlurUs (cellW, cellH, frames);
 
     // --- the decision facts ------------------------------------------------
         // (a) radius must be > 0 (the constructor jasserts it) and even a
@@ -222,24 +370,21 @@ int main()
     //     crisp vector stroke the editor ships. Measured directly: a
     //     radius-1 blur of the rendered curve differs from the source.
     {
-        melatonin::CachedBlur softened (1);
-        const auto& out = softened.render (current);
-        check (out.isValid() && out.getWidth() == current.getWidth()
-                   && out.getHeight() == current.getHeight(),
-               "CachedBlur(r=1) keeps the source dimensions");
-
-        std::size_t differing = 0;
-        const juce::Image::BitmapData a (current, juce::Image::BitmapData::readOnly);
-        const juce::Image::BitmapData b (out, juce::Image::BitmapData::readOnly);
-        for (int y = 0; y < current.getHeight(); ++y)
-            for (int x = 0; x < current.getWidth(); ++x)
-                if (a.getPixelColour (x, y) != b.getPixelColour (x, y))
-                    ++differing;
-        std::printf ("  pixels changed by a radius-1 blur: %zu of %d\n", differing,
-                     current.getWidth() * current.getHeight());
-        check (differing > 0,
-               "blur changes pixels (it softens a raster; it cannot reproduce the stroke)");
+        checkBlurChangesPixels (current);
     }
+
+// --- pixel difference between the shipped stroke and the blur candidate --
+    // Point 4's second half is visual: does the candidate LOOK the same?
+    // A blur softens every edge it touches, so no, and by a measurable
+    // amount: report the differing-pixel share and the worst/mean channel
+    // delta for a radius-1 and the radius-6 candidate, and (when
+    // J37_MEL_PNG_OUT names a directory) write current.png, blur6.png and an
+    // amplified difference image there so the answer can be looked at, not
+    // just claimed. The shipped stroke is a vector curve: its 1.4 px core
+    // line is one colour over a few pixels. The blurred copy spreads that
+    // line over roughly 2*radius pixels at reduced contrast, which is a
+    // different picture even at the mildest radius that does anything.
+    checkBlurDiff (current);
 
     // (b) on a changing curve the candidate is not cheaper than the path it
     //     would replace: it pays the path render PLUS a full-frame blur.

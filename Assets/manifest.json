@@ -119,7 +119,7 @@
       "used_by": "Source/GUI/J37LookAndFeel.cpp (control caption glyphs via drawLabel; LnF set on controlLabels in EditorSetup)",
       "catalog": "asset_catalog.json",
       "licence": "CC0-1.0",
-      "source": "Original 100-glyph atlas generated from the current Source/GUI/PanelText.h controlSpecs using Assets/generate_asset_pack.py.",
+      "source": "Original 102-glyph atlas generated from the current Source/GUI/PanelText.h controlSpecs using Assets/generate_asset_pack.py.",
       "author": "OpenAI Codex"
     },
     {

@@ -1497,12 +1497,14 @@ private:
     std::atomic<float>* delaySyncParam = nullptr;
     std::atomic<float>* delayRateParam = nullptr;
 
-    // The transient shaper's three controls and the neural stage's wet/dry. Read
+    // The transient shaper's five controls and the neural stage's wet/dry. Read
     // once per block like every other control so the per-sample loop branches on
     // plain floats rather than on atomics.
     std::atomic<float>* transientAttackParam = nullptr;
     std::atomic<float>* transientSustainParam = nullptr;
     std::atomic<float>* transientMixParam = nullptr;
+    std::atomic<float>* transientAttackTimeParam = nullptr;
+    std::atomic<float>* transientReleaseTimeParam = nullptr;
     std::atomic<float>* neuralMixParam = nullptr;
     // The IR stage's wet/dry. Read once per block like every other control.
     std::atomic<float>* irMixParam = nullptr;
@@ -2453,11 +2455,16 @@ private:
     SampleSmoother transientAttackSmoothed { sampleClock };
     SampleSmoother transientSustainSmoothed { sampleClock };
     SampleSmoother transientMixSmoothed { sampleClock, false, false, 0.0f };
+    // The detector's two time constants, smoothed in milliseconds so a sweep
+    // cannot step the poles mid-block. Seeded at the shipping defaults.
+    SampleSmoother transientAttackTimeSmoothed { sampleClock, false, false, 2.0f };
+    SampleSmoother transientReleaseTimeSmoothed { sampleClock, false, false, 120.0f };
 
     // The two envelope-detector poles and the applied-gain smoother, rebuilt
-    // per block from the engine rate. The fast pole is the transient window
-    // (~2 ms) and the slow one is the reference (~120 ms): the gap between them
-    // is what makes an edge read as an edge rather than as programme.
+    // per block from the engine rate and the smoothed attack/release times.
+    // The fast pole is the transient window (2 ms by default) and the slow one
+    // is the release reference (120 ms by default): the gap between them is
+    // what makes an edge read as an edge rather than as programme.
     float transientFastCoefficient = 0.0f;
     float transientSlowCoefficient = 0.0f;
     float transientGainCoefficient = 0.0f;

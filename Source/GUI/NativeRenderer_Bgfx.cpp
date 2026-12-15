@@ -12,6 +12,13 @@
  using namespace juce;
  #endif
  #include <bgfx/bgfx.h>
+#if __has_include("TapeSceneBgfxCompiled.h")
+ #include "TapeSceneBgfxCompiled.h"
+#else
+ #include "TapeSceneBgfxShaders.h"
+#endif
+
+ #include <cstring>
 
  #if JUCE_WINDOWS
   #include <windows.h>
@@ -34,12 +41,14 @@ namespace
     presenting across the host's window, exactly as the Metal adapter refuses an
     embedded NSView.
 
-    WHAT IT DRAWS. A cleared surface, like every other adapter in this directory.
-    bgfx draws nothing without shader binaries, and its shaders are compiled
-    offline by bgfx's own shaderc tool - the build here deliberately turns that
-    tool off (see the BGFX block in cmake/J37Dependencies.cmake), so the tape
-    scene's GLSL cannot be handed to it as it stands. RenderBackend.h therefore
-    keeps every native selection on the CPU fallback until the frame is complete.
+    WHAT IT DRAWS. The complete SceneFrame once shaderc has compiled the tape
+    scene .sc shaders (cmake/BgfxShaderGen.cmake builds the shaderc tool and
+    passes the sources through it; the compiled binaries are embedded in
+    TapeSceneBgfxShaders.h and the program is created in ensureProgram()). A
+    build whose shaderc is unavailable never defines J37_NATIVE_BGFX, so
+    RenderBackend.h keeps that selection on the CPU fallback and STATUS still
+    says the shaderc binaries are missing, rather than claiming a renderer that
+    cannot draw the scene.
 
     THREADING. Message thread, per the contract: bgfx's view state is global and
     single-threaded, and nothing here is called from the audio thread.
@@ -97,6 +106,11 @@ public:
         }
 
         initialised = true;
+
+        // The scene program exists only when shaderc compiled the .sc sources
+        // into this TU; without it drawScene refuses the frame and the editor
+        // keeps the CPU painter, exactly as RenderBackend.h gates it.
+        ensureProgram();
         presentFrame (juce::Colours::black);
         failure.clear();
         return true;
@@ -151,6 +165,11 @@ public:
         uploadedFrom = nullptr;
         if (bgfx::isValid (programHandle)) bgfx::destroy (programHandle);
         programHandle = bgfx::invalidHandle;
+        for (auto& uniform : uniformHandles)
+        {
+            if (bgfx::isValid (uniform)) bgfx::destroy (uniform);
+            uniform = bgfx::invalidHandle;
+        }
 
         if (initialised)
         {
@@ -167,14 +186,30 @@ public:
        #endif
     }
 
-    bool beginFrame() override { return initialised; }
+    bool beginFrame() override
+    {
+        if (! initialised)
+            return false;
+
+        // clear() only stores the colour (the contract's beginFrame -> clear ->
+        // drawScene -> endFrame order); the view clear is recorded here so that
+        // bgfx composites the scene over the cleared background exactly once.
+        const auto packed = juce::uint32 (clearColour.getRed())
+                          | (juce::uint32 (clearColour.getGreen()) << 8)
+                          | (juce::uint32 (clearColour.getBlue()) << 16)
+                          | (juce::uint32 (clearColour.getAlpha()) << 24);
+        bgfx::setViewClear (0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, packed, 1.0f, 0);
+        bgfx::setViewRect (0, 0, 0, static_cast<std::uint16_t> (width),
+                           static_cast<std::uint16_t> (height));
+        bgfx::touch (0);
+        return true;
+    }
 
     bool drawScene (const SceneFrame& frame) override
     {
-        // bgfx needs shaderc-compiled binaries; this build turns shaderc off
-        // (cmake/J37Dependencies.cmake BGFX_BUILD_TOOLS_SHADER=OFF), so there
-        // is no program to bind. Refuse the frame (the caller keeps the JUCE
-        // paint path) instead of recording draws with an invalid program.
+        // No program means no shaderc-compiled scene shader in this build;
+        // refuse the frame (the caller keeps the JUCE paint path) instead of
+        // recording draws with an invalid program.
         if (! bgfx::isValid (programHandle))
             return false;
 
@@ -182,14 +217,26 @@ public:
         if (meshes.empty())
             return false;
 
+        // Per-draw uniform state: the shared frame globals plus this draw's
+        // model matrix and material colours. bgfx copies each uniform into the
+        // item at submit time, so one handle set serves every draw.
+        setFrameUniforms (frame);
+
+        const std::uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A
+                              | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL
+                              | BGFX_STATE_CULL_CW | BGFX_STATE_MSAA;
+
         for (const auto& draw : frame.draws)
         {
             if (draw.meshIndex >= meshes.size())
                 continue;
             const auto& mesh = meshes[draw.meshIndex];
+
+            setDrawUniforms (frame, draw);
             bgfx::setVertexBuffer (0, mesh.vertexBuffer);
             bgfx::setIndexBuffer (mesh.indexBuffer);
-            bgfx::draw (0, mesh.indexCount);
+            bgfx::setState (state);
+            bgfx::submit (0, programHandle);
         }
 
         return true;
@@ -253,6 +300,135 @@ public:
         return cachedMeshes;
     }
 
+    /** The bgfx::MemoryRef for one embedded shaderc blob, or an empty one
+        when no blob was embedded (no shaderc-compiled binaries in this
+        build). The blob's own header words tell bgfx which backend type it
+        targets, so one pair of binaries serves every renderer type. */
+    static bgfx::MemoryRef compiledShader (bool vertex)
+    {
+        const auto* data = vertex ? bgfxshaders::kCompiledVertexShader
+                                  : bgfxshaders::kCompiledFragmentShader;
+        const auto bytes = vertex ? bgfxshaders::kCompiledVertexShaderBytes
+                                   : bgfxshaders::kCompiledFragmentShaderBytes;
+        if (data == nullptr || bytes == 0)
+            return bgfx::MemoryRef{};
+        return bgfx::copy (data, static_cast<std::uint32_t> (bytes));
+    }
+
+    /** Creates the scene program from the shaderc binaries embedded by
+        cmake/BgfxShaderGen.cmake. Until those binaries are in the header the
+        program stays invalid, and drawScene then refuses the frame honestly
+        (J37_NATIVE_BGFX is likewise not defined, so the running backend stays
+        on the CPU fallback). */
+    void ensureProgram()
+    {
+        if (bgfx::isValid (programHandle))
+            return;
+
+        // Compiled shader blobs are produced by cmake/BgfxShaderGen.cmake and
+        // land in TapeSceneBgfxShaders.h next to the sources. Without them the
+        // handles below stay invalid on purpose: a source string is not a
+        // program, and handing one to bgfx::createShader would be a lie.
+        const auto vertexMemory = compiledShader (true);
+        const auto fragmentMemory = compiledShader (false);
+        if (vertexMemory.data == nullptr || fragmentMemory.data == nullptr)
+            return;
+
+        const auto vertexShader = bgfx::createShader (vertexMemory);
+        const auto fragmentShader = bgfx::createShader (fragmentMemory);
+
+        if (! bgfx::isValid (vertexShader) || ! bgfx::isValid (fragmentShader))
+        {
+            if (bgfx::isValid (vertexShader)) bgfx::destroy (vertexShader);
+            if (bgfx::isValid (fragmentShader)) bgfx::destroy (fragmentShader);
+            return;
+        }
+
+        programHandle = bgfx::createProgram (vertexShader, fragmentShader, true);
+
+        const auto uniformNames =
+        {
+            "u_viewProjection", "u_model", "u_normalMatrix", "u_baseColour",
+            "u_highlightColour", "u_parameters", "u_globals", "u_lightDirection",
+        };
+        auto slot = 0;
+        for (const auto* name : uniformNames)
+        {
+            const auto type = slot == UNormalMatrix ? bgfx::UniformType::Mat4 : bgfx::UniformType::Vec4;
+            uniformHandles[static_cast<std::size_t> (slot)] = bgfx::createUniform (name, type);
+            ++slot;
+        }
+        // u_normalMatrix is a mat4 slot in the .sc source; here it is a vec4[4]
+        // uniform (UniformType::Mat4), and setDrawUniforms writes its upper 3x3
+        // expanded to a 4x4 by fillNormalMatrix4().
+    }
+
+    void setFrameUniforms (const SceneFrame& frame)
+    {
+        // Globals shared by every draw of this frame: time, drive, glow and the
+        // three texture weights land in the fields the shaders read.
+        const float globals[4] = { frame.timeSeconds, frame.drive, frame.glow, frame.textureWeights[2] };
+        const float lightDir[4] = { frame.lightDirection[0], frame.lightDirection[1],
+                                    frame.lightDirection[2], frame.textureWeights[1] };
+        bgfx::setUniform (uniformHandles[UViewProjection], frame.viewProjection.data(), 1);
+        bgfx::setUniform (uniformHandles[UGlobals], globals, 1);
+        bgfx::setUniform (uniformHandles[ULightDirection], lightDir, 1);
+    }
+
+    void setDrawUniforms (const SceneFrame& /*frame*/, const SceneDraw& draw)
+    {
+        // bgfx takes a Mat4 uniform as 16 floats, column-major like the frame's
+        // model matrix, so the 3x3 normal matrix is expanded into the last row
+        // and column of a 4x4 identity before upload.
+        const auto normalMatrix4 = fillNormalMatrix4 (draw.normalMatrix);
+        bgfx::setUniform (uniformHandles[UModel], draw.model.data(), 1);
+        bgfx::setUniform (uniformHandles[UNormalMatrix], normalMatrix4.data(), 1);
+        bgfx::setUniform (uniformHandles[UBaseColour], draw.baseColour.data(), 1);
+        const float highlight[4] = { draw.highlightColour[0], draw.highlightColour[1],
+                                     draw.highlightColour[2], 1.0f };
+        bgfx::setUniform (uniformHandles[UHighlightColour], highlight, 1);
+        const auto parameters = packParameters (draw);
+        bgfx::setUniform (uniformHandles[UParameters], parameters.data(), 1);
+    }
+
+    /** Pack parameters+material exactly as the Metal adapter does: xy/z keep the
+        per-material triple, w carries the material selector float. */
+    static std::array<float, 4> packParameters (const SceneDraw& draw)
+    {
+        std::array<float, 4> packed { 0.0f, 0.0f, 0.0f, 0.0f };
+        switch (draw.material)
+        {
+            case SceneMaterial::tapePack:
+                packed = { draw.parameters[0], draw.parameters[1], 0.0f, 0.0f }; break;
+            case SceneMaterial::ribbon:
+                packed = { draw.parameters[0], 0.0f, 0.0f, 0.0f }; break;
+            case SceneMaterial::controlPanel:
+                packed = { draw.parameters[0], draw.parameters[1], draw.parameters[2], 0.0f }; break;
+            case SceneMaterial::knob:
+                packed = { draw.parameters[0], 0.0f, 0.0f, 0.0f }; break;
+            case SceneMaterial::key:
+                packed = { 0.0f, draw.parameters[1], 0.0f, 0.0f }; break;
+            case SceneMaterial::glow:
+                packed = { draw.parameters[0], 0.0f, 0.0f, 0.0f }; break;
+            case SceneMaterial::solid:
+                packed = { 0.0f, 0.0f, 0.0f, 0.0f }; break;
+        }
+        packed[3] = static_cast<float> (draw.material);
+        return packed;
+    }
+
+    static std::array<float, 16> fillNormalMatrix4 (const std::array<float, 16>& normalMatrix)
+    {
+        std::array<float, 16> out { 1.0f, 0.0f, 0.0f, 0.0f,
+                                    0.0f, 1.0f, 0.0f, 0.0f,
+                                    0.0f, 0.0f, 1.0f, 0.0f,
+                                    0.0f, 0.0f, 0.0f, 1.0f };
+        for (auto column = 0; column < 3; ++column)
+            for (auto row = 0; row < 3; ++row)
+                out[column * 4 + row] = normalMatrix[column * 4 + row];
+        return out;
+    }
+
     void clear (juce::Colour colour) override { clearColour = colour; }
 
     void endFrame() override
@@ -307,6 +483,19 @@ private:
     bool initialised = false;
 
     // Draw-scene resources
+    enum UniformIndex
+    {
+        UViewProjection = 0,
+        UModel,
+        UNormalMatrix,
+        UBaseColour,
+        UHighlightColour,
+        UParameters,
+        UGlobals,
+        ULightDirection,
+        UniformCount
+    };
+    std::array<bgfx::UniformHandle, UniformCount> uniformHandles;
     bgfx::ProgramHandle programHandle = bgfx::invalidHandle;
     struct Mesh
     {
