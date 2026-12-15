@@ -121,7 +121,19 @@ if [ -f "${MELATONIN_DIR}/melatonin_blur.h" ] && [ -f "${JUCE_DIR}/juce_core/juc
         MINGW*|MSYS*|CYGWIN*) MEL_DEFINES+=(-DMELATONIN_BLUR_USE_DIRECT2D=1) ;;
     esac
 
-            # juce_graphics pulls in DeletedAtShutdown/Timer (juce_events) and the
+    # Probe JUCE's own translation units first: on a headless Linux runner
+    # juce_core wants curl headers and juce_graphics wants freetype, and
+    # neither is installed there. A syntax-only probe is the honest gate:
+    # when JUCE cannot compile on this machine, the comparison is skipped
+    # with a note instead of failing the three JUCE-free passes above,
+    # which are the ones this harness exists to gate.
+    if ! "${CXX}" "${J37_CXX_STD}" -fsyntax-only \
+        "${MEL_DEFINES[@]}" -I "${JUCE_DIR}" \
+        "${JUCE_DIR}/juce_core/juce_core.cpp" >/dev/null 2>&1; then
+        echo "note: juce_core does not compile on this machine (missing system"
+        echo "      headers such as curl/freetype) - the melatonin curve"
+        echo "      comparison was skipped, not failed."
+    else
     # image-format codecs (zlib/libjpeg/libpng back juce_core/juce_graphics
     # themselves), so the harness links the same companion units the plugin
     # build compiles - without them the link fails on crc32/jpeg_* symbols.
@@ -182,6 +194,7 @@ if [ -f "${MELATONIN_DIR}/melatonin_blur.h" ] && [ -f "${JUCE_DIR}/juce_core/juc
         "${MEL_SYSTEM_LIBS[@]}"
 
     "${BUILD}/melatonin_curve_test"
+    fi
 else
     echo
     echo "note: JUCE + build/deps/melatonin_blur are not present - the melatonin"
