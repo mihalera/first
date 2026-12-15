@@ -1448,6 +1448,20 @@
           "family": "parameter",
           "shape": "echo",
           "tile": 99
+        },
+        {
+          "key": "parameter.transient_attack_time",
+          "label": "TRANSIENT ATTACK TIME",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 100
+        },
+        {
+          "key": "parameter.transient_release_time",
+          "label": "TRANSIENT RELEASE TIME",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 101
         }
       ],
       "tintable": true
