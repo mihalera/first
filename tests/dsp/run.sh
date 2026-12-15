@@ -261,3 +261,48 @@ build_noise noise_absent -DJ37_EXPECT_DRWAV=0
 
 "${BUILD}/noise_library"
 "${BUILD}/noise_absent"
+
+# -----------------------------------------------------------------------------
+#  cycfi/q envelope evidence (roadmap point 2). This is a measurement pass,
+#  not a shipping change: it renders the same pluck through the shipping
+#  TransientShaper and through the same gain law fed by Q followers, then
+#  prints the differences. It runs only when the CPM cache has Q checked out;
+#  without it, the harness says so rather than pretending the comparison ran.
+# -----------------------------------------------------------------------------
+Q_INCLUDE="$(j37_path q_dsp 2>/dev/null || true)"
+Q_INFRA_INCLUDE="$(j37_path cycfi_infra 2>/dev/null || true)"
+
+if [ -n "${Q_INCLUDE}" ] && [ -f "${Q_INCLUDE}/q/fx/envelope.hpp" ] && [ -n "${Q_INFRA_INCLUDE}" ]; then
+    Q_EXTRA_FLAGS=()
+    case "$(uname -m 2>/dev/null)" in
+        x86_64|AMD64) Q_EXTRA_FLAGS+=(-msse2) ;;
+    esac
+
+    echo
+    echo "== cycfi/q envelope evidence (roadmap point 2) =="
+
+    # Q's SSE fast-math header is written for GCC/MSVC shapes and does not
+    # compile as C++ under this clang on Windows (its operator overloads take
+    # builtin vector types, which C++ rejects). Probe that first: if Q does
+    # not compile here, the honest result is "not measured on this toolchain",
+    # not a red harness for code the plugin does not ship. The probe is a
+    # syntax-only compile of the envelope header on this include path.
+    if printf '#include <q/fx/envelope.hpp>\nint main(){return 0;}\n' | "${CXX}" "${J37_CXX_STD}" "${Q_EXTRA_FLAGS[@]}" -DJ37_HAS_Q=1 -I "${Q_INCLUDE}" -I "${Q_INFRA_INCLUDE}" -fsyntax-only -x c++ - > /dev/null 2>&1; then
+        "${CXX}" "${J37_CXX_STD}" -O2 "${J37_WARNINGS[@]}" \
+            "${sanitize_flags[@]}" "${Q_EXTRA_FLAGS[@]}" \
+            -DJ37_HAS_Q=1 \
+            -I "${HERE}" -I "${SOURCE}" -I "${Q_INCLUDE}" -I "${Q_INFRA_INCLUDE}" \
+            "${HERE}/q_envelope_test.cpp" -o "${BUILD}/q_envelope_test" \
+            "${J37_MATH_LIB[@]}"
+
+        "${BUILD}/q_envelope_test"
+    else
+        echo "  skip  cycfi/q evidence not compiled on this toolchain: Q's"
+        echo "        SSE fast-math header does not compile as C++ here (clang/Windows)."
+        echo "        The shipping TransientShaper is unchanged; see docs/requested-roadmap-status.md."
+    fi
+else
+    echo
+    echo "  skip  cycfi/q evidence: q_dsp/cycfi_infra are not in the CPM cache;" \
+         "configure once (cmake -S . -B build) to fetch them, then re-run."
+fi

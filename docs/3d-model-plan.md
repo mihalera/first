@@ -5,8 +5,9 @@
 The deck's transport is drawn as real geometry on the GPU: `Source/GUI/TapeScene.cpp`
 turns the constants in `Source/GUI/SceneLayout.h` into a reel, a tape pack, a
 ribbon and a head, `Source/GUI/TapeSceneFrame.cpp` builds one `SceneFrame` per
-frame, and six backends (OpenGL, sokol, bgfx, D3D11, D3D12, Metal, Vulkan) draw
-that same frame. Nothing in the scene is an image or a hand-drawn triangle list;
+frame, and the backends that draw
+that same frame today are OpenGL, sokol, D3D11, D3D12 and Metal; bgfx and Vulkan
+stay PENDING until shaderc binaries / a Vulkan SDK are present in the build. Nothing in the scene is an image or a hand-drawn triangle list;
 it is a few thousand triangles produced by arithmetic at start-up.
 
 That is enough for the four shapes the scene has now, and it is the reason the

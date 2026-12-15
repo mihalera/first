@@ -41,6 +41,22 @@ int main()
         || j37::render::runningBackend (Backend::autoDetect) != Backend::sokol)
         return 2;
     constexpr auto expectedNative = Backend::sokol;
+#elif defined (J37_RENDER_BACKEND_D3D11) && defined (J37_NATIVE_D3D11)
+    if (j37::render::configuredBackend() != Backend::directX11
+        || j37::render::effectiveBackend() != Backend::directX11
+        || ! j37::render::isBackendSelectable (Backend::directX11)
+        || j37::render::runningBackend (Backend::directX11) != Backend::directX11
+        || j37::render::runningBackend (Backend::autoDetect) != Backend::directX11)
+        return 6;
+    constexpr auto expectedNative = Backend::directX11;
+#elif defined (J37_RENDER_BACKEND_D3D12) && defined (J37_NATIVE_D3D12)
+    if (j37::render::configuredBackend() != Backend::directX12
+        || j37::render::effectiveBackend() != Backend::directX12
+        || ! j37::render::isBackendSelectable (Backend::directX12)
+        || j37::render::runningBackend (Backend::directX12) != Backend::directX12
+        || j37::render::runningBackend (Backend::autoDetect) != Backend::directX12)
+        return 7;
+    constexpr auto expectedNative = Backend::directX12;
 #elif defined (J37_RENDER_BACKEND_OPENGL)
     if (j37::render::configuredBackend() != Backend::openGL
         || j37::render::effectiveBackend() != Backend::openGL

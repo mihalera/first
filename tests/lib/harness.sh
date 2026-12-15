@@ -105,6 +105,19 @@ j37_path() {
         eigen)                printf '%s' "${J37_THIRDPARTY}/eigen" ;;
         namcore)              printf '%s' "${J37_THIRDPARTY}/namcore" ;;
         signalsmith-stretch)  printf '%s' "${J37_THIRDPARTY}/signalsmith-stretch/include" ;;
+        # CPM fetches dywapitchtrack into .cpm-cache (see cmake/J37Dependencies.cmake:
+        # hzeller/pitch-hero, vendored dywapitchtrack.{h,c} unmodified, MIT). The
+        # hash suffix is CPM's, so resolve the one checkout that holds the header
+        # rather than naming a hash that a cache prune would invalidate.
+        dywapitchtrack)       for d in "${J37_REPO}"/.cpm-cache/dywapitchtrack/*/; do [ -f "${d}dywapitchtrack.h" ] && { printf '%s' "${d%/}"; return 0; }; done; printf 'j37_path: dywapitchtrack not found under .cpm-cache\n' >&2; return 1 ;;
+        # CPM fetches cycfi/q into .cpm-cache/q_dsp/<hash>; its public headers
+        # live under q_lib/include. Resolve the checkout that actually holds
+        # q/fx/envelope.hpp rather than naming a hash a prune would move.
+        q_dsp)                for d in "${J37_REPO}"/.cpm-cache/q_dsp/*/q_lib/include/; do [ -f "${d}q/fx/envelope.hpp" ] && { printf '%s' "${d%/}"; return 0; }; done; printf 'j37_path: q_dsp not found under .cpm-cache\n' >&2; return 1 ;;
+        # cycfi/infra is Q's support dependency (infra/support.hpp and friends).
+        # Q is MIT; infra ships no licence file upstream, which is exactly why
+        # Q is measured in a harness here and not linked into the plugin.
+        cycfi_infra)          for d in "${J37_REPO}"/.cpm-cache/cycfi_infra/*/include/; do [ -d "${d}infra" ] && { printf '%s' "${d%/}"; return 0; }; done; printf 'j37_path: cycfi_infra not found under .cpm-cache\n' >&2; return 1 ;;
         *)
             printf 'j37_path: unknown dependency "%s"\n' "${1:-}" >&2
             return 1

@@ -87,3 +87,104 @@ echo "== with the ArmPL branch (J37_HAS_ARMPL=1, stand-in FFTW) =="
     "${HERE}/spectrum_test.cpp" -o "${BUILD}/spectrum_with_armpl"
 
 "${BUILD}/spectrum_with_armpl"
+
+# --- Point 4: melatonin_blur vs the juce::Path spectrum curve ---------------
+# A fourth pass, deliberately separate from the three analyser builds above:
+# melatonin_curve_test.cpp needs a real JUCE (juce_core + juce_graphics) and
+# the melatonin_blur checkout, compiled the same way the plugin compiles them
+# (JUCE modules are single translation units; the include path and the
+# JUCE_MODULE_AVAILABLE_* defines mirror build/build.ninja). The plugin fetches
+# melatonin_blur through CPM into build/deps/melatonin_blur (see
+# cmake/J37Dependencies.cmake), so this pass runs only when a CMake configure
+# has happened; without one it is skipped with a note, like the Dywa pass in
+# tests/pitch/run.sh, and the three JUCE-free passes above still gate the run.
+MELATONIN_DIR="${REPO}/build/deps/melatonin_blur"
+JUCE_DIR="$(j37_path juce)"
+
+if [ -f "${MELATONIN_DIR}/melatonin_blur.h" ] && [ -f "${JUCE_DIR}/juce_core/juce_core.cpp" ]; then
+    echo
+    echo "== melatonin_blur vs juce::Path curve (roadmap point 4) =="
+
+    MEL_DEFINES=(
+        -DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+        -DJUCE_MODULE_AVAILABLE_juce_core=1
+        -DJUCE_MODULE_AVAILABLE_juce_data_structures=1
+        -DJUCE_MODULE_AVAILABLE_juce_events=1
+        -DJUCE_MODULE_AVAILABLE_juce_graphics=1
+        -DJUCE_MODULE_AVAILABLE_juce_gui_basics=1
+        -DJUCE_MODULE_AVAILABLE_melatonin_blur=1
+    )
+    # melatonin_blur's Direct2D path is what the plugin build selects on
+    # Windows (MELATONIN_BLUR_USE_DIRECT2D=1 in build.ninja); keep the harness
+    # on the same branch so the measured blur is the shipped blur.
+    case "$(uname -s 2>/dev/null)" in
+        MINGW*|MSYS*|CYGWIN*) MEL_DEFINES+=(-DMELATONIN_BLUR_USE_DIRECT2D=1) ;;
+    esac
+
+            # juce_graphics pulls in DeletedAtShutdown/Timer (juce_events) and the
+    # image-format codecs (zlib/libjpeg/libpng back juce_core/juce_graphics
+    # themselves), so the harness links the same companion units the plugin
+    # build compiles - without them the link fails on crc32/jpeg_* symbols.
+    # The .c units are compiled as C (the plugin build treats them that way);
+    # feeding them to clang++ would apply C++ rules and reject libjpeg.
+    # is a flag of its own, JUCE_USE_WEBP=1 in juce_graphics.h, and turning it
+    # on pulls in lunasvg (SVG decode) and HarfBuzz (text) - both are part of
+    # juce_graphics.cpp itself via #include, so their undefined symbols need
+    # the codec units below, the same set the plugin build compiles.
+    MEL_OBJ="${BUILD}/melatonin_objs"
+    mkdir -p "${MEL_OBJ}"
+    MEL_C_OBJS=()
+    for cunit in \
+        "${JUCE_DIR}/juce_core/juce_core_zlib.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_Sheenbidi.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libjpg_1.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libjpg_2.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libjpg_3.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libpng.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dec.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dsp_dec.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dsp_dec_avx2.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dsp_dec_sse41.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dsp_enc.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dsp_enc_avx2.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_dsp_enc_sse41.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_enc.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_sharpyuv.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_libwebp_utils.c" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_lunasvg.c"; do
+        cobj="${MEL_OBJ}/$(basename "${cunit}" .c).o"
+        "${CC}" -O2 "${MEL_DEFINES[@]}" -I "${JUCE_DIR}" -c "${cunit}" -o "${cobj}"
+        MEL_C_OBJS+=("${cobj}")
+    done
+
+    # On Windows juce_graphics resolves GDI/DirectWrite/D2D symbols, so the
+    # harness links the same system libraries the plugin build links.
+    MEL_SYSTEM_LIBS=()
+    case "$(uname -s 2>/dev/null)" in
+        MINGW*|MSYS*|CYGWIN*) MEL_SYSTEM_LIBS=(-lgdi32 -luser32 -lkernel32 -lole32 -luuid -ld2d1 -ldwrite -lshell32 -lcomdlg32) ;;
+    esac
+
+    "${CXX}" "${J37_CXX_STD}" -O2 \
+        "${MEL_DEFINES[@]}" \
+        -I "${JUCE_DIR}" \
+        -I "${MELATONIN_DIR}/.." \
+        -I "${SOURCE}" \
+        "${JUCE_DIR}/juce_core/juce_core.cpp" \
+        "${JUCE_DIR}/juce_core/juce_core_CompilationTime.cpp" \
+        "${JUCE_DIR}/juce_events/juce_events.cpp" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics.cpp" \
+        "${JUCE_DIR}/juce_graphics/juce_graphics_Harfbuzz.cpp" \
+        "${MELATONIN_DIR}/melatonin_blur.cpp" \
+        "${HERE}/melatonin_curve_test.cpp" \
+        "${MEL_C_OBJS[@]}" \
+        -o "${BUILD}/melatonin_curve_test" \
+        "${J37_MATH_LIB[@]}" \
+        "${MEL_SYSTEM_LIBS[@]}"
+
+    "${BUILD}/melatonin_curve_test"
+else
+    echo
+    echo "note: JUCE + build/deps/melatonin_blur are not present - the melatonin"
+    echo "      curve comparison was not compiled or measured by this run."
+    echo "      Configure once (cmake -S . -B build) to fetch them, then re-run."
+fi

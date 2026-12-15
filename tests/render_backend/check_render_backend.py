@@ -37,10 +37,10 @@ require("if (hasNativeImplementation(configured))" in backend,
 # platform SDK was found". The staged adapters must not be compiled in as scene
 # backends until their drawScene path is complete; otherwise a native build
 # advertises a renderer that only clears its surface.
-for staged in ("VULKAN", "D3D11", "D3D12", "BGFX"):
+for staged in ("VULKAN", "BGFX"):
     require(f"J37_NATIVE_{staged}=1" not in cmake,
             f"{staged} is still staged and must not define J37_NATIVE_{staged}")
-for complete in ("SOKOL", "METAL"):
+for complete in ("SOKOL", "METAL", "D3D11", "D3D12"):
     require(f"J37_NATIVE_{complete}=1" in cmake,
             f"{complete} draws the scene and must define J37_NATIVE_{complete}")
 require("constexpr bool usesNativeCommandRenderer() noexcept\n{\n    return false;" in backend,
@@ -279,7 +279,7 @@ require("if (queue != nullptr && fence != nullptr && fenceEvent != nullptr" in d
         "D3D12 shutdown must support an empty pre-initialisation state")
 require("ResetEvent (fenceEvent);\n        const auto eventResult = fence->SetEventOnCompletion" in d3d12,
         "D3D12 fence event must be reset before registering each wait")
-require("if (! createRenderTargets())" in d3d12,
+require("if (! createRenderTargets() || ! createDepthStencil())" in d3d12,
         "D3D12 resize must handle back-buffer recreation failure")
 require("const auto submittedSlot = activeSlot;" in d3d12,
         "D3D12 endFrame must advance from the submitted slot")

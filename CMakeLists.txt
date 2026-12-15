@@ -261,11 +261,18 @@ elseif(J37_RENDER_BACKEND STREQUAL "METAL")
     endif()
 elseif(J37_RENDER_BACKEND STREQUAL "D3D11")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_D3D11=1)
-    # Staged, like Vulkan: the DirectX adapters are not complete scene backends
-    # yet, so they must not be compiled in as one.
+    # Complete scene backend on Windows: NativeRenderer_D3D11.cpp draws the
+    # full SceneFrame (HLSL via D3DCompile, depth target, per-draw uniforms).
+    # Off Windows the macro stays unset and the CPU fallback draws the deck.
+    if(WIN32)
+        list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_D3D11=1)
+    endif()
 elseif(J37_RENDER_BACKEND STREQUAL "D3D12")
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_D3D12=1)
-    # Staged; see D3D11 above.
+    # Complete scene backend on Windows; see D3D11 above.
+    if(WIN32)
+        list(APPEND J37_NATIVE_RENDER_DEFINITIONS J37_NATIVE_D3D12=1)
+    endif()
 elseif(J37_RENDER_BACKEND STREQUAL "SOKOL")
     # Use the platform-matched shader dialect (desktop GLSL or GLSL ES).
     list(APPEND J37_RENDER_DEFINITIONS J37_RENDER_BACKEND_SOKOL=1)
@@ -641,7 +648,7 @@ if(TARGET Vulkan::Vulkan)
     target_link_libraries(first PRIVATE Vulkan::Vulkan)
 endif()
 if(WIN32 AND (J37_RENDER_BACKEND STREQUAL "D3D11" OR J37_RENDER_BACKEND STREQUAL "D3D12"))
-    target_link_libraries(first PRIVATE d3d11 dxgi dxguid)
+    target_link_libraries(first PRIVATE d3d11 d3dcompiler dxgi dxguid)
 endif()
 if(WIN32 AND J37_RENDER_BACKEND STREQUAL "D3D12")
     target_link_libraries(first PRIVATE d3d12)
@@ -653,8 +660,8 @@ endif()
 
 # WGPU and DAWN stay inside j37_setup_graphics_backend without being accepted by
 # J37_RENDER_BACKEND, because neither has an adapter here yet. What this target
-# compiles is OpenGL, Metal and SOKOL as complete scene backends; Vulkan, D3D11,
-# D3D12 and BGFX are selectable PENDING values whose adapters present only a
+# compiles is OpenGL, Metal, SOKOL, D3D11 and D3D12 as complete scene backends;
+# Vulkan and BGFX are selectable PENDING values whose adapters present only a
 # cleared surface. SOKOL is the desktop default and OPENGL the Android default;
 # RenderBackend.h routes the staged native values to the CPU fallback until their
 # drawScene path is complete.

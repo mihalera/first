@@ -98,6 +98,7 @@ EXEMPT = {
     "dxgi": "platform SDK, linked only when the backend is D3D11/D3D12",
     "dxguid": "platform SDK, linked only when the backend is D3D11/D3D12",
     "d3d12": "platform SDK, linked only when the backend is D3D12",
+    "d3dcompiler": "platform SDK, linked only when the backend is D3D11/D3D12 (D3DCompile)",
 }
 
 # -----------------------------------------------------------------------------
