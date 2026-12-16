@@ -609,7 +609,7 @@ endif()
 #  tests/linkline/check_linkline.py's two questions disagree with each other.
 #
 #  J37_OVERSAMPLER decides which chain the BUILD uses. HIIR is the default
-#  since the flip recorded in docs/oversampler-default-decision.md: it is 45 to
+#  since the flip: it is 45 to
 #  65 % cheaper on the filters and the null test there accepts the (phase-only)
 #  difference from the JUCE chain. JUCE stays a valid value, and the seam falls
 #  back to it on a tree without the HIIR submodule - see Oversampler.h.
@@ -621,9 +621,9 @@ endif()
 #  tests/processor_profile.cpp also times both chains inside ONE binary, so the
 #  per-filter comparison does not need a second build tree at all.
 #
-#  docs/oversampler-default-decision.md records what the two chains cost, how
-#  they differ, and why the default is HIIR now. Change the value below only
-#  with a fresh measurement that says so, and read that document first.
+#  tests/processor_profile.cpp and tests/oversampler_null.cpp measure what the
+#  two chains cost and how they differ; docs/oversampler-null-test.md records the
+#  null result. Change the value below only with a fresh measurement that says so.
 # ------------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/hiir/Upsampler2xSse.h")
     #  The include root is ThirdParty, not ThirdParty/hiir: every HIIR header

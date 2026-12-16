@@ -1,14 +1,14 @@
 // =============================================================================
-//  The .nam FIXTURES, loaded and processed for real - WP3's gate.
+//  The .nam FIXTURES, loaded and processed for real.
 //
 //  tests/neural has always compiled the neural stage twice: with the library
 //  absent (tests/dsp) and with RTNeural's API STOOD IN (stage_test.cpp). Neither
-//  of those ever reads a model file, so neither answered the question WP3 starts
-//  with - "does an actual .nam document load, and does the code that consumes it
+//  of those ever reads a model file, so neither answered the question this file
+//  starts with - "does an actual .nam document load, and does the code that consumes it
 //  produce the samples the reference player produces?" This file answers it, and
 //  it is the reason there are fixtures in tests/neural/fixtures/ at all.
 //
-//  Five things are checked, and the last two are the ones WP3 was gated on:
+//  Five things are checked, and the last two are the critical ones:
 //
 //   1. Both fixtures parse as JSON and match the schema the architecture
 //      declares: the key names, the config fields, and - the part a hand-written
@@ -24,7 +24,7 @@
 //
 //   3. Both paths are compared against NAM Core's OWN output for the same file
 //      and the same input, recorded in the tables below. That is the differential
-//      oracle WP3 is gated on: the numbers were produced by
+//      oracle: the numbers were produced by
 //      NeuralAmpModelerCore's reference player (its `get_dsp` path, 64 frames at
 //      48 kHz, mono), and the harness requires the shipping path for LSTM, and
 //      the reference evaluator below for WaveNet, to reproduce them.
@@ -99,7 +99,7 @@ float inputSample (int frame) noexcept
 //==============================================================================
 //  The reference player's numbers, for the input above. Each table is one
 //  fixture's frames [32, 48), printed by NAM Core and rounded to float here. They
-//  are the WP3 gate: every path that claims to load these fixtures has to
+//  are the gate: every path that claims to load these fixtures has to
 //  reproduce them, whether it is the RTNeural converter, NAM Core itself, or the
 //  test's own evaluator.
 constexpr float lstmOracle[windowLength] = {
@@ -691,7 +691,7 @@ int main (int argc, char** argv)
 #else
     {
         // A build without NAM Core has no engine for WaveNet, so the refusal is
-        // still correct - but it is a configuration, not the WP3 gap, and it is
+        // still correct - but it is a configuration limit, not an engine gap, and it is
         // reported as such rather than as a failure.
         NeuralStage stage;
         const auto built = buildAndAdopt (stage, wavenetFile);

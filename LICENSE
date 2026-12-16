@@ -36,7 +36,7 @@ than MIT in places. What you have to know before shipping a binary:
   distributed under one of those two, never under the MIT text above.
 - **`chowdsp_dsp_utils`** (a module of `chowdsp_utils`) is **GPLv3** and is
   **not linked** - it was the one library on the link line with no caller, and
-  WP1 of `docs/library-integration-plan.md` removed it. `chowdsp_math` and
+  it has been removed. `chowdsp_math` and
   `chowdsp_simd`, which the plugin does link, are BSD.
 - **`Eigen`** (vendored, linked by default through `J37_NAMCORE`; `-DJ37_NAMCORE=OFF`
   drops it) is **MPL-2.0** - file-level copyleft, not the permissive terms above. Its own files stay under
@@ -45,8 +45,7 @@ than MIT in places. What you have to know before shipping a binary:
   vendored tree at `ThirdParty/eigen/`. **NeuralAmpModelerCore** (also
   `J37_NAMCORE`) is MIT.
 - **SoundTouch 2.4.1** (LGPL-2.1) is **not** part of this tree any more: it was
-  linked by nothing and has been removed under WP4 of
-  `docs/library-integration-plan.md`. **libsndfile** (LGPL-2.1) is fetched by
+  linked by nothing and has been removed. **libsndfile** (LGPL-2.1) is fetched by
   CMake and **not linked**, so no binary built from this tree contains it.
 - **`rack_dsp`** comes from VCVRack/Rack, which is GPL-3.0-or-later with a
   plugin exception for plugins distributed free of charge.

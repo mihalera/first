@@ -35,8 +35,8 @@ For everything else, deeper integration would be one of four things:
 - **architecturally hostile** - a second window owner (ImGui, `sokol_app`,
   iPlug2), a second JSON type across an ABI boundary, or a second inference
   engine;
-- **a licence regression** - LGPL, GPL or an unlicensed dependency that WP1 and
-  WP4 removed on purpose;
+- **a licence regression** - LGPL, GPL or an unlicensed dependency that this tree
+  removed on purpose;
 - **dead weight** - a link line entry no file under `Source/` includes, which is
   exactly the defect `tests/linkline/check_linkline.py` now prevents.
 
@@ -110,7 +110,7 @@ machine has them; §6 covers those paths.
 | Library | Pin | Licence | Integration | Role / caller | Deeper integration? |
 | --- | --- | --- | --- | --- | --- |
 | **JUCE** | `9.0.5` submodule | AGPLv3 or commercial | `add_subdirectory(JUCE)`, 7 modules linked | The framework: processor, editor, formats, DSP | **No.** Keep the submodule; vendoring or forking the framework would be a maintenance and licence liability |
-| **chowdsp_math + chowdsp_simd** | `v2.4.0` | BSD-3 | CPM subproject, JUCE modules, `EXCLUDE_FROM_ALL`/`SYSTEM` | `J37Math.h` (`PowApprox`, `LogApprox`), metering and auto-gain (`DecibelsApprox`) | **No.** The per-module split is what keeps GPLv3 `chowdsp_dsp_utils` off the link line; taking the umbrella would undo WP1 |
+| **chowdsp_math + chowdsp_simd** | `v2.4.0` | BSD-3 | CPM subproject, JUCE modules, `EXCLUDE_FROM_ALL`/`SYSTEM` | `J37Math.h` (`PowApprox`, `LogApprox`), metering and auto-gain (`DecibelsApprox`) | **No.** The per-module split is what keeps GPLv3 `chowdsp_dsp_utils` off the link line; taking the umbrella would undo that split |
 | **xsimd** | `14.3.0`, vendored | BSD-3 | Vendored header-only; CPM fallback | `J37Tanh` in `HotPathMath.h`, default via `J37_USE_SIMD_TANH` | **No.** One SIMD layer, one wrapper call site; a second SIMD abstraction (Highway) is a rejected duplicate |
 | **RTNeural** | `95c3c0f9`, vendored | BSD-3 | Vendored header-only; CPM fallback, `RTNEURAL_STL` | `NeuralStage.h`, the LSTM `.nam` path | **No.** Vendored is right for an ABI-adjacent model format; keep it behind the stage seam |
 | **NeuralAmpModelerCore (NAM Core)** | `0b3d3c97` (`v0.6.0`), vendored | MIT | Vendored sources, locally declared `OBJECT` library (PIC, warnings silenced on GCC/Clang), CPM fallback | `NamBackend.h`, WaveNet/ConvNet/Linear `.nam`; ON by default | **No.** The `OBJECT` form is required for NAM's static parser registry; using upstream's standalone CMake or a static archive would break or prune it |
@@ -154,7 +154,7 @@ might one day choose, a source to read or lift from, or a backend that a
 | **pitch_detector** | see upstream | CPM download-only, registered with `juce_add_module` | The plugin's tracker is its own YIN, measured by `tests/pitch` | **No.** A replacement must beat the printed error, not the include graph |
 | **yin_pitch** | see upstream | CPM download-only; `Yin.c` compiled into a static target | Same: the shipping tracker is already YIN | **No.** Same |
 | **dywapitchtrack** | MIT | CPM download-only; header-only target | Alternative pitch tracker, no caller | **No.** Same |
-| **libsndfile** | **LGPL-2.1** | CPM-configured static target, codecs/programs/tests off | `dr_wav` decodes the one format the feature needs; LGPL is the obligation WP4 removed | **No, and actively harmful.** Linking it would reintroduce the LGPL decision for a decoder the plugin does not need |
+| **libsndfile** | **LGPL-2.1** | CPM-configured static target, codecs/programs/tests off | `dr_wav` decodes the one format the feature needs; LGPL is an obligation this tree avoids | **No, and actively harmful.** Linking it would reintroduce the LGPL decision for a decoder the plugin does not need |
 | **q_dsp** | MIT | CPM download-only; header-only target | No caller; the transient shaper's envelopes are hand-written and pinned by `tests/unit` | **No.** A second DSP toolkit for maths already solved and tested |
 | **cycfi_infra** | **none upstream** | CPM download-only; four include paths exposed | Required only if Q is used; no caller | **No, and blocked.** No licence file means there is no grant of rights to rely on; it must not ship until that is settled |
 | **yasio** | MIT + Anti-996 | CPM-configured static target, TLS backend 0 | A socket library in an audio plugin has no caller | **No.** Networking is not a plugin capability; keeping TLS off also keeps a configure-time OpenSSL download out |
@@ -222,8 +222,8 @@ mistaken for a list of everything in CI.
 
 | Component | State | Why it stays that way |
 | --- | --- | --- |
-| **SoundTouch** | **Removed** (WP4). No target, no fetch, no `ThirdParty/soundtouch` | It was WSOLA - the same family as the granular shifter already shipping - and it carried LGPL-2.1 while no stage called it. Re-adding it would restore a copyleft obligation for a third stretcher the harness has no reason to prefer. If a future stage wants a stretcher, it starts by beating the printed numbers in `tests/pitch`, not by restoring the dependency |
-| **Assimp** | **Not fetched** | The planned OBJ importer is gated on a licence-clean mesh existing. A loader before an asset is the pattern that left eighteen dead entries on the link line; WP5's steps are the plan, not a new dependency |
+| **SoundTouch** | **Removed**. No target, no fetch, no `ThirdParty/soundtouch` | It was WSOLA - the same family as the granular shifter already shipping - and it carried LGPL-2.1 while no stage called it. Re-adding it would restore a copyleft obligation for a third stretcher the harness has no reason to prefer. If a future stage wants a stretcher, it starts by beating the printed numbers in `tests/pitch`, not by restoring the dependency |
+| **Assimp** | **Not fetched** | The planned OBJ importer is gated on a licence-clean mesh existing. A loader before an asset is the pattern that left eighteen dead entries on the link line; the asset is the gate, not a new dependency |
 | **`juce_opengl_3d`** | **Does not exist** | There is no such JUCE module; 3D support is shader-level through `juce::OpenGLShaderProgram`, which is already linked. No pin is possible |
 
 ## 9. Per-library assessment: the reasoning in one place
@@ -344,7 +344,7 @@ table says *what*, this says *why*.
 - **libsndfile**: the decisive fact is the licence, not the code. It is
   LGPL-2.1, it is configured as a static library, and `dr_wav` decodes the
   WAV print the vinyl stage needs. Linking it would be the exact obligation
-  WP4 removed SoundTouch to escape, for a feature that does not exist.
+     SoundTouch was removed to escape, for a feature that does not exist.
 - **q_dsp / cycfi_infra**: no caller, and `cycfi_infra` ships no licence file
   at all. That is not a technical preference; it is a legal blocker. The
   transient shaper's envelopes are hand-written and pinned by unit tests, so
@@ -386,14 +386,14 @@ table says *what*, this says *why*.
 
 ### 9d. Removed or deferred - deeper integration is the wrong direction
 
-- **SoundTouch** was removed in WP4. It was LGPL-2.1, it was WSOLA (the same
+- **SoundTouch** was removed. It was LGPL-2.1, it was WSOLA (the same
   family as the shipping granular shifter), and nothing called it. Re-adding
   it would not add a capability; it would add a licence and a third engine to
   measure. The correct next step for a stretcher is the existing
   `tests/pitch` comparison, not a new dependency.
 - **Assimp** is gated on content. A loader added before a licence-clean mesh
-  exists is the same mistake as the eighteen dead link-line entries; WP5's
-  steps are in [`library-integration-plan.md`](library-integration-plan.md).
+  exists is the same mistake as the eighteen dead link-line entries; the asset is
+  the gate.
 
 ## 10. Cross-cutting findings
 
@@ -427,9 +427,8 @@ table says *what*, this says *why*.
    recommend promoting either beyond what their `J37_RENDER_BACKEND` branch
    already does.
 6. **Documentation drift found during the audit.** The counts and pins in the
-   older docs have moved: `docs/library-integration-plan.md` says 43 packages
-   and 8 probes (the tree now has 44 `CPMAddPackage` call sites and 9 probes),
-   and `docs/library-candidates.md` / `THIRD_PARTY_NOTICES.md` say Catch2
+   older docs have moved: the tree now has 44 `CPMAddPackage` call sites and 9
+   probes, and `docs/library-candidates.md` / `THIRD_PARTY_NOTICES.md` say Catch2
    `v3.9.1` while `cmake/J37Tests.cmake` pins `v3.16.1`. These are accuracy
    issues in the records, not integration defects; the licence is unchanged
    (BSL-1.0). They should be corrected the next time those files are edited.

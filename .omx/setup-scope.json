@@ -3,5 +3,5 @@
   "mcpMode": "none",
   "teamMode": "disabled",
   "installMode": "plugin",
-  "mergeAgents": true
+  "mergeAgents": false
 }

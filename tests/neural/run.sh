@@ -29,7 +29,7 @@
 #   fixture_test  loads the .nam FIXTURES in tests/neural/fixtures/ against the
 #                 REAL vendored NAM Core (and RTNeural, for its own JSON path),
 #                 drives the stage, and compares it with the reference player's
-#                 own output - the WP3 gate;
+#                 own output - the accuracy gate;
 #   fixture_test_no_namcore
 #                 the same file compiled WITHOUT NAM Core. It asserts that every
 #                 .nam architecture is refused - no .nam engine exists in that
@@ -167,7 +167,7 @@ done
 wait_for_wave
 
 # -----------------------------------------------------------------------------
-#  The .nam FIXTURES, loaded and processed - WP3's gate.
+#  The .nam FIXTURES, loaded and processed.
 #
 #  The two binaries above never read a model file: one has no library at all and
 #  the other has RTNeural's API stood in, so neither can answer "does a real

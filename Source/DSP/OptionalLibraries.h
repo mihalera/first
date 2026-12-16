@@ -182,8 +182,7 @@
 //                               probed, included and compiled into the plugin,
 //                               and no stage called it, so it contributed
 //                               nothing but a static LGPL link; the link went
-//                               first, and WP4 in
-//                               docs/library-integration-plan.md then removed
+//                               first, and a later cleanup then removed
 //                               the target, the fetch and the vendored tree
 //                               rather than keep a dependency nobody calls. Its
 //                               block in cmake/J37Dependencies.cmake now holds

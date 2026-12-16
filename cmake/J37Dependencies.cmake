@@ -174,7 +174,7 @@ endfunction()
 #  Every licence ships inside its own folder and docs/THIRD_PARTY_NOTICES.md carries
 #  the attribution notices. The list used to carry a second exception to the
 #  permissive rule - SoundTouch, LGPL-2.1 - which is gone with the rest of that
-#  dependency in WP4; see the note where its block used to be.
+#  dependency; see the note where its block used to be.
 # ------------------------------------------------------------------------------
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/farbot/include")
     j37_declare_header_only_library(farbot
@@ -239,7 +239,7 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/RTNeural/RTNeural/RTNeural.h"
 endif()
 
 # ==============================================================================
-#  SoundTouch - REMOVED in WP4, and the reason is kept here because the absence
+#  SoundTouch - REMOVED, and the reason is kept here because the absence
 #  of a dependency is a decision too.
 #
 #  It was declared as a compiled static library here and linked by nothing. The
@@ -492,7 +492,7 @@ endif ()
 #  .nam file the stage loads. (An earlier shape converted the LSTM
 #  architecture alone into RTNeural's JSON and left the rest to NAM Core;
 #  that converter is retired, and RTNeural now loads only its own format.)
-#  See Source/DSP/NamBackend.h and WP3 in docs/library-integration-plan.md.
+#  See Source/DSP/NamBackend.h and tests/neural.
 #
 #  ON by default, and that default was EARNED rather than assumed. It arrived
 #  OFF, with the reason written down: a second inference engine in the binary -
