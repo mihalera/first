@@ -210,6 +210,7 @@ private:
     static Geometry buildTapePack();
     static Geometry buildRibbon();
     static Geometry buildHead();
+    static Geometry buildGuideRoller();
     static std::shared_ptr<const std::vector<Geometry>> sharedSceneMeshes();
     static ControlBank buildControlBank();
     j37::render::SceneFrame buildSceneFrame (int width, int height, double elapsedSeconds,
@@ -278,6 +279,7 @@ private:
     Mesh tapePack {};
     Mesh ribbon {};
     Mesh head {};
+    Mesh guideRoller {};
 
     Mesh bankBody {};
     Mesh bankKnob {};

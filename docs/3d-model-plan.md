@@ -42,20 +42,19 @@ part, and the six sum to **6 500 triangles / 156 000 bytes** of geometry - about
 a fifth of one 512 px RGBA panel image, which is why a model is cheaper than the
 artwork it replaces.
 
-| Slot (`symbol`) | Part | Budget | Until a model ships |
-| --- | --- | ---: | --- |
-| `model_reel_flange` | Reel flange, hub, winding spokes | 1 200 | `TapeScene::buildReel()` |
-| `model_tape_pack` | The wound roll between the flanges | 400 | `TapeScene::buildTapePack()` |
-| `model_head_block` | Reproduce head, shield can, mounting plate | 800 | `TapeScene::buildHead()` |
-| `model_guide_roller` | Guide roller and capstan beside the head | 600 | **planned** - no builder yet |
-| `model_chassis_panel` | Deck face plate, rails, transport cut-outs | 2 000 | The layout boxes in `SceneLayout.h` |
-| `model_control_bank` | Knob bodies and keycaps in front of the deck | 1 500 | `TapeScene::buildControlBank()` |
+| Slot (`symbol`) | Part | Budget | Measured | Until a model ships |
+| --- | --- | ---: | ---: | --- |
+| `model_reel_flange` | Reel flange, hub, winding spokes | 1 200 | 776 | `TapeScene::buildReel()` |
+| `model_tape_pack` | The wound roll between the flanges | 400 | procedural | `TapeScene::buildTapePack()` |
+| `model_head_block` | Reproduce head, shield can, mounting plate | 800 | 252 | `TapeScene::buildHead()` |
+| `model_guide_roller` | Guide roller and capstan beside the head | 600 | 600 | `TapeScene::buildGuideRoller()` |
+| `model_chassis_panel` | Deck face plate, rails, transport cut-outs | 2 000 | 228 | The layout boxes in `SceneLayout.h` |
+| `model_control_bank` | Knob bodies and keycaps in front of the deck | 1 500 | 500 | `TapeScene::buildControlBank()` |
 
-A slot whose fallback says `planned` has no procedural stand-in and **must not be
-wired into the scene** before one exists: the scene draws every slot it is given,
-and a slot with neither a model nor a fallback is a hole where a part should be.
-The harness fails if a second slot is marked `planned`, so the table and this
-paragraph cannot drift apart in silence.
+All six slots now carry a procedural fallback in `TapeScene.cpp`, so removing or
+invalidating any `.j37mesh` leaves complete geometry in place. `model_tape_pack`
+intentionally stays procedural (see Non-goals below) so its vertices carry the
+shader wind payload.
 
 ### Order of work
 
@@ -198,34 +197,33 @@ plan. No part of the scene changes.
 the exporter's output decodes through the shipping reader with the triangle count
 and bounds it printed; `graphify update .` is clean.
 
-### P1 - The first part on screen
+### P1 - The first part on screen (done)
 
-`model_reel_flange`: author it, export it, embed it, decode it at scene build,
-and draw it where `buildReel()` draws today. If the file is absent the reel is
-procedural, bit for bit.
+`model_reel_flange` (`Assets/models/model_reel_flange.j37mesh`, 776 tris / 1 200 budget):
+authored via Forma (`Assets/models/generate_models.py`), exported through
+`export_model.py`, embedded in `PluginResources`, decoded in `TapeScene::sharedSceneMeshes()`
+(and uploaded on OpenGL init), and drawn at `reelMeshIndex = 0` in `TapeSceneFrame.cpp`.
+Absent or malformed bytes fall back to `TapeScene::buildReel()`.
 
-**Done when:** the flange model renders in every backend that draws the scene, the
-reel still spins about its hub, the frame harness passes unchanged, and removing
-the file returns the procedural reel with no other difference.
+### P2 - Head and guide roller (done)
 
-### P2 - Head and guide roller
+`model_head_block` (`Assets/models/model_head_block.j37mesh`, 252 tris / 800 budget)
+and `model_guide_roller` (`Assets/models/model_guide_roller.j37mesh`, 600 tris / 600 budget):
+`TapeScene::buildHead()` now obeys the pivot-at-origin contract, `SceneLayout.h`
+defines the guide roller constants (`guideRollerCentreX/Y/Z`, `guideRollerRadius`,
+`guideRollerHalfZ`), `SceneModelSlots.h` points `model_guide_roller` at the new
+procedural fallback `TapeScene::buildGuideRoller()`, and `TapeSceneFrame.cpp`
+draws both (`headMeshIndex = 3`, `guideRollerMeshIndex = 8`).
 
-The head block and the guide roller, the latter also gaining its procedural
-fallback so its slot stops saying `planned`.
+### P3 - The remaining parts, and a second look at the budget (done)
 
-**Done when:** the ribbon still meets the head's face at the layout's anchors, and
-`SceneLayout.h`'s head constants either describe the model or are derived from
-it - not two descriptions of one part.
-
-### P3 - The remaining parts, and a second look at the budget
-
-Chassis panel and control bank. The bank is the one with a hit-test contract, so
-its model must keep `bankKnobRadius`, the placements and the arc constants, or
-the picture and the mouse part company.
-
-**Done when:** a click on a drawn knob lands on the same control it did before the
-model, the six budgets are reviewed against measured vertex counts, and every
-slot's fallback is exercised by removing its file.
+`model_chassis_panel` (`Assets/models/model_chassis_panel.j37mesh`, 228 tris / 2 000 budget)
+and `model_control_bank` (`Assets/models/model_control_bank.j37mesh`, 500 tris / 1 500 budget):
+wired into `bankBodyMeshIndex = 4` (`bankModel` transform aligned with `bankFaceZ`)
+and `bankKnobMeshIndex = 5` while keeping `bankKnobRadius`, `controlPlacements`,
+and `controlIndexAt()` hit-testing intact. Five static `.j37mesh` slots + procedural
+`buildTapePack()` total 2 356 exported triangles (plus ~192 procedural pack triangles),
+well inside the 6 500-triangle ceiling.
 
 ## Ownership and licensing
 

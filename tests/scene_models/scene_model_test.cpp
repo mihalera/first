@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <limits>
 #include <string>
 #include <vector>
@@ -284,16 +285,45 @@ int main()
                 assert(std::string(slot.symbol) != scene::modelSlots[j].symbol);
         }
 
-        // A slot with no procedural stand-in must not be wired into the scene:
-        // `planned` marks one, and the table names it so the plan and the table
-        // cannot quietly disagree about which parts are ready.
+        // All six slots now name a procedural fallback so no slot can leave a
+        // hole in the deck when its model asset is absent or refused.
         int planned = 0;
         for (const auto& slot : scene::modelSlots)
             if (std::string(slot.fallback).rfind("planned", 0) == 0)
                 ++planned;
 
-        assert(planned == 1);
+        assert(planned == 0);
         assert(std::string(scene::modelSlots[3].symbol) == "model_guide_roller");
+    }
+
+    //==========================================================================
+    //  Shipped `.j37mesh` assets decode cleanly and obey their slot budgets
+    //==========================================================================
+    {
+        for (const auto& slot : scene::modelSlots)
+        {
+            const auto path = std::string("Assets/models/") + slot.symbol + ".j37mesh";
+            std::ifstream f(path, std::ios::binary | std::ios::ate);
+            if (! f.is_open())
+                continue;
+
+            const auto size = f.tellg();
+            std::vector<std::uint8_t> bytes;
+            if (size > 0)
+            {
+                bytes.resize(static_cast<std::size_t>(size));
+                f.seekg(0, std::ios::beg);
+                f.read(reinterpret_cast<char*>(bytes.data()), size);
+                bytes.resize(static_cast<std::size_t>(f.gcount()));
+            }
+
+            SceneMesh decoded;
+            SceneModelHeader header;
+            assert(decodeSceneModel(bytes.data(), bytes.size(), decoded, &header)
+                   == SceneModelError::ok);
+            const auto triangles = header.indexCount / 3u;
+            assert(triangles >= 1 && triangles <= slot.triangleBudget);
+        }
     }
 
     std::printf("scene_model checks passed\n");

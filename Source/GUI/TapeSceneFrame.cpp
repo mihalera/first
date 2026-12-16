@@ -16,6 +16,7 @@ constexpr std::uint32_t bankBodyMeshIndex = 4;
 constexpr std::uint32_t bankKnobMeshIndex = 5;
 constexpr std::uint32_t bankKeyMeshIndex = 6;
 constexpr std::uint32_t bankGlowMeshIndex = 7;
+constexpr std::uint32_t guideRollerMeshIndex = 8;
 
 // The deck's own geometry. The values live in SceneLayout.h so this builder,
 // the GL path in TapeScene.cpp and tests/scene_frame read one copy rather than
@@ -32,6 +33,9 @@ using j37::render::scene::bankKnobCount;
 using j37::render::scene::bankKnobRadius;
 using j37::render::scene::controlBankCount;
 using j37::render::scene::controlPlacements;
+using j37::render::scene::guideRollerCentreX;
+using j37::render::scene::guideRollerCentreY;
+using j37::render::scene::guideRollerCentreZ;
 using j37::render::scene::headCentreX;
 using j37::render::scene::headCentreY;
 using j37::render::scene::headCentreZ;
@@ -147,6 +151,13 @@ j37::render::SceneFrame TapeScene::buildSceneFrame(int width,
         highlight.getFloatBlue() * 0.55f + 0.07f, 1.0f));
     appendDraw(frame, headMeshIndex, j37::render::SceneMaterial::solid, headModel, headColour, {},
                highlight);
+
+    const auto rollerModel =
+        scene *
+        glm::translate(glm::mat4(1.0f), {guideRollerCentreX, guideRollerCentreY, guideRollerCentreZ});
+    appendDraw(frame, guideRollerMeshIndex, j37::render::SceneMaterial::solid, rollerModel,
+               headColour, {}, highlight);
+
     const auto ribbonColour = juce::Colour::fromFloatRGBA(
         tape.getFloatRed() * 1.35f + 0.02f, tape.getFloatGreen() * 1.35f + 0.02f,
         tape.getFloatBlue() * 1.35f + 0.02f, 1.0f);
@@ -155,7 +166,7 @@ j37::render::SceneFrame TapeScene::buildSceneFrame(int width,
 
     const auto bankModel = scene * glm::translate(glm::mat4(1.0f), {0.0f, 0.0f, bankCentreZ});
     const auto faceModel = bankModel * glm::translate(glm::mat4(1.0f), {0.0f, 0.0f, bankHalfDepth});
-    appendDraw(frame, bankBodyMeshIndex, j37::render::SceneMaterial::controlPanel, faceModel, body,
+    appendDraw(frame, bankBodyMeshIndex, j37::render::SceneMaterial::controlPanel, bankModel, body,
                {bankHalfWidth, bankHalfHeight, bankHalfDepth}, highlight);
 
     for (int i = 0; i < controlBankCount; ++i) {

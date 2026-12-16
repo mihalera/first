@@ -53,7 +53,7 @@ inline constexpr std::array<ModelSlot, 6> modelSlots {{
     { "model_head_block",  "Reproduce head, shield can and mounting plate",
       800,  "TapeScene::buildHead()" },
     { "model_guide_roller", "Guide roller and capstan beside the head",
-      600,  "planned: a three-segment cylinder drawn like the head" },
+      600,  "TapeScene::buildGuideRoller()" },
     { "model_chassis_panel", "Deck face plate, rails and the transport cut-outs",
       2000, "the layout boxes in SceneLayout.h" },
     { "model_control_bank", "Knob bodies and keycaps standing in front of the deck",

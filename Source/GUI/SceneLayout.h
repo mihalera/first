@@ -80,6 +80,15 @@ inline constexpr float headHalfY = 0.065f;
 inline constexpr float headHalfZ = 0.050f;
 
 //==============================================================================
+//  The guide roller / capstan beside the head
+//==============================================================================
+inline constexpr float guideRollerCentreX = 0.040f;
+inline constexpr float guideRollerCentreY = -0.312f;
+inline constexpr float guideRollerCentreZ = 0.015f;
+inline constexpr float guideRollerRadius = 0.044f;
+inline constexpr float guideRollerHalfZ = 0.055f;
+
+//==============================================================================
 //  The control bank - the row of knobs and keys standing in FRONT of the
 //  machine, in the foreground strip the camera's downward tilt leaves empty.
 //

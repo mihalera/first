@@ -13,9 +13,12 @@
 
 #include "RenderBackend.h"
 #include "SceneLayout.h"
+#include "SceneModelFormat.h"
+#include "SceneModelSlots.h"
 #include "TapeSceneShaders.h"
 #include "SceneFrame.h"
 #include "NativeRenderer_Sokol.h"
+#include <BinaryData.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -76,9 +79,8 @@ using j37::render::scene::cameraPitchRadians;
 using j37::render::scene::cameraYawRadians;
 using j37::render::scene::controlBankCount;
 using j37::render::scene::controlPlacements;
-using j37::render::scene::headCentreX;
-using j37::render::scene::headCentreY;
-using j37::render::scene::headCentreZ;
+using j37::render::scene::guideRollerHalfZ;
+using j37::render::scene::guideRollerRadius;
 using j37::render::scene::headHalfX;
 using j37::render::scene::headHalfY;
 using j37::render::scene::headHalfZ;
@@ -134,6 +136,31 @@ const std::array<glm::vec3, ribbonAnchorPositions.size()> ribbonAnchors = [] {
 // bands (uMode < 0.5, < 3.5, < 4.5, < 5.5, else) chosen to hold them.
 
 using SceneGeometry = j37::render::SceneMesh;
+
+std::uint32_t slotTriangleBudget(const char* slotSymbol) noexcept {
+    for (const auto& slot : j37::render::scene::modelSlots)
+        if (std::strcmp(slot.symbol, slotSymbol) == 0)
+            return slot.triangleBudget;
+    return 0;
+}
+
+template <typename FallbackFn>
+SceneGeometry loadSlotModelOrFallback(const char* slotSymbol, FallbackFn&& fallback) {
+    int size = 0;
+    const auto resourceName = std::string(slotSymbol) + "_j37mesh";
+    const auto* bytes = BinaryData::getNamedResource(resourceName.c_str(), size);
+    const auto budget = slotTriangleBudget(slotSymbol);
+
+    if (bytes != nullptr && size > 0 && budget > 0) {
+        SceneGeometry decoded;
+        if (j37::render::decodeSceneModel(bytes, static_cast<std::size_t>(size), decoded) ==
+                j37::render::SceneModelError::ok &&
+            decoded.indices.size() / 3u <= budget)
+            return decoded;
+    }
+
+    return fallback();
+}
 
 void addVertex(SceneGeometry& geometry,
                const glm::vec3& position,
@@ -889,23 +916,39 @@ TapeScene::Geometry TapeScene::buildRibbon() {
 
 TapeScene::Geometry TapeScene::buildHead() {
     Geometry geometry;
-    addBox(geometry, {headCentreX, headCentreY, headCentreZ}, {headHalfX, headHalfY, headHalfZ});
+    addBox(geometry, {0.0f, 0.0f, 0.0f}, {headHalfX, headHalfY, headHalfZ});
+    return geometry;
+}
+
+TapeScene::Geometry TapeScene::buildGuideRoller() {
+    Geometry geometry;
+    constexpr int segments = 24;
+    const float flangeHalf = guideRollerHalfZ * 0.14f;
+    const float barrelHalf = guideRollerHalfZ * 0.62f;
+    const float flangeOffset = barrelHalf + flangeHalf * 0.6f;
+
+    addDisc(geometry, {0.0f, 0.0f, -flangeOffset}, guideRollerRadius, flangeHalf, segments);
+    addDisc(geometry, {0.0f, 0.0f, 0.0f}, guideRollerRadius * 0.76f, barrelHalf, segments);
+    addDisc(geometry, {0.0f, 0.0f, flangeOffset}, guideRollerRadius, flangeHalf, segments);
     return geometry;
 }
 
 std::shared_ptr<const std::vector<TapeScene::Geometry>> TapeScene::sharedSceneMeshes() {
     static const auto meshes = [] {
         auto built = std::make_shared<std::vector<Geometry>>();
-        built->reserve(8);
-        built->push_back(buildReel());
+        built->reserve(9);
+        built->push_back(loadSlotModelOrFallback("model_reel_flange", buildReel));
         built->push_back(buildTapePack());
         built->push_back(buildRibbon());
-        built->push_back(buildHead());
+        built->push_back(loadSlotModelOrFallback("model_head_block", buildHead));
         const auto bank = buildControlBank();
-        built->push_back(bank.body);
-        built->push_back(bank.knob);
+        built->push_back(
+            loadSlotModelOrFallback("model_chassis_panel", [&] { return bank.body; }));
+        built->push_back(
+            loadSlotModelOrFallback("model_control_bank", [&] { return bank.knob; }));
         built->push_back(bank.key);
         built->push_back(bank.knobGlow);
+        built->push_back(loadSlotModelOrFallback("model_guide_roller", buildGuideRoller));
         return std::shared_ptr<const std::vector<Geometry>>(std::move(built));
     }();
     return meshes;
@@ -1060,9 +1103,10 @@ void TapeScene::drawSceneFrameOpenGL(const j37::render::SceneFrame &frame) {
         return;
 
     // SceneFrame numbers its meshes in the order sharedSceneMeshes() builds
-    // them, and these eight buffers are uploaded in that order.
-    const Mesh *const meshes[] = {&reel,     &tapePack,  &ribbon,  &head,
-                                  &bankBody, &bankKnob,  &bankKey, &bankGlow};
+    // them, and these nine buffers are uploaded in that order.
+    const Mesh *const meshes[] = {&reel,     &tapePack, &ribbon,   &head,
+                                  &bankBody, &bankKnob, &bankKey,  &bankGlow,
+                                  &guideRoller};
     constexpr std::uint32_t meshCount = sizeof(meshes) / sizeof(meshes[0]);
 
     shaderProgram->setUniformMat4("uViewProjection", frame.viewProjection.data(), 1, GL_FALSE);
@@ -1175,16 +1219,12 @@ void TapeScene::newOpenGLContextCreated() {
     }
 
     if (programLinked.load() != 0) {
-        uploadMesh(reel, buildReel());
-        uploadMesh(tapePack, buildTapePack());
-        uploadMesh(ribbon, buildRibbon());
-        uploadMesh(head, buildHead());
-
-        const auto bank = buildControlBank();
-        uploadMesh(bankBody, bank.body);
-        uploadMesh(bankKnob, bank.knob);
-        uploadMesh(bankKey, bank.key);
-        uploadMesh(bankGlow, bank.knobGlow);
+        const auto sceneMeshes = sharedSceneMeshes();
+        Mesh *const targets[] = {&reel,     &tapePack, &ribbon,   &head,
+                                 &bankBody, &bankKnob, &bankKey,  &bankGlow,
+                                 &guideRoller};
+        for (std::size_t i = 0; i < sceneMeshes->size() && i < 9; ++i)
+            uploadMesh(*targets[i], (*sceneMeshes)[i]);
     } else {
         releaseMesh(reel);
         releaseMesh(tapePack);
@@ -1194,6 +1234,7 @@ void TapeScene::newOpenGLContextCreated() {
         releaseMesh(bankKnob);
         releaseMesh(bankKey);
         releaseMesh(bankGlow);
+        releaseMesh(guideRoller);
         shaderProgram.reset();
     }
 
@@ -1215,6 +1256,7 @@ void TapeScene::openGLContextClosing() {
     releaseMesh(bankKnob);
     releaseMesh(bankKey);
     releaseMesh(bankGlow);
+    releaseMesh(guideRoller);
 
     if (vertexArray != 0) {
         glDeleteVertexArrays(1, &vertexArray);

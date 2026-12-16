@@ -2,5 +2,66 @@
   "format": "J37M",
   "version": 1,
   "note": "Provenance for the deck's 3D models. Slot names, budgets and fallbacks live in Source/GUI/SceneModelSlots.h; the byte layout lives in Source/GUI/SceneModelFormat.h.",
-  "models": []
+  "models": [
+    {
+      "symbol": "model_reel_flange",
+      "file": "model_reel_flange.j37mesh",
+      "license": "CC0-1.0",
+      "author": "MiBoX project (parametric Sculta script)",
+      "tool": "forma-3d 0.4.6 + Assets/models/generate_models.py + Assets/models/export_model.py",
+      "date": "2026-12-09",
+      "vertices": 2328,
+      "triangles": 776,
+      "budget": 1200,
+      "bytes": 65228
+    },
+    {
+      "symbol": "model_head_block",
+      "file": "model_head_block.j37mesh",
+      "license": "CC0-1.0",
+      "author": "MiBoX project (parametric Sculta script)",
+      "tool": "forma-3d 0.4.6 + Assets/models/generate_models.py + Assets/models/export_model.py",
+      "date": "2026-12-09",
+      "vertices": 756,
+      "triangles": 252,
+      "budget": 800,
+      "bytes": 21212
+    },
+    {
+      "symbol": "model_guide_roller",
+      "file": "model_guide_roller.j37mesh",
+      "license": "CC0-1.0",
+      "author": "MiBoX project (parametric Sculta script)",
+      "tool": "forma-3d 0.4.6 + Assets/models/generate_models.py + Assets/models/export_model.py",
+      "date": "2026-12-09",
+      "vertices": 1800,
+      "triangles": 600,
+      "budget": 600,
+      "bytes": 50444
+    },
+    {
+      "symbol": "model_chassis_panel",
+      "file": "model_chassis_panel.j37mesh",
+      "license": "CC0-1.0",
+      "author": "MiBoX project (parametric Sculta script)",
+      "tool": "forma-3d 0.4.6 + Assets/models/generate_models.py + Assets/models/export_model.py",
+      "date": "2026-12-09",
+      "vertices": 684,
+      "triangles": 228,
+      "budget": 2000,
+      "bytes": 19196
+    },
+    {
+      "symbol": "model_control_bank",
+      "file": "model_control_bank.j37mesh",
+      "license": "CC0-1.0",
+      "author": "MiBoX project (parametric Sculta script)",
+      "tool": "forma-3d 0.4.6 + Assets/models/generate_models.py + Assets/models/export_model.py",
+      "date": "2026-12-09",
+      "vertices": 1500,
+      "triangles": 500,
+      "budget": 1500,
+      "bytes": 42044
+    }
+  ]
 }

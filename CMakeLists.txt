@@ -783,10 +783,15 @@ file(GLOB PANEL_ASSET_FILES CONFIGURE_DEPENDS
     "${PANEL_ASSET_DIR}/*.jpeg")
 list(SORT PANEL_ASSET_FILES)
 
+set(SCENE_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Assets/models")
+file(GLOB SCENE_MODEL_FILES CONFIGURE_DEPENDS
+    "${SCENE_MODEL_DIR}/*.j37mesh")
+list(SORT SCENE_MODEL_FILES)
+
 juce_add_binary_data(PluginResources
     HEADER_NAME BinaryData.h
     NAMESPACE BinaryData
-    SOURCES ${FACTORY_PRESET_FILES} ${TRANSLATION_FILES} ${PANEL_ASSET_FILES})
+    SOURCES ${FACTORY_PRESET_FILES} ${TRANSLATION_FILES} ${PANEL_ASSET_FILES} ${SCENE_MODEL_FILES})
 
 # The index header: the preset list, in order, as data. Written from the same
 # CMake variable that feeds juce_add_binary_data, so the two cannot drift.

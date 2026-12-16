@@ -212,9 +212,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/FxRack.h": {
-    "mtime": 1797434309.086256,
-    "seen": 1797434378.1301472,
-    "ast_hash": "c2773db644d8cf483b86805d3ea5e6f9",
+    "mtime": 1797434530.4023082,
+    "seen": 1797435510.4949317,
+    "ast_hash": "7246617a2b640c466d03cd9eecb6dff9",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -900,10 +900,10 @@
     "language": "language=.cpp"
   },
   "Source/GUI/SceneLayout.h": {
-    "mtime": 1792874228.470026,
-    "seen": 1794648118.583123,
-    "ast_hash": "e5d47d8c3cadcd8a58aedbb30cbd3d19",
-    "semantic_hash": "e5d47d8c3cadcd8a58aedbb30cbd3d19",
+    "mtime": 1797435133.848572,
+    "seen": 1797435510.4958131,
+    "ast_hash": "6e0c2aeddc4ba5878af124ea712fe07e",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/GUI/SceneUniforms.h": {
@@ -934,23 +934,23 @@
     "language": "language=.cpp"
   },
   "Source/GUI/TapeScene.cpp": {
-    "mtime": 1794345969.2500525,
-    "seen": 1794648118.5838027,
-    "ast_hash": "5249c9a3a9aaf3d4a0c7e443ae2b53f9",
-    "semantic_hash": "5249c9a3a9aaf3d4a0c7e443ae2b53f9"
+    "mtime": 1797435173.025549,
+    "seen": 1797435510.4958763,
+    "ast_hash": "b10b7948c0e75c5a52ffd1f844232524",
+    "semantic_hash": ""
   },
   "Source/GUI/TapeScene.h": {
-    "mtime": 1797252042.3896873,
-    "seen": 1797425278.0762212,
-    "ast_hash": "9ac8cbfb0e974a142fc12e6c23356373",
+    "mtime": 1797435154.0679474,
+    "seen": 1797435510.4958842,
+    "ast_hash": "52c797bd8d853aec165000e148b16e91",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/GUI/TapeSceneFrame.cpp": {
-    "mtime": 1793089008.6225393,
-    "seen": 1794648118.5840657,
-    "ast_hash": "c55e4122e30f8b3fef388bbc5e9ae4ee",
-    "semantic_hash": "c55e4122e30f8b3fef388bbc5e9ae4ee"
+    "mtime": 1797435154.2707045,
+    "seen": 1797435510.4959297,
+    "ast_hash": "0e3d1a0c9ec9aeaccc52a7551c7864ba",
+    "semantic_hash": ""
   },
   "Source/GUI/TapeSceneMetalShaders.h": {
     "mtime": 1793616510.3190527,
@@ -2688,9 +2688,9 @@
     "semantic_hash": ""
   },
   "CMakeLists.txt": {
-    "mtime": 1797417468.0197291,
-    "seen": 1797425278.0818427,
-    "ast_hash": "065beac9d31ff610c9a4d07bd89d86fe",
+    "mtime": 1797435133.6325655,
+    "seen": 1797435510.5029073,
+    "ast_hash": "2445cd2101bfd7a82a79df415ed04adf",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
@@ -3610,9 +3610,9 @@
     "semantic_hash": ""
   },
   "Assets/models/manifest.json": {
-    "mtime": 1796398291.4454432,
-    "seen": 1796400827.9594138,
-    "ast_hash": "da626634f7bd8548bb91c2c8d0d16edf",
+    "mtime": 1797435134.795443,
+    "seen": 1797435510.4948192,
+    "ast_hash": "f3eb5d96952aa9858d2ed22a2be969da",
     "semantic_hash": ""
   },
   "Source/GUI/SceneModelFormat.h": {
@@ -3623,9 +3623,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/SceneModelSlots.h": {
-    "mtime": 1796398291.4469442,
-    "seen": 1796400827.960254,
-    "ast_hash": "b86cfa77b9926e4cc4466a0c7a953416",
+    "mtime": 1797435134.0839088,
+    "seen": 1797435510.4958277,
+    "ast_hash": "05ce26521263d604b248c1e98d26fd76",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -3636,9 +3636,9 @@
     "semantic_hash": ""
   },
   "tests/scene_models/scene_model_test.cpp": {
-    "mtime": 1796398291.48599,
-    "seen": 1796400827.961531,
-    "ast_hash": "29bd24a20da4f8f5fd9de65a652a8ded",
+    "mtime": 1797435300.195074,
+    "seen": 1797435510.497509,
+    "ast_hash": "4f8118e77eb2ba29f5632d1457290768",
     "semantic_hash": ""
   },
   "Assets/models/README.md": {
@@ -3648,9 +3648,9 @@
     "semantic_hash": ""
   },
   "docs/3d-model-plan.md": {
-    "mtime": 1797364055.2757068,
-    "seen": 1797425278.0818748,
-    "ast_hash": "d647143736a7bab1d89ed880b3e7fcec",
+    "mtime": 1797435173.2579181,
+    "seen": 1797435510.502947,
+    "ast_hash": "9b8f19c626a8f768624f82aab12f60bb",
     "semantic_hash": ""
   },
   ".agents/skills/code-review/agents/openai.yaml": {
@@ -7307,6 +7307,12 @@
     "mtime": 1797243236.1548102,
     "seen": 1797425278.0822268,
     "ast_hash": "0b9936547841f3c3206bb08ad207ba80",
+    "semantic_hash": ""
+  },
+  "Assets/models/generate_models.py": {
+    "mtime": 1797435092.2217255,
+    "seen": 1797435510.4947956,
+    "ast_hash": "5521585844bdc988566ea19b24db9899",
     "semantic_hash": ""
   }
 }
