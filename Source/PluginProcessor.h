@@ -514,6 +514,18 @@ public:
         float detectorPower = 0.0f;
     };
 
+    /** Prepare the block frame, clear output-only channels, and honor the fast bypass path. */
+    bool prepareTapeBlock (juce::dsp::AudioBlock<float>& block, TapeBlockState& state,
+                           int& numSamples, BlockContext& context);
+    /** Read the host parameters once at the block boundary. */
+    j37params::Values readTapeBlockParameters() const;
+    /** Run the per-sample machine, then the post-machine stages in their original order. */
+    void processTapeSamples (juce::dsp::AudioBlock<float>& block, TapeBlockState& state,
+                             int numSamples, const BlockContext& context);
+    /** Fold block measurements into the slow saturation state and publish telemetry. */
+    void finishTapeEngineBlock (TapeBlockState& state, const BlockContext& context,
+                                int numSamples, float squeezeDriveSmoothing);
+
     /** The machine: one sample of the block, with everything the block was set up with.
         It was the 1,669-line lambda inside processTapeEngine() - see TapeBlockState. */
     void processOneSample (TapeBlockState& state, int sample) noexcept;

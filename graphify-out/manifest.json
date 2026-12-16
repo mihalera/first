@@ -118,11 +118,10 @@
     "ast_empty": true
   },
   ".omx/setup-scope.json": {
-    "mtime": 1793871613.931027,
-    "seen": 1794648118.567717,
-    "ast_hash": "d877d4d3b90ff2c31541edab9f143184",
-    "semantic_hash": "d877d4d3b90ff2c31541edab9f143184",
-    "ast_empty": true
+    "mtime": 1797429519.0127184,
+    "seen": 1797430902.335204,
+    "ast_hash": "6f80546161f5733452f0264ce86b8bb2",
+    "semantic_hash": ""
   },
   ".vscode/c_cpp_properties.json": {
     "mtime": 1790147723.6683648,
@@ -213,9 +212,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/FxRack.h": {
-    "mtime": 1797249610.5780208,
-    "seen": 1797425278.0754297,
-    "ast_hash": "a2904384cceb8936fa30b0d0e36f3fa9",
+    "mtime": 1797434309.086256,
+    "seen": 1797434378.1301472,
+    "ast_hash": "c2773db644d8cf483b86805d3ea5e6f9",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -1048,9 +1047,9 @@
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
-    "mtime": 1797349508.825933,
-    "seen": 1797425278.076335,
-    "ast_hash": "cd66375545d8ea6cd10c452144b7a6e8",
+    "mtime": 1797431601.1999702,
+    "seen": 1797431749.2830966,
+    "ast_hash": "d9e20afccef310e14f6cb9de0cbd237d",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -1278,9 +1277,9 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1797349508.8274355,
-    "seen": 1797425278.0765798,
-    "ast_hash": "c9a52c7f036d14c13abad389d62b84b5",
+    "mtime": 1797431761.780218,
+    "seen": 1797431822.1561613,
+    "ast_hash": "423d62b55bd0fe23155e64d0448767fe",
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
@@ -1479,8 +1478,8 @@
     "semantic_hash": ""
   },
   "tests/definitions/check_definitions.py": {
-    "mtime": 1797424635.5315228,
-    "seen": 1797425278.076795,
+    "mtime": 1797429519.1066928,
+    "seen": 1797430902.3369267,
     "ast_hash": "a58623b9f42bb5174ea6d60c317e681b",
     "semantic_hash": ""
   },
@@ -1600,9 +1599,9 @@
     "semantic_hash": ""
   },
   "tests/fx/fx_test.cpp": {
-    "mtime": 1796402220.4010923,
-    "seen": 1796410988.8966296,
-    "ast_hash": "64bc64a0f8e2e2aa9029d4e2da521ba8",
+    "mtime": 1797434072.1845002,
+    "seen": 1797434378.1320515,
+    "ast_hash": "c72703a71515ad84ef20df601841b08f",
     "semantic_hash": ""
   },
   "tests/fx/per_parameter_test.cpp": {
@@ -2671,8 +2670,8 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797424614.2526646,
-    "seen": 1797425278.0818172,
+    "mtime": 1797429519.0132205,
+    "seen": 1797430902.3430946,
     "ast_hash": "6300458628cad153ab629111c40fa217",
     "semantic_hash": ""
   },

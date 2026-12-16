@@ -1367,32 +1367,16 @@ void FirstAudioProcessor::flushTransportStateRequest() noexcept
     }
 }
 
-void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
-                                             juce::MidiBuffer& midiMessages)
+bool FirstAudioProcessor::prepareTapeBlock (juce::dsp::AudioBlock<float>& block,
+                                            TapeBlockState& state, int& numSamples,
+                                            BlockContext& blockContext)
 {
-    // Everything this block is set up as, worked out below and read by the machine
-    // one sample at a time (see TapeBlockState in PluginProcessor.h). The fields the
-    // old locals put on the stack are here instead, because the machine is a function
-    // now and cannot capture them.
-    TapeBlockState state;
-
-    juce::ignoreUnused (midiMessages);
-
-    const int numSamples = static_cast<int> (block.getNumSamples());
-    const auto engineSampleRate = juce::jmax (1.0f, sampleRate * oversamplingRateFactor);
+    numSamples = static_cast<int> (block.getNumSamples());
+    state.engineSampleRate = juce::jmax (1.0f, sampleRate * oversamplingRateFactor);
 
     // Host automation and editor gestures both update this cached raw parameter;
     // sample it once at the block boundary for the transport engine.
     j37switches::storeSpindownHeld (spindownParam, spindownHeld);
-
-    // processBlock has already expanded oversampled blocks. Build all DSP time
-    // constants against the rate of this block, not the host/base rate.
-    state.engineSampleRate = engineSampleRate;
-
-    // The engine works directly on the block: in the oversampled path the block
-    // references the oversampler's internal storage, in the plain path it wraps
-    // the host buffer. Either way processing is in place, so what arrives also
-    // leaves through the same block.
 
     // Channels the engine actually works with: up to two, bounded by both what the
     // host delivers and what the oversampler's internal storage provides. Clearing
@@ -1410,33 +1394,18 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         juce::FloatVectorOperations::clear (
             block.getChannelPointer (static_cast<std::size_t> (channel)), numSamples);
 
-    // Fast bypass exits before coefficient setup and the per-sample machine loop.
-    // Delta Listen deliberately disables this shortcut until its fade reaches zero.
-    BlockContext blockContext { numSamples, activeInputChannels, state.engineSampleRate };
+    blockContext = { numSamples, activeInputChannels, state.engineSampleRate };
     if (processBypassedBlock (block, blockContext))
-        return;
+        return false;
 
     bypassActive.store (false, std::memory_order_relaxed);
-
-    // The OSC module's note goes in HERE - at the input, before any stage, so the
-    // whole machine processes it. It is deliberately after the bypass early-out
-    // above: a machine switched out generates nothing, which is the difference
-    // between a tone the plugin makes and a tone the plugin passes through.
     mixOscillatorIntoInput (block, state.engineSampleRate, activeInputChannels);
+    return true;
+}
 
-    neuralL.adoptPendingModel();
-    neuralR.adoptPendingModel();
-
-    //  THE BLOCK'S SNAPSHOT: every parameter this block reads, read ONCE, here.
-    //
-    //  Forty-odd scalars, each with the default a missing parameter means and each
-    //  clamped where its control is bounded, plus the switches that were read further
-    //  down (the delay's sync pair, CABINET, the vinyl selectors, the DI pad and SUB
-    //  FUNDAMENTAL). They used to be locals scattered through this preamble; they are
-    //  one struct now, Source/DSP/ParameterSnapshot.h, so that "what this block is set
-    //  up as" is one place a reader can look - and so a harness can hand the stage
-    //  values and check what it produces (section 20 of tests/dsp/subfund_test.cpp).
-    const auto snapshot = j37params::read ({
+j37params::Values FirstAudioProcessor::readTapeBlockParameters() const
+{
+    return j37params::read ({
         .tapeType = tapeTypeParam,                 .speed = speedParam,
         .instrument = instrumentParam,              .drive = driveParam,
         .bias = biasParam,                          .tone = toneParam,
@@ -1464,6 +1433,77 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .vinylWarp = vinylWarpParam,                .vinylElectrical = vinylElectricalParam,
         .vinylClicks = vinylClicksParam,            .diPad = diPadParam,
         .subFundamental = subFundamentalParam });
+}
+
+void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& block,
+                                             TapeBlockState& state, int numSamples,
+                                             const BlockContext& blockContext)
+{
+    for (int sample = 0; sample < numSamples; ++sample)
+        processOneSample (state, sample);
+
+    processPostMachineStages (block, blockContext);
+}
+
+void FirstAudioProcessor::finishTapeEngineBlock (TapeBlockState& state,
+                                                 const BlockContext& blockContext,
+                                                 int numSamples, float squeezeDriveSmoothing)
+{
+    const auto measuredSamples = static_cast<double> (numSamples)
+                               * static_cast<double> (juce::jmax (1, state.activeChannels));
+    const float inputRms = measuredSamples > 0.0
+        ? static_cast<float> (std::sqrt (state.inputSquares / measuredSamples)) : 0.0f;
+    const float outputRms = measuredSamples > 0.0
+        ? static_cast<float> (std::sqrt (state.outputSquares / measuredSamples)) : 0.0f;
+
+    {
+        const auto totalSqueezeDb = j37dsp::tapeSqueezeDb (state.inputPeakReductionDb,
+                                                           state.peakReductionDb);
+        const auto targetSqueeze = j37dsp::tapeSqueezeTarget (totalSqueezeDb);
+        squeezeSaturationDrive += (targetSqueeze - squeezeSaturationDrive)
+                                * squeezeDriveSmoothing;
+    }
+
+    const float driveInto = juce::jlimit (0.0f, 1.0f, inputRms * inputGainSmoothed.getCurrentValue()
+                                                          * (0.5f + state.driveCurve));
+    publishBlockTelemetry (blockContext, state.inputPeak, inputRms, state.outputPeak, outputRms,
+                           state.inputPeakReductionDb, state.peakReductionDb, state.inputEnvelopeActivity,
+                           state.driftAccumulator, state.clippingThisBlock, state.inputClippingThisBlock,
+                           state.currentLufs, state.currentInputLufs, driveInto);
+
+#if ! defined (J37_DSP_HARNESS) && defined (J37_ENABLE_HOTPATH_PROBE)
+    hotPathThisBlockActive.store (hotPathThisSampleActive.load());
+    if (hotPathThisSampleActive.load())
+        ++hotPathActiveSampleCount;
+#endif
+}
+
+void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
+                                             juce::MidiBuffer& midiMessages)
+{
+    // The block state lives for exactly this host block; setup fills it before the
+    // sample machine runs, and the telemetry tail reads its accumulated results.
+    TapeBlockState state;
+    juce::ignoreUnused (midiMessages);
+
+    int numSamples = 0;
+    BlockContext blockContext;
+    if (! prepareTapeBlock (block, state, numSamples, blockContext))
+        return;
+
+    neuralL.adoptPendingModel();
+    neuralR.adoptPendingModel();
+
+    //  THE BLOCK'S SNAPSHOT: every parameter this block reads, read ONCE, here.
+    //
+    //  Forty-odd scalars, each with the default a missing parameter means and each
+    //  clamped where its control is bounded, plus the switches that were read further
+    //  down (the delay's sync pair, CABINET, the vinyl selectors, the DI pad and SUB
+    //  FUNDAMENTAL). They used to be locals scattered through this preamble; they are
+    //  one struct now, Source/DSP/ParameterSnapshot.h, so that "what this block is set
+    //  up as" is one place a reader can look - and so a harness can hand the stage
+    //  values and check what it produces (section 20 of tests/dsp/subfund_test.cpp).
+    const auto snapshot = readTapeBlockParameters();
 
     state.compressorThreshold = snapshot.compressorThreshold;
     state.compressorRatio = snapshot.compressorRatio;
@@ -2249,7 +2289,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // The floor itself is constant - see the note in the tape loop for why there is
     // no programme-dependent levelling.
 
-    initialiseBlockMeasurements (state, block, activeInputChannels);
+    initialiseBlockMeasurements (state, block, blockContext.channels);
 
     // Slow one-pole coefficient for the compensation itself. Deliberately far slower
     // than either compressor, so the correction settles on the programme level instead
@@ -2296,49 +2336,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
 
 
 
-    for (int sample = 0; sample < numSamples; ++sample)
-        processOneSample (state, sample);
-
-    processPostMachineStages (block, blockContext);
-
-    const auto measuredSamples = static_cast<double> (numSamples)
-                               * static_cast<double> (juce::jmax (1, state.activeChannels));
-    const float inputRms = measuredSamples > 0.0
-        ? static_cast<float> (std::sqrt (state.inputSquares / measuredSamples)) : 0.0f;
-    const float outputRms = measuredSamples > 0.0
-        ? static_cast<float> (std::sqrt (state.outputSquares / measuredSamples)) : 0.0f;
-
-    // Compressor-coupled saturation drive update (see the note at driveAmount): the
-    // total gain reduction both stages applied this block is smoothed into
-    // squeezeSaturationDrive over about 200 ms, so the tape stage reads programme
-    // density rather than individual transients. Zero squeeze leaves the shaper
-    // exactly as the DRIVE control set it; a slammed programme grows it smoothly.
-    {
-        const auto totalSqueezeDb = j37dsp::tapeSqueezeDb (state.inputPeakReductionDb,
-                                                           state.peakReductionDb);
-        const auto targetSqueeze = j37dsp::tapeSqueezeTarget (totalSqueezeDb);
-        squeezeSaturationDrive += (targetSqueeze - squeezeSaturationDrive)
-                                * squeezeDriveSmoothing;
-    }
-
-    // Noise-floor levelling is deliberately absent. See the note in the tape loop:
-    // the hiss is a constant band-limited floor, not a programme-tracking one.
-
-    const float driveInto = juce::jlimit (0.0f, 1.0f, inputRms * inputGainSmoothed.getCurrentValue()
-                                                          * (0.5f + state.driveCurve));
-    publishBlockTelemetry (blockContext, state.inputPeak, inputRms, state.outputPeak, outputRms,
-                           state.inputPeakReductionDb, state.peakReductionDb, state.inputEnvelopeActivity,
-                           state.driftAccumulator, state.clippingThisBlock, state.inputClippingThisBlock,
-                           state.currentLufs, state.currentInputLufs, driveInto);
-
-#if ! defined (J37_DSP_HARNESS) && defined (J37_ENABLE_HOTPATH_PROBE)
-    // Flush the optional hot-path probe for this block. The probe in processOneSample
-    // only increments counters; this is the one place the block-level summary is read
-    // out, so the probe does not affect the audio path and does not allocate.
-    hotPathThisBlockActive.store (hotPathThisSampleActive.load());
-    if (hotPathThisSampleActive.load())
-        ++hotPathActiveSampleCount;
-#endif
+    processTapeSamples (block, state, numSamples, blockContext);
+    finishTapeEngineBlock (state, blockContext, numSamples, squeezeDriveSmoothing);
 }
 
 //==============================================================================

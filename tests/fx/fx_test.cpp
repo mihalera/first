@@ -167,6 +167,68 @@ namespace
         return output;
     }
 
+    void checkLifecycleStageInventory()
+    {
+        // Exercise every registered stage after preparation, then compare a reset
+        // rack with a freshly prepared rack at the same targets. Any stage omitted
+        // from reset retains state and makes the rendered outputs diverge.
+        j37dsp::FxRack reused;
+        j37dsp::FxRack fresh;
+        reused.prepare (sampleRate);
+        fresh.prepare (sampleRate);
+
+        j37dsp::FxTargets targets;
+        targets.wah = 0.6f;
+        targets.antiSpike = 0.6f;
+        targets.gate = 0.6f;
+        targets.overdrive = 0.6f;
+        targets.fuzz = 0.6f;
+        targets.wavefolder = 0.6f;
+        targets.bitcrusher = 0.6f;
+        targets.rateCrusher = 0.6f;
+        targets.ringMod = 0.6f;
+        targets.octaver = 0.6f;
+        targets.pitch = 0.6f;
+        targets.comb = 0.6f;
+        targets.formant = 0.6f;
+        targets.dynamicEq = 0.6f;
+        targets.deEsser = 0.6f;
+        targets.chorus = 0.6f;
+        targets.flanger = 0.6f;
+        targets.phaser = 0.6f;
+        targets.tremolo = 0.6f;
+        targets.vibrato = 0.6f;
+        targets.rotary = 0.6f;
+        targets.vocoder = 0.6f;
+        targets.granular = 0.6f;
+        targets.spectral = 0.6f;
+        targets.stutter = 0.6f;
+        targets.speed = 0.8f;
+        reused.setTargets (targets);
+        fresh.setTargets (targets);
+
+        float left = 0.23f, right = -0.17f;
+        for (int i = 0; i < 24000; ++i)
+            reused.processSample (left, right);
+
+        reused.reset();
+        reused.setTargets (targets);
+
+        bool matchesFreshState = true;
+        for (int i = 0; i < 2048; ++i)
+        {
+            left = 0.23f;
+            right = -0.17f;
+            auto freshLeft = left;
+            auto freshRight = right;
+            reused.processSample (left, right);
+            fresh.processSample (freshLeft, freshRight);
+            matchesFreshState = matchesFreshState && left == freshLeft && right == freshRight;
+        }
+
+        check (matchesFreshState, "reset restores every rack stage to its prepared state");
+    }
+
     void checkBypass()
     {
         // A default FxTargets is the rack's neutral position: every amount at zero,
@@ -551,10 +613,14 @@ void checkGateTracksTheAmounts()
     check (true, "a closed rack is a bit-exact pass-through");
 }
 
+void checkMappedStageDispatch();
+
 int main()
 {
     checkRackGate();
     checkGateTracksTheAmounts();
+    checkLifecycleStageInventory();
+    checkMappedStageDispatch();
     checkBypass();
     checkDrivesAddHarmonics();
     checkCrushers();
@@ -569,4 +635,46 @@ int main()
         std::printf ("fx_test: all twenty-five stages and the multiband compressor behaved as documented\n");
 
     return failures == 0 ? 0 : 1;
+}
+
+// Every ordinary stage mapping must advance its paired amount. The per-control
+// rendering harness separately verifies that each mapped control dispatches audio.
+void checkMappedStageDispatch()
+{
+    using Amount = float j37dsp::FxRack::Amounts::*;
+    const Amount mappedAmounts[] {
+        &j37dsp::FxRack::Amounts::wah, &j37dsp::FxRack::Amounts::antiSpike,
+        &j37dsp::FxRack::Amounts::gate, &j37dsp::FxRack::Amounts::overdrive,
+        &j37dsp::FxRack::Amounts::fuzz, &j37dsp::FxRack::Amounts::wavefolder,
+        &j37dsp::FxRack::Amounts::bitcrusher, &j37dsp::FxRack::Amounts::rateCrusher,
+        &j37dsp::FxRack::Amounts::ringMod, &j37dsp::FxRack::Amounts::octaver,
+        &j37dsp::FxRack::Amounts::pitch, &j37dsp::FxRack::Amounts::comb,
+        &j37dsp::FxRack::Amounts::formant, &j37dsp::FxRack::Amounts::dynamicEq,
+        &j37dsp::FxRack::Amounts::deEsser, &j37dsp::FxRack::Amounts::chorus,
+        &j37dsp::FxRack::Amounts::flanger, &j37dsp::FxRack::Amounts::phaser,
+        &j37dsp::FxRack::Amounts::tremolo, &j37dsp::FxRack::Amounts::vibrato,
+        &j37dsp::FxRack::Amounts::rotary, &j37dsp::FxRack::Amounts::vocoder,
+        &j37dsp::FxRack::Amounts::granular, &j37dsp::FxRack::Amounts::spectral,
+        &j37dsp::FxRack::Amounts::stutter,
+    };
+
+    j37dsp::FxRack rack;
+    rack.prepare (sampleRate);
+    j37dsp::FxTargets targets;
+    targets.wah = targets.antiSpike = targets.gate = targets.overdrive = 1.0f;
+    targets.fuzz = targets.wavefolder = targets.bitcrusher = targets.rateCrusher = 1.0f;
+    targets.ringMod = targets.octaver = targets.pitch = targets.comb = 1.0f;
+    targets.formant = targets.dynamicEq = targets.deEsser = targets.chorus = 1.0f;
+    targets.flanger = targets.phaser = targets.tremolo = targets.vibrato = 1.0f;
+    targets.rotary = targets.vocoder = targets.granular = targets.spectral = 1.0f;
+    targets.stutter = 1.0f;
+    rack.setTargets (targets);
+
+    float left = 0.25f;
+    float right = -0.25f;
+    rack.processSample (left, right);
+
+    const auto& amounts = rack.currentAmounts();
+    for (const auto amount : mappedAmounts)
+        check (amounts.*amount > 0.0f, "each mapped stage amount advances on the first frame");
 }

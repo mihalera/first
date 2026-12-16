@@ -57,6 +57,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
+#include <utility>
 
 namespace j37dsp
 {
@@ -83,32 +85,7 @@ public:
     {
         rate = engineSampleRate > 0.0 ? engineSampleRate : 48000.0;
 
-        wah.prepare (rate);
-        antiSpike.prepare (rate);
-        gate.prepare (rate);
-        overdrive.prepare (rate);
-        fuzz.prepare (rate);
-        wavefolder.prepare (rate);
-        bitcrusher.prepare (rate);
-        rateCrusher.prepare (rate);
-        ringModulator.prepare (rate);
-        octaver.prepare (rate);
-        pitchShifter.prepare (rate);
-        comb.prepare (rate);
-        formant.prepare (rate);
-        dynamicEqualiser.prepare (rate);
-        deEsser.prepare (rate);
-        chorus.prepare (rate);
-        flanger.prepare (rate);
-        phaser.prepare (rate);
-        tremolo.prepare (rate);
-        vibrato.prepare (rate);
-        rotary.prepare (rate);
-        vocoder.prepare (rate);
-        granular.prepare (rate);
-        spectralGate.prepare (rate);
-        stutter.prepare (rate);
-        speed.prepare (rate);
+        forEachStage ([this] (auto& stage) { stage.prepare (rate); });
 
         // 15 ms of smoothing: fast enough that a knob feels immediate, slow
         // enough that a host's parameter step is a fade rather than a click.
@@ -120,32 +97,7 @@ public:
 
     void reset()
     {
-        wah.reset();
-        antiSpike.reset();
-        gate.reset();
-        overdrive.reset();
-        fuzz.reset();
-        wavefolder.reset();
-        bitcrusher.reset();
-        rateCrusher.reset();
-        ringModulator.reset();
-        octaver.reset();
-        pitchShifter.reset();
-        comb.reset();
-        formant.reset();
-        dynamicEqualiser.reset();
-        deEsser.reset();
-        chorus.reset();
-        flanger.reset();
-        phaser.reset();
-        tremolo.reset();
-        vibrato.reset();
-        rotary.reset();
-        vocoder.reset();
-        granular.reset();
-        spectralGate.reset();
-        stutter.reset();
-        speed.reset();
+        forEachStage ([] (auto& stage) { stage.reset(); });
 
         amounts = Amounts {};
         activeAmounts = 0;
@@ -164,77 +116,11 @@ public:
     /** The smoothed amounts, for the panel and for the harness. */
     const Amounts& currentAmounts() const noexcept { return amounts; }
 
+
+
     /** Audio rate: one frame. Both channels, because the chorus, the rotary and
         the vocoder put the two sides out of step. */
-    void processSample (float& left, float& right) noexcept
-    {
-        step (amounts.wah, targets.wah);
-        step (amounts.antiSpike, targets.antiSpike);
-        step (amounts.gate, targets.gate);
-        step (amounts.overdrive, targets.overdrive);
-        step (amounts.fuzz, targets.fuzz);
-        step (amounts.wavefolder, targets.wavefolder);
-        step (amounts.bitcrusher, targets.bitcrusher);
-        step (amounts.rateCrusher, targets.rateCrusher);
-        step (amounts.ringMod, targets.ringMod);
-        step (amounts.octaver, targets.octaver);
-        step (amounts.pitch, targets.pitch);
-        step (amounts.comb, targets.comb);
-        step (amounts.formant, targets.formant);
-        step (amounts.dynamicEq, targets.dynamicEq);
-        step (amounts.deEsser, targets.deEsser);
-        step (amounts.chorus, targets.chorus);
-        step (amounts.flanger, targets.flanger);
-        step (amounts.phaser, targets.phaser);
-        step (amounts.tremolo, targets.tremolo);
-        step (amounts.vibrato, targets.vibrato);
-        step (amounts.rotary, targets.rotary);
-        step (amounts.vocoder, targets.vocoder);
-        step (amounts.granular, targets.granular);
-        step (amounts.spectral, targets.spectral);
-        step (amounts.stutter, targets.stutter);
-
-        if (amounts.wah > threshold)             wah.process (left, right, amounts.wah);
-        if (amounts.antiSpike > threshold)       antiSpike.process (left, right, amounts.antiSpike);
-        if (amounts.gate > threshold)            gate.process (left, right, amounts.gate);
-        if (amounts.overdrive > threshold)       overdrive.process (left, right, amounts.overdrive);
-        if (amounts.fuzz > threshold)            fuzz.process (left, right, amounts.fuzz);
-        if (amounts.wavefolder > threshold)      wavefolder.process (left, right, amounts.wavefolder);
-        if (amounts.bitcrusher > threshold)      bitcrusher.process (left, right, amounts.bitcrusher);
-        if (amounts.rateCrusher > threshold)     rateCrusher.process (left, right, amounts.rateCrusher);
-        if (amounts.ringMod > threshold)         ringModulator.process (left, right, amounts.ringMod);
-        if (amounts.octaver > threshold)         octaver.process (left, right, amounts.octaver);
-
-        if (amounts.pitch > threshold)
-        {
-            pitchShifter.setSemitones (amounts.pitch * 12.0f);
-            pitchShifter.process (left, right);
-        }
-
-        if (amounts.comb > threshold)            comb.process (left, right, amounts.comb);
-        if (amounts.formant > threshold)         formant.process (left, right, amounts.formant);
-        if (amounts.dynamicEq > threshold)       dynamicEqualiser.process (left, right, amounts.dynamicEq);
-        if (amounts.deEsser > threshold)         deEsser.process (left, right, amounts.deEsser);
-        if (amounts.chorus > threshold)          chorus.process (left, right, amounts.chorus);
-        if (amounts.flanger > threshold)         flanger.process (left, right, amounts.flanger);
-        if (amounts.phaser > threshold)          phaser.process (left, right, amounts.phaser);
-        if (amounts.tremolo > threshold)         tremolo.process (left, right, amounts.tremolo);
-        if (amounts.vibrato > threshold)         vibrato.process (left, right, amounts.vibrato);
-        if (amounts.rotary > threshold)          rotary.process (left, right, amounts.rotary);
-        if (amounts.vocoder > threshold)         vocoder.process (left, right, amounts.vocoder);
-        if (amounts.granular > threshold)        granular.process (left, right, amounts.granular);
-        if (amounts.spectral > threshold)        spectralGate.process (left, right, amounts.spectral);
-        if (amounts.stutter > threshold)         stutter.process (left, right, amounts.stutter);
-
-        // SPEED is the one control on this panel that is a RATE, not an amount:
-        // its middle is the identity (1x) and its zero is half speed, not
-        // silence. So it is read from the target rather than from a smoothed
-        // amount - a tape does not fade between two speeds, it jumps, and the
-        // splice is the sound of the knob - and it is called whenever the switch
-        // sits away from the middle, including at zero.
-        if (std::abs (targets.speed - 0.5f) > threshold)
-            speed.process (left, right, targets.speed);
-    }
+    void processSample (float& left, float& right) noexcept;
 
     /** True while any stage is in the path. The signal path uses it to skip the
         loop's own bookkeeping when the rack is untouched.
@@ -257,6 +143,86 @@ public:
     }
 
 private:
+    /** The single inventory for lifecycle operations. Keep every stage member in
+        this tuple so prepare() and reset() cannot drift apart. */
+    auto stages() noexcept
+    {
+        return std::tie (wah, antiSpike, gate, overdrive, fuzz, wavefolder, bitcrusher,
+                         rateCrusher, ringModulator, octaver, pitchShifter, comb, formant,
+                         dynamicEqualiser, deEsser, chorus, flanger, phaser, tremolo, vibrato,
+                         rotary, vocoder, granular, spectralGate, stutter, speed);
+    }
+
+    template <typename Operation>
+    void forEachStage (Operation operation)
+    {
+        std::apply ([&operation] (auto&... stage) { (operation (stage), ...); }, stages());
+    }
+
+
+
+    /** Ordered stage/amount/target bindings shared by smoothing and dispatch. */
+    auto mappedStages() noexcept
+    {
+        return std::make_tuple (
+            std::tie (wah, amounts.wah, targets.wah),
+            std::tie (antiSpike, amounts.antiSpike, targets.antiSpike),
+            std::tie (gate, amounts.gate, targets.gate),
+            std::tie (overdrive, amounts.overdrive, targets.overdrive),
+            std::tie (fuzz, amounts.fuzz, targets.fuzz),
+            std::tie (wavefolder, amounts.wavefolder, targets.wavefolder),
+            std::tie (bitcrusher, amounts.bitcrusher, targets.bitcrusher),
+            std::tie (rateCrusher, amounts.rateCrusher, targets.rateCrusher),
+            std::tie (ringModulator, amounts.ringMod, targets.ringMod),
+            std::tie (octaver, amounts.octaver, targets.octaver),
+            std::tie (pitchShifter, amounts.pitch, targets.pitch),
+            std::tie (comb, amounts.comb, targets.comb),
+            std::tie (formant, amounts.formant, targets.formant),
+            std::tie (dynamicEqualiser, amounts.dynamicEq, targets.dynamicEq),
+            std::tie (deEsser, amounts.deEsser, targets.deEsser),
+            std::tie (chorus, amounts.chorus, targets.chorus),
+            std::tie (flanger, amounts.flanger, targets.flanger),
+            std::tie (phaser, amounts.phaser, targets.phaser),
+            std::tie (tremolo, amounts.tremolo, targets.tremolo),
+            std::tie (vibrato, amounts.vibrato, targets.vibrato),
+            std::tie (rotary, amounts.rotary, targets.rotary),
+            std::tie (vocoder, amounts.vocoder, targets.vocoder),
+            std::tie (granular, amounts.granular, targets.granular),
+            std::tie (spectralGate, amounts.spectral, targets.spectral),
+            std::tie (stutter, amounts.stutter, targets.stutter));
+    }
+
+
+
+    template <std::size_t Index, typename Stages>
+    void processMappedStage (Stages& stages, float& left, float& right) noexcept
+    {
+        auto& binding = std::get<Index> (stages);
+        auto& stage = std::get<0> (binding);
+        auto& amount = std::get<1> (binding);
+        step (amount, std::get<2> (binding));
+
+        if (amount <= threshold)
+            return;
+
+        if constexpr (Index == 10)
+        {
+            stage.setSemitones (amount * 12.0f);
+            stage.process (left, right);
+        }
+        else
+        {
+            stage.process (left, right, amount);
+        }
+    }
+
+    template <typename Stages, std::size_t... Indices>
+    void processMappedStages (Stages& stages, float& left, float& right,
+                              std::index_sequence<Indices...>) noexcept
+    {
+        (processMappedStage<Indices> (stages, left, right), ...);
+    }
+
     static constexpr float threshold = 1.0e-4f;
 
     /** The targets' half of the gate, once per block from setTargets(). A table
@@ -345,5 +311,17 @@ private:
     double rate = 48000.0;
     float smoothingCoefficient = 0.001f;
 };
+
+inline void FxRack::processSample (float& left, float& right) noexcept
+{
+    auto stageBindings = mappedStages();
+    processMappedStages (stageBindings, left, right,
+                         std::make_index_sequence<std::tuple_size_v<decltype (stageBindings)>> {});
+
+    // SPEED is a rate, not an amount: its neutral value is 0.5 and changes are
+    // applied directly after the mapped effects.
+    if (std::abs (targets.speed - 0.5f) > threshold)
+        speed.process (left, right, targets.speed);
+}
 
 } // namespace j37dsp
