@@ -75,9 +75,9 @@ section after the tables).
 | Vulkan | PASS with the scratch SDK/stub import library | `render-smoke vulkan PASS drew Vulkan swapchain ready`; clean machines without an SDK still report SKIP |
 | bgfx | PASS with the scratch shaderc build | `render-smoke bgfx PASS drew bgfx on Direct3D 12` |
 | Sokol | PASS | `render-smoke sokol PASS drew sokol_gfx on OpenGL core, 4x MSAA` |
-| Metal | Not run here | Needs macOS. The manual workflow `.github/workflows/render-smoke-metal.yml` builds and runs the same smoke on a macOS runner; run it from the Actions tab |
+| Metal | PASS on the macOS runner | Run `49755154914` of the manual workflow `.github/workflows/render-smoke-metal.yml` (macos-latest): `initialise=1 presentable=1 status=Metal SceneFrame renderer`, `frame=0..2 drawScene=1`, `render-smoke metal PASS drew Metal SceneFrame renderer`, exit 0. Cannot run on the Windows machine |
 
-The combined smoke run ended with `render-smoke: 4 backend(s) drew, 0 skipped for a missing SDK/tool` and exit 0. This uses a Windows/RTX 4050 environment and scratch dependencies for Vulkan and bgfx; it does not prove those backends on a clean machine without their SDKs or shader tools. Sokol was added to the same harness afterwards and also drew. Metal still needs a macOS run.
+The combined smoke run ended with `render-smoke: 4 backend(s) drew, 0 skipped for a missing SDK/tool` and exit 0. This uses a Windows/RTX 4050 environment and scratch dependencies for Vulkan and bgfx; it does not prove those backends on a clean machine without their SDKs or shader tools. Sokol was added to the same harness afterwards and also drew. Metal drew on the macOS runner in run `49755154914`.
 
 ## Items that should not be applied as written
 
