@@ -60,7 +60,7 @@ section after the tables).
 | --- | --- | --- |
 | 3D renderer with shaders and matrices | **done** | `Source/GUI/NativeRenderer_{OpenGL,Metal,Sokol}.cpp`, `TapeSceneShaders.h` (GLSL, checked by `tests/shaders`), `glm` for the matrices. Metal, Sokol, OpenGL, D3D11, D3D12, Vulkan and BGFX ship the full scene draw when their shader tool (glslang for Vulkan, shaderc for bgfx) and SDK are present; without the tool the macro is dropped and the backend stays PENDING on the CPU fallback |
 | BGFX or WebGPU/Dawn | **draws the scene when shaderc is present** | `bgfx` is a `J37_RENDER_BACKEND` value with an adapter that creates a child surface, uploads the scene meshes (`ensureMeshes` with a float4/float3 vertex layout), builds the scene program from the shaderc binaries `cmake/BgfxShaderGen.cmake` embeds (`TapeSceneBgfxCompiled.h`, from `Source/GUI/TapeSceneBgfxShaders/{vs,fs}_scene.sc`, the Metal/Vulkan formulas in shaderc syntax) and submits every draw with its per-draw uniforms (`setDrawUniforms`, material packed into `parameters.w` exactly as Metal does). `J37Dependencies.cmake` now turns `BGFX_BUILD_TOOLS_SHADER=ON`, so a BGFX build compiles its own shaderc; without the tool `J37_NATIVE_BGFX=1` is not appended and RenderBackend.h keeps BGFX PENDING on CPU. Vulkan is complete the same way (`J37_NATIVE_VULKAN=1` only with the SDK and `glslangValidator`, SPIR-V embedded by `cmake/VulkanShaderGen.cmake`). D3D11 and D3D12 draw the full scene and are advertised (`J37_NATIVE_D3D11=1` / `J37_NATIVE_D3D12=1` on Windows) |
-| Assimp with only the OBJ importer | **blocked on content, by design** | not fetched; no mesh assets exist in the tree, so there is nothing to import yet. This is WP5 in [library-integration-plan.md](library-integration-plan.md): fetch only after a licence-clean mesh exists - a loader before an asset is the exact pattern that left eighteen entries on the link line. The block is the asset (see [3d-model-plan.md](3d-model-plan.md)), not the code |
+| Assimp with only the OBJ importer | **blocked on content, by design** | not fetched; no mesh assets exist in the tree, so there is nothing to import yet. This is WP5 in library-integration-plan.md: fetch only after a licence-clean mesh exists - a loader before an asset is the exact pattern that left eighteen entries on the link line. The block is the asset (see [3d-model-plan.md](3d-model-plan.md)), not the code |
 | Sokol GFX as a light pipeline wrapper | **drawn** | `sokol_gfx` is a `J37_RENDER_BACKEND` value with a real adapter (`Source/GUI/NativeRenderer_Sokol.cpp`): it attaches a JUCE `OpenGLContext`, compiles the library once in a JUCE-free TU, clears and presents through JUCE's render callback, and reports the backend it landed on. It draws the tape scene: the adapter has a complete `SceneFrame` render path behind the capability gate, so the editor no longer paints with JUCE as a fallback for this backend. |
 | GLM for camera and Lambert/Phong lighting | **done** | `Source/GUI/TapeScene.*` |
 | Procedural tape-grain / metal-roughness shader driven by DRIVE and the compressor | **partial** | the shaders generate grain and shading from the engine's telemetry; DRIVE and gain reduction are among the values the scene reads |
@@ -151,7 +151,7 @@ every run so it stays visible.
 ## The next three, in order
 
 1. **The link line and the libraries waiting for a caller** - see
-   [library-integration-plan.md](library-integration-plan.md): WP1 drops the GPLv3 module
+   library-integration-plan.md: WP1 drops the GPLv3 module
    nothing calls; WP2 gave `dr_libs` a caller as the vinyl stage's user noise print,
    which is the shape that argument wanted - a library adopted by USING it.
    The multiband anti-phase guard this list used to open with is done (Stage 5).
@@ -175,4 +175,4 @@ every run so it stays visible.
    through the stage (2.79e-8) - and `tests/neural/run_bench.sh` prints the
    process cost the default waited for (14.5 % of one core per mono channel for
    a 16-channel WaveNet, 2.8 % for a 20-cell LSTM). See WP3 in
-   [library-integration-plan.md](library-integration-plan.md).
+   library-integration-plan.md.

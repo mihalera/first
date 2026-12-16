@@ -393,7 +393,7 @@ table says *what*, this says *why*.
   `tests/pitch` comparison, not a new dependency.
 - **Assimp** is gated on content. A loader added before a licence-clean mesh
   exists is the same mistake as the eighteen dead link-line entries; WP5's
-  steps are in [`library-integration-plan.md`](library-integration-plan.md).
+  steps are in `library-integration-plan.md`.
 
 ## 10. Cross-cutting findings
 

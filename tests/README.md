@@ -116,7 +116,7 @@ nanoseconds per sample and the share of one 48 kHz core for each engine - throug
 the shipping stage and through the backend alone, with the fixtures beside them
 for scale. It fails only when a model does not load or renders a non-finite
 sample; those numbers are why `J37_NAMCORE` is ON - see WP3 in
-[docs/library-integration-plan.md](../docs/library-integration-plan.md).
+docs/library-integration-plan.md.
 
 The unit suite needs a framework rather than a measurement, from the same
 `-DJ37_BUILD_TESTS=ON` configure: `tests/unit/run.sh` compiles Catch2's own
