@@ -870,29 +870,41 @@ void J37LookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& bu
     g.fillEllipse (coreBounds.getX(), coreBounds.getY(),
                    coreBounds.getWidth(), coreBounds.getHeight());
 
-    // The function name is centred in the WHOLE label band, not in a band with the
-    // lamp's footprint sliced off one side. Trimming the right edge left the caption
-    // sitting about 6 px left of the switch's true centre, which is what made the label
-    // and the lamp look crookedly placed. At the three real captions (BYPASS, POLARITY,
-    // AUTO GAIN) the centred text clears the lamp by at least 15 px, so centring the
-    // caption cannot make them collide.
+    // The function name is centred in its band (the full label band less the
+    // capsule-end inset below), not in a band with the lamp's footprint sliced
+    // off one side. Trimming the right edge left the caption sitting about 6 px
+    // left of the switch's true centre, which is what made the label and the
+    // lamp look crookedly placed. At the three real captions (BYPASS, POLARITY,
+    // AUTO GAIN) the centred text clears the lamp by at least 15 px, so centring
+    // the caption cannot make them collide.
     //
     //  OSCRING and GLUE COMP broke that guarantee: they are the two captions long
     //  enough for their last glyph to reach the lamp's own left edge, and the LED
     //  printed inside it. The band is therefore narrowed ONLY when the measured
     //  caption would cross that edge, and only by the overlap - short captions keep
     //  the full band exactly as before, so nothing that used to clear moved.
+    //  The band is ALSO inset from the capsule's ends. The body is a stadium, so
+    //  in the top band its silhouette has already pulled in from the straight
+    //  middle: at an 8 px caption's cap height the arc has taken about four
+    //  pixels off each end. A caption band spanning the full body width let long
+    //  captions (POLARITY, AUTO GAIN, OSCRING, GLUE COMP) cross that outline,
+    //  which is what read as the captions falling out of their pills. Trim by
+    //  the arc's reach plus the stroke, capped so the deck's taller switches
+    //  keep a useful caption width.
     const auto captionText = button.getButtonText().toUpperCase();
-    auto captionBand = labelBand;
+    const auto captionEdgeInset = juce::jmin (8.0f, bounds.getHeight() * 0.24f);
+    auto captionBand = labelBand.withTrimmedLeft (captionEdgeInset)
+                                  .withTrimmedRight (captionEdgeInset);
     {
         const auto probeFont =
-            shrinkingFont (captionText, 8.0f, juce::Font::bold, labelBand.getWidth());
+            shrinkingFont (captionText, 8.0f, juce::Font::bold, captionBand.getWidth());
         const auto measured = juce::GlyphArrangement::getStringWidth (probeFont, captionText);
-        const auto centredRight = labelBand.getCentreX() + measured * 0.5f;
+        const auto centredRight = captionBand.getCentreX() + measured * 0.5f;
         const auto lampLeft = ledBounds.getX() - 2.0f;
 
         if (centredRight > lampLeft)
-            captionBand = labelBand.withTrimmedRight (labelBand.getRight() - lampLeft);
+            captionBand = captionBand.withTrimmedRight (
+                juce::jmax (0.0f, captionBand.getRight() - lampLeft));
     }
 
     g.setColour (palette.text.withAlpha (0.92f));
