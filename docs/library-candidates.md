@@ -1,7 +1,7 @@
 # Libraries: what is in the build, and what could join it
 
-library-integration-plan.md answers *how* a dependency gets
-into this tree: a caller before a link line, a probe so the build survives without it, a
+The rule for *how* a dependency gets
+into this tree is: a caller before a link line, a probe so the build survives without it, a
 harness that renders and prints a number, a licence entry, and nothing that allocates or
 locks on the audio thread. This file answers the question that comes before it: **which
 libraries are already here, which ones are outside the tree and worth the gate, and which
@@ -37,7 +37,7 @@ build-time and reach no shipped binary.
 | **NeuralAmpModelerCore** | `v0.6.0` (`0b3d3c97`) | MIT | `Source/DSP/NamBackend.h` | **Keep, on by default behind `J37_NAMCORE`.** WaveNet/ConvNet/Linear/Sequential `.nam`; the fixtures compare it to the reference player, and the default rests on the measurement rather than on the assumption: `tests/neural/run_bench.sh` reads 14.5 % of one 48 kHz core per channel. `-DJ37_NAMCORE=OFF` restores the LSTM-only build |
 | **Eigen** | `3.5.0` (`bc3b3987`) | MPL-2.0 | NAM Core's linear algebra | **Keep.** Header-only, vendored at the commit NAM Core's own submodule pins; file-level copyleft only |
 | **nlohmann/json** | `v3.12.0` | MIT | `.nam` model parsing (`Source/PluginProcessor.cpp`, `NamBackend`, RTNeural's parser) | **Keep.** One copy for the whole build on purpose: RTNeural bundles 3.11.1, and two copies would be two C++ types with two mangled names. Presets are a different parser - `juce::JSON` |
-| **chowdsp_math + chowdsp_simd** | `v2.4.0` | BSD-3 | metering and auto-gain dB/exp paths | **Keep.** `chowdsp_dsp_utils`, the GPLv3 sibling, is off the link line (WP1) |
+| **chowdsp_math + chowdsp_simd** | `v2.4.0` | BSD-3 | metering and auto-gain dB/exp paths | **Keep.** `chowdsp_dsp_utils`, the GPLv3 sibling, is off the link line |
 | **xsimd** | `14.3.0`, vendored | BSD-3 | `Source/DSP/HotPathMath.h` | **Keep, and it is the default.** `J37_USE_SIMD_TANH` is ON: 2.4 ns against `std::tanh`'s 6.7 ns for a 1.19e-7 curve difference, which is below audibility and worth 1.5x on the shaper. `-DOFF` restores `std::tanh` bit for bit |
 | **pocketfft** | `c90e55b3` | BSD-3 | `Source/DSP/SpectrumAnalyser.h` | **Keep.** One FFT, one caller, and the reason four other FFTs are rejected |
 | **dattorro-verb** | `41e976a0` | MIT | `Source/DSP/DattorroRoom.h` | **Keep.** 400 lines of C, run at 48 kHz with the stage carrying the session's rate |
@@ -55,15 +55,14 @@ build-time and reach no shipped binary.
 Deliberately absent, and staying absent: a general FFT library (the analyser needs three
 bins, and a Goertzel is cheaper than a transform), a pitch-detection library (the tracker
 is YIN and `tests/pitch` measures its error), and any LGPL decoder or time stretcher
-(WP4 removed the last one). A C++20 build with `std::format`, `std::span` and
+(the last one was removed). A C++20 build with `std::format`, `std::span` and
 `std::bit_cast` also removes most of the reason to reach for a utility library at all.
 
 ## 2. Fetched, not in the binary
 
 `cmake/J37Dependencies.cmake` names 43 packages; most of them exist so that adopting one
 is a probe and a line rather than a new dependency.
-library-integration-plan.md §2d has the per-item reasoning;
-the verdicts in one place:
+The verdicts in one place:
 
 | Group | Libraries | Verdict |
 | --- | --- | --- |
@@ -88,7 +87,7 @@ is off in a release build.
 | Candidate | Version | Licence | Why this project | Cost |
 | --- | --- | --- | --- | --- |
 | **RealtimeSanitizer (RTSan)** | LLVM 20+ (`-fsanitize=realtime`) | Apache-2.0 WITH LLVM-exception | The repository's rule 5 - "nothing on the audio thread that allocates or locks" - is enforced by review and by the shape of `IrStage`/`NeuralStage`, not by a tool. RTSan is that tool: mark `processBlock` `[[clang::nonblocking]]` and a `malloc`, a `free` or a mutex lock inside it fails the run with a stack trace. This is the highest-value item in this file | One CI job, a handful of annotations; Linux and macOS only (no Windows runtime yet) |
-| **pluginval** | `1.0.4` stable (`2.0.0-beta3` exists) | **GPLv3**, as a separate executable | Hosts are where a plugin's state, threading and parameter edge cases actually break; `pluginval` drives them at increasing strictness. Used as a binary, not linked, so no copyleft spillover - the same boundary WP1 used to remove `chowdsp_dsp_utils` | Download per OS in CI; run level 5 and above |
+| **pluginval** | `1.0.4` stable (`2.0.0-beta3` exists) | **GPLv3**, as a separate executable | Hosts are where a plugin's state, threading and parameter edge cases actually break; `pluginval` drives them at increasing strictness. Used as a binary, not linked, so no copyleft spillover - the same boundary that removed `chowdsp_dsp_utils` | Download per OS in CI; run level 5 and above |
 | **libFuzzer** | ships with Clang (LLVM 23.x current) | Apache-2.0 WITH LLVM-exception | Two parsers accept untrusted files: `NoiseDecoder` (WAV) and `NamBackend` (`.nam` JSON). A malformed model or print is the realistic crash path, and the decoders already return reasons instead of throwing - fuzzing proves the reasons cover the inputs. **The WAV half is adopted**: `tests/fuzz/fuzz_noise_decoder.cpp` asserts the decoder's contract on every input, driven either by a fixed reproducible sweep (any C++17 compiler, under ASan + UBSan - 1541 inputs, 6 refusal branches, no violation) or by libFuzzer itself where clang is on the image. The `.nam` half is the next one: it needs the stage's RTNeural stand-in from `tests/neural/stage_test.cpp` before it can drive `buildFromNam` | Two small fuzz targets plus a seeded corpus; a nightly or PR job |
 | **Tracy Profiler** | `0.14.1` | BSD-3 | A frame graph for the editor timer and a zone timeline for `processBlock`, with the locks and allocations that go with them. The repository's performance claims are already measured - the shaper's 42 us to 28 us per block, the neural stage's process cost - and Tracy is what turns the next "it feels slow" into a number | Instrumentation behind a `J37_TRACY` macro, a client library in debug/CI builds only, zero cost in a release build |
 | **libebur128** | `1.2.6`, **adopted** | MIT | An independent oracle for `Source/DSP/LoudnessMeter.h`: feed the same frames to both and compare LUFS. A meter that is confidently 0.4 LU out is the kind of bug no listening test catches. **Landed**: vendored under `ThirdParty/libebur128`, driven by `tests/dsp/loudness_oracle_test.cpp` on every run, agreeing to 0.054 LU at worst against a 0.25 LU gate - and the comparison is now a check rather than the paragraph in `tests/dsp/loudness_test.cpp` that used to describe one made outside the repository | One test binary, dev only; never linked into the plugin |
@@ -118,7 +117,7 @@ answer is not re-derived next time.
 | --- | --- | --- | --- |
 | **ONNX Runtime** | `1.31.0` | MIT | A second inference engine for a model format this product does not ship. Upstream's mobile documentation for ORT 1.18 puts an uncompressed arm64 `libonnxruntime.so` at 16.3 MB before any execution provider; NAM Core is the reference implementation of the format the plugin actually loads, and it is already vendored |
 | **XNNPACK** | no releases; pin a commit | BSD-3 | Built for convolutional networks over images, and it fetches `cpuinfo` and `pthreadpool` to do it. The neural stage runs a 1-in/1-out model per channel with tiny tensors; the gate would be `tests/neural`, and nothing there suggests the GEMM is the bottleneck |
-| **HIIR** | `1.50` (2024-08-09), submodule `ThirdParty/hiir` | WTFPL | **the default chain** (implemented as a build option, `-DJ37_OVERSAMPLER=JUCE` for the fallback). This row used to be a rejection resting on the profile: at 8x the two halfband filters are ~2.5 % of the block, so even a free filter could save only that much. The implementation measures the rest of the sentence instead of arguing it. `Source/DSP/Oversampler.h` is one seam with two chains behind it, both fed the same specifications `isMaxQuality` designs (`90 + 10n` dB up / `75 + 10n` dB down, 0.10 / 0.12 transition), and `tests/processor_profile.cpp` times both in ONE binary on the same programme: **2x 6.1 us against JUCE's 17.5, 4x 17.1 against 37.8, 8x 40.4 against 73.8 - a 45 to 65 % cut**, which takes the filters from 2.4 % of the 8x block to about 1.3 %. Real, and small - that is why the default stayed JUCE for as long as it did, and why the flip that was eventually taken is recorded honestly in oversampler-default-decision.md rather than claimed as a measurement win. `-DJ37_OVERSAMPLER=JUCE` still selects the JUCE chain for a build, `j37::OversamplingBackend::juce` per object. Two things a user of the option should know: the chain's delay is fractional - 2.637 / 3.941 / 4.722 samples, the design formula and the measured 30 Hz phase delay agreeing to three decimals, against JUCE's integer 4 / 6 / 6 - so a session that switches between the two builds is off by at most one sample; and the coefficients are the same class of filter, not the same numbers, so the two backends are not sample-identical - `tests/oversampler_null.cpp` measures that: the levels agree inside 2.11 dB per band on a steady chord, drum hits and a music pattern at 44.1 kHz, 48 kHz and 96 kHz, and after the best delay the residual is about -19 dB overall on the chord (-13 dB to -16 dB on drum hits, -18 dB to -24 dB on the music pattern), i.e. a phase difference rather than a change of tone on every programme. See [oversampler-null-test.md](oversampler-null-test.md) for the measurement and oversampler-default-decision.md for why that is not enough to flip the default, and what a flip would change. HIIR's own readme is still right that a low-order filter gains least, which is why the cut shrinks from 65 % at 2x to 45 % at 8x |
+| **HIIR** | `1.50` (2024-08-09), submodule `ThirdParty/hiir` | WTFPL | **the default chain** (implemented as a build option, `-DJ37_OVERSAMPLER=JUCE` for the fallback). This row used to be a rejection resting on the profile: at 8x the two halfband filters are ~2.5 % of the block, so even a free filter could save only that much. The implementation measures the rest of the sentence instead of arguing it. `Source/DSP/Oversampler.h` is one seam with two chains behind it, both fed the same specifications `isMaxQuality` designs (`90 + 10n` dB up / `75 + 10n` dB down, 0.10 / 0.12 transition), and `tests/processor_profile.cpp` times both in ONE binary on the same programme: **2x 6.1 us against JUCE's 17.5, 4x 17.1 against 37.8, 8x 40.4 against 73.8 - a 45 to 65 % cut**, which takes the filters from 2.4 % of the 8x block to about 1.3 %. Real, and small - that is why the default stayed JUCE for as long as it did, and why the flip that was eventually taken is recorded honestly rather than claimed as a measurement win. `-DJ37_OVERSAMPLER=JUCE` still selects the JUCE chain for a build, `j37::OversamplingBackend::juce` per object. Two things a user of the option should know: the chain's delay is fractional - 2.637 / 3.941 / 4.722 samples, the design formula and the measured 30 Hz phase delay agreeing to three decimals, against JUCE's integer 4 / 6 / 6 - so a session that switches between the two builds is off by at most one sample; and the coefficients are the same class of filter, not the same numbers, so the two backends are not sample-identical - `tests/oversampler_null.cpp` measures that: the levels agree inside 2.11 dB per band on a steady chord, drum hits and a music pattern at 44.1 kHz, 48 kHz and 96 kHz, and after the best delay the residual is about -19 dB overall on the chord (-13 dB to -16 dB on drum hits, -18 dB to -24 dB on the music pattern), i.e. a phase difference rather than a change of tone on every programme. See [oversampler-null-test.md](oversampler-null-test.md) for the measurement. HIIR's own readme is still right that a low-order filter gains least, which is why the cut shrinks from 65 % at 2x to 45 % at 8x |
 | **DPF (DISTRHO)** | master, no tagged releases | ISC | **Reject.** A second plugin framework that would replace the JUCE processor, editor and parameter layer to gain LV2 - a format §3d already reaches with one word in `J37_PLUGIN_FORMATS`. Two state formats, two parameter trees and two editors for one plugin is the expense; DPF's ISC licence does not change that |
 | **Visage** | master, no tagged releases | MIT | **Reject.** A second windowing and rendering stack (D3D11, Metal, Vulkan through bgfx) where the editor is a JUCE component with a hand-painted panel, and `J37_RENDER_BACKEND` already stages Sokol and bgfx behind `Source/GUI/RenderBackend.h`. Adopting it would make the look and the input handling a second product to maintain |
 | **Skia** | `chrome/m###` snapshots | BSD-3 | **Reject.** GN/Ninja instead of CMake, tens of megabytes of build, and a canvas the panel does not need: the tape scene is a handful of meshes drawn through `SceneFrame`, and the rest of the interface is `juce::Graphics` |
@@ -126,7 +125,7 @@ answer is not re-derived next time.
 | **NanoVG** | `1.0`; README says it is not actively maintained | zlib | **Reject.** OpenGL only, and unmaintained. The scene path already has Sokol GL/GLES and a staged bgfx adapter, so a vector renderer with no Metal or D3D12 path would narrow the renderer story rather than widen it |
 | **ARM Compute Library** | `v53.3.1` | MIT | ARM-only, no Windows support, and several to tens of MB for a broad build. The Android build would be the only beneficiary, and it already runs the same Eigen code |
 | **Google Highway** | `1.4.0` | Apache-2.0 OR BSD-3 | A second portable-SIMD layer beside xsimd and `chowdsp_simd`. The repository's rule is one layer, not two: `j37Tanh` goes through the xsimd path that `chowdsp_simd` already wraps |
-| **Rubber Band** | `4.0.0` | GPL-2.0+ or commercial | `signalsmith-stretch` (MIT) already carries the vocoder engine, and it is off by default because the measurements did not earn it. Taking on GPL for a second stretcher would undo WP4's licence cleanup for no new capability |
+| **Rubber Band** | `4.0.0` | GPL-2.0+ or commercial | `signalsmith-stretch` (MIT) already carries the vocoder engine, and it is off by default because the measurements did not earn it. Taking on GPL for a second stretcher would undo the licence cleanup for no new capability |
 | **soxr** | `0.1.3` | LGPL-2.1+ | LGPL in a statically linked plugin is the obligation this repository has twice decided not to take (SoundTouch, libsndfile), and upstream has not cut a release since 2018. `juce::dsp::Oversampling` covers the need |
 | **libsndfile** | `1.2.x` | LGPL-2.1 | Already fetched and deliberately unlinked: `dr_wav` decodes the WAV print, and the plugin never opens an arbitrary audio file |
 | **FFTW** | `3.3.x` | GPL-2.0+ or commercial | GPL for a three-bin analyser that `pocketfft` already serves |
@@ -138,7 +137,7 @@ answer is not re-derived next time.
 | **Boost / Abseil / range-v3** | - | BSL-1.0 / Apache-2.0 / BSL-1.0 | The standard library at C++20 covers what is used, and these are compile-time costs in a build whose slowest job is already the compiler |
 | **Dear ImGui** | - | MIT | `melatonin_inspector` already covers the debug UI, and the panel is deliberately hand-painted: its look is the product |
 | **mimalloc / jemalloc / tcmalloc** | latest | MIT / BSD-2 / Apache-2.0 | Replacing the allocator inside a host process is a footgun, and rule 5 already forbids allocating on the audio thread - fixing the call sites is cheaper than swapping the allocator under the host |
-| **chowdsp_dsp_utils** | `v2.4.0` | GPLv3 | Removed in WP1 and not coming back: the only GPLv3 entry that ever sat on the link line, with no caller |
+| **chowdsp_dsp_utils** | `v2.4.0` | GPLv3 | Removed and not coming back: the only GPLv3 entry that ever sat on the link line, with no caller |
 
 ### 3d. Already in the tree, or a CMake switch away
 
@@ -173,11 +172,11 @@ rejections rather than backlog.
    chore. That was resolved the other way from "restore OFF": ON is the intent, because
    1.19e-7 is below audibility for a saturation stage and the kernel is ~1.5x cheaper, and
    the three-way `simd_tanh_test` is what makes the branch a measured claim rather than a
-   comment. The option's long comment, README, `docs/architecture.md`,
-   `library-integration-plan.md` and the two `tests/dsp` scripts now all say ON, and
+   comment. The option's long comment, README, `docs/architecture.md` and the two
+   `tests/dsp` scripts now all say ON, and
    `-DJ37_USE_SIMD_TANH=OFF` is documented as the way back to `std::tanh` bit for bit.
 
-3. **README's licence row still says the binary links "a GPLv3 module".** It did until WP1;
+3. **README's licence row still says the binary links "a GPLv3 module".** It did until `chowdsp_dsp_utils` came off the link line;
    the only GPLv3 module, `chowdsp_dsp_utils`, came off the link line and `LICENSE` says so.
    The row is corrected here.
 
@@ -209,8 +208,8 @@ rejections rather than backlog.
    calls as `juce::dsp::Oversampling`, designed to the same specifications, and the harness
    times both in one run: 17.5 us against 6.1 at 2x, 37.8 against 17.1 at 4x, 73.8 against
    40.4 at 8x. That is 2.4 % of the 8x block becoming about 1.3 %. It is the default chain
-   now (see oversampler-default-decision.md for the
-   flip and its honest cost); `-DJ37_OVERSAMPLER=JUCE` selects the fallback chain for a build; the measured delay of the chain
+   now (see [oversampler-null-test.md](oversampler-null-test.md) for the measurement);
+   `-DJ37_OVERSAMPLER=JUCE` selects the fallback chain for a build; the measured delay of the chain
    (2.637 / 3.941 / 4.722 samples) matches the design formula to three decimals, and it is
    fractional where JUCE's `integer latency` argument makes its chain whole. It is the
    default chain now; the JUCE fallback is a build option.

@@ -181,9 +181,7 @@ was not a quirk of one kind of material. The overall null is -12.6 dB to
 -16.3 dB on drum hits (the attacks put more energy in the bands where the
 chains differ most) and -18.2 dB to -23.8 dB on the music pattern, against
 -18.5 dB to -21.3 dB on the chord. Broadband the level difference stays
-within 0.05 dB on all three programmes. The reading below, and the decision
-in oversampler-default-decision.md, do
-not change.
+within 0.05 dB on all three programmes. The reading below does not change.
 
 ### 88.2 and 192 kHz
 
@@ -206,8 +204,7 @@ That is a sparse band carrying the window's leakage - a kick's skirt across a
 slice that is not one period - which is why the harness gates those bands
 loosely and the chord's bands strictly. The overall null never leaves -23.8 dB
 to -12.6 dB, the broadband level difference never leaves 0.05 dB, and the
-decision in oversampler-default-decision.md
-does not change.
+reading does not change.
 
 ## The recorded baseline
 

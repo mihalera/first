@@ -5,7 +5,7 @@
     "loudness": -20.0,
     "gain": 0.2,
     "name": "J37 WaveNet fixture",
-    "modeled_by": "tests/neural/fixtures (authored for the WP3 gate; not a real amp capture)"
+    "modeled_by": "tests/neural/fixtures (authored fixture; not a real amp capture)"
   },
   "architecture": "WaveNet",
   "config": {

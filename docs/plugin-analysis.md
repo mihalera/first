@@ -239,8 +239,7 @@ Three consequences, only the first of which is about build time:
   `foleys_gui_magic` is BSD 3-Clause despite its reputation). Beyond that,
   **SoundTouch** and **libsndfile** were LGPL-2.1 and linked statically when
   this was measured; neither is on the link line now, and SoundTouch's target,
-  fetch and vendored tree have since been removed altogether (WP4 of
-  library-integration-plan.md).
+  fetch and vendored tree have since been removed altogether.
   Rack was never linked and its unused configure-time fetch has been removed.
   `aubio` is a fetched dependency that is neither linked nor included, so it is
   dead weight rather than an exposure. `THIRD_PARTY_NOTICES.md` lists each

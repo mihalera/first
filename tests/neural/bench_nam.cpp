@@ -1,13 +1,12 @@
 // =============================================================================
-//  The process COST of the .nam engine - WP3's remaining gate, measured.
+//  The process COST of the .nam engine, measured.
 //
 //      tests/neural/run_bench.sh
 //
 //  WHY THIS EXISTS
 //
-//  WP3 added NeuralAmpModelerCore as the backend for the .nam architectures the
-//  old RTNeural converter could not express, and left its build option OFF by
-//  default
+//  NeuralAmpModelerCore is the backend for the .nam architectures the old
+//  RTNeural converter could not express, and its build option is OFF by default
 //  with one reason: "no shipped build pays for a convolutional stack it has not
 //  measured." The accuracy half of that gate was measured when the backend
 //  landed - tests/neural/fixture_test.cpp holds both engines to the reference
@@ -502,7 +501,7 @@ int main (int argc, char** argv)
     // -------------------------------------------------------------------------
     //  2. The checked-in fixtures, for scale. These are the models the accuracy
     //     gate compares, and the point of printing them here is that their cost
-    //     is not the cost of a profile - WP3 left the option off precisely
+    //     is not the cost of a profile - the option was left off precisely
     //     because measuring these two would have said the wrong thing.
     // -------------------------------------------------------------------------
     if (! measureWaveNetFixture (fixtures, signal, rows))

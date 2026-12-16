@@ -198,15 +198,13 @@ linked, and it used to be both.
   `tests/linkline/check_linkline.py` fails if it comes back without a caller. A
   build that did link it would be GPLv3-bound unless a non-GPL licence were
   bought from the author - that is a decision for the product, not for a
-  dependency bump, and library-integration-plan.md
-  records how it was taken.
+  dependency bump.
 * **SoundTouch 2.4.1** is LGPL-2.1 and **used to be linked statically** - which
   LGPL-2.1 section 6 makes a deliberate decision about object files or a
   relinkable form. It left the link line first, because nothing under `Source/`
-  called it, and WP4 then removed the CMake target, the CPM fetch and the
+  called it, and a later cleanup then removed the CMake target, the CPM fetch and the
   vendored tree with them: a shipped binary carries none of it, and no LGPL text
-  ships in this repository any more. The reasoning is in
-  library-integration-plan.md.
+  ships in this repository any more.
 * **libsndfile** (LGPL-2.1) is fetched and **not linked**, and nothing under
   `Source/` includes it either - see
   [plugin-analysis.md, §5](plugin-analysis.md#5-the-link-line-is-larger-than-the-code).
@@ -288,7 +286,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Neither is reproduced here, and neither is here by accident:
 
 * no **LGPL 2.1** component ships in this repository any more - SoundTouch and its
-  `COPYING.TXT` were removed under WP4 - so nothing here reproduces that text; it
+  `COPYING.TXT` were removed - so nothing here reproduces that text; it
   is at <https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt> if a future
   dependency needs it;
 * the **AGPLv3** text ships with JUCE at `JUCE/LICENSE.md` inside the submodule,

@@ -3109,8 +3109,8 @@ void FirstAudioProcessorEditor::updateTabVisibility (const ControlGeometry& geom
     // The noise-print picker follows VINYL, the page whose VINYL MIX knob its
     // print feeds: a file-fed stage keeps its loader on the page its own knob
     // lives on, exactly like the pair above. It used to be reachable only
-    // through the processor's public API - see the WP2 note in
-    // docs/library-integration-plan.md - because this band did not exist.
+    // through the processor's public API - the `dr_libs` noise-print loader
+    // note - because this band did not exist.
     loadNoiseButton.setVisible (geometry.vinylTab);
     clearNoiseButton.setVisible (geometry.vinylTab);
     noiseStatusLabel.setVisible (geometry.vinylTab);
