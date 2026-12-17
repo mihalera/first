@@ -563,6 +563,21 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
 
     const auto irActive = processIrStage (block, channels, samples, irMix);
     processReverbAndVinylStages (block, context, irMix, irActive);
+
+    if (insertRackEngine.hasActivePost())
+    {
+        const int postCh = juce::jmin (2, channels);
+        float* ptrs[2] {
+            block.getChannelPointer (0),
+            postCh > 1 ? block.getChannelPointer (1) : block.getChannelPointer (0)
+        };
+        juce::AudioBuffer<float> postView (ptrs, postCh, samples);
+        mibox::ProcessContext postCtx { postView, nullptr, nullptr,
+                                        context.sampleRate,
+                                        hostTempoBpm.load (std::memory_order_relaxed), true };
+        insertRackEngine.processPost (postCtx);
+    }
+
     processPostEffectsSafetyLimiter (block, channels, samples);
 }
 
@@ -1439,6 +1454,20 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                              TapeBlockState& state, int numSamples,
                                              const BlockContext& blockContext)
 {
+    if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
+    {
+        const int preCh = juce::jmin (2, state.activeChannels);
+        float* ptrs[2] {
+            block.getChannelPointer (0),
+            preCh > 1 ? block.getChannelPointer (1) : block.getChannelPointer (0)
+        };
+        juce::AudioBuffer<float> preView (ptrs, preCh, numSamples);
+        mibox::ProcessContext preCtx { preView, nullptr, nullptr,
+                                       blockContext.sampleRate,
+                                       hostTempoBpm.load (std::memory_order_relaxed), true };
+        insertRackEngine.processPre (preCtx);
+    }
+
     for (int sample = 0; sample < numSamples; ++sample)
         processOneSample (state, sample);
 
@@ -2360,6 +2389,17 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
     processPostTapeSyncAndAutoGain (state, frame, inputGlue, tapeOutput,
                                     machineDryInput, undertoneOutput,
                                     outputSignal, machineDry);
+
+    if (insertRackEngine.hasActiveMid() && state.activeChannels > 0)
+    {
+        const int midCh = juce::jmin (2, state.activeChannels);
+        float* ptrs[2] { &outputSignal[0], midCh > 1 ? &outputSignal[1] : &outputSignal[0] };
+        juce::AudioBuffer<float> midView (ptrs, midCh, 1);
+        mibox::ProcessContext midCtx { midView, nullptr, nullptr,
+                                       static_cast<double> (state.engineSampleRate),
+                                       hostTempoBpm.load (std::memory_order_relaxed), true };
+        insertRackEngine.processMid (midCtx);
+    }
 
     processOutputEffectsAndProtection (state, sample, frame, outputSignal, machineDry);
 }

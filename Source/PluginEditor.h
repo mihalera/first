@@ -70,6 +70,8 @@ using namespace juce;
 // with `available == false` and the editor does not offer the button.
 #include "GUI/ParameterSheet.h"
 #include "GUI/HelpSheet.h"
+#include "GUI/MixBoxRackOverlay.h"
+#include "GUI/PresetBrowserComponent.h"
 
 // The panel's tooltip window. juce::TooltipWindow shows the NEXT control's tip
 // at once while one is on screen; DwellTooltipWindow applies the dwell on every
@@ -1051,6 +1053,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
         layout harness checks that the phase block and the constructor agree. */
     void toggleParameterSheet();
     void toggleHelpSheet();
+    void togglePresetBrowser();
+    void toggleMixBoxRack();
 
     // Declared FIRST so it is destroyed LAST, after every other member below has
     // gone: the teardown trace then covers the window's children, look-and-feels
@@ -1193,6 +1197,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     // title: the sheet documents the machine rather than setting it up.
     juce::TextButton guideButton{"GUIDE"};
     std::unique_ptr<j37panel::HelpSheet> helpSheet;
+    std::unique_ptr<mibox::ui::PresetBrowserOverlay> presetBrowserOverlay;
+    std::unique_ptr<mibox::ui::MixBoxRackOverlay> mixBoxRackOverlay;
 
     // -----------------------------------------------------------------------
     //  The asynchronous file pickers.

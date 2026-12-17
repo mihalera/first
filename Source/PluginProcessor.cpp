@@ -1366,6 +1366,7 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     // prepared at the engine rate. The FxRack slots are prepared in
     // prepareOversamplingStages().
     multibandCompressor.prepare (engineRate);
+    insertRackEngine.prepare (engineRate, juce::jmax (1, lastBlockSize * 8), 2);
 
     // The neural stage's recurrent state is let go of on a rate change for the same
     // reason the shaper's is: resuming a hidden state from a different rate would
@@ -1383,12 +1384,20 @@ void FirstAudioProcessor::resetSampleRateDependentState()
 
 void FirstAudioProcessor::publishReportedLatency()
 {
-    const auto total = oversamplerLatencySamples + publishedCorrectorLatencySamples;
+    const auto insertEngineLat = insertRackEngine.activeLatencySamples();
+    const auto insertSessionLat = insertEngineLat > 0
+                                      ? static_cast<int> (std::lround (
+                                            static_cast<double> (insertEngineLat)
+                                            / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))))
+                                      : 0;
+    const auto total = oversamplerLatencySamples + publishedCorrectorLatencySamples + insertSessionLat;
     requestedLatencySamples.store (total, std::memory_order_release);
 }
 
 void FirstAudioProcessor::timerCallback()
 {
+    insertRackEngine.reclaimRetired();
+
     const auto total = requestedLatencySamples.load (std::memory_order_acquire);
     if (getLatencySamples() != total)
         AudioProcessor::setLatencySamples (total);
@@ -1451,6 +1460,7 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     // new engine rate immediately; all slot-based allocating stages were
     // prepared for every factor in prepareOversamplingStages().
     multibandCompressor.prepare (engineRate);
+    insertRackEngine.prepare (engineRate, juce::jmax (1, lastBlockSize * 8), 2);
     antiPhaseGuard.prepare (engineRate);
     outputLoudness.prepare (engineRate);
     inputLoudness.prepare (engineRate);

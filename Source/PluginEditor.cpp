@@ -1248,6 +1248,16 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     // preset/A/B history. The Shift+Z (redo) test comes FIRST: a bare Ctrl+Z also
     // matches the Shift variant, so testing undo first would swallow the redo chord.
     const auto commandDown = key.getModifiers().isCommandDown();
+    if (commandDown && (key.isKeyCode ('P') || key.isKeyCode ('F')))
+    {
+        togglePresetBrowser();
+        return true;
+    }
+    if (commandDown && key.isKeyCode ('M'))
+    {
+        toggleMixBoxRack();
+        return true;
+    }
     if (commandDown && key.isKeyCode ('Y'))
     {
         audioProcessor.getUndoManager().redo();
@@ -1430,6 +1440,10 @@ void FirstAudioProcessorEditor::resized()
     //  restored its (now true) open state.
     const auto parameterSheetWasOpen = parameterSheet != nullptr && parameterSheet->isOpen();
     const auto helpSheetWasOpen = helpSheet != nullptr && helpSheet->isOpen();
+    const auto presetBrowserWasOpen = presetBrowserOverlay != nullptr
+                                      && presetBrowserOverlay->isVisible();
+    const auto mixBoxRackWasOpen = mixBoxRackOverlay != nullptr
+                                   && mixBoxRackOverlay->isVisible();
     for (int child = 0; child < getNumChildComponents(); ++child)
         getChildComponent (child)->setVisible (! phoneLayout);
 
@@ -1462,6 +1476,18 @@ void FirstAudioProcessorEditor::resized()
     {
         helpSheet->setBounds (getLocalBounds());
         helpSheet->setVisible (helpSheetWasOpen);
+    }
+
+    if (presetBrowserOverlay != nullptr)
+    {
+        presetBrowserOverlay->setBounds (getLocalBounds());
+        presetBrowserOverlay->setVisible (presetBrowserWasOpen);
+    }
+
+    if (mixBoxRackOverlay != nullptr)
+    {
+        mixBoxRackOverlay->setBounds (getLocalBounds());
+        mixBoxRackOverlay->setVisible (mixBoxRackWasOpen);
     }
 
     // The native scene adapter sizes its swapchain from the same numbers its

@@ -157,3 +157,7 @@ add_test(NAME reference_render COMMAND j37_reference_render --check)
 #  component into an image through an ordinary Graphics.
 j37_add_harness_target(j37_header_render_test header_render.cpp)
 add_test(NAME header_render COMMAND j37_header_render_test)
+
+#  Mix Box Stage 0 / P6 graph node, MixNode, ChainStateCodec, and GraphSwapController harness.
+j37_add_harness_target(j37_graph_node_tests graph_node_tests.cpp)
+add_test(NAME graph_nodes COMMAND j37_graph_node_tests)

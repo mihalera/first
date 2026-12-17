@@ -160,12 +160,24 @@ for name in listed:
     else:
         names.append(label)
 
-    parameter_keys = set(preset) - {"name"}
+    category = preset.get("category")
+    if not isinstance(category, str) or not category.strip():
+        problems.append("%s.json has no usable \"category\"" % name)
+
+    tags = preset.get("tags")
+    if (not isinstance(tags, list) or not tags
+            or any(not isinstance(t, str) or not t.strip() for t in tags)):
+        problems.append("%s.json has no usable non-empty \"tags\" string list" % name)
+    elif len(set(t.lower() for t in tags)) != len(tags):
+        problems.append("%s.json repeats a tag in \"tags\"" % name)
+
+    METADATA_KEYS = {"name", "category", "tags", "chain"}
+    parameter_keys = set(preset) - METADATA_KEYS
     if not parameter_keys:
         problems.append("%s.json has no parameter values" % name)
 
     for key, value in preset.items():
-        if key == "name":
+        if key in METADATA_KEYS:
             continue
         if key not in registered:
             problems.append("%s.json: \"%s\" is not a registered parameter" % (name, key))
@@ -187,7 +199,8 @@ for name in listed:
 # missing one keeps whatever the session already had. That is the defect the
 # column check above was added for, one level down - a preset that sounds
 # different depending on what was loaded before it.
-key_sets = {name: set(preset) - {"name"} for name, preset in values.items()}
+METADATA_KEYS = {"name", "category", "tags", "chain"}
+key_sets = {name: set(preset) - METADATA_KEYS for name, preset in values.items()}
 everything = set().union(*key_sets.values()) if key_sets else set()
 for name in sorted(key_sets):
     absent = everything - key_sets[name]
@@ -229,7 +242,7 @@ for other_name, other in values.items():
     if other_name == "maximum":
         continue
     for key, value in other.items():
-        if key == "name" or key in not_amounts or key not in top:
+        if key in METADATA_KEYS or key in not_amounts or key not in top:
             continue
         if top[key] < value:
             problems.append("maximum.json leaves \"%s\" at %s, below %s.json's %s - it is "
@@ -256,7 +269,7 @@ transparent = {
 
 floor = values.get("minimum", {})
 for key, value in floor.items():
-    if key == "name":
+    if key in METADATA_KEYS:
         continue
     expected = transparent.get(key, 0.0)
     if value != expected:

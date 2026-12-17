@@ -84,7 +84,7 @@ for name in order:
     preset = json.loads(open(path, encoding="utf-8").read())
 
     for key, value in preset.items():
-        if key == "name":
+        if key in ("name", "category", "tags", "chain"):
             continue
         if key not in ranges:
             problems.append("%s.json: \"%s\" is not in the range dump" % (name, key))

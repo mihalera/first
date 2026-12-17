@@ -164,6 +164,9 @@ namespace FactoryPresets
     struct Preset
     {
         juce::String name;
+        juce::String category;
+        juce::StringArray tags;
+        bool usesInserts = false;
         std::map<juce::String, float> values;
     };
 
@@ -209,6 +212,30 @@ namespace FactoryPresets
                 if (const auto* object = parsedJson.getDynamicObject())
                 {
                     preset.name = object->getProperty ("name").toString();
+                    preset.category = object->getProperty ("category").toString();
+
+                    if (const auto* tagArray = object->getProperty ("tags").getArray())
+                    {
+                        for (const auto& tagVar : *tagArray)
+                        {
+                            const auto t = tagVar.toString().trim();
+                            if (t.isNotEmpty())
+                                preset.tags.addIfNotAlreadyThere (t);
+                        }
+                    }
+
+                    if (object->hasProperty ("chain"))
+                    {
+                        if (const auto* chainObj = object->getProperty ("chain").getDynamicObject())
+                        {
+                            const auto hasAny = [chainObj] (const char* zone)
+                            {
+                                const auto* arr = chainObj->getProperty (zone).getArray();
+                                return arr != nullptr && ! arr->isEmpty();
+                            };
+                            preset.usesInserts = hasAny ("pre") || hasAny ("mid") || hasAny ("post");
+                        }
+                    }
 
                     // getProperties(), not getPropertyNames(): a NamedValueSet is
                     // what a DynamicObject actually holds, and iterating it yields
@@ -223,7 +250,8 @@ namespace FactoryPresets
                         // where that conversion belongs.
                         const auto propertyName = property.name.toString();
 
-                        if (propertyName == "name")
+                        if (propertyName == "name" || propertyName == "category"
+                            || propertyName == "tags" || propertyName == "chain")
                             continue;
 
                         // A value that is not a number is a typo in a key, and a
@@ -272,6 +300,87 @@ juce::StringArray FirstAudioProcessor::getPresetNames()
         names.add (preset.name);
 
     return names;
+}
+
+FirstAudioProcessor::FactoryPresetMeta FirstAudioProcessor::getFactoryPresetMeta (int index)
+{
+    const auto& presets = FactoryPresets::all();
+    if (presets.empty() || index < 0 || index >= static_cast<int> (presets.size()))
+        return {};
+
+    const auto& p = presets[static_cast<std::size_t> (index)];
+    return { p.name, p.category, p.tags, p.usesInserts };
+}
+
+juce::StringArray FirstAudioProcessor::getAllPresetCategories()
+{
+    juce::StringArray categories;
+    for (const auto& p : FactoryPresets::all())
+        if (p.category.isNotEmpty())
+            categories.addIfNotAlreadyThere (p.category, true);
+    categories.sort (true);
+    return categories;
+}
+
+juce::StringArray FirstAudioProcessor::getAllPresetTags()
+{
+    juce::StringArray tags;
+    for (const auto& p : FactoryPresets::all())
+        for (const auto& t : p.tags)
+            tags.addIfNotAlreadyThere (t, true);
+    tags.sort (true);
+    return tags;
+}
+
+std::vector<int> FirstAudioProcessor::searchFactoryPresets (const juce::String& query,
+                                                            const juce::String& categoryFilter,
+                                                            const juce::String& tagFilter)
+{
+    std::vector<int> matches;
+    const auto& presets = FactoryPresets::all();
+    const auto q = query.trim().toLowerCase();
+    const auto cat = categoryFilter.trim();
+    const auto tag = tagFilter.trim();
+
+    for (std::size_t i = 0; i < presets.size(); ++i)
+    {
+        const auto& p = presets[i];
+        if (cat.isNotEmpty() && ! p.category.equalsIgnoreCase (cat))
+            continue;
+
+        if (tag.isNotEmpty())
+        {
+            bool hasTag = false;
+            for (const auto& t : p.tags)
+                if (t.equalsIgnoreCase (tag))
+                    hasTag = true;
+            if (! hasTag)
+                continue;
+        }
+
+        if (q.isNotEmpty())
+        {
+            bool hit = p.name.toLowerCase().contains (q)
+                       || p.category.toLowerCase().contains (q);
+            if (! hit)
+            {
+                for (const auto& t : p.tags)
+                {
+                    if (t.toLowerCase().contains (q))
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (! hit)
+                continue;
+        }
+
+        matches.push_back (static_cast<int> (i));
+    }
+
+    return matches;
 }
 
 std::map<juce::String, float> FirstAudioProcessor::factoryPresetValues (int index)

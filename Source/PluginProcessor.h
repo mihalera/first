@@ -287,6 +287,7 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 // reason as the tracker above.
 #include "DSP/CorrectorStage.h"
 #include "DSP/AutoTuneInputDelay.h"
+#include "Graph/InsertRackEngine.h"
 
 // The transport rig: one capstan, three keys and a power cut. Moved out of this
 // file, so tests/transport/ can include it directly instead of having its text cut
@@ -657,8 +658,31 @@ public:
         it cannot be 26 while the files say something else. */
     static int numFactoryPresets();
 
+    struct FactoryPresetMeta
+    {
+        juce::String name;
+        juce::String category;
+        juce::StringArray tags;
+        bool usesInserts = false;
+    };
+
     /** Display names of the factory presets, in order, read from the JSON files. */
     static juce::StringArray getPresetNames();
+
+    /** Metadata (name, category, tags, insert flag) for factory preset `index`. */
+    static FactoryPresetMeta getFactoryPresetMeta (int index);
+
+    /** Distinct factory preset categories sorted alphabetically. */
+    static juce::StringArray getAllPresetCategories();
+
+    /** Distinct factory preset tags sorted alphabetically. */
+    static juce::StringArray getAllPresetTags();
+
+    /** Indices of factory presets matching text query (name/category/tags), optional
+        category filter, and optional tag filter (case-insensitive). */
+    static std::vector<int> searchFactoryPresets (const juce::String& query,
+                                                  const juce::String& categoryFilter = {},
+                                                  const juce::String& tagFilter = {});
 
     /** Applies factory preset `index` (0..numFactoryPresets()-1) with one undo transaction. */
     void applyFactoryPreset (int index);
@@ -690,6 +714,21 @@ public:
 
     /** The user preset currently loaded, or an empty string when none is active. */
     juce::String getCurrentPresetName() const { return currentPresetName; }
+
+    /** Mix Box modular insert engine (PRE / MID / POST zones, P6 / P6b). */
+    mibox::InsertRackEngine& getInsertRackEngine() noexcept { return insertRackEngine; }
+    const mibox::InsertRackEngine& getInsertRackEngine() const noexcept { return insertRackEngine; }
+
+    void setChainState (const mibox::ChainState& next)
+    {
+        insertRackEngine.setChainState (next);
+        publishReportedLatency();
+    }
+
+    const mibox::ChainState& getChainState() const noexcept
+    {
+        return insertRackEngine.getChainState();
+    }
 
     /** True when the live state has drifted from the loaded (factory or user) preset. */
     bool isPresetDirty() const noexcept { return presetDirty.load (std::memory_order_relaxed); }
@@ -1995,6 +2034,10 @@ private:
     // Source/DSP/AutoGainCompensator.h so tests/gain can measure it on signal;
     // its state is one float, so this costs the block state nothing.
     j37dsp::AutoGainCompensator autoGainCompensator;
+
+    // Mix Box modular insert engine (PRE / MID / POST zones). Empty by default
+    // so existing sessions remain bit-exact pass-through at zero CPU cost.
+    mibox::InsertRackEngine insertRackEngine;
 
     // K-weighted loudness, run on the plugin output and on the reference point so the
     // panel can show both ends of the chain on the same scale.

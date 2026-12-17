@@ -20,6 +20,7 @@
 
 // The panel vocabulary this file reads through, from the headers that hold
 // it - the paint kit, the page table and the knob table.
+#include "GUI/PanelContainers.h"
 #include "GUI/PanelPaint.h"
 #include "GUI/PanelTabs.h"
 #include "GUI/PanelText.h"
@@ -718,40 +719,11 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
         defaultValues[i] = controlSpecs[i].defaultValue;
     }
 
-    // Cross-check the table's `tab` column against the tabSpecs table below.
-    //
-    // The two tables describe the same partition from opposite ends - one says
-    // "which tab does this knob belong to", the other "which knobs does this tab
-    // hold" - and without this check they could disagree silently: a knob could
-    // name DYNAMICS in this table and be listed under NOISE in tabSpecs, and the
-    // panel would simply draw it on the tab tabSpecs chose while the comment here
-    // said otherwise. The rebuild still works (tabSpecs is what the grid reads),
-    // which is exactly why nothing else would catch it.
-    //
-    // This runs once, at construction, in a debug build only - the same discipline
-    // the parameter/preset audit follows. It is the one place both tables are in
-    // scope: controlSpecs is a file-scope table and tabSpecs is a namespace
-    // constant, so a static_assert cannot span them.
-    for (std::size_t i = 0; i < controlCount; ++i) {
-        const auto *declaredTab = controlSpecs[i].tab;
-        const auto listedTab = [&]() -> const char * {
-            for (const auto &spec : tabSpecs)
-                for (std::size_t c = 0; c < spec.count; ++c)
-                    if (spec.controls[c] == i)
-                        return spec.name;
-
-            return nullptr;
-        }();
-
-        jassert(listedTab != nullptr);
-        jassert(listedTab != nullptr && std::strcmp(declaredTab, listedTab) == 0);
-
-        // jassert compiles away in a release build, which would leave both
-        // locals unused - and the project builds with -Wall -Werror-grade warning
-        // flags. Naming them as deliberately-ignored keeps the check a
-        // debug-only diagnostic without turning release into a warning.
-        juce::ignoreUnused(declaredTab, listedTab);
-    }
+    // Compile-time proof that PanelContainers.h partitions all 102 controls
+    // exactly once (replacing the redundant ControlSpec::tab column that had
+    // drifted on the 7 BASIC vs MACHINE rows).
+    static_assert (j37panel::containersCoverAllControls<controlCount> (j37panel::containerSpecs),
+                   "containerSpecs must cover every control index 0..101 exactly once");
 
     for (std::size_t i = 0; i < controlCount; ++i) {
         auto &slider = controls[i];
@@ -1843,6 +1815,74 @@ void FirstAudioProcessorEditor::toggleHelpSheet() {
     helpSheet->setBounds(getLocalBounds());
     helpSheet->toFront(true);
     helpSheet->open();
+}
+
+void FirstAudioProcessorEditor::togglePresetBrowser() {
+    if (presetBrowserOverlay == nullptr) {
+        mibox::ui::PresetBrowserOverlay::Callbacks cb;
+        cb.onPickFactory = [this](int index) {
+            audioProcessor.applyFactoryPreset(index);
+            presetBox.setSelectedId(index + 1, juce::dontSendNotification);
+            userPresetBox.setSelectedId(0, juce::dontSendNotification);
+            lastShownUserPreset.clear();
+            updateWorkflowButtons();
+            if (presetBrowserOverlay != nullptr)
+                presetBrowserOverlay->setVisible(false);
+        };
+        cb.onPickUser = [this](const juce::String &name) {
+            if (audioProcessor.applyUserPreset(name)) {
+                lastShownUserPreset = name;
+                presetBox.setSelectedId(audioProcessor.getLastPresetIndex() + 1,
+                                        juce::dontSendNotification);
+                updateWorkflowButtons();
+                if (presetBrowserOverlay != nullptr)
+                    presetBrowserOverlay->setVisible(false);
+            }
+        };
+        cb.onSaveUser = [this] { savePresetButton.triggerClick(); };
+        cb.onDeleteUser = [this] { deletePresetButton.triggerClick(); };
+        cb.onRandomise = [this] { randomiseAllParameters(); };
+        cb.onClose = [this] {
+            if (presetBrowserOverlay != nullptr)
+                presetBrowserOverlay->setVisible(false);
+        };
+        presetBrowserOverlay =
+            std::make_unique<mibox::ui::PresetBrowserOverlay>(audioProcessor, std::move(cb));
+        addChildComponent(*presetBrowserOverlay);
+    }
+
+    if (presetBrowserOverlay->isVisible()) {
+        presetBrowserOverlay->setVisible(false);
+        return;
+    }
+
+    presetBrowserOverlay->refresh();
+    presetBrowserOverlay->setBounds(getLocalBounds());
+    presetBrowserOverlay->setVisible(true);
+    presetBrowserOverlay->toFront(true);
+}
+
+void FirstAudioProcessorEditor::toggleMixBoxRack() {
+    if (mixBoxRackOverlay == nullptr) {
+        mibox::ui::MixBoxRackOverlay::Callbacks cb;
+        cb.onClose = [this] {
+            if (mixBoxRackOverlay != nullptr)
+                mixBoxRackOverlay->setVisible(false);
+        };
+        mixBoxRackOverlay =
+            std::make_unique<mibox::ui::MixBoxRackOverlay>(audioProcessor, std::move(cb));
+        addChildComponent(*mixBoxRackOverlay);
+    }
+
+    if (mixBoxRackOverlay->isVisible()) {
+        mixBoxRackOverlay->setVisible(false);
+        return;
+    }
+
+    mixBoxRackOverlay->syncFromProcessor();
+    mixBoxRackOverlay->setBounds(getLocalBounds());
+    mixBoxRackOverlay->setVisible(true);
+    mixBoxRackOverlay->toFront(true);
 }
 
 void FirstAudioProcessorEditor::setUpModelButtons() {
