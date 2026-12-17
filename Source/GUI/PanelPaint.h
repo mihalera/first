@@ -170,7 +170,7 @@ inline const UiPalette ivoryPalette{
     juce::Colour::fromRGB(111, 97, 73),   // border
     juce::Colour::fromRGB(145, 96, 42),   // accent
     juce::Colour::fromRGB(45, 38, 29),    // text
-    juce::Colour::fromRGB(102, 91, 72),   // secondary
+    juce::Colour::fromRGB(98, 87, 68),    // secondary (WCAG 2.2 AA >= 4.5:1 on panel)
     juce::Colour::fromRGB(179, 162, 130), // knobFace
     juce::Colour::fromRGB(217, 203, 176), // knobHighlight
     juce::Colour::fromRGB(93, 78, 55),    // knobEdge
@@ -281,7 +281,7 @@ inline const UiPalette whiteMonsterPalette{
     juce::Colour::fromRGB(238, 240, 243), // panel - white chassis
     juce::Colour::fromRGB(252, 253, 255), // raised - the bright white plate
     juce::Colour::fromRGB(128, 136, 145), // border - machined grey edge
-    juce::Colour::fromRGB(40, 178, 72),   // accent - the one saturated voice, acid green
+    juce::Colour::fromRGB(22, 142, 54),   // accent - acid green tuned for WCAG 2.2 AA (>= 3:1)
     juce::Colour::fromRGB(28, 32, 37),    // text - near-black lettering
     juce::Colour::fromRGB(100, 108, 116), // secondary
     juce::Colour::fromRGB(224, 228, 233), // knobFace

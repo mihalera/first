@@ -16,9 +16,8 @@ was measured, and the command that measures it is in
 (`FirstAudioProcessor` / `mibox::MixBoxProcessor`) and **one** editor (`FirstAudioProcessorEditor`). The
 processor owns a parameter tree of **317** parameters (`155` core + `10` per-container `core_*_mix` + `152` modular `ins_*` insert parameters across 6 insert types × 2 instances), a tape-machine + modular `PRE`/`MID`/`POST` insert and P11 free-chain signal path
 that runs entirely on the audio thread, and a saved state (`nonlinStateFormat = 7`) with
-a deterministic `v1..v5 -> v6 -> v7` migration path. The editor owns a panel of widgets, six themes, multiple
-renderers (Sokol, native GPU adapters, or CPU software path), a decorative 3D tape deck with
-a dust simulation (`Source/GUI/DeckDust.h`), interactive Mix Box Modular Rack Studio (`MixBoxRackOverlay`), unified tagged Preset Browser (`PresetBrowserOverlay`), and meters. Nothing in the audio path allocates, locks or touches the
+a deterministic `v1..v5 -> v6 -> v7` migration path. The editor owns the Mix Box V4 shell (`Source/GUI/EditorV4Shell.cpp`, `V4ShellLayout.h`, `FormFactor.h`, `RackStripComponent.h`, `ParametricEqComponent.h`, `MixBoxLookAndFeel.cpp`), six themes, multiple
+renderers (Sokol, native GPU adapters, or CPU software path), a metallic 3D tape deck inside `02 · TAPE` (`TapeScene`), unified tagged Preset Browser (`PresetBrowserOverlay`), floating `ENGINE` / `SETTINGS` / `I/O` drawers, and modern vertical stereo bar meters. Nothing in the audio path allocates, locks or touches the
 editor; the editor reads published numbers.
 
 ## Entry points
@@ -89,7 +88,7 @@ cutting its text out of a 7,000-line file - see
 | Direction | Mechanism | Where |
 | --- | --- | --- |
 | host -> audio thread | `processBlock` on the host's callback | `PluginProcessor.cpp`, `ProcessorSignalPath.cpp` |
-| audio thread -> audio thread | `TapeBlockState`, coefficients rebuilt once per block | `BlockRateCoefficients.h` |
+| audio thread -> audio thread | `EngineBlockContext`, coefficients rebuilt once per block | `BlockRateCoefficients.h` |
 | audio thread -> editor | atomics: meter values, transport state, harmonic readout, build identity | `PluginProcessor.h`, read in `Source/GUI/EditorTimer.cpp` |
 | editor -> audio thread | the APVTS parameter values (lock-free), plus atomics for the transport keys | `ParameterTable.cpp`, `TransportRig.h` |
 | editor -> editor | `timerCallback()`: meters, deck animation, bounded repaints | `Source/GUI/EditorTimer.cpp` |

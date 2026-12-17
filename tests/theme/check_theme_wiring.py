@@ -72,6 +72,7 @@ SOURCE_FILES = [
     ROOT / "Source" / "GUI" / "EditorTheme.cpp",
     ROOT / "Source" / "GUI" / "EditorPaint.cpp",
     ROOT / "Source" / "GUI" / "EditorTimer.cpp",
+    ROOT / "Source" / "GUI" / "EditorV4Shell.cpp",
 ]
 PAINT_KIT = ROOT / "Source" / "GUI" / "PanelPaint.h"
 
@@ -96,10 +97,8 @@ WIDGET_TYPES = {
     "juce::Label",
     "juce::ComboBox",
     "juce::TextButton",
-    # The panel's own widgets. They are not JUCE controls - each paints itself
-    # from the palette it is handed - but they are widgets on the panel all the
-    # same, and the theme still has to reach them.
-    "LoudnessMeter",
+    "juce::TextEditor",
+    "LevelMeter",
     "CompressorMeter",
     "MixBar",
     "TapeScene",

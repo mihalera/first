@@ -49,7 +49,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 PAINT = os.path.join(ROOT, "Source", "GUI", "PanelPaint.h")
 TEXT = os.path.join(ROOT, "Source", "GUI", "PanelText.h")
-TABS = os.path.join(ROOT, "Source", "GUI", "PanelTabs.h")
+CONTAINERS = os.path.join(ROOT, "Source", "GUI", "PanelContainers.h")
 TABLE = os.path.join(ROOT, "Source", "ParameterTable.cpp")
 PROCESSOR = os.path.join(ROOT, "Source", "PluginProcessor.cpp")
 PATH = os.path.join(ROOT, "Source", "ProcessorSignalPath.cpp")
@@ -57,7 +57,7 @@ CORE = os.path.join(ROOT, "Source", "DSP", "SaturationCore.h")
 METERS = os.path.join(ROOT, "Source", "GUI", "EditorMeters.cpp")
 TIMER = os.path.join(ROOT, "Source", "GUI", "EditorTimer.cpp")
 SETUP = os.path.join(ROOT, "Source", "GUI", "EditorSetup.cpp")
-EDITOR = os.path.join(ROOT, "Source", "PluginEditor.cpp")
+V4SHELL = os.path.join(ROOT, "Source", "GUI", "EditorV4Shell.cpp")
 
 problems = []
 
@@ -73,7 +73,7 @@ def fail(what):
 
 paint = read(PAINT)
 text = read(TEXT)
-tabs = read(TABS)
+containers = read(CONTAINERS)
 table = read(TABLE)
 processor = read(PROCESSOR)
 path = read(PATH)
@@ -81,7 +81,7 @@ core = read(CORE)
 meters = read(METERS)
 timer = read(TIMER)
 setup = read(SETUP)
-editor = read(EDITOR)
+v4shell = read(V4SHELL)
 
 # ---------------------------------------------------------------------------
 # 1. The order, stated once.
@@ -199,34 +199,24 @@ for parameter in principle_ids:
              % (parameter, defaults[parameter], registered.group(1)))
 
 # ---------------------------------------------------------------------------
-# 5. The MIX page lists those nine control indices, in that order.
+# 5. The SATURATION container's CORE sub-view includes all nine SOURCE knobs in order.
 # ---------------------------------------------------------------------------
-mix_entry = re.search(r'\{\s*"MIX"\s*,\s*"(.*?)"\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\{([^}]*)\}',
-                      tabs, re.S)
-if not mix_entry:
-    sys.exit("check_mix_wiring: the MIX page is not in PanelTabs.h")
+core_entry = re.search(r'\{\s*"core"\s*,\s*"CORE"\s*,\s*(\d+)\s*,\s*\{\s*([^}]*)\}\s*\}',
+                       containers, re.S)
+if not core_entry:
+    sys.exit("check_mix_wiring: the SATURATION CORE sub-view is not in PanelContainers.h")
 
-mix_indices = [int(value) for value in re.findall(r"\d+", mix_entry.group(4))]
+core_indices = [int(value) for value in re.findall(r"\d+", core_entry.group(2))]
 mix_expected = [spec_index[parameter] for parameter in principle_ids if parameter in spec_index]
+mix_present = [idx for idx in core_indices if idx in mix_expected]
 
-if mix_indices != mix_expected:
-    fail("the MIX page shows controls %s, the nine SOURCE knobs are %s"
-         % (mix_indices, mix_expected))
+if mix_present != mix_expected:
+    fail("the SATURATION CORE sub-view shows SOURCE controls %s, expected %s"
+         % (mix_present, mix_expected))
 
-if int(mix_entry.group(2)) != len(mix_expected):
-    fail("the MIX page declares %s knobs but lists %d" % (mix_entry.group(2), len(mix_indices)))
-
-mix_hint = mix_entry.group(1)
-
-for retired in ("CASSETTE", "VINYL", "AMP"):
-    if re.search(r"\b%s\b" % retired, mix_hint):
-        fail("the MIX page's description still names the retired %s model" % retired)
-
-if "seven" in mix_hint.lower():
-    fail("the MIX page's description still says seven")
-
-if "nine" not in mix_hint.lower():
-    fail("the MIX page's description does not say nine")
+if int(core_entry.group(1)) != len(core_indices):
+    fail("the SATURATION CORE sub-view declares %s knobs but lists %d"
+         % (core_entry.group(1), len(core_indices)))
 
 # ---------------------------------------------------------------------------
 # 6. The knobs on the page are the table's knobs: the editor builds its control
@@ -270,13 +260,8 @@ if "principleCount - 1" not in meters:
     fail("the strip's cell arithmetic does not span every principle")
 
 # ---------------------------------------------------------------------------
-# 8. The MACHINE page's seven selectors are attached, and they live there.
+# 8. The seven voice/speed selectors are attached and placed inside V4 containers.
 # ---------------------------------------------------------------------------
-machine_page = re.search(r"\{\s*\"MACHINE\"\s*,\s*\"(.*?)\"\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\{([^}]*)\}",
-                         tabs, re.S)
-if not machine_page:
-    sys.exit("check_mix_wiring: the MACHINE page is not in PanelTabs.h")
-
 selectors = {
     "tapeTypeBox": "tape_type",
     "valveTypeBox": "valve_type",
@@ -290,7 +275,7 @@ selectors = {
 for widget, parameter in selectors.items():
     if not re.search(r'audioProcessor\.parameters\s*,\s*"%s"\s*,\s*%s\s*\)' % (parameter, widget),
                      setup):
-        fail("%s is not attached to \"%s\" - the MACHINE page's selector would do nothing"
+        fail("%s is not attached to \"%s\" - the selector would do nothing"
              % (widget, parameter))
 
     if not re.search(r'juce::ParameterID\s*\{\s*"%s"\s*,\s*\d+\s*\}' % parameter, table):
@@ -298,21 +283,11 @@ for widget, parameter in selectors.items():
 
     label = widget[: -len("Box")] + "Label"
 
-    if not re.search(r"place\s*\(\s*%s\s*,\s*%s\s*," % (label, widget), editor):
-        fail("%s is attached but never placed on the MACHINE page" % widget)
+    if not re.search(r"\{\s*&%s\s*,\s*&%s\s*\}" % (label, widget), v4shell):
+        fail("%s is attached but never placed in EditorV4Shell.cpp" % widget)
 
-if len(re.findall(r"place\s*\(\s*\w+Label\s*,\s*\w+Box\s*,", editor)) < len(selectors):
-    fail("the MACHINE page places fewer selectors than it has")
-
-for widget in selectors:
-    if not re.search(r"&%s\b" % widget, editor.split("geometry.machineTab")[1]):
-        fail("%s is placed but not toggled with the MACHINE page" % widget)
-
-if "--" in machine_page.group(4) or machine_page.group(4).strip():
-    fail("the MACHINE page holds no knobs - its members are the seven selectors")
-
-print("MIX page and MACHINE page wiring: %d principles, %d MIX knobs, %d MACHINE selectors"
-      % (principle_count, len(mix_indices), len(selectors)))
+print("SATURATION CORE and selector wiring: %d principles, %d SOURCE knobs, %d voice/speed selectors"
+      % (principle_count, len(mix_present), len(selectors)))
 
 if problems:
     print("")

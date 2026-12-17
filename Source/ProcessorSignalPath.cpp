@@ -38,7 +38,7 @@
 //  own banners why they had to stop being file-local.
 //
 //  The machine is two pieces, and where the line between them is drawn is the whole point:
-//  what one block is SET UP AS is a type (TapeBlockState, declared in PluginProcessor.h)
+//  what one block is SET UP AS is a type (EngineBlockContext, declared in PluginProcessor.h)
 //  and what happens to one sample is a function of its own (processOneSample below). The
 //  coefficients between them keep leaving processTapeEngine() a group at a time, as pure
 //  stages under Source/DSP/ that the DSP harness measures rather than only compiles: the
@@ -91,7 +91,7 @@ namespace
 // hiss is uncorrelated between instances and reproducible for a given one.
 // The floor itself is constant - see the note in the tape loop for why there is
 // no programme-dependent levelling.
-// It is a function rather than a field of TapeBlockState because it takes its own
+// It is a function rather than a field of EngineBlockContext because it takes its own
 // state by reference and touches nothing else of the block's, and because it is
 // called from inside the machine - where holding it as a std::function would be an
 // indirect call per sample.
@@ -103,7 +103,7 @@ inline float nextNoise (std::uint32_t& state) noexcept
 
 // Configure the track-layout geometry once per block and return the matching
 // noise scale for the per-sample tape-floor calculation.
-inline float configureTrackGeometry (FirstAudioProcessor::TapeBlockState& state,
+inline float configureTrackGeometry (FirstAudioProcessor::EngineBlockContext& state,
                                      int tracksIndex, int bleedBufferLength) noexcept
 {
     //  The three modelled layouts, then OFF - the layout not modelled at all:
@@ -170,7 +170,7 @@ inline float autoTuneTargetFrequency (float detected, int tonic, int mode)
     return 440.0f * std::pow (2.0f, (static_cast<float> (target) - 69.0f) / 12.0f);
 }
 
-inline void initialiseBlockMeasurements (FirstAudioProcessor::TapeBlockState& state,
+inline void initialiseBlockMeasurements (FirstAudioProcessor::EngineBlockContext& state,
                                          juce::dsp::AudioBlock<float>& block,
                                          int activeInputChannels) noexcept
 {
@@ -1518,7 +1518,7 @@ void FirstAudioProcessor::flushTransportStateRequest() noexcept
 }
 
 bool FirstAudioProcessor::prepareTapeBlock (juce::dsp::AudioBlock<float>& block,
-                                            TapeBlockState& state, int& numSamples,
+                                            EngineBlockContext& state, int& numSamples,
                                             BlockContext& blockContext)
 {
     numSamples = static_cast<int> (block.getNumSamples());
@@ -1586,7 +1586,7 @@ j37params::Values FirstAudioProcessor::readTapeBlockParameters() const
 }
 
 void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& block,
-                                             TapeBlockState& state, int numSamples,
+                                             EngineBlockContext& state, int numSamples,
                                              const BlockContext& blockContext)
 {
     auto loadCoreMix = [] (const std::atomic<float>* p) noexcept -> float
@@ -1625,7 +1625,7 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     processPostMachineStages (block, blockContext);
 }
 
-void FirstAudioProcessor::finishTapeEngineBlock (TapeBlockState& state,
+void FirstAudioProcessor::finishTapeEngineBlock (EngineBlockContext& state,
                                                  const BlockContext& blockContext,
                                                  int numSamples, float squeezeDriveSmoothing)
 {
@@ -1664,7 +1664,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
 {
     // The block state lives for exactly this host block; setup fills it before the
     // sample machine runs, and the telemetry tail reads its accumulated results.
-    TapeBlockState state;
+    EngineBlockContext state;
     juce::ignoreUnused (midiMessages);
 
     int numSamples = 0;
@@ -2497,7 +2497,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  explicit block state, and all sample-clock reads remain in their original order.
     //==============================================================================
 FirstAudioProcessor::SampleInputContext FirstAudioProcessor::prepareSampleInput (
-    const TapeBlockState& state, int sample, float inputGain) noexcept
+    const EngineBlockContext& state, int sample, float inputGain) noexcept
 {
     SampleInputContext input;
     for (int channel = 0; channel < state.activeChannels; ++channel)
@@ -2510,7 +2510,7 @@ FirstAudioProcessor::SampleInputContext FirstAudioProcessor::prepareSampleInput 
     return input;
 }
 
-void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) noexcept
+void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sample) noexcept
 {
     std::array<float, 2> delayFeedbackWriteFrame {};
     std::array<float, 2> delayWriteFrame {};
@@ -2563,7 +2563,7 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
 }
 
 FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameControls (
-    TapeBlockState& state) noexcept
+    EngineBlockContext& state) noexcept
 {
     SampleFrameControls frame;
 
@@ -2614,7 +2614,7 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
 }
 
 FirstAudioProcessor::InputGlueFrame FirstAudioProcessor::computeInputGlueFrame (
-    TapeBlockState& state, int sample, const SampleFrameControls& frame) noexcept
+    EngineBlockContext& state, int sample, const SampleFrameControls& frame) noexcept
 {
     InputGlueFrame inputGlue;
     inputGlue.inputContext = prepareSampleInput (state, sample, frame.inputGain);
@@ -2656,7 +2656,7 @@ FirstAudioProcessor::InputGlueFrame FirstAudioProcessor::computeInputGlueFrame (
 }
 
 float FirstAudioProcessor::processChannelFrontEnd (
-    TapeBlockState& state, int channel, int sample, const SampleFrameControls& frame,
+    EngineBlockContext& state, int channel, int sample, const SampleFrameControls& frame,
     const InputGlueFrame& inputGlue, float& outMachineDryInput) noexcept
 {
     const auto index = static_cast<std::size_t> (channel);
@@ -2714,7 +2714,7 @@ float FirstAudioProcessor::processChannelFrontEnd (
 }
 
 float FirstAudioProcessor::processChannelModulationAndSaturation (
-    TapeBlockState& state, int channel, float x,
+    EngineBlockContext& state, int channel, float x,
     const SampleFrameControls& frame, float& outUndertone) noexcept
 {
     auto& wowPhase = channel == 0 ? wowPhaseL : wowPhaseR;
@@ -2947,7 +2947,7 @@ float FirstAudioProcessor::processChannelModulationAndSaturation (
 }
 
 float FirstAudioProcessor::processChannelTapeLossesAndPlayback (
-    TapeBlockState& state, int channel, float motioned) noexcept
+    EngineBlockContext& state, int channel, float motioned) noexcept
 {
 
     // Playback EQ: the BRIGHTNESS tilt. A one-pole low-pass at the fixed
@@ -3013,7 +3013,7 @@ float FirstAudioProcessor::processChannelTapeLossesAndPlayback (
 }
 
 float FirstAudioProcessor::processChannelDelayAndCrossfade (
-    TapeBlockState& state, int channel, float dcBlocked, float machineDryInputChannel,
+    EngineBlockContext& state, int channel, float dcBlocked, float machineDryInputChannel,
     const SampleFrameControls& frame,
     std::array<float, 2>& delayFeedbackWriteFrame,
     std::array<float, 2>& delayWriteFrame) noexcept
@@ -3188,7 +3188,7 @@ float FirstAudioProcessor::processChannelDelayAndCrossfade (
 }
 
 void FirstAudioProcessor::processPostTapeSyncAndAutoGain (
-    TapeBlockState& state, const SampleFrameControls& frame,
+    EngineBlockContext& state, const SampleFrameControls& frame,
     const InputGlueFrame& inputGlue, std::array<float, 2>& tapeOutput,
     const std::array<float, 2>& machineDryInput,
     const std::array<float, 2>& undertoneOutput,
@@ -3326,7 +3326,7 @@ void FirstAudioProcessor::processPostTapeSyncAndAutoGain (
 }
 
 void FirstAudioProcessor::processOutputEffectsAndProtection (
-    TapeBlockState& state, int sample, const SampleFrameControls& frame,
+    EngineBlockContext& state, int sample, const SampleFrameControls& frame,
     std::array<float, 2>& outputSignal, const std::array<float, 2>& machineDry) noexcept
 {
     const auto runOutEq = [&]() noexcept
@@ -3607,7 +3607,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
     updateSampleLoudnessMeters (state, sample);
 }
 
-void FirstAudioProcessor::updateSampleLoudnessMeters (TapeBlockState& state, int sample) noexcept
+void FirstAudioProcessor::updateSampleLoudnessMeters (EngineBlockContext& state, int sample) noexcept
 {
     if (state.activeChannels == 2)
     {

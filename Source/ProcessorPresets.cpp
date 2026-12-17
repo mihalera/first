@@ -183,6 +183,7 @@ namespace FactoryPresets
         juce::String category;
         juce::StringArray tags;
         bool usesInserts = false;
+        bool usesCustomOrder = false;
         std::map<juce::String, float> values;
     };
 
@@ -250,6 +251,8 @@ namespace FactoryPresets
                                 return arr != nullptr && ! arr->isEmpty();
                             };
                             preset.usesInserts = hasAny ("pre") || hasAny ("mid") || hasAny ("post");
+                            const auto* orderArr = chainObj->getProperty ("coreOrder").getArray();
+                            preset.usesCustomOrder = orderArr != nullptr && ! orderArr->isEmpty();
                         }
                     }
 
@@ -325,7 +328,7 @@ FirstAudioProcessor::FactoryPresetMeta FirstAudioProcessor::getFactoryPresetMeta
         return {};
 
     const auto& p = presets[static_cast<std::size_t> (index)];
-    return { p.name, p.category, p.tags, p.usesInserts };
+    return { p.name, p.category, p.tags, p.usesInserts, p.usesCustomOrder };
 }
 
 juce::StringArray FirstAudioProcessor::getAllPresetCategories()
@@ -562,6 +565,47 @@ juce::StringArray FirstAudioProcessor::getUserPresetNames() const
         names.add (entry.getFileNameWithoutExtension());
     names.sort (true);
     return names;
+}
+
+void FirstAudioProcessor::getUserPresetFlags (const juce::String& name,
+                                              bool& usesInserts,
+                                              bool& usesCustomOrder) const
+{
+    usesInserts = false;
+    usesCustomOrder = false;
+
+    juce::String safeName;
+    juce::File file;
+    if (! makeUserPresetFile (name, safeName, file) || ! file.existsAsFile())
+        return;
+
+    const auto xml = juce::parseXML (file);
+    if (xml == nullptr)
+        return;
+
+    const auto tree = juce::ValueTree::fromXml (*xml);
+    if (! tree.isValid())
+        return;
+
+    const auto chainTree = tree.getChildWithName (mibox::chainRootId);
+    if (! chainTree.isValid())
+        return;
+
+    const auto decoded = mibox::chainStateFromTree (chainTree);
+    usesInserts = decoded.state.hasInserts();
+    int expectedCore = 0;
+    for (const auto& entry : decoded.state.order)
+    {
+        if (mibox::isCoreKind (entry.kind))
+        {
+            if (static_cast<int> (entry.kind) != expectedCore)
+            {
+                usesCustomOrder = true;
+                break;
+            }
+            ++expectedCore;
+        }
+    }
 }
 
 bool FirstAudioProcessor::saveUserPreset (const juce::String& name)

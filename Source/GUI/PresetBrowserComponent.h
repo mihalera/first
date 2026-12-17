@@ -308,6 +308,7 @@ namespace mibox::ui
             juce::String category;
             juce::StringArray tags;
             bool usesInserts = false;
+            bool usesCustomOrder = false;
         };
 
         void syncTagChipToggles()
@@ -344,7 +345,7 @@ namespace mibox::ui
                 {
                     const auto meta = FirstAudioProcessor::getFactoryPresetMeta (idx);
                     rows.push_back ({ false, idx, meta.name, meta.category, meta.tags,
-                                      meta.usesInserts });
+                                      meta.usesInserts, meta.usesCustomOrder });
                 }
             }
 
@@ -356,7 +357,11 @@ namespace mibox::ui
                 {
                     if (ql.isNotEmpty() && ! userName.toLowerCase().contains (ql))
                         continue;
-                    rows.push_back ({ true, -1, userName, "User", { "User" }, false });
+                    bool userInserts = false;
+                    bool userCustomOrder = false;
+                    processor.getUserPresetFlags (userName, userInserts, userCustomOrder);
+                    rows.push_back ({ true, -1, userName, "User", { "User" },
+                                      userInserts, userCustomOrder });
                 }
             }
 
@@ -384,7 +389,11 @@ namespace mibox::ui
 
             g.setColour (textPrimary);
             g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
-            const auto title = item.usesInserts ? (item.name + "  [+]") : item.name;
+            juce::String title = item.name;
+            if (item.usesInserts)
+                title << "  [+]";
+            if (item.usesCustomOrder)
+                title << "  [ORDER]";
             g.drawText (title, 12, 0, width / 2, height, juce::Justification::centredLeft, true);
 
             juce::String metaLine = item.category;

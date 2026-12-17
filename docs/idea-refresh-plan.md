@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Implemented & Verified (`Stage 0`, `P1–P11`: live default V4 Mix Box UI shell with drag-and-drop Rack Strip, multi-row `ALL` grid, searchable `PRE`/`MID`/`POST` insert picker, Shift-fine/double-click Graph EQ, clickable preset tag chips, flat 270° gauges, bar-pair I/O meters + mobile `I/O` sheet, `317` APVTS params, `nonlinStateFormat = 7`, `mibox_core` alias, `644/644` `uk.txt` 100%, `153` themed widgets, `447/447` `header_render`, `0` warnings; `MiBoX Synth` voices deferred per §13b) |
+| **Status** | Implemented & Verified (`Stage 0`, `P1–P11` — legacy 23-tab UI & legacy harnesses removed; pure V4 Mix Box UI shell with `MixBoxLookAndFeel` & `EngineBlockContext`, drag-and-drop & keyboard-navigable Rack Strip with 2 px focus rings + inline bypass dot, multi-row `ALL` grid, searchable `PRE`/`MID`/`POST` insert picker, Shift-fine/double-click Graph EQ, Preset Browser with tag chips + `[+]`/`[ORDER]` badges, flat 270° gauges, bar-pair I/O meters + mobile `I/O` sheet, `REDUCED MOTION` setting, newer-build chain compatibility status banner, WCAG 2.2 AA contrast verified across all 5 stock palettes, `317` APVTS params, `nonlinStateFormat = 7`, `mibox_core` alias, `581/581` `uk.txt` 100%, `128` themed widgets, `5/5` CTest (`123/123` `header_render`), `eq_graph_test`, `v4_layout_test`, `17/17` Python gates, `0` warnings; `MiBoX Synth` voices deferred per §13b) |
 | **Scope** | `Source/` refactor into `mibox_core`, 2-tier Rack UI, `PRE`/`MID`/`POST` insert zones (`P6–P10`), free chain (`P11`), and zero-cost `Synth` hooks (`§13b`) |
 | **Explicitly Out of Scope** | Changing host plugin IDs (`Manu`/`Zy59`/`com.mcsmes.mibox`), splitting `TAPE` before `P12`, active synth voices/mod-matrix UI in Release 1, binary distribution |
 | **Grounded Baseline** | `155` registered parameters (`ParameterTable.cpp`), `102` `controlSpecs`, `35` factory presets (`144` set / `16` excluded), `470` UI strings (`100 %` `uk.txt`), `124` theme widgets, `nonlinStateFormat = 5` |
@@ -125,7 +125,7 @@ more".
 | one module open (3D metallic deck in TAPE; | IN / OUT bars    |
 | EQ curve strictly in EQ/IN-OUT EQ; gauges) | GR + metrics     |
 +---------------------------------------------------------------+
-| MASTER   INPUT  MIX  OUTPUT  WIDTH  | transport: Stop Play Start Brake |  56
+| MASTER   INPUT  MIX  OUTPUT  WIDTH  | transport: Stop Play Start Spindown |  56
 +---------------------------------------------------------------+
 ```
 
@@ -232,7 +232,7 @@ one clean scrollable **Rack Strip** at rest, with one-click expansion when chain
 ### 3.4 Master strip
 
 Four compact modern gauges: `INPUT`, `MIX`, `OUTPUT`, `WIDTH`. Right side: clean
-vector transport controls (`Stop` / `Play` / `Start` / `Brake` buttons + compact
+vector transport controls (`Stop` / `Play` / `Start` / `SPINDOWN` buttons — keeping the `SPINDOWN` label rather than renaming it to `BRAKE` — plus compact
 status indicator). There is **no** `3D / DECK` drawer button — the Master
 transport controls cover everyday transport on every tab, while the full metallic
 3D deck lives directly inside `02 · TAPE`. BPM and harmonics live inside `TAPE`.
@@ -254,7 +254,7 @@ transport controls cover everyday transport on every tab, while the full metalli
   (`Even / Odd` THD)** — **never an EQ frequency curve** (spectrum/Bode EQ graphs
   belong strictly to `EQ` inserts and `IN EQ` / `OUT EQ`).
 - No separate `3D / DECK` toggle or extra pop-out deck drawer is needed above the
-  Master bar: the compact transport buttons in `MASTER` handle Start/Stop/Play/Brake
+  Master bar: the compact transport buttons in `MASTER` handle Start/Stop/Play/SPINDOWN
   from any module tab.
 
 ### 3.7 Top Bar, Engine Drawer & Settings Mapping
@@ -701,8 +701,9 @@ Mobile UX is designed **touch-first and thumb-reachable**, not as a scaled-down 
   - `Surface-3`: elevated overlays (`☰ ALL`, `ENGINE`, Preset Browser, `SETTINGS`, mobile bottom sheets).
 - **Concentric corner radii:** `10 px` outer module canvas → `8 px` inner cards/panels → `6 px` pills/chips/buttons so nested corners never pinch visually.
 - **Retire legacy chassis clutter:** no corner chassis screws/rivets, no thick
-  industrial plate frames around every sub-panel, and no clunky text plates like
-  `SPINDOWN` / `PLAY / AT SPEED`.
+  industrial plate frames around every sub-panel, and no clunky status plates like
+  `PLAY / AT SPEED` (the momentary platter-hold button itself keeps its `SPINDOWN`
+  caption — do not rename it to `BRAKE`).
 - **Keep the metallic 3D tape deck:** `DeckScene` stays rendered in clean dark
   metal inside `02 · TAPE` inside a clean flat card border; custom
   textures/palettes remain editable via `USER THEME`.
@@ -1232,7 +1233,7 @@ with an optional disabled-by-default stereo Sidechain input bus) when the synth 
 5. **Serum 2 is the scaling reference**: list + expand + add + duplicates.
 6. **The 23 pages become 10 containers**, six with sub-views.
 7. **The master strip is always visible**: INPUT, MIX, OUTPUT, WIDTH.
-8. **The deck is no longer permanently glued to 30-36% of every tab**; the sleek metallic 3D deck lives inside `02 · TAPE`, while Master keeps compact transport controls (`Stop` / `Play` / `Start` / `Brake`) without an extra `3D / DECK` drawer.
+8. **The deck is no longer permanently glued to 30-36% of every tab**; the sleek metallic 3D deck lives inside `02 · TAPE`, while Master keeps compact transport controls (`Stop` / `Play` / `Start` / `SPINDOWN` — keeping the `SPINDOWN` caption rather than `BRAKE`) without an extra `3D / DECK` drawer.
 9. **Themes do not change in this pass**; they are allowed later with the
    palette and atlas checks updated.
 10. **Multi-form-factor UI (`UiFormFactor`)**: desktop keeps the unified `Rack Strip` (`780 x 664` floor, `1180 x 760` standard); smartphones switch to touch-native architectures (`phonePortrait` master–detail drill-down + sticky `+ ADD` + full-screen module/preset/I/O sheets, `phoneLandscape` split left-chain rail), removing hover/wheel-only assumptions.

@@ -494,13 +494,10 @@ jobs:
       - name: Check the parameter table wiring
         run: python3 tests/parameters/check_parameters.py
 
-      # The page table is a constexpr array whose own static_asserts only run
-      # in a build, and the four-family split put a page's family next to its
-      # name for the first time - a column that is easy to type wrong and
-      # impossible to see. This reads the table and the editor's counts and
-      # checks them against each other without a compiler.
-      - name: Check the panel page table
-        run: python3 tests/parameters/check_tabs.py
+      # The 10-container V4 panel map covers all 100 core controls with zero
+      # overlaps and flat sub-views; verify it without needing a full build.
+      - name: Check the V4 panel container map
+        run: python3 tests/parameters/check_containers.py
 
       # The MIX page's nine knobs and the MACHINE page's seven selectors are the
       # only UI the saturation has, and every piece of that chain has been

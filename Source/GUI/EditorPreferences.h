@@ -247,4 +247,20 @@ inline void rememberPatinaEnabled(bool enabled) {
 /** The live editor copy, loaded once during construction and changed by the theme pane. */
 inline bool activePatinaEnabled = false;
 
+constexpr const char* panelReducedMotionKey = "panel_reduced_motion";
+
+inline bool rememberedReducedMotion()
+{
+    return editorPreferences().getBoolValue (panelReducedMotionKey, false);
+}
+
+inline void rememberReducedMotion (bool enabled)
+{
+    editorPreferences().setValue (panelReducedMotionKey, enabled);
+    editorPreferences().saveIfNeeded();
+}
+
+/** Live Reduced Motion flag (§9.6): snaps decorative animation while keeping meters live. */
+inline bool activeReducedMotion = false;
+
 } // namespace j37panel

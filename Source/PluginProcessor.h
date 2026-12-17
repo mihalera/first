@@ -414,7 +414,7 @@ public:
             lifetime: processTapeEngine()'s stack frame. Nothing here can outlive the block
             it describes, which is what makes passing it by reference into the machine
             safe. */
-    struct TapeBlockState
+    struct EngineBlockContext
     {
         struct TrackGeometry
         {
@@ -546,49 +546,49 @@ public:
     };
 
     /** Prepare the block frame, clear output-only channels, and honor the fast bypass path. */
-    bool prepareTapeBlock (juce::dsp::AudioBlock<float>& block, TapeBlockState& state,
+    bool prepareTapeBlock (juce::dsp::AudioBlock<float>& block, EngineBlockContext& state,
                            int& numSamples, BlockContext& context);
     /** Read the host parameters once at the block boundary. */
     j37params::Values readTapeBlockParameters() const;
     /** Run the per-sample machine, then the post-machine stages in their original order. */
-    void processTapeSamples (juce::dsp::AudioBlock<float>& block, TapeBlockState& state,
+    void processTapeSamples (juce::dsp::AudioBlock<float>& block, EngineBlockContext& state,
                              int numSamples, const BlockContext& context);
     /** Fold block measurements into the slow saturation state and publish telemetry. */
-    void finishTapeEngineBlock (TapeBlockState& state, const BlockContext& context,
+    void finishTapeEngineBlock (EngineBlockContext& state, const BlockContext& context,
                                 int numSamples, float squeezeDriveSmoothing);
 
     /** The machine: orchestrates one sample frame through the per-sample DSP stages. */
-    void processOneSample (TapeBlockState& state, int sample) noexcept;
-    SampleFrameControls readSampleFrameControls (TapeBlockState& state) noexcept;
-    InputGlueFrame computeInputGlueFrame (TapeBlockState& state, int sample,
+    void processOneSample (EngineBlockContext& state, int sample) noexcept;
+    SampleFrameControls readSampleFrameControls (EngineBlockContext& state) noexcept;
+    InputGlueFrame computeInputGlueFrame (EngineBlockContext& state, int sample,
                                           const SampleFrameControls& frame) noexcept;
-    float processChannelFrontEnd (TapeBlockState& state, int channel, int sample,
+    float processChannelFrontEnd (EngineBlockContext& state, int channel, int sample,
                                   const SampleFrameControls& frame,
                                   const InputGlueFrame& inputGlue,
                                   float& outMachineDryInput) noexcept;
-    float processChannelModulationAndSaturation (TapeBlockState& state, int channel, float input,
+    float processChannelModulationAndSaturation (EngineBlockContext& state, int channel, float input,
                                                  const SampleFrameControls& frame,
                                                  float& outUndertone) noexcept;
-    float processChannelTapeLossesAndPlayback (TapeBlockState& state, int channel,
+    float processChannelTapeLossesAndPlayback (EngineBlockContext& state, int channel,
                                                float voicedCore) noexcept;
-    float processChannelDelayAndCrossfade (TapeBlockState& state, int channel, float dcBlocked,
+    float processChannelDelayAndCrossfade (EngineBlockContext& state, int channel, float dcBlocked,
                                            float machineDry, const SampleFrameControls& frame,
                                            std::array<float, 2>& delayFeedbackWriteFrame,
                                            std::array<float, 2>& delayWriteFrame) noexcept;
-    void processPostTapeSyncAndAutoGain (TapeBlockState& state, const SampleFrameControls& frame,
+    void processPostTapeSyncAndAutoGain (EngineBlockContext& state, const SampleFrameControls& frame,
                                          const InputGlueFrame& inputGlue,
                                          std::array<float, 2>& tapeOutput,
                                          const std::array<float, 2>& machineDryInput,
                                          const std::array<float, 2>& undertoneOutput,
                                          std::array<float, 2>& outSignal,
                                          std::array<float, 2>& outMachineDry) noexcept;
-    void processOutputEffectsAndProtection (TapeBlockState& state, int sample,
+    void processOutputEffectsAndProtection (EngineBlockContext& state, int sample,
                                             const SampleFrameControls& frame,
                                             std::array<float, 2>& outputSignal,
                                             const std::array<float, 2>& machineDry) noexcept;
-    SampleInputContext prepareSampleInput (const TapeBlockState& state, int sample,
+    SampleInputContext prepareSampleInput (const EngineBlockContext& state, int sample,
                                            float inputGain) noexcept;
-    void updateSampleLoudnessMeters (TapeBlockState& state, int sample) noexcept;
+    void updateSampleLoudnessMeters (EngineBlockContext& state, int sample) noexcept;
 
     bool processBypassedBlock (juce::dsp::AudioBlock<float>&, const BlockContext&);
     void processPostMachineStages (juce::dsp::AudioBlock<float>&, const BlockContext&);
@@ -672,6 +672,7 @@ public:
         juce::String category;
         juce::StringArray tags;
         bool usesInserts = false;
+        bool usesCustomOrder = false;
     };
 
     /** Display names of the factory presets, in order, read from the JSON files. */
@@ -710,6 +711,11 @@ public:
 
     /** Names of the user presets found on disk, sorted alphabetically. */
     juce::StringArray getUserPresetNames() const;
+
+    /** Inspects a saved user preset for insert slots (`[+]`) and custom core order (`[ORDER]`). */
+    void getUserPresetFlags (const juce::String& name,
+                             bool& usesInserts,
+                             bool& usesCustomOrder) const;
 
     /** Saves the current full machine state as a user preset. Returns true on success. */
     bool saveUserPreset (const juce::String& name);
@@ -2777,5 +2783,5 @@ private:
 namespace mibox
 {
     using MixBoxProcessor = ::FirstAudioProcessor;
-    using EngineBlockContext = ::FirstAudioProcessor::TapeBlockState;
+    using EngineBlockContext = ::FirstAudioProcessor::EngineBlockContext;
 }

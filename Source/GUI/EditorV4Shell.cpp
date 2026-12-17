@@ -891,54 +891,6 @@ void FirstAudioProcessorEditor::updateV4SelectionWidgets()
     }
 }
 
-void FirstAudioProcessorEditor::hideV4OnlyWidgets()
-{
-    if (v4RackStrip != nullptr)
-        v4RackStrip->setVisible (false);
-    if (v4EqView != nullptr)
-        v4EqView->setVisible (false);
-    if (v4DrawerBackdrop != nullptr)
-        v4DrawerBackdrop->setVisible (false);
-
-    v4EngineButton.setVisible (false);
-    v4SettingsButton.setVisible (false);
-    v4IoSheetButton.setVisible (false);
-    v4DrawerCloseButton.setVisible (false);
-    v4PickerSearch.setVisible (false);
-    for (auto& z : v4PickerZoneButtons)
-        z.setVisible (false);
-    v4BackButton.setVisible (false);
-    v4ModuleMixLabel.setVisible (false);
-    v4ModuleMixSlider.setVisible (false);
-    v4MoveLeftButton.setVisible (false);
-    v4MoveRightButton.setVisible (false);
-    v4BypassInsertButton.setVisible (false);
-    v4RemoveInsertButton.setVisible (false);
-    v4ResetModuleButton.setVisible (false);
-    v4ResetOrderButton.setVisible (false);
-    v4EqTypeBox.setVisible (false);
-    v4EqAddBandButton.setVisible (false);
-    v4EqRemoveBandButton.setVisible (false);
-    v4EqFlatButton.setVisible (false);
-    v4EqFreqSlider.setVisible (false);
-    v4EqGainSlider.setVisible (false);
-    v4EqQSlider.setVisible (false);
-    v4EqOutSlider.setVisible (false);
-
-    for (auto& b : v4PickerButtons)
-        b.setVisible (false);
-    for (auto& b : v4SubViewButtons)
-        b.setVisible (false);
-    for (auto& l : v4InsertLabels)
-        l.setVisible (false);
-    for (auto& s : v4InsertSliders)
-        s.setVisible (false);
-    for (auto& l : v4MasterLabels)
-        l.setVisible (false);
-    for (auto& s : v4MasterSliders)
-        s.setVisible (false);
-}
-
 void FirstAudioProcessorEditor::layoutV4Shell()
 {
     // setUpWindowAndSize() calls setSize() before setUpV4Shell() creates v4RackStrip.
@@ -949,8 +901,6 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     const bool helpSheetWasOpen = helpSheet != nullptr && helpSheet->isOpen();
     const bool presetBrowserWasOpen
         = presetBrowserOverlay != nullptr && presetBrowserOverlay->isVisible();
-    const bool mixBoxRackWasOpen
-        = mixBoxRackOverlay != nullptr && mixBoxRackOverlay->isVisible();
 
     // Hide all children cleanly before placing only the active V4 shell surfaces.
     for (int i = 0; i < getNumChildComponents(); ++i)
@@ -1536,7 +1486,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         const int tBtnH = juce::jlimit (24, 34, mH);
         const int tBtnY = master.getY() + (mH - tBtnH) / 2;
 
-        // Right-aligned transport cluster (STOP / PLAY / START / BRAKE — NO 3D/DECK button!)
+        // Right-aligned transport cluster (STOP / PLAY / START / SPINDOWN)
         if (! isPhonePortrait)
         {
             const int tW = isPhoneLandscape ? 46 : 54;
@@ -1677,6 +1627,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             dr.removeFromTop (10);
             auto row2 = dr.removeFromTop (48);
             placeLabeledRow (row2, { { &backendLabel, &backendBox },
+                                     { &reducedMotionLabel, &reducedMotionButton },
                                      { &parameterSheetLabel, &parameterSheetButton },
                                      { nullptr, &guideButton } });
             dr.removeFromTop (12);
@@ -1694,6 +1645,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                              static_cast<juce::Component*> (&uiScaleBox),
                              static_cast<juce::Component*> (&backendLabel),
                              static_cast<juce::Component*> (&backendBox),
+                             static_cast<juce::Component*> (&reducedMotionLabel),
+                             static_cast<juce::Component*> (&reducedMotionButton),
                              static_cast<juce::Component*> (&parameterSheetLabel),
                              static_cast<juce::Component*> (&parameterSheetButton),
                              static_cast<juce::Component*> (&guideButton),
@@ -1753,13 +1706,6 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         presetBrowserOverlay->setVisible (presetBrowserWasOpen);
         if (presetBrowserWasOpen)
             presetBrowserOverlay->toFront (false);
-    }
-    if (mixBoxRackOverlay != nullptr)
-    {
-        mixBoxRackOverlay->setBounds (getLocalBounds());
-        mixBoxRackOverlay->setVisible (mixBoxRackWasOpen);
-        if (mixBoxRackWasOpen)
-            mixBoxRackOverlay->toFront (false);
     }
 
     // Native scene swapchain follows tapeScene's visible bounds

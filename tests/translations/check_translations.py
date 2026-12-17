@@ -169,11 +169,6 @@ def collect_required_ui_strings (sources: list[pathlib.Path]) -> set[str]:
                 if val:
                     required.add(val)
 
-        if rel == "Source/GUI/PanelTabs.h":
-            for s in cpp_strings(path):
-                if len(s) >= 20 and " " in s:
-                    required.add(s)
-
         if rel == "Source/GUI/PanelText.h":
             for s in cpp_strings(path):
                 if " - " in s and len(s) >= 20:
@@ -193,9 +188,7 @@ def collect_required_ui_strings (sources: list[pathlib.Path]) -> set[str]:
                 required.add(caption)
 
         if rel == "Source/GUI/EditorTimer.cpp":
-            for state in ("SPINDOWN / POWER CUT", "START / WAITING FOR DAW",
-                          "STOPPED / AT REST", "START / SPINNING UP", "PLAY / AT SPEED",
-                          "MODE: MODERN", "MODE: LO-FI", "MODE: OFF"):
+            for state in ("MODE: MODERN", "MODE: LO-FI", "MODE: OFF"):
                 required.add(state)
 
     return required

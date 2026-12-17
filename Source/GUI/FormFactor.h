@@ -8,7 +8,41 @@
 // =============================================================================
 #pragma once
 
-#include "PhoneLayout.h"
+namespace j37panel
+{
+    inline constexpr int phoneLayoutMaxWidth = 800;
+    inline constexpr int phoneLandscapeMaxWidth = 1440;
+    inline constexpr int phoneLandscapeMaxHeight = 720;
+
+    constexpr bool usesPhoneLayout (int width, int height) noexcept
+    {
+        return width > 0 && height > 0
+               && (width <= phoneLayoutMaxWidth
+                   || (width <= phoneLandscapeMaxWidth
+                       && height <= phoneLandscapeMaxHeight));
+    }
+
+#if defined (JUCE_ANDROID) || defined (JUCE_IOS)
+    inline constexpr bool phoneLayoutPlatform = true;
+#else
+    inline constexpr bool phoneLayoutPlatform = false;
+#endif
+
+    // Render harness seam so desktop tests exercise phone portrait & landscape headlessly.
+    inline bool phoneLayoutRenderOverride = false;
+
+    inline bool usesPhoneLayoutOnThisPlatform (int width, int height) noexcept
+    {
+        return (phoneLayoutPlatform || phoneLayoutRenderOverride)
+               && usesPhoneLayout (width, height);
+    }
+
+    constexpr bool isPhoneLandscape (int width, int height) noexcept
+    {
+        return width > height && height <= phoneLandscapeMaxHeight
+               && width <= phoneLandscapeMaxWidth;
+    }
+}
 
 namespace mibox::ui
 {

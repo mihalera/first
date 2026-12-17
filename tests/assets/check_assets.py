@@ -35,7 +35,7 @@ EDITOR_METERS = REPO / "Source" / "GUI" / "EditorMeters.cpp"
 EDITOR_THEME = REPO / "Source" / "GUI" / "EditorTheme.cpp"
 PANEL_PAINT = REPO / "Source" / "GUI" / "PanelPaint.h"
 CMAKE = REPO / "CMakeLists.txt"
-LOOK_AND_FEEL = REPO / "Source" / "GUI" / "J37LookAndFeel.cpp"
+LOOK_AND_FEEL = REPO / "Source" / "GUI" / "MixBoxLookAndFeel.cpp"
 EDITOR_SETUP = REPO / "Source" / "GUI" / "EditorSetup.cpp"
 MANIFEST = REPO / "Assets" / "manifest.json"
 CATALOG = REPO / "Assets" / "asset_catalog.json"
@@ -98,10 +98,8 @@ def main() -> int:
     plugin_editor = (REPO / "Source" / "PluginEditor.cpp").read_text()
     panel_paint = PANEL_PAINT.read_text()
     cmake = CMAKE.read_text()
-    panel_tabs = (REPO / "Source" / "GUI" / "PanelTabs.h").read_text()
     panel_text = (REPO / "Source" / "GUI" / "PanelText.h").read_text()
     look_and_feel = LOOK_AND_FEEL.read_text()
-    editor_setup = (REPO / "Source" / "GUI" / "EditorSetup.cpp").read_text()
     asset_generator = (ASSET_DIR / "generate_asset_pack.py").read_text()
 
     if "setWindowIcon (art);" not in theme_window:
@@ -143,18 +141,6 @@ def main() -> int:
                                preset_block.group(1)))
     if not preset_order:
         problems.append("CMakeLists.txt must define the ordered FACTORY_PRESET_FILES list")
-
-    if ("factory_preset_art_png" not in editor_meters
-            or "processor.getLastPresetIndex()" not in editor_meters
-            or not re.search(r"drawImage\s*\(\s*atlas,.*?index\s*\*\s*64,\s*0,\s*64,\s*64",
-                             editor_meters, re.DOTALL)):
-        problems.append("PresetArtworkBadge must crop the selected 64 px tile by processor preset index")
-    if "brand_mark_png" not in editor_meters:
-        problems.append("PresetArtworkBadge must provide a product-mark fallback for non-factory states")
-    if ("ui_icons_png" not in look_and_feel
-            or "mibox.family." not in look_and_feel
-            or "button.setComponentID (\"mibox.family.\"" not in editor_setup):
-        problems.append("the TAPE / FX / SETUP family controls must draw their indexed UI atlas glyphs")
 
     if not MANIFEST.exists():
         raise SystemExit(f"{MANIFEST.relative_to(REPO)} is missing; the asset pipeline "
@@ -234,27 +220,6 @@ def main() -> int:
         if catalog_preset_order != preset_order:
             problems.append("factory preset atlas cells must follow CMake's ordered preset list")
 
-        tab_block = re.search(r"tabSpecs\s*\{\s*\{(.*?)\}\s*\};", panel_tabs, re.DOTALL)
-        tab_names = ([] if tab_block is None else
-                     re.findall(r'^\s*\{\s*"([A-Z][A-Z0-9 /-]+)"\s*,',
-                                tab_block.group(1), re.MULTILINE))
-        ui_atlas = atlas_by_file.get("ui_icons.png", {})
-        ui_tab_order = [item.get("key") for item in ui_atlas.get("items", [])[:len(tab_names)]]
-        if ui_tab_order != [f"tab.{slug(name)}" for name in tab_names]:
-            problems.append("ui_icons tab glyphs must remain in PanelTabs.h order")
-        ui_items = ui_atlas.get("items", [])
-        # The three family glyphs follow the tab glyphs, and the tab count grows
-        # whenever the panel gains a page - so this reads where the tabs end
-        # rather than the literal 18 the bar happened to have when the check was
-        # written. A hardcoded index here failed the moment four pages were
-        # appended, which is the check reporting its own staleness rather than a
-        # broken atlas.
-        family_start = len(tab_names)
-        family_keys = [item.get("key") for item in ui_items[family_start:family_start + 3]]
-        if family_keys != ["family.tape", "family.fx", "family.setup"]:
-            problems.append("the three family icon cells must follow the tab glyphs and remain "
-                            "TAPE, FX, SETUP")
-
         control_block = re.search(r"controlSpecs\s*\{\s*\{(.*?)\}\s*\};",
                                   panel_text, re.DOTALL)
         control_ids = ([] if control_block is None else
@@ -327,39 +292,18 @@ def main() -> int:
         if tape_atlas.get("width") != len(tape_names) * 78:
             problems.append("tape swatch width must be 78 px per live tape stock")
 
-        rack_names = tab_names[-4:]
-        rack_atlas = atlas_by_file.get("rack_pedals.png", {})
-        if rack_names != ["DRIVE", "SHAPE", "MOTION", "PITCH"]:
-            problems.append("the live RACK page names or order changed; update its asset mapping")
-        if [item.get("label") for item in rack_atlas.get("items", [])] != rack_names:
-            problems.append("rack pedal atlas cells must follow live RACK page order")
-
         integrations = [
-            (look_and_feel, "knob_caps_png", "knob caps need an optional draw site"),
-            (look_and_feel, "tube_glow_maps_png", "tube glow needs a UI-driven draw site"),
-            (look_and_feel, "tape_stock_swatches_png", "tape selector needs an optional swatch"),
-            (editor_meters, "level_scale_png", "meter scale needs an optional draw site"),
-            (editor_meters, "vu_needle_profile_png", "meter needle needs an optional draw site"),
-            (editor_meters, "drawImageTransformed", "meter needle image must rotate with the reading"),
-            (editor_paint, "deck_plate_png", "deck plate needs a draw site"),
-            (editor_paint, "rack_pedals_png", "RACK backgrounds need a draw site"),
-            (editor_paint, "wear_and_patina_png", "patina needs an optional background draw site"),
-            (editor_paint, "spindown_blur_png", "software transport needs its optional blur overlay"),
-            (editor_paint, "activePatinaEnabled", "patina painting must follow the live preference"),
+            (look_and_feel, "tape_stock_swatches_png", "tape selector needs its swatch"),
+            (look_and_feel, "machine_models_png", "model selectors need their glyph atlas"),
+            (look_and_feel, "parameter_glyphs_png", "parameter labels need their glyph atlas"),
+            (editor_meters, "meter_status_png", "meter header needs its status glyph atlas"),
             (editor_preferences, "rememberPatinaEnabled", "patina preference must persist locally"),
             (theme_window, "onPatinaChanged", "theme pane must expose the patina toggle"),
-            (plugin_editor, "setCurrentTab (currentTab)", "knob caps need the active tab for RACK styling"),
         ]
         for source, token, message in integrations:
             if token not in source and "".join(token.split()) not in "".join(source.split()):
                 problems.append(message)
 
-        if "sliderPos * 0.34f" not in look_and_feel:
-            problems.append("tube glow must use the visible slider value, not live DSP state")
-        if "displayedCombined" not in editor_meters or "PEAK dB" not in editor_meters:
-            problems.append("the dial needle and separate peak readout must remain explicit")
-        if "if (hasScaleImage)" not in editor_meters or "else" not in editor_meters:
-            problems.append("the meter scale image must retain the procedural scale fallback")
         if "rememberedPatinaEnabled" not in plugin_editor:
             problems.append("patina preference must be loaded when the editor is constructed")
 

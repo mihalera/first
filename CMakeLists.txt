@@ -573,7 +573,7 @@ target_sources(first PRIVATE
     Source/GUI/EditorPaint.cpp
     Source/GUI/EditorTimer.cpp
     Source/GUI/EditorV4Shell.cpp
-    Source/GUI/J37LookAndFeel.cpp
+    Source/GUI/MixBoxLookAndFeel.cpp
     Source/GUI/EditorMeters.cpp
     Source/GUI/UiSoundEngine.cpp
     Source/GUI/TapeScene.cpp

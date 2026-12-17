@@ -14,7 +14,6 @@
 #include <utility>
 #include "GUI/PanelPaint.h"
 #include "GUI/PanelAssets.h"
-#include "GUI/PanelTabs.h"
 #include "GUI/PanelText.h"
 #include "GUI/PanelTranslations.h"
 
@@ -24,78 +23,6 @@ using j37panel::formatDb;
 using j37panel::paletteFor;
 using j37panel::principleColour;
 using j37panel::shrinkingFont;
-
-void FirstAudioProcessorEditor::PresetArtworkBadge::paint (juce::Graphics& g)
-{
-    const auto& palette = paletteFor (false);
-    const auto bounds = getLocalBounds().toFloat();
-
-    if (bounds.isEmpty())
-        return;
-
-    g.setColour (palette.raised);
-    g.fillRoundedRectangle (bounds, 3.0f);
-
-    const auto& atlas = j37panel::assets::cachedImage ("factory_preset_art_png");
-    const auto index = processor.getLastPresetIndex();
-    const auto tiles = atlas.isValid() && atlas.getHeight() == 64 && atlas.getWidth() % 64 == 0
-                         ? atlas.getWidth() / 64 : 0;
-
-    if (index >= 0 && index < tiles)
-    {
-        g.drawImage (atlas, juce::roundToInt (bounds.getX()), juce::roundToInt (bounds.getY()),
-                     juce::roundToInt (bounds.getWidth()), juce::roundToInt (bounds.getHeight()),
-                     index * 64, 0, 64, 64, false);
-    }
-    else
-    {
-        const auto& brand = j37panel::assets::cachedImage ("brand_mark_png");
-        if (brand.isValid())
-        {
-            g.drawImageWithin (brand, getLocalBounds().getX() + 2, getLocalBounds().getY() + 2,
-                               juce::jmax (1, getWidth() - 4), juce::jmax (1, getHeight() - 4),
-                               juce::RectanglePlacement::centred, false);
-        }
-        else
-        {
-            const auto reel = bounds.reduced (4.0f);
-            g.setColour (palette.accent);
-            g.drawEllipse (reel, 1.5f);
-            g.drawEllipse (reel.reduced (reel.getWidth() * 0.28f), 1.0f);
-            g.fillEllipse (reel.getCentreX() - 1.2f, reel.getCentreY() - 1.2f, 2.4f, 2.4f);
-        }
-    }
-
-    // The preset's category glyph, read from the live instrument profile: Master
-    // Bus -> mixing, Vocal -> vocals, Bass -> bass, Guitar -> guitar, Piano -> keys,
-    // Drums -> drums. Drawn as a small chip in the corner so it does not fight the
-    // preset artwork. The atlas's remaining two categories are reserved for a
-    // future explicit preset-category field.
-    const auto &categoryAtlas = j37panel::assets::cachedImage("preset_categories_png");
-    if (categoryAtlas.isValid() && categoryAtlas.getWidth() >= 512 && categoryAtlas.getHeight() >= 64)
-    {
-        const auto *instrumentValue = processor.parameters.getRawParameterValue("instrument");
-        const auto instrument = instrumentValue != nullptr
-                                    ? juce::jlimit(0, 5, juce::roundToInt(instrumentValue->load()))
-                                    : 0;
-        constexpr int categoryTile[] = { 0, 3, 4, 5, 6, 2 };
-        const auto tile = categoryTile[instrument];
-        const auto chip = juce::jlimit(8.0f, 14.0f, bounds.getWidth() * 0.28f);
-        const auto chipRect = juce::Rectangle<float>(bounds.getRight() - chip - 2.0f,
-                                                     bounds.getBottom() - chip - 2.0f,
-                                                     chip, chip);
-        g.setColour(palette.raised.darker(0.2f).withAlpha(0.85f));
-        g.fillRoundedRectangle(chipRect, 2.0f);
-        g.setColour(palette.text.withAlpha(0.9f));
-        g.drawImage(categoryAtlas,
-                    juce::roundToInt(chipRect.getX()), juce::roundToInt(chipRect.getY()),
-                    juce::roundToInt(chipRect.getWidth()), juce::roundToInt(chipRect.getHeight()),
-                    tile * 64, 0, 64, 64, true);
-    }
-
-    g.setColour (palette.border.withAlpha (0.9f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 3.0f, 0.75f);
-}
 
 //==============================================================================
 FirstAudioProcessorEditor::LevelMeter::LevelMeter (juce::String meterTitle, juce::String meterSubtitle)
@@ -190,44 +117,14 @@ void FirstAudioProcessorEditor::LevelMeter::setLoudness (float peakDbIn, float r
 
 float FirstAudioProcessorEditor::LevelMeter::textScaleForWidth (int width)
 {
-    // A local text scale derived from the meter's own size (not from the display), so
-    // the labels grow with the dial instead of staying at a fixed 8-10 px and becoming
-    // unreadable in a large cell or oversized in a small one.
     return juce::jlimit (0.90f, 1.6f, static_cast<float> (width) / 175.0f);
-}
-
-int FirstAudioProcessorEditor::LevelMeter::preferredHeightForWidth (int width)
-{
-    const auto textScale = textScaleForWidth (width);
-    const auto titleHeight = juce::roundToInt (18.0f * textScale);
-    const auto topBlock = titleHeight + juce::roundToInt (6.0f * textScale);
-    const auto rowHeight = juce::jlimit (11, 20, juce::roundToInt (13.0f * textScale));
-    const auto cellWidth = static_cast<float> (juce::jmax (1, width - 4));
-    const auto radius = juce::jmax (8.0f, cellWidth * 0.5f - 10.0f);
-
-    //  The dial card is (radius + 24) tall, and paint() gives the face 2 px of air
-    //  above it; the rows start 4 px below the card and the meter ends 3 px below them.
-    //  The radius here is the WIDTH-derived one on purpose: that is what paint() draws
-    //  once the face has this height, because its vertical guard only bites on a face
-    //  shorter than the card (see the radius note in paint()).
-    return topBlock + juce::roundToInt (radius) + 26 + 4 + rowHeight * 5 + 3;
 }
 
 void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
 {
     const auto& palette = paletteFor (darkTheme);
     const auto bounds = getLocalBounds().toFloat().reduced (2.0f);
-
     const auto textScale = textScaleForWidth (getWidth());
-
-    // The title and subtitle get two NON-OVERLAPPING bands carved out of one
-    // proportional top block. The old code removed 20*scale for the title, then
-    // removed 32*scale and trimmed 18*scale off that for the subtitle, so the
-    // subtitle actually started at 14*scale - six pixels (scaled) BEFORE the title
-    // ended and the two lines printed on top of each other.
-    //  A meter with no subtitle gives that band back to the dial. The two bands are
-    //  proportional to the title's own height rather than a fixed 32/18 pair, so
-    //  removing the second line does not leave a hole where it used to be.
     const auto titleHeight = juce::roundToInt (18.0f * textScale);
     const auto topBlock = subtitle.isEmpty()
                               ? titleHeight + juce::roundToInt (6.0f * textScale)
@@ -236,65 +133,33 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     const auto titleBand = localBounds.removeFromTop (titleHeight);
     const auto subtitleBand = localBounds.removeFromTop (topBlock - titleHeight);
 
-    // Everything below is derived from this component's own bounds rather than from
-    // fixed pixel offsets, so the dial stays centred and correctly scaled whether the
-    // meter is a tall single-column VU or one cell of the 2 x 2 grid, and at any
-    // display scale factor. `bounds` is the same rectangle the frame above was drawn
-    // from, so it is reused rather than recomputed.
-    //
-    // The vertical budget is now PROPORTIONAL rather than a stack of measured fixed
-    // slices: the dial face gets a fixed share of what is left after the title block,
-    // and the five readout rows share the remainder EVENLY. A previous scheme reserved
-    // per-row heights that scaled with textScale, so on short, narrow cells the rows
-    // bunched against the bottom edge while the dial sat high - the lopsided look that
-    // made the input/output meters read as crooked next to the compressor bars.
-    constexpr int readoutRowCount = 5;
-    constexpr float rowGapAbove = 4.0f;
-    constexpr float rowBottomMargin = 3.0f;
-
-    // The readout block is RESERVED FIRST and the dial takes whatever is left. Doing it
-    // the other way round - give the dial a share, let the rows take the remainder - let
-    // a short cell clamp the rows back up over the gauge, so the numbers printed on top
-    // of the dial. Reserving the rows first guarantees they always sit below the dial
-    // with the gap above and the margin below, at every cell size.
     const auto bodyTop = bounds.getY() + static_cast<float> (topBlock);
-    const auto bodyBottom = bounds.getBottom() - rowBottomMargin;
-    const auto rowHeight = juce::jlimit (11, 20, juce::roundToInt (13.0f * textScale));
-    const auto readoutBlockHeight = static_cast<float> (rowHeight * readoutRowCount);
-    const auto faceHeight = juce::jmax (24.0f, bodyBottom - bodyTop - readoutBlockHeight
-                                                  - rowGapAbove);
-    const auto face = juce::Rectangle<float> (bounds.getX(), bodyTop,
-                                              bounds.getWidth(), faceHeight);
-    const auto rowsTop = face.getBottom() + rowGapAbove;
-    const auto readoutTop = rowsTop;
+    const auto bodyBottom = bounds.getBottom() - 3.0f;
 
-    // The frame encloses the whole meter - caption, dial and the readout rows - so the
-    // loudness indicators live in the SAME box as the gauge they belong to.
     g.setColour (palette.raised.darker (0.12f));
-    g.fillRoundedRectangle (bounds, 5.0f);
-    g.setColour (palette.border.withAlpha (0.9f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 5.0f, 1.0f);
+    g.fillRoundedRectangle (bounds, 6.0f);
+    g.setColour (palette.border.withAlpha (0.85f));
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 6.0f, 1.0f);
 
-    // The meter's own status glyph: input or output, from the meter_status atlas.
-    // The title stays centred; the glyph sits in the left margin and the clipping
-    // indicator in the right margin, so neither competes with the reading.
-    const auto &meterAtlas = j37panel::assets::cachedImage("meter_status_png");
-    if (meterAtlas.isValid() && meterAtlas.getWidth() >= 512 && meterAtlas.getHeight() >= 256)
+    const auto& meterAtlas = j37panel::assets::cachedImage ("meter_status_png");
+    if (getWidth() >= 64 && meterAtlas.isValid()
+        && meterAtlas.getWidth() >= 512 && meterAtlas.getHeight() >= 256)
     {
-        const auto glyphSide = juce::jlimit(10, 16, juce::roundToInt(14.0f * textScale));
-        const auto tile = title.equalsIgnoreCase("OUTPUT") ? 1 : 0;
-        g.setColour(palette.text.withAlpha(0.85f));
-        g.drawImage(meterAtlas,
-                    titleBand.getX() + 4, titleBand.getCentreY() - glyphSide / 2,
-                    glyphSide, glyphSide,
-                    (tile % 8) * 64, (tile / 8) * 64, 64, 64, true);
+        const auto glyphSide = juce::jlimit (10, 16, juce::roundToInt (14.0f * textScale));
+        const auto tile = title.equalsIgnoreCase ("OUTPUT") ? 1 : 0;
+        g.setColour (palette.text.withAlpha (0.85f));
+        g.drawImage (meterAtlas,
+                     titleBand.getX() + 4, titleBand.getCentreY() - glyphSide / 2,
+                     glyphSide, glyphSide,
+                     (tile % 8) * 64, (tile / 8) * 64, 64, 64, true);
         if (clipping)
         {
-            g.setColour(juce::Colour::fromRGB(208, 82, 58));
-            g.drawImage(meterAtlas,
-                        titleBand.getRight() - 4 - glyphSide, titleBand.getCentreY() - glyphSide / 2,
-                        glyphSide, glyphSide,
-                        (6 % 8) * 64, (6 / 8) * 64, 64, 64, true);
+            g.setColour (juce::Colour::fromRGB (208, 82, 58));
+            g.drawImage (meterAtlas,
+                         titleBand.getRight() - 4 - glyphSide,
+                         titleBand.getCentreY() - glyphSide / 2,
+                         glyphSide, glyphSide,
+                         (6 % 8) * 64, (6 / 8) * 64, 64, 64, true);
         }
     }
 
@@ -308,423 +173,93 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
         g.drawText (subtitle, subtitleBand, juce::Justification::centred, false);
     }
 
-    if (modernBarStyle)
+    // P5 (§3.5): Modern vertical stereo bar-pair meter with smooth RMS fill,
+    // crisp peak-hold tick line, clip latch indicator, and aligned tabular rows.
+    const bool compactRail = getWidth() < 64;
+    constexpr int modernRows = 3;
+    const auto mRowH = juce::jlimit (12, 18, juce::roundToInt (13.0f * textScale));
+    const float mReadoutH = compactRail ? 0.0f : static_cast<float> (modernRows * mRowH);
+    const float mBarH = juce::jmax (24.0f, bodyBottom - bodyTop - mReadoutH - 6.0f);
+    const auto barRegion = juce::Rectangle<float> (bounds.getX() + 4.0f, bodyTop + 2.0f,
+                                                   bounds.getWidth() - 8.0f, mBarH);
+    const float barGap = compactRail ? 3.0f : 4.0f;
+    const float barW = compactRail
+                           ? juce::jlimit (4.0f, 10.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f)
+                           : juce::jlimit (6.0f, 18.0f, (barRegion.getWidth() - barGap - 16.0f) * 0.5f);
+    const float pairW = barW * 2.0f + barGap;
+    const float leftX = barRegion.getCentreX() - pairW * 0.5f;
+
+    auto dbToNorm = [] (float db) noexcept
     {
-        // P5 (§3.5): Modern vertical stereo bar-pair meter with smooth RMS fill,
-        // crisp peak-hold tick line, clip latch indicator, and aligned tabular rows.
-        // In compact 40 px rail mode (< 64 px wide), omit numeric rows so bars stay
-        // tall and legible without crushed text.
-        const bool compactRail = getWidth() < 64;
-        constexpr int modernRows = 3;
-        const auto mRowH = juce::jlimit (12, 18, juce::roundToInt (13.0f * textScale));
-        const float mReadoutH = compactRail ? 0.0f : static_cast<float> (modernRows * mRowH);
-        const float mBarH = juce::jmax (24.0f, bodyBottom - bodyTop - mReadoutH - 6.0f);
-        const auto barRegion = juce::Rectangle<float> (bounds.getX() + 4.0f, bodyTop + 2.0f,
-                                                       bounds.getWidth() - 8.0f, mBarH);
-        const float barGap = compactRail ? 3.0f : 4.0f;
-        const float barW = compactRail
-                               ? juce::jlimit (4.0f, 10.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f)
-                               : juce::jlimit (6.0f, 18.0f, (barRegion.getWidth() - barGap - 16.0f) * 0.5f);
-        const float pairW = barW * 2.0f + barGap;
-        const float leftX = barRegion.getCentreX() - pairW * 0.5f;
+        return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f);
+    };
 
-        auto dbToNorm = [] (float db) noexcept
+    const float rmsNorm = dbToNorm (displayedRms);
+    const float peakNorm = dbToNorm (peakHoldDb);
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const float bx = leftX + static_cast<float> (ch) * (barW + barGap);
+        const auto track = juce::Rectangle<float> (bx, barRegion.getY(), barW, barRegion.getHeight());
+        g.setColour (palette.background.withAlpha (0.8f));
+        g.fillRoundedRectangle (track, 3.0f);
+
+        if (rmsNorm > 0.002f)
         {
-            return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f);
-        };
-
-        const float rmsNorm = dbToNorm (displayedRms);
-        const float peakNorm = dbToNorm (peakHoldDb);
-
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            const float bx = leftX + static_cast<float> (ch) * (barW + barGap);
-            const auto track = juce::Rectangle<float> (bx, barRegion.getY(), barW, barRegion.getHeight());
-            g.setColour (palette.background.withAlpha (0.8f));
-            g.fillRoundedRectangle (track, 3.0f);
-
-            if (rmsNorm > 0.002f)
-            {
-                const float fillH = track.getHeight() * rmsNorm;
-                const auto fillRect = juce::Rectangle<float> (
-                    track.getX(), track.getBottom() - fillH, track.getWidth(), fillH);
-                juce::ColourGradient grad (
-                    palette.accent, track.getX(), track.getBottom(),
-                    juce::Colour (0xfff59e0b), track.getX(),
-                    track.getY() + track.getHeight() * 0.16f, false);
-                grad.addColour (0.94, juce::Colour (0xffef4444));
-                g.setGradientFill (grad);
-                g.fillRoundedRectangle (fillRect, 2.5f);
-            }
-
-            if (peakNorm > 0.01f)
-            {
-                const float py = track.getBottom() - track.getHeight() * peakNorm;
-                g.setColour (clipping ? juce::Colour (0xffef4444) : palette.text);
-                g.fillRect (track.getX(), py - 1.0f, track.getWidth(), 2.0f);
-            }
-
-            if (clipping)
-            {
-                g.setColour (juce::Colour (0xffef4444));
-                g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 4.0f, 2.0f);
-            }
-
-            g.setColour (palette.border.withAlpha (0.45f));
-            g.drawRoundedRectangle (track, 3.0f, 0.75f);
+            const float fillH = track.getHeight() * rmsNorm;
+            const auto fillRect = juce::Rectangle<float> (
+                track.getX(), track.getBottom() - fillH, track.getWidth(), fillH);
+            juce::ColourGradient grad (
+                palette.accent, track.getX(), track.getBottom(),
+                juce::Colour (0xfff59e0b), track.getX(),
+                track.getY() + track.getHeight() * 0.16f, false);
+            grad.addColour (0.94, juce::Colour (0xffef4444));
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (fillRect, 2.5f);
         }
 
-        if (compactRail)
-            return;
-
-        // Crisp aligned tabular monospace readout rows: PEAK / RMS / LUFS
-        const float mRowsTop = barRegion.getBottom() + 4.0f;
-        const int insetX = juce::jmax (6, juce::roundToInt (static_cast<float> (getWidth()) * 0.06f));
-        const auto lblFont = j37panel::panelFont (9.0f * textScale, juce::Font::bold);
-        const auto valFont = juce::Font (juce::FontOptions (
-            juce::Font::getDefaultMonospacedFontName(), 9.0f * textScale, juce::Font::bold));
-
-        auto drawRow = [&] (int r, const char* lbl, float dbVal, juce::Colour valCol)
+        if (peakNorm > 0.01f)
         {
-            const int ry = juce::roundToInt (mRowsTop) + r * mRowH;
-            const auto rowRect = juce::Rectangle<int> (insetX, ry, getWidth() - insetX * 2, mRowH);
-            g.setColour (palette.secondary);
-            g.setFont (lblFont);
-            g.drawFittedText (lbl, rowRect.withWidth (rowRect.getWidth() / 2),
-                              juce::Justification::centredLeft, 1);
-            g.setColour (valCol);
-            g.setFont (valFont);
-            g.drawFittedText (formatDb (dbVal), rowRect, juce::Justification::centredRight, 1);
-        };
+            const float py = track.getBottom() - track.getHeight() * peakNorm;
+            g.setColour (clipping ? juce::Colour (0xffef4444) : palette.text);
+            g.fillRect (track.getX(), py - 1.0f, track.getWidth(), 2.0f);
+        }
 
-        drawRow (0, "PEAK", peakHoldDb, clipping ? juce::Colour (0xffef4444) : palette.accent);
-        drawRow (1, "RMS",  displayedRms, palette.text);
-        drawRow (2, "LUFS", displayedLufs, palette.accent);
+        if (clipping)
+        {
+            g.setColour (juce::Colour (0xffef4444));
+            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 4.0f, 2.0f);
+        }
+
+        g.setColour (palette.border.withAlpha (0.45f));
+        g.drawRoundedRectangle (track, 3.0f, 0.75f);
+    }
+
+    if (compactRail)
         return;
-    }
 
-    const auto centreX = face.getCentreX();
-    //  The dial is a half circle sitting on the lower edge of the face area, and its
-    //  WIDTH is what makes it a dial. The vertical term is only a guard, not a second
-    //  size rule: the dial card is (radius + 16) tall, so a face that a short cell made
-    //  shorter than that has to shrink the dial to stay inside it. A percentage cap
-    //  (0.72 of the face) instead capped a wide meter's dial well below the width it
-    //  had room for, and made preferredHeightForWidth() reserve a height that paint
-    //  then drew a smaller dial in - the blank strip this row was meant to remove.
-    const auto radius = juce::jmin (face.getWidth() * 0.5f - 10.0f,
-                                    juce::jmax (8.0f, face.getHeight() - 26.0f));
+    const float mRowsTop = barRegion.getBottom() + 4.0f;
+    const int insetX = juce::jmax (6, juce::roundToInt (static_cast<float> (getWidth()) * 0.06f));
+    const auto lblFont = j37panel::panelFont (9.0f * textScale, juce::Font::bold);
+    const auto valFont = juce::Font (juce::FontOptions (
+        juce::Font::getDefaultMonospacedFontName(), 9.0f * textScale, juce::Font::bold));
 
-    //  The pivot sits 14 px ABOVE the dial card's bottom edge, not 6: the card used to
-    //  end on the face's own bottom line, so the arc's two ends, the scale's end
-    //  labels and the needle's hub all landed on its border and were shaved by the
-    //  clip - the flats and stubs that made the instrument look crooked. The card is
-    //  (radius + 24) tall and ends 2 px inside the face.
-    const auto centreY = face.getBottom() - 16.0f;
-    const auto startAngle = juce::MathConstants<float>::pi;
-    const auto endAngle = juce::MathConstants<float>::twoPi;
-
-    const auto dial = juce::Rectangle<float> (centreX - radius - 8.0f,
-                                              centreY - radius - 10.0f,
-                                              (radius + 8.0f) * 2.0f,
-                                              radius + 24.0f);
-
-    // The whole dial is clipped to the face it belongs to. This is the guarantee that
-    // nothing drawn here can ever continue past the dial box and into the readout rows
-    // below: whatever the gauge geometry does, the PEAK/RMS/LUFS/VU/AVG rows are simply
-    // unreachable. The box itself ends exactly on the face's bottom edge, so the clip
-    // never cuts the visible instrument. (JUCE 9 removed GraphicsStateSaver; saveState /
-    // restoreState are the pair it wrapped, and the restore is called explicitly below.)
-    g.saveState();
-    // 1 px of slack so rounding the float face to an integer clip cannot shave the
-    // bottom border off the dial's own rounded box. The readout rows start 4 px below
-    // the face, so this still leaves 3 px of guaranteed clearance.
-    g.reduceClipRegion (face.toNearestInt().reduced (1, 1));
-
-    g.setColour (palette.knobEdge.withAlpha (0.55f));
-    g.fillRoundedRectangle (dial, 4.0f);
-    g.setColour (palette.gaugeFace);
-    g.fillRoundedRectangle (dial.reduced (3.0f), 3.0f);
-    g.setColour (palette.border);
-    g.drawRoundedRectangle (dial.reduced (3.0f), 3.0f, 0.9f);
-
-    // The tick marks and their labels only make sense once the dial is big enough to
-    // separate them, so they are drawn from an adaptive count rather than always ten.
-    const auto tickCount = radius > 34.0f ? 10 : 6;
-
-    // The gauge arc, and the reason its angles are NOT the startAngle/endAngle the tick
-    // loop below uses. JUCE's arc convention is 0 radians = 12 o'clock with the angle
-    // increasing clockwise - Point::getPointOnCircumference is (x + r*sin a, y - r*cos a)
-    // - so the top half, left over the top to the right, is 3/2*pi to 5/2*pi. Handing
-    // addCentredArc the tick loop's pi..2*pi put the sweep on the WRONG half: it began
-    // at the BOTTOM of the dial, bulged out to the left and ended at the top, which is
-    // the black half-circle that hung below the meter and ran through the readout rows.
-    // 3/2*pi -> 5/2*pi traces the same left -> top -> right path that the ticks and the
-    // needle describe with (cos a, sin a) over pi..2*pi, so all three agree exactly.
-    //  The printed scale is drawn by the ARC it prints, never by a rectangle.
-    //
-    //  Its 512 x 256 atlas is a half circle whose arc is centred at (256, 251)
-    //  with a 214 px radius. Stretching that atlas into the dial's box - which is
-    //  not 2:1 - turned the arc into an ellipse, pushed its endpoints below the
-    //  needle's pivot and shrank the printed numbers to a smear, so the dial read
-    //  as loose ticks over an empty face. Scale it uniformly about that centre so
-    //  the printed arc lands exactly on the gauge's own radius, and print the
-    //  numbers from code where the type survives the meter's size.
-    const auto &scaleImage = j37panel::assets::cachedImage("level_scale_png");
-    const auto hasScaleImage =
-        scaleImage.isValid() && scaleImage.getWidth() >= 512 && scaleImage.getHeight() >= 256;
-
-    //  The vector scale: the arc and its ticks, drawn from code at any size. It is
-    //  used whenever the atlas cannot carry the dial - no atlas at all, or a dial too
-    //  small for its strokes.
-    const auto drawVectorScale = [&]
+    auto drawRow = [&] (int r, const char* lbl, float dbVal, juce::Colour valCol)
     {
-        juce::Path scaleArc;
-        scaleArc.addCentredArc(centreX, centreY, radius, radius, 0.0f,
-                               juce::MathConstants<float>::pi * 1.5f,
-                               juce::MathConstants<float>::pi * 2.5f, true);
-        g.setColour(palette.gaugeInk.withAlpha(0.8f));
-        g.strokePath(scaleArc, juce::PathStrokeType(1.1f));
-
-        //  The two END ticks are skipped: at 180 and 360 degrees they are drawn
-        //  horizontally, so they read as little feet hanging off the card's bottom
-        //  corners rather than as scale marks. The arc's own ends mark the range.
-        for (int tick = 1; tick < tickCount; ++tick) {
-            const auto fraction = static_cast<float>(tick) / static_cast<float>(tickCount);
-            const auto angle = juce::jmap(fraction, startAngle, endAngle);
-            const auto major = tick % 2 == 0;
-            const auto outerRadius = radius - 1.0f;
-            const auto innerRadius = radius - (major ? 8.0f : 4.0f);
-            const auto outer = juce::Point<float>(centreX + std::cos(angle) * outerRadius,
-                                                  centreY + std::sin(angle) * outerRadius);
-            const auto inner = juce::Point<float>(centreX + std::cos(angle) * innerRadius,
-                                                  centreY + std::sin(angle) * innerRadius);
-            g.setColour(palette.gaugeInk);
-            g.drawLine(inner.x, inner.y, outer.x, outer.y, major ? 1.1f : 0.7f);
-        }
+        const int ry = juce::roundToInt (mRowsTop) + r * mRowH;
+        const auto rowRect = juce::Rectangle<int> (insetX, ry, getWidth() - insetX * 2, mRowH);
+        g.setColour (palette.secondary);
+        g.setFont (lblFont);
+        g.drawFittedText (lbl, rowRect.withWidth (rowRect.getWidth() / 2),
+                          juce::Justification::centredLeft, 1);
+        g.setColour (valCol);
+        g.setFont (valFont);
+        g.drawFittedText (formatDb (dbVal), rowRect, juce::Justification::centredRight, 1);
     };
 
-    //  The printed scale is PRINT, and print has a minimum size: at the 45-60 px dial
-    //  of the 2 x 2 meter grid its one-pixel arc lands on a fifth of a pixel and
-    //  resamples into a dotted grey line - worse than the vector scale it replaced.
-    //  Below a 96 px radius the dial keeps the vector arc and ticks; the atlas takes
-    //  over only where its own strokes actually survive.
-    if (hasScaleImage) {
-        if (radius >= 96.0f) {
-            constexpr float sourceCentreX = 256.0f;
-            constexpr float sourceCentreY = 251.0f;
-            constexpr float sourceRadius = 214.0f;
-            const auto uniform = radius / sourceRadius;
-
-            //  The printed arc and its ticks only. Its numbers are cut away with an
-            //  even-odd annulus so they can never print twice against the code type
-            //  below - at this dial size they are a sub-pixel smear anyway.
-            juce::Path band;
-            band.setUsingNonZeroWinding (false);
-            //  The atlas prints its numbers at roughly 0.78 radii; the arc and ticks
-            //  live outside 0.88. The cut is a SHARE of the radius, not a fixed inset:
-            //  a fixed 14 px looked clear on a 62 px dial and left the labels inside
-            //  the visible band on the 37 px dial at the minimum window, where they
-            //  printed a second time under the code type.
-            const auto inkBand = juce::jmax (4.0f, radius * 0.9f);
-            band.addEllipse (centreX - radius - 3.0f, centreY - radius - 3.0f,
-                             (radius + 3.0f) * 2.0f, (radius + 3.0f) * 2.0f);
-            band.addEllipse (centreX - inkBand, centreY - inkBand, inkBand * 2.0f, inkBand * 2.0f);
-
-            g.saveState();
-            g.reduceClipRegion (band);
-            g.drawImage(scaleImage,
-                        juce::Rectangle<float>(centreX - sourceCentreX * uniform,
-                                               centreY - sourceCentreY * uniform,
-                                               static_cast<float>(scaleImage.getWidth()) * uniform,
-                                               static_cast<float>(scaleImage.getHeight()) * uniform),
-                        juce::RectanglePlacement::stretchToFit, false);
-            g.restoreState();
-        } else {
-            drawVectorScale();
-        }
-    } else {
-        drawVectorScale();
-    }
-
-    //  The numbers are ALWAYS code. A raster number that has to survive a 0.3x
-    //  downscale is unreadable at every dial size this panel has, and the code
-    //  type follows the palette and the UI scale like the rest of the readouts.
-    //
-    //  They are placed at FIXED dB values rather than derived from the tick index.
-    //  Six ticks over a -20..+3 arc divide it into 4.6 dB steps, which printed the
-    //  scale as -20, -15, -11, -6, -2, +3: numbers no one reads a meter by. Four
-    //  dB steps land on -20, -16, -12, -8, -4, 0, and each is placed at its own
-    //  point on the arc, so the type sits on the instrument's true scale.
-    //  -20 is where the needle rests, so it is the one mark never labelled: the
-    //  pointer covers it at silence and printed over it reads as a smudge.
-    //
-    //  A small dial prints every other mark. Five labels in a 78 px wide arc ran
-    //  into each other ("-12 -8 -4" merged into one smudge at the minimum window);
-    //  -16, -8 and 0 name the same scale with room to read it.
-    constexpr int labelDbs[] = { -16, -12, -8, -4, 0 };
-    const auto labelStride = radius < 36.0f ? 2 : 1;
-    const auto labelBoxWidth = juce::jmax(14, juce::roundToInt(20.0f * textScale));
-
-    for (int i = 0; i < static_cast<int> (std::size(labelDbs)); i += labelStride)
-    {
-        const auto db = labelDbs[i];
-        const auto fraction = static_cast<float>(db + 20) / 23.0f;
-        const auto angle = juce::jmap(fraction, startAngle, endAngle);
-        //  0.70 of the radius keeps every label inside the arc and clear of the
-        //  needle; the old fixed 18 px inset pushed the end labels onto the sides.
-        const auto labelRadius = juce::jmax(10.0f, radius * 0.70f);
-        const auto labelPoint = juce::Point<float>(centreX + std::cos(angle) * labelRadius,
-                                                   centreY + std::sin(angle) * labelRadius);
-
-        g.setColour(palette.gaugeInk.withAlpha(0.85f));
-        g.setFont(j37panel::panelFont(8.0f * textScale));
-        g.drawText(juce::String(db > 0 ? "+" : "") + juce::String(db),
-                   juce::Rectangle<int>(juce::roundToInt(labelPoint.x
-                                                         - static_cast<float> (labelBoxWidth) * 0.5f),
-                                        juce::roundToInt(labelPoint.y - 5.0f),
-                                        labelBoxWidth, 11),
-                   juce::Justification::centred, false);
-    }
-
-    // (The old standalone "VU" caption was removed: it sat at centreY + 13, exactly
-    // where the readout rows begin, and printed over the PEAK and RMS rows. The scale
-    // is already named by the meter subtitle and by the VU row itself.)
-    // The needle rides the combined 25 %-each reading, so the dial shows one trustworthy
-    // number while the text block below shows exactly how that number was arrived at.
-    const auto needleDb = juce::jlimit (-20.0f, 3.0f, displayedCombined);
-    const auto needleFraction = (needleDb + 20.0f) / 23.0f;
-    const auto needleAngle = juce::jmap (needleFraction, startAngle, endAngle);
-    const auto needleLength = juce::jmax (4.0f, radius - 8.0f);
-    const auto &needleImage = j37panel::assets::cachedImage("vu_needle_profile_png");
-
-    //  The raster needle is an instrument PART: it carries its own hub as a wide
-    //  block of its source, and at the 45-60 px dial of the meter grid that block
-    //  scaled down into the big brown ball that sat on the scale. Like the printed
-    //  scale, it is used only where it is actually printed at size; below a 96 px
-    //  radius the needle is a tapered vector pointer with a small hub.
-    if (radius >= 96.0f && needleImage.isValid() && needleImage.getWidth() >= 256
-        && needleImage.getHeight() >= 64) {
-        constexpr float pivotX = 15.0f;
-        constexpr float pivotY = 32.0f;
-        constexpr float sourceLength = 235.0f;
-        const auto scale = needleLength / sourceLength;
-        const auto cosine = std::cos(needleAngle);
-        const auto sine = std::sin(needleAngle);
-        const juce::AffineTransform needleTransform(
-            scale * cosine, -scale * sine, centreX - scale * (cosine * pivotX - sine * pivotY),
-            scale * sine, scale * cosine, centreY - scale * (sine * pivotX + cosine * pivotY));
-        g.drawImageTransformed(needleImage, needleTransform, true);
-    } else {
-        const auto dirX = std::cos(needleAngle);
-        const auto dirY = std::sin(needleAngle);
-        const auto tip = juce::Point<float>(centreX + dirX * needleLength,
-                                            centreY + dirY * needleLength);
-
-        //  A needle, not a wedge: a hairline from a short counterweight behind the
-        //  pivot to the tip, tapering from 1.6 px to 0.5 px. A solid triangle from
-        //  the pivot reads as a spearhead at 45 px and as a blob at 140.
-        const auto tailLength = juce::jmax (2.0f, radius * 0.14f);
-        const auto tail = juce::Point<float>(centreX - dirX * tailLength,
-                                            centreY - dirY * tailLength);
-        constexpr float halfTail = 1.6f;
-        constexpr float halfTip = 0.5f;
-
-        juce::Path pointer;
-        pointer.startNewSubPath (tail.x - dirY * halfTail, tail.y + dirX * halfTail);
-        pointer.lineTo (tip.x - dirY * halfTip, tip.y + dirX * halfTip);
-        pointer.lineTo (tip.x + dirY * halfTip, tip.y - dirX * halfTip);
-        pointer.lineTo (tail.x + dirY * halfTail, tail.y - dirX * halfTail);
-        pointer.closeSubPath();
-        g.setColour (palette.needle);
-        g.fillPath (pointer);
-    }
-
-    //  The hub belongs to whichever needle was drawn; the raster one already has its
-    //  own, so only the vector pointer gets one painted under it.
-    if (radius < 96.0f)
-    {
-        g.setColour (palette.needle);
-        g.fillEllipse (centreX - 3.2f, centreY - 3.2f, 6.4f, 6.4f);
-    }
-    g.restoreState();   // end of the dial clip - the readout rows below draw unclipped
-
-    // -------------------------------------------------------------------
-    //  Four-way readout.
-    //
-    //  Each scale gets its own row because they answer different questions and their
-    //  spread is meaningful: PEAK against LUFS shows how dynamic the material is, and
-    //  the gap between VU and RMS shows how much transient content is present.
-    //  The combined row is the equal-weighted average of the four, which is what the
-    //  needle and the dial are driven from.
-    // -------------------------------------------------------------------
-    // The readout rows are inset from the meter's rounded border by a share of the
-    // cell's own width instead of a hardcoded 2 px. At the minimum panel size the
-    // left-aligned label started and the right-aligned value ended two pixels from the
-    // border, which is what made the numbers look pasted onto the panel edge and the
-    // column read as crooked.
-    const auto rowInset = juce::jmax (5, juce::roundToInt (static_cast<float> (getWidth()) * 0.055f));
-    // One label column, measured from the widest label ("PEAK dB"), and one value column
-    // measured from the widest reading: together they form one block that is CENTRED in
-    // the meter, so every name and its number sit evenly inside the frame instead of
-    // hugging the left edge.
-    const auto labelFont = j37panel::panelFont (9.0f * textScale);
-    const auto valueFont = juce::Font (juce::FontOptions (
-        juce::Font::getDefaultMonospacedFontName(), 8.5f * textScale, juce::Font::bold));
-    const auto labelColumnWidth = juce::roundToInt (
-        juce::GlyphArrangement::getStringWidth (labelFont, "PEAK dB"))
-        + juce::roundToInt (5.0f * textScale);
-    const auto valueColumnWidth = juce::jmax (1, juce::roundToInt (
-        juce::GlyphArrangement::getStringWidth (valueFont, "-70.0 dB")));
-    const auto readoutBlockWidth = labelColumnWidth + valueColumnWidth;
-    const auto readoutLeft = juce::jmax (rowInset, (getWidth() - readoutBlockWidth) / 2);
-
-    const auto drawReadoutRow = [&] (const juce::String& label, float value,
-                                     juce::Colour valueColour, int row,
-                                     juce::Colour labelColour)
-    {
-        const auto rowTop = juce::roundToInt (readoutTop) + row * rowHeight;
-
-        // The name and the number are two fixed columns of one centred block, so the
-        // pair reads as a unit inside the frame and every value lines up at the same x.
-        auto nameArea = juce::Rectangle<int> (readoutLeft, rowTop,
-                                              labelColumnWidth, rowHeight);
-        auto valueArea = juce::Rectangle<int> (readoutLeft + labelColumnWidth, rowTop,
-                                               valueColumnWidth, rowHeight);
-
-        g.setColour (labelColour);
-        g.setFont (labelFont);
-        g.drawFittedText (label, nameArea, juce::Justification::centredLeft, 1);
-
-        // The value column uses a monospaced face so digits are all the same width: with
-        // a proportional font the numbers kept shifting sideways frame to frame ("1" is
-        // narrower than "8"), which read as the meter being crooked.
-        g.setColour (valueColour);
-        g.setFont (valueFont);
-        g.drawFittedText (formatDb (value), valueArea, juce::Justification::centredLeft, 1);
-    };
-
-    //  PEAK is the reading the dial, the clip lamp and every gain decision on the
-    //  panel are made from; its value is drawn in the accent ink so it reads as
-    //  the meter's headline, matching the LUFS and AVG rows. When the signal
-    //  actually clips, the value turns red so the overload is visible on the
-    //  number as well as on the clip lamp.
-    drawReadoutRow ("PEAK dB", peakHoldDb, clipping ? juce::Colour::fromRGB (208, 82, 58) : palette.accent, 0, palette.secondary);
-    drawReadoutRow ("RMS", displayedRms, palette.text, 1, palette.secondary);
-    drawReadoutRow ("LUFS", displayedLufs, palette.accent, 2, palette.secondary);
-    drawReadoutRow ("VU", displayedVu, palette.text, 3, palette.secondary);
-
-    // Hairline on the exact boundary between the four measurement rows and the
-    // summary row (neither row's centred text reaches its own edge), so the average
-    // reads as a summary.
-    g.setColour (palette.border.withAlpha (0.45f));
-    g.drawHorizontalLine (juce::roundToInt (readoutTop) + 4 * rowHeight,
-                          static_cast<float> (rowInset),
-                          static_cast<float> (getWidth() - rowInset));
-
-    // The summary row drives the needle: it is the equal-weighted average of the four
-    // views above (the old "MIX 25%" caption wrongly suggested it had something to do
-    // with the MIX control).
-    drawReadoutRow ("AVG", displayedCombined, palette.accent, 4, palette.secondary);
+    drawRow (0, "PEAK", peakHoldDb, clipping ? juce::Colour (0xffef4444) : palette.accent);
+    drawRow (1, "RMS",  displayedRms, palette.text);
+    drawRow (2, "LUFS", displayedLufs, palette.accent);
 }
 //==============================================================================
 FirstAudioProcessorEditor::CompressorMeter::CompressorMeter (juce::String meterTitle,

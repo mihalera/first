@@ -22,7 +22,6 @@
 // it - the paint kit, the page table and the knob table.
 #include "GUI/PanelContainers.h"
 #include "GUI/PanelPaint.h"
-#include "GUI/PanelTabs.h"
 #include "GUI/PanelText.h"
 #include "GUI/PanelTranslations.h"
 #include "GUI/AnimationTiming.h"
@@ -45,7 +44,6 @@ using j37panel::minStageDb;
 using j37panel::paletteFor;
 using j37panel::parameterTooltipText;
 using j37panel::principleOf;
-using j37panel::tabSpecs;
 
 namespace
 {
@@ -553,45 +551,25 @@ void FirstAudioProcessorEditor::setUpLanguageAndTuning() {
                           "Default Chromatic.");
 }
 
-void FirstAudioProcessorEditor::setUpTooltipsAndPhysics() {
+void FirstAudioProcessorEditor::setUpTooltips() {
     // Tooltips use DwellTooltipWindow's single 350 ms dwell on every control change;
     // the base class delay is zero to avoid stacking a second timeout.
     tooltipWindow->setMillisecondsBeforeTipAppears(0);
-    createDecorativePhysics();
 }
 
 void FirstAudioProcessorEditor::stylePanelLabels() {
-    styleLabel(brandLabel, "MASTER MACHINE", 9.0f, paletteFor(false).accent, true,
-               juce::Justification::left);
     titleLabel.setText("MiBoX", juce::dontSendNotification);
-
-    // Serif display face with a cross-platform fallback chain. "Georgia" only exists on
-    // Windows, so naming it alone made the title fall back to an arbitrary face (and an
-    // unpredictable width) on macOS and Linux. FontOptions accepts a comma-separated
-    // list and uses the first family that resolves, ending in a generic fallback.
     titleLabel.setFont(juce::Font(
         juce::FontOptions("Georgia, Times New Roman, Times, serif", 30.0f * uiScale(),
                           juce::Font::bold)));
     titleLabel.setJustificationType(juce::Justification::left);
     titleLabel.setInterceptsMouseClicks(false, false);
-    // Which renderer the panel is drawn with, beside the brand strip. It is one
-    // compile-time fact from RenderBackend.h and it is worth a line on the panel:
-    // "the transport is on the GPU" and "the panel is software-painted" behave
-    // differently under a host's resize, and the header is where a user looks
-    // first. When the build asks for an adapter that is still staged, the caption
-    // names it too, so the panel never claims a renderer it is not running.
+
     styleLabel(rendererLabel, j37::render::backendCaption(), 9.5f, paletteFor(false).secondary,
                true, juce::Justification::centredRight);
     styleLabel(statusLabel, "STEREO / REAL TIME", 9.0f, paletteFor(false).status, true,
                juce::Justification::centred);
-    styleLabel(deckHeadingLabel, "DECK", 10.0f, paletteFor(false).accent, true,
-               juce::Justification::left);
 
-    // Build identity, printed on the deck's heading strip. CMake resolves
-    // J37_BUILD_COMMIT from `git rev-parse --short=8 HEAD` at configure time and marks
-    // a dirty tree with a trailing "+"; when the sources are built outside a git
-    // checkout the definition still exists and reads "unknown", so this line can never
-    // be empty and the two cases are always distinguishable at a glance.
 #ifdef J37_BUILD_COMMIT
     const juce::String buildId(J37_BUILD_COMMIT);
 #else
@@ -615,47 +593,13 @@ void FirstAudioProcessorEditor::stylePanelLabels() {
                juce::Justification::left);
     styleLabel(vinylTypeLabel, "VINYL", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
-    // The second selector of the six-type row is the turntable's motor speed; it
-    // had a layout slot and a combo but was never given a caption, so "33 RPM"
-    // sat under an empty label. RPM is what the box itself shows (33 / 45 / 78).
     styleLabel(vinylSpeedLabel, "RPM", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
     styleLabel(speedLabel, "SPEED", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
-    styleLabel(deckHintLabel, xlat("PLAY / AT SPEED"), 9.0f, paletteFor(false).secondary, false,
-               juce::Justification::centredLeft);
-    styleLabel(controlsHeadingLabel, "TABS", 10.0f, paletteFor(false).accent, true,
-               juce::Justification::left);
-    // The section caption. Its text is not set here: setCurrentTab writes the
-    // active page's own subject into it on every page change, and the constructor
-    // calls setCurrentTab before the first paint, so anything set now would be
-    // overwritten a few lines later. It is styled here only.
-    styleLabel(sectionCaptionLabel, "-", 9.0f, paletteFor(false).secondary, false,
-               juce::Justification::left);
-    styleLabel(controlsHintLabel, xlat("Shift = fine tune"), 9.0f, paletteFor(false).secondary, false,
-               juce::Justification::right);
-    // BPM belongs to the deck's readouts row now (see placeDeck), so it is inked
-    // and aligned like the three beside it: an accent caption over a centred
-    // value. In the grey they did not share it read as the label of a control
-    // whose box had gone missing.
-    styleLabel(bpmLabel, "BPM", 9.0f, paletteFor(false).accent, true,
-               juce::Justification::centredLeft);
     styleLabel(bpmReadout, xlat("-"), 8.0f, paletteFor(false).secondary, false,
                juce::Justification::centredLeft);
-    styleLabel(metersHeadingLabel, "LEVELS", 10.0f, paletteFor(false).accent, true,
-               juce::Justification::left);
-    styleLabel(metersHintLabel, "dBFS / PEAK + RMS", 8.0f, paletteFor(false).secondary, true,
-               juce::Justification::left);
-    styleLabel(compressorLabel, "GLUE x2", 10.0f, paletteFor(false).accent, true,
-               juce::Justification::right);
-    styleLabel(compressorReadout, "one meter per stage", 8.0f, paletteFor(false).secondary, false,
-               juce::Justification::right);
     levelsButton.setColour (juce::ToggleButton::textColourId, paletteFor (false).text);
-    // The four readout pairs share one alignment discipline: the caption is
-    // centred over its value, and every pair uses the SAME scheme - BPM included,
-    // which used to read left while these three read from the centre.
-    styleLabel(harmonicsLabel, "HARMONICS", 9.0f, paletteFor(false).accent, true,
-               juce::Justification::centredLeft);
     styleLabel(harmonicsReadout, xlat("even / odd"), 8.0f, paletteFor(false).secondary, false,
                juce::Justification::centredLeft);
     styleLabel(subfundLabel, "SUBFUND TRACK", 9.0f, paletteFor(false).accent, true,
@@ -666,14 +610,12 @@ void FirstAudioProcessorEditor::stylePanelLabels() {
                juce::Justification::centredLeft);
     styleLabel(antiPhaseReadout, xlat("clean"), 8.0f, paletteFor(false).secondary, false,
                juce::Justification::centredLeft);
+
     addAndMakeVisible(antiPhaseLabel);
     addAndMakeVisible(antiPhaseReadout);
-
-    addAndMakeVisible(brandLabel);
     addAndMakeVisible(rendererLabel);
     addAndMakeVisible(titleLabel);
     addAndMakeVisible(statusLabel);
-    addAndMakeVisible(deckHeadingLabel);
     addAndMakeVisible(buildLabel);
     addAndMakeVisible(tapeTypeLabel);
     addAndMakeVisible(valveTypeLabel);
@@ -685,20 +627,8 @@ void FirstAudioProcessorEditor::stylePanelLabels() {
     addAndMakeVisible(vinylTypeLabel);
     addAndMakeVisible(vinylSpeedLabel);
     addAndMakeVisible(speedLabel);
-    addAndMakeVisible(deckHintLabel);
-    addAndMakeVisible(controlsHeadingLabel);
-    addAndMakeVisible(sectionCaptionLabel);
-    addAndMakeVisible(controlsHintLabel);
-    // The MIX page's bar rides the member band, which resized() sizes and
-    // positions; adding it visible here is what lets the first paint see it.
     addAndMakeVisible(mixBar);
-    addAndMakeVisible(metersHeadingLabel);
-    addAndMakeVisible(metersHintLabel);
-    addAndMakeVisible(compressorLabel);
-    addAndMakeVisible(compressorReadout);
-    addAndMakeVisible(harmonicsLabel);
     addAndMakeVisible(harmonicsReadout);
-    addAndMakeVisible(bpmLabel);
     addAndMakeVisible(bpmReadout);
     addAndMakeVisible(subfundLabel);
     addAndMakeVisible(subfundReadout);
@@ -785,77 +715,6 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, controlIds[static_cast<int>(i)], slider);
     }
-}
-
-void FirstAudioProcessorEditor::setUpTabButtons() {
-    // The three tabs the knob grid is split across. Only the active tab's knobs are on
-    // screen: the other thirteen used to be laid out underneath it, invisible but still
-    // sitting in the panel, and crowding the grid is what the captions were there to
-    // hide. setCurrentTab() also does the first layout, now with the tab bar and a
-    // single tab's grid. (resized() has already run once by now - setSize() above
-    // triggers it - so this is an ordinary relayout, not a layout over unset members.)
-    for (int tab = 0; tab < numTabs; ++tab) {
-        const auto &spec = tabSpecs[static_cast<std::size_t>(tab)];
-        auto &button = tabButtons[static_cast<std::size_t>(tab)];
-
-        button.setButtonText(spec.name);
-        setTip(button, spec.hint);
-        button.setLookAndFeel(&customLookAndFeel);
-        // handleTabPress(), not setCurrentTab(): a second press on the page that is
-        // already showing freezes it instead of doing nothing.
-        button.onClick = [this, tab] { handleTabPress(tab); };
-        addAndMakeVisible(button);
-    }
-
-    phonePageBox.setLookAndFeel (&customLookAndFeel);
-
-    // The phone's page list is the table ORDERED BY FAMILY, which the bar does by
-    // filtering and the table cannot do without moving its rows: the ui_icons
-    // atlas pairs a glyph with each page by position. So the list is built here,
-    // family by family - TAPE, FX, RACK, SETUP - and SETUP is its last section
-    // because SETUP is the last family, which is the rule the bar follows too.
-    // The ID stays the page's own index + 1, so the selection and setCurrentTab
-    // keep addressing pages by where they are in the table.
-    for (int family = 0; family < tabFamilyCount; ++family)
-        for (int tab = 0; tab < numTabs; ++tab)
-            if (tabSpecs[static_cast<std::size_t> (tab)].family == family)
-                phonePageBox.addItem (tabSpecs[static_cast<std::size_t> (tab)].name, tab + 1);
-
-    phonePageBox.onChange = [this]
-    {
-        const auto selectedTab = phonePageBox.getSelectedId() - 1;
-        if (juce::isPositiveAndBelow (selectedTab, numTabs))
-            setCurrentTab (selectedTab);
-    };
-    addAndMakeVisible (phonePageBox);
-    phonePageBox.setVisible (false);
-
-    // The four tab families share one row above the page buttons. The grid
-    // below reflows to accommodate them.
-    const std::array<juce::TextButton *, tabFamilyCount> familyButtons{
-        &tabFamilyTapeButton, &tabFamilyFxButton, &tabFamilyRackButton,
-        &tabFamilySetupButton};
-    for (std::size_t f = 0; f < familyButtons.size(); ++f) {
-        auto &button = *familyButtons[f];
-        button.setComponentID ("mibox.family." + juce::String (static_cast<int> (f)));
-        button.setLookAndFeel(&customLookAndFeel);
-        // A family press OPENS the family (see setTabFamily's second argument):
-        // the range rule it used to rely on could leave the old page selected.
-        button.onClick = [this, f] { setTabFamily(static_cast<int>(f), true); };
-        addAndMakeVisible(button);
-    }
-
-    // Every other path - applyLanguage's applyTheme, a knob drag, a preset load -
-    // only ever touches styling; the single setTabFamily here is what initially
-    // filters the bar and resolves the restored currentTab's family.
-    //
-    // The FAMILY comes out of the spec table rather than out of currentTab
-    // itself: this used to pass the PAGE number straight through, and
-    // setTabFamily's jlimit(0, 2) read page 1 (FRONT END, a TAPE page) as family
-    // 1 (FX) and page 2 (SATURATION) as family 2 - so a session that opened on
-    // any page but the first landed in the wrong family's bar.
-    const auto initialTab = juce::jlimit(0, numTabs - 1, currentTab);
-    setTabFamily(tabSpecs[static_cast<std::size_t>(initialTab)].family);
 }
 
 void FirstAudioProcessorEditor::setUpDeckSelectors() {
@@ -996,15 +855,6 @@ void FirstAudioProcessorEditor::setUpDeckSelectors() {
                               "gritty, the silicon 2N3906 crosses it cleanly. "
                               "OFF removes the principle.");
 
-    // The deck's readout pairs: the numbers change at 60 Hz, so a tooltip on
-    // the VALUE would sit under a moving mouse on every frame. The caption
-    // carries the explanation instead - it is static, and it is what a user
-    // actually points at when reading a column.
-    setTip(harmonicsLabel, "HARMONICS - the ratio the harmonic engine settled on: "
-                           "E is the even-order share (tape and valve warmth), "
-                           "O the odd-order share (transistor edge). The mix "
-                           "follows the BLEND knob; this readout shows what the "
-                           "blend actually produced.");
     setTip(subfundLabel, "SUBFUND TRACK - the pitch the subharmonic generator is "
                          "currently locked to. It only tracks while the machine "
                          "is fed a clean enough fundamental; 'idle - no note "
@@ -1014,9 +864,6 @@ void FirstAudioProcessorEditor::setUpDeckSelectors() {
                            "percentage warns that a mono fold-down will lose "
                            "bass or body. It watches the OUTPUT side, so output "
                            "stage switches move it too.");
-    setTip(bpmLabel, "BPM - the host tempo the delay and modulation sections sync "
-                     "to. It follows your DAW's transport; it is a readout here, "
-                     "not a setting.");
     setTip(tapeTypeLabel, "TAPE - the formula the machine's saturation is built "
                           "from. Each stock bends harmonics, compression and "
                           "noise differently. The selector below is where it is "
@@ -1362,9 +1209,6 @@ void FirstAudioProcessorEditor::setUpTransportRow() {
     //  engage, so the state settles on PLAY. It never brakes first - a key that
     //  stopped the machine before starting it would be a re-cue, not a start.
     // ---------------------------------------------------------------
-    styleLabel(transportLabel, "TRANSPORT", 9.0f, paletteFor(false).secondary, true,
-               juce::Justification::centredLeft);
-    addAndMakeVisible(transportLabel);
     setTip(transportStopButton, "STOP - brakes the capstan to rest and leaves it "
                                 "there. A machine that is not moving passes nothing, so "
                                 "the output goes silent: no tape, no dry input, no hiss, "
@@ -1410,9 +1254,6 @@ void FirstAudioProcessorEditor::setUpTransportRow() {
     // mouseDown/mouseUp rather than onClick. setSpindownHeld() writes both the
     // engine atomic and the host-visible parameter, so an automation lane and a
     // finger on this button are the same event.
-    styleLabel(spindownLabel, "SPINDOWN", 9.0f, paletteFor(false).secondary, true,
-               juce::Justification::centredLeft);
-    addAndMakeVisible(spindownLabel);
     spindownButton.setLookAndFeel(&customLookAndFeel);
     setTip(spindownButton, "Hold to cut the platter's power: the machine winds down "
                            "over about a second and a half, and comes back up when you "
@@ -1680,6 +1521,20 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
     guideButton.onClick = [this] { toggleHelpSheet(); };
     addAndMakeVisible(guideButton);
 
+    styleLabel(reducedMotionLabel, xlat("REDUCED MOTION"), 9.0f, paletteFor(false).secondary, true,
+               juce::Justification::left);
+    addAndMakeVisible(reducedMotionLabel);
+    reducedMotionButton.setLookAndFeel(&inlineLookAndFeel);
+    reducedMotionButton.setToggleState(j37panel::activeReducedMotion, juce::dontSendNotification);
+    setTip(reducedMotionButton, "REDUCED MOTION - freezes decorative UI animation while "
+                                "keeping audio meters and transport status live.");
+    reducedMotionButton.onClick = [this] {
+        j37panel::activeReducedMotion = reducedMotionButton.getToggleState();
+        j37panel::rememberReducedMotion(j37panel::activeReducedMotion);
+        repaint();
+    };
+    addAndMakeVisible(reducedMotionButton);
+
     // ---------------------------------------------------------------
     //  UI SCALE - the panel's working size, in SETTINGS's second band.
     //
@@ -1822,25 +1677,58 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
         mibox::ui::PresetBrowserOverlay::Callbacks cb;
         cb.onPickFactory = [this](int index) {
             audioProcessor.applyFactoryPreset(index);
-            presetBox.setSelectedId(index + 1, juce::dontSendNotification);
-            userPresetBox.setSelectedId(0, juce::dontSendNotification);
             lastShownUserPreset.clear();
             updateWorkflowButtons();
+            refreshV4PresetPillCaption();
             if (presetBrowserOverlay != nullptr)
                 presetBrowserOverlay->setVisible(false);
         };
         cb.onPickUser = [this](const juce::String &name) {
             if (audioProcessor.applyUserPreset(name)) {
                 lastShownUserPreset = name;
-                presetBox.setSelectedId(audioProcessor.getLastPresetIndex() + 1,
-                                        juce::dontSendNotification);
                 updateWorkflowButtons();
+                refreshV4PresetPillCaption();
                 if (presetBrowserOverlay != nullptr)
                     presetBrowserOverlay->setVisible(false);
             }
         };
-        cb.onSaveUser = [this] { savePresetButton.triggerClick(); };
-        cb.onDeleteUser = [this] { deletePresetButton.triggerClick(); };
+        cb.onSaveUser = [this] {
+            if (savePresetWindow != nullptr) {
+                savePresetWindow->exitModalState(0);
+                savePresetWindow.reset();
+            }
+            auto *window = new juce::AlertWindow(
+                xlat("Save user preset"), xlat("Name this machine state:"),
+                juce::MessageBoxIconType::NoIcon);
+            window->addTextEditor("preset_name", audioProcessor.getCurrentPresetName(), xlat("Name:"));
+            window->addButton(xlat("Save"), 1, juce::KeyPress(juce::KeyPress::returnKey));
+            window->addButton(xlat("Cancel"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
+            savePresetWindow.reset(window);
+
+            window->enterModalState(
+                true, juce::ModalCallbackFunction::create([this, window](int result) {
+                    if (savePresetWindow.get() != window)
+                        return;
+                    const auto chosen = window->getTextEditorContents("preset_name");
+                    savePresetWindow.reset();
+                    if (result == 1 && chosen.trim().isNotEmpty()) {
+                        if (audioProcessor.saveUserPreset(chosen)) {
+                            refreshV4PresetPillCaption();
+                            if (presetBrowserOverlay != nullptr)
+                                presetBrowserOverlay->refresh();
+                        }
+                    }
+                }),
+                false);
+        };
+        cb.onDeleteUser = [this] {
+            const auto name = audioProcessor.getCurrentPresetName();
+            if (name.isNotEmpty() && audioProcessor.deleteUserPreset(name)) {
+                refreshV4PresetPillCaption();
+                if (presetBrowserOverlay != nullptr)
+                    presetBrowserOverlay->refresh();
+            }
+        };
         cb.onRandomise = [this] { randomiseAllParameters(); };
         cb.onClose = [this] {
             if (presetBrowserOverlay != nullptr)
@@ -1856,43 +1744,11 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
         return;
     }
 
+    presetBrowserOverlay->setDarkTheme(darkTheme);
     presetBrowserOverlay->refresh();
     presetBrowserOverlay->setBounds(getLocalBounds());
     presetBrowserOverlay->setVisible(true);
     presetBrowserOverlay->toFront(true);
-}
-
-void FirstAudioProcessorEditor::toggleMixBoxRack() {
-    if (mixBoxRackOverlay == nullptr) {
-        mibox::ui::MixBoxRackOverlay::Callbacks cb;
-        cb.onClose = [this] {
-            if (mixBoxRackOverlay != nullptr)
-                mixBoxRackOverlay->setVisible(false);
-        };
-        cb.onOpenCoreContainer = [this](int coreIndex) {
-            constexpr std::array<int, 10> containerToTab {
-                0, 1, 3, 12, 13, 7, 11, 14, 10, 10
-            };
-            const int safe = juce::jlimit (0, 9, coreIndex);
-            setCurrentTab (containerToTab[static_cast<std::size_t> (safe)]);
-            if (mixBoxRackOverlay != nullptr)
-                mixBoxRackOverlay->setVisible(false);
-        };
-        mixBoxRackOverlay =
-            std::make_unique<mibox::ui::MixBoxRackOverlay>(audioProcessor, std::move(cb));
-        addChildComponent(*mixBoxRackOverlay);
-    }
-
-    if (mixBoxRackOverlay->isVisible()) {
-        mixBoxRackOverlay->setVisible(false);
-        return;
-    }
-
-    mixBoxRackOverlay->setDarkTheme(darkTheme);
-    mixBoxRackOverlay->syncFromProcessor();
-    mixBoxRackOverlay->setBounds(getLocalBounds());
-    mixBoxRackOverlay->setVisible(true);
-    mixBoxRackOverlay->toFront(true);
 }
 
 void FirstAudioProcessorEditor::setUpModelButtons() {
@@ -2239,149 +2095,23 @@ void FirstAudioProcessorEditor::setUpEqCornerSwitches() {
         audioProcessor.parameters, "out_lp_on", outputEqLpButton);
 }
 
-void FirstAudioProcessorEditor::setUpPresetBar() {
-    // ---------------------------------------------------------------
-    //  Premium workflow bar.
-    // ---------------------------------------------------------------
-    styleLabel(presetHeadingLabel, "PRESET", 9.0f, paletteFor(false).secondary, true,
-               juce::Justification::centredLeft);
-    addAndMakeVisible(presetHeadingLabel);
-
-    refreshPresetList();
-    // The box now starts with nothing selected on a fresh instance (honest display:
-    // no factory preset has been applied yet), so it needs a placeholder for the
-    // empty row rather than the base Look and Feel's blank field.
-    presetBox.setTextWhenNothingSelected("FACTORY...");
-    setTip(presetBox, "Factory presets. Loading one replaces the whole machine state "
-                      "in a single undoable step.");
-    presetBox.setLookAndFeel(&customLookAndFeel);
-    //  THE LIST REPORTS EVERY PICK, not only a changed one - see PresetComboBox in
-    //  PluginEditor.h for why a stock ComboBox cannot. That is what makes a click
-    //  on an already-loaded preset meaningful: the panel shows the EDITED badge
-    //  when the machine has drifted from it, and picking it again is the one-click
-    //  way back. Applying a clean preset again is skipped so the undo history does
-    //  not collect an entry for a click that changed nothing.
-    presetBox.onItemPicked = [this](int itemId) {
-        if (itemId <= 0)
-            return;
-
-        const auto presetIndex = itemId - 1;
-
-        // The box sends no change notification on this path, so the click the
-        // attachInterfaceSounds() chain would have played is fired here instead.
-        uiSounds.trigger(UiSoundEngine::Voice::click);
-
-        if (presetIndex == audioProcessor.getLastPresetIndex() && !audioProcessor.isPresetDirty())
-            return;
-
-        // The tick notices the new index on its own - the same path a session load
-        // and an undo take - so the box's entry, the artwork badge and the user-preset
-        // list all land without a second, slightly different update written here.
-        audioProcessor.applyFactoryPreset(presetIndex);
-    };
-    addAndMakeVisible(presetBox);
-
+void FirstAudioProcessorEditor::setUpWorkflowButtons() {
     const auto workflowButtonSetup = [&](juce::TextButton &button, const juce::String &tip) {
         setTip(button, tip);
         button.setLookAndFeel(&customLookAndFeel);
         addAndMakeVisible(button);
     };
 
-    // ---------------------------------------------------------------
-    //  User presets: the combo lists what is on disk, SAVE opens a name
-    //  dialog and DEL removes the selected file. Every action refreshes
-    //  the list so two instances of the plugin stay honest with each
-    //  other about what exists.
-    // ---------------------------------------------------------------
-    refreshUserPresetList();
-    setTip(userPresetBox, "User presets - your own saved machine states. "
-                          "Selecting one recalls it as a single undoable step.");
-    userPresetBox.setLookAndFeel(&customLookAndFeel);
-    userPresetBox.setTextWhenNothingSelected("USER...");
-    userPresetBox.onChange = [this] {
-        const auto selectedId = userPresetBox.getSelectedId();
-        if (selectedId <= 0)
-            return;
-        const auto name = userPresetBox.getItemText(selectedId - 1);
-        if (name.isEmpty() || name == audioProcessor.getCurrentPresetName())
-            return;
-        if (audioProcessor.applyUserPreset(name)) {
-            lastShownUserPreset = name;
-            lastShownPreset = -1;
-            // A user preset clears the factory selection: ID 0 is "no selection".
-            presetBox.setSelectedId(audioProcessor.getLastPresetIndex() + 1,
-                                    juce::dontSendNotification);
-            updateWorkflowButtons();
-        } else {
-            refreshUserPresetList(); // the file vanished; rebuild the list
-        }
-    };
-    addAndMakeVisible(userPresetBox);
-
-    workflowButtonSetup(savePresetButton, "Store the whole machine state as a user "
-                                          "preset you can recall in any session.");
-    workflowButtonSetup(deletePresetButton, "Delete the selected user preset file.");
-    workflowButtonSetup(rackStudioButton, "Open the Mix Box modular rack (PRE / MID / POST inserts, "
-                                          "Parametric EQ, Core MIX and free-chain order).");
-    rackStudioButton.onClick = [this] { toggleMixBoxRack(); };
     workflowButtonSetup(presetBrowserButton, "Open the unified preset browser with categories, "
                                              "tags and instant search.");
     presetBrowserButton.onClick = [this] { togglePresetBrowser(); };
-    savePresetButton.onClick = [this] {
-        if (savePresetWindow != nullptr) {
-            savePresetWindow->exitModalState(0);
-            savePresetWindow.reset();
-        }
 
-        auto *window = new juce::AlertWindow(
-            xlat("Save user preset"), xlat("Name this machine state:"),
-            juce::MessageBoxIconType::NoIcon);
-        window->addTextEditor("preset_name", audioProcessor.getCurrentPresetName(), xlat("Name:"));
-        window->addButton(xlat("Save"), 1, juce::KeyPress(juce::KeyPress::returnKey));
-        window->addButton(xlat("Cancel"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
-        savePresetWindow.reset(window);
-
-        window->enterModalState(
-            true, juce::ModalCallbackFunction::create([this, window](int result) {
-                // Guard on the pointer: an older dialog's asynchronous callback must
-                // never dismiss a newer one.
-                if (savePresetWindow.get() != window)
-                    return;
-                const auto chosen = window->getTextEditorContents("preset_name");
-                savePresetWindow.reset();
-                if (result == 1 && chosen.trim().isNotEmpty()) {
-                    if (audioProcessor.saveUserPreset(chosen))
-                        refreshUserPresetList();
-                }
-            }),
-            false);
-    };
-    deletePresetButton.onClick = [this] {
-        const auto selectedId = userPresetBox.getSelectedId();
-        if (selectedId <= 0)
-            return;
-        const auto name = userPresetBox.getItemText(selectedId - 1);
-        if (name.isNotEmpty() && audioProcessor.deleteUserPreset(name))
-            refreshUserPresetList();
-    };
-
-    styleLabel(presetBadgeLabel, "", 9.0f, paletteFor(false).secondary, false,
-               juce::Justification::centredLeft);
-    addAndMakeVisible(presetBadgeLabel);
-    addAndMakeVisible(presetArtworkBadge);
-
-    workflowButtonSetup(copyAButton, "Store the current settings in slot A. "
-                                     "A is the side the plugin starts on.");
     workflowButtonSetup(copyBButton, "Store the current settings in slot B.");
     workflowButtonSetup(compareButton, "Toggle between slots A and B to compare settings "
                                        "with identical level, bypass state and oversampling.");
     workflowButtonSetup(undoButton, "Undo the last preset or A/B change (Ctrl+Z).");
     workflowButtonSetup(redoButton, "Redo an undone preset or A/B change (Ctrl+Y).");
 
-    copyAButton.onClick = [this] {
-        audioProcessor.copyToCompareSlot(0);
-        updateWorkflowButtons();
-    };
     copyBButton.onClick = [this] {
         audioProcessor.copyToCompareSlot(1);
         updateWorkflowButtons();
@@ -2399,58 +2129,6 @@ void FirstAudioProcessorEditor::setUpPresetBar() {
         updateWorkflowButtons();
     };
 
-    phoneActionsButton.setLookAndFeel (&customLookAndFeel);
-    setTip (phoneActionsButton, "TOOLS - save or delete presets, manage A/B comparisons, "
-                               "undo or redo, and change the machine mode.");
-    phoneActionsButton.onClick = [this]
-    {
-        juce::PopupMenu menu;
-        menu.addItem (1, xlat("MACHINE MODE"), modeCycleButton.isEnabled());
-        menu.addSeparator();
-        menu.addItem (2, xlat("SAVE USER PRESET"), savePresetButton.isEnabled());
-        menu.addItem (3, xlat("DELETE USER PRESET"), deletePresetButton.isEnabled());
-        menu.addSeparator();
-        menu.addItem (4, xlat("COPY TO A"), copyAButton.isEnabled());
-        menu.addItem (5, xlat("COPY TO B"), copyBButton.isEnabled());
-        menu.addItem (6, xlat("COMPARE A / B"), compareButton.isEnabled());
-        menu.addSeparator();
-        menu.addItem (7, xlat("UNDO"), undoButton.isEnabled());
-        menu.addItem (8, xlat("REDO"), redoButton.isEnabled());
-        menu.addSeparator();
-        menu.addItem (9, xlat("MIX BOX RACK"), true);
-        menu.addItem (10, xlat("PRESET BROWSER"), true);
-
-        juce::Component::SafePointer<FirstAudioProcessorEditor> safeThis (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&phoneActionsButton),
-                            [safeThis] (int selection)
-        {
-            if (safeThis == nullptr)
-                return;
-
-            switch (selection)
-            {
-                case 1: safeThis->modeCycleButton.triggerClick(); break;
-                case 2: safeThis->savePresetButton.triggerClick(); break;
-                case 3: safeThis->deletePresetButton.triggerClick(); break;
-                case 4: safeThis->copyAButton.triggerClick(); break;
-                case 5: safeThis->copyBButton.triggerClick(); break;
-                case 6: safeThis->compareButton.triggerClick(); break;
-                case 7: safeThis->undoButton.triggerClick(); break;
-                case 8: safeThis->redoButton.triggerClick(); break;
-                case 9: safeThis->toggleMixBoxRack(); break;
-                case 10: safeThis->togglePresetBrowser(); break;
-                default: break;
-            }
-        });
-    };
-    addAndMakeVisible (phoneActionsButton);
-
-    styleLabel(compareBadgeLabel, "", 9.0f, paletteFor(false).accent, true,
-               juce::Justification::centred);
-    addAndMakeVisible(compareBadgeLabel);
-}
-
-void FirstAudioProcessorEditor::addDeckControlsToPanel() {
     addAndMakeVisible(tapeTypeBox);
     addAndMakeVisible(valveTypeBox);
     addAndMakeVisible(pentodeTypeBox);
@@ -2565,12 +2243,8 @@ void FirstAudioProcessorEditor::applyRenderBackend(j37::render::Backend backend)
             nativeSceneAttachAttemptsLeft = 90;
     }
 
-    // Both paths need the scene redrawn. The software reel and the independent
-    // particle strip are repainted only when the CPU path is visible.
     tapeScene.repaint();
-    if (!tapeScene.isSceneLive())
-        repaint(deckAnimationBounds());
-    repaint(deckParticleBounds());
+    repaint();
 }
 
 void FirstAudioProcessorEditor::setUpOpenGlRendering() {
@@ -3015,7 +2689,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     }
 
     // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
-    constexpr const char* masterIds[4] { "input", "mix", "output", "width" };
+    constexpr const char* masterIds[4] { "input", "mix", "output", "stereo_width" };
     constexpr const char* masterNames[4] { "INPUT", "MIX", "OUTPUT", "WIDTH" };
     for (std::size_t i = 0; i < 4; ++i)
     {
@@ -3054,24 +2728,4 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     syncV4RackFromProcessor();
     refreshV4PresetPillCaption();
-}
-
-void FirstAudioProcessorEditor::createDecorativePhysics() {
-    //  The dust's world, its walls and its step live in GUI/DeckDust.h. They were
-    //  Box2D bodies here, and JUCE's Box2D allocates through juce_core - which put
-    //  the only animated thing on the panel out of reach of a harness that has no
-    //  JUCE, so "the motes cross the deck" was a claim nobody could measure. The
-    //  six bodies are a page of arithmetic in that header now, and
-    //  tests/layout/deck_dust_test.cpp steps THEM, frame by frame.
-    dustWorld.reset();
-
-    //  The colours are the editor's: the header owns positions and radii, because
-    //  those are what the layout arithmetic is measured against, and it owns no
-    //  palette. One colour per mote, brighter down the row, so the six read as six.
-    const auto &orbs = dustWorld.orbs();
-    for (std::size_t i = 0; i < decorativeOrbCount; ++i) {
-        const auto index = static_cast<float>(i);
-        renderOrbs[i] = {{orbs[i].x, orbs[i].y}, orbs[i].radius,
-                         paletteFor(false).accent.withAlpha(0.25f + index * 0.04f)};
-    }
 }

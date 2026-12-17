@@ -148,6 +148,34 @@ namespace mibox::ui
         int getSelectedIndex() const noexcept { return selectedIndex; }
         std::size_t getCardCount() const noexcept { return cards.size(); }
 
+        void focusAndSelectCard (int targetIndex)
+        {
+            const int count = static_cast<int> (cardWidgets.size());
+            if (count <= 0)
+                return;
+            const int clamped = juce::jlimit (0, count - 1, targetIndex);
+            setSelectedIndex (clamped);
+            auto* card = cardWidgets[static_cast<std::size_t> (clamped)].get();
+            if (card != nullptr)
+            {
+                card->grabKeyboardFocus();
+                const auto b = card->getBounds();
+                if (getHeight() > getWidth() || expandedAll)
+                    viewport.setViewPosition (0, juce::jmax (0, b.getY() - 8));
+                else
+                    viewport.setViewPosition (juce::jmax (0, b.getX() - 8), 0);
+            }
+            if (callbacks.onSelectCard)
+                callbacks.onSelectCard (clamped);
+        }
+
+        bool handleCardKeyPress (const juce::KeyPress& key)
+        {
+            if (selectedIndex >= 0 && selectedIndex < static_cast<int> (cardWidgets.size()))
+                return cardWidgets[static_cast<std::size_t> (selectedIndex)]->keyPressed (key);
+            return false;
+        }
+
         void paint (juce::Graphics& g) override
         {
             g.setColour (surfaceBg);
@@ -360,6 +388,13 @@ namespace mibox::ui
                     g.drawRoundedRectangle (r, 8.0f, selected ? 1.6f : 1.0f);
                 }
 
+                // 2 px high-visibility keyboard focus ring (WCAG 2.2 AA / P9)
+                if (hasKeyboardFocus (false))
+                {
+                    g.setColour (model.accent);
+                    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 2.0f);
+                }
+
                 // Subtle 6-dot drag grip on left edge
                 g.setColour (owner.textMuted.withAlpha (0.45f));
                 const float gx = r.getX() + 5.0f;
@@ -480,9 +515,48 @@ namespace mibox::ui
                         owner.callbacks.onToggleBypass (index);
                     return;
                 }
+
+                // Inline bypass dot click on insert cards (top-right 22x22 hit target)
+                if (model.isInsert && e.x >= getWidth() - 22 && e.y <= 22)
+                {
+                    if (owner.callbacks.onToggleBypass)
+                        owner.callbacks.onToggleBypass (index);
+                    return;
+                }
+
                 owner.setSelectedIndex (index);
+                grabKeyboardFocus();
                 if (owner.callbacks.onSelectCard)
                     owner.callbacks.onSelectCard (index);
+            }
+
+            bool keyPressed (const juce::KeyPress& key) override
+            {
+                const int count = static_cast<int> (owner.cardWidgets.size());
+                if (key == juce::KeyPress::leftKey || key == juce::KeyPress::upKey)
+                {
+                    if (index > 0)
+                        owner.focusAndSelectCard (index - 1);
+                    return true;
+                }
+                if (key == juce::KeyPress::rightKey || key == juce::KeyPress::downKey)
+                {
+                    if (index + 1 < count)
+                        owner.focusAndSelectCard (index + 1);
+                    return true;
+                }
+                if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
+                {
+                    owner.focusAndSelectCard (index);
+                    return true;
+                }
+                if (model.isInsert && (key.isKeyCode ('B') || key.isKeyCode ('b')))
+                {
+                    if (owner.callbacks.onToggleBypass)
+                        owner.callbacks.onToggleBypass (index);
+                    return true;
+                }
+                return false;
             }
 
         private:

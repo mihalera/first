@@ -1,0 +1,198 @@
+// =============================================================================
+//  Mix Box V4 pure C++20 layout & geometry harness (zero JUCE dependency).
+//
+//  Tests the shipping headers directly:
+//    - Source/GUI/FormFactor.h
+//    - Source/GUI/V4ShellLayout.h
+//    - Source/GUI/PanelContainers.h
+//    - Source/GUI/SpectrumMetrics.h
+//    - Source/GUI/AnimationTiming.h
+// =============================================================================
+
+#include "GUI/AnimationTiming.h"
+#include "GUI/FormFactor.h"
+#include "GUI/PanelContainers.h"
+#include "GUI/SpectrumMetrics.h"
+#include "GUI/V4ShellLayout.h"
+
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+
+namespace
+{
+    int failures = 0;
+
+    void check (bool condition, const char* msg)
+    {
+        if (! condition)
+        {
+            std::fprintf (stderr, "FAIL: %s\n", msg);
+            ++failures;
+        }
+    }
+
+    bool inside (mibox::ui::RectI inner, mibox::ui::RectI outer) noexcept
+    {
+        if (inner.empty())
+            return true;
+        return inner.x >= outer.x && inner.y >= outer.y
+               && inner.right() <= outer.right() && inner.bottom() <= outer.bottom();
+    }
+
+    bool overlaps (mibox::ui::RectI a, mibox::ui::RectI b) noexcept
+    {
+        if (a.empty() || b.empty())
+            return false;
+        return a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+    }
+
+    void checkShellInvariants (int w, int h, bool phoneOverride,
+                               mibox::ui::UiFormFactor expectedFf,
+                               const char* label)
+    {
+        j37panel::phoneLayoutRenderOverride = phoneOverride;
+        const auto ff = mibox::ui::resolveFormFactor (w, h);
+        check (ff == expectedFf, label);
+
+        const mibox::ui::RectI window { 0, 0, w, h };
+
+        for (bool levels : { true, false })
+        for (bool picker : { false, true })
+        for (bool allExp : { false, true })
+        for (bool detail : { false, true })
+        {
+            const auto b = mibox::ui::computeV4ShellBounds (w, h, levels, picker, allExp, detail);
+            check (inside (b.topBar, window), "topBar stays inside window");
+            check (inside (b.masterStrip, window), "masterStrip stays inside window");
+            check (! b.topBar.empty(), "topBar non-empty");
+            check (! b.masterStrip.empty(), "masterStrip non-empty");
+            check (! overlaps (b.topBar, b.masterStrip), "topBar and masterStrip disjoint");
+
+            if (b.showRackStrip)
+            {
+                check (! b.rackStrip.empty(), "visible rackStrip non-empty");
+                check (inside (b.rackStrip, window), "rackStrip inside window");
+                check (! overlaps (b.rackStrip, b.topBar), "rackStrip clears topBar");
+                check (! overlaps (b.rackStrip, b.masterStrip), "rackStrip clears masterStrip");
+            }
+
+            if (picker && ! b.pickerBar.empty())
+            {
+                check (inside (b.pickerBar, window), "pickerBar inside window");
+                check (! overlaps (b.pickerBar, b.topBar), "pickerBar clears topBar");
+                check (! overlaps (b.pickerBar, b.masterStrip), "pickerBar clears masterStrip");
+            }
+
+            if (b.showModuleCanvas)
+            {
+                check (! b.moduleCanvas.empty(), "visible moduleCanvas non-empty");
+                check (inside (b.moduleCanvas, window), "moduleCanvas inside window");
+                check (inside (b.canvasHeader, b.moduleCanvas), "canvasHeader inside moduleCanvas");
+                check (inside (b.canvasBody, b.moduleCanvas), "canvasBody inside moduleCanvas");
+                check (! overlaps (b.canvasHeader, b.canvasBody), "canvasHeader clears canvasBody");
+                check (! overlaps (b.moduleCanvas, b.topBar), "moduleCanvas clears topBar");
+                check (! overlaps (b.moduleCanvas, b.masterStrip), "moduleCanvas clears masterStrip");
+                if (b.showRackStrip)
+                    check (! overlaps (b.moduleCanvas, b.rackStrip), "moduleCanvas clears rackStrip");
+                if (b.showIoPanel)
+                    check (! overlaps (b.moduleCanvas, b.ioPanel), "moduleCanvas clears ioPanel");
+            }
+
+            if (b.showIoPanel)
+            {
+                check (! b.ioPanel.empty(), "visible ioPanel non-empty");
+                check (inside (b.ioPanel, window), "ioPanel inside window");
+                check (! overlaps (b.ioPanel, b.topBar), "ioPanel clears topBar");
+                check (! overlaps (b.ioPanel, b.masterStrip), "ioPanel clears masterStrip");
+            }
+
+            check (inside (b.drawerOverlay, window), "drawerOverlay inside window");
+            check (! b.drawerOverlay.empty(), "drawerOverlay non-empty");
+        }
+        j37panel::phoneLayoutRenderOverride = false;
+    }
+
+    void checkContainers()
+    {
+        constexpr std::size_t expectedControls = 102; // matches PanelText.h controlCount
+        static_assert (j37panel::numContainers == 10, "Mix Box V4 has 10 core containers");
+        static_assert (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
+                       "All 102 core controls must belong to exactly one V4 container");
+        check (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
+               "containersCoverAllControls()");
+
+        std::array<int, expectedControls> seen {};
+        for (std::size_t c = 0; c < j37panel::numContainers; ++c)
+        {
+            const auto& spec = j37panel::containerSpecs[c];
+            check (spec.name != nullptr && spec.name[0] != '\0', "container has non-empty name");
+            check (spec.stageBadge != nullptr && spec.stageBadge[0] != '\0', "container has badge");
+            for (std::size_t i = 0; i < spec.count; ++i)
+            {
+                const auto idx = spec.controls[i];
+                check (idx < seen.size(), "control index within 0..99");
+                if (idx < seen.size())
+                    ++seen[idx];
+            }
+        }
+        for (std::size_t i = 0; i < seen.size(); ++i)
+            check (seen[i] == 1, "each control appears in exactly one container");
+    }
+
+    void checkTokensAndTouchFloors()
+    {
+        using namespace mibox::ui;
+        const auto tLarge = tokensForFormFactor (UiFormFactor::desktopLarge);
+        const auto tStd = tokensForFormFactor (UiFormFactor::desktopStandard);
+        const auto tCompact = tokensForFormFactor (UiFormFactor::desktopCompact);
+        const auto tPort = tokensForFormFactor (UiFormFactor::phonePortrait);
+        const auto tLand = tokensForFormFactor (UiFormFactor::phoneLandscape);
+
+        check (tLarge.gaugeSize >= tStd.gaugeSize, "large gauge >= standard gauge");
+        check (tCompact.ioPanelWidth <= 48, "compact desktop collapses I/O to narrow rail");
+        check (tPort.minTouchTarget >= 44, "portrait touch target >= 44 px");
+        check (tLand.minTouchTarget >= 40, "landscape touch target >= 40 px");
+        check (tPort.eqNodeHitRadius >= 22, "portrait EQ node hit radius >= 22 px");
+    }
+
+    void checkSpectrumAndTiming()
+    {
+        std::array<float, 24> floorBands {};
+        floorBands.fill (j37spectrum::floorDb - 20.0f);
+        const auto ptsFloor = j37spectrum::curve (floorBands, 200.0f, 80.0f);
+        check (ptsFloor.front().y >= 79.0f, "floor dB maps to bottom edge (y == height)");
+
+        std::array<float, 24> ceilBands {};
+        ceilBands.fill (12.0f);
+        const auto ptsCeil = j37spectrum::curve (ceilBands, 200.0f, 80.0f);
+        check (ptsCeil.front().y <= 1.0f, "ceiling dB clamps to top edge (y == 0)");
+
+        check (j37panel::paintIntervalTicksFor (true) <= j37panel::paintIntervalTicksFor (false),
+               "moving animation repaints at least as often as idle");
+        check (j37panel::swapIntervalFor (true) >= 1, "moving animation uses vsync");
+    }
+}
+
+int main()
+{
+    checkShellInvariants (1440, 1000, false, mibox::ui::UiFormFactor::desktopLarge, "desktopLarge");
+    checkShellInvariants (1180, 760,  false, mibox::ui::UiFormFactor::desktopStandard, "desktopStandard");
+    checkShellInvariants (780,  664,  false, mibox::ui::UiFormFactor::desktopCompact, "desktopCompact");
+    checkShellInvariants (390,  844,  true,  mibox::ui::UiFormFactor::phonePortrait, "phonePortrait");
+    checkShellInvariants (800,  360,  true,  mibox::ui::UiFormFactor::phoneLandscape, "phoneLandscape 800x360");
+    checkShellInvariants (915,  412,  true,  mibox::ui::UiFormFactor::phoneLandscape, "phoneLandscape 915x412");
+
+    checkContainers();
+    checkTokensAndTouchFloors();
+    checkSpectrumAndTiming();
+
+    if (failures > 0)
+    {
+        std::fprintf (stderr, "v4_layout_test: %d failure(s)\n", failures);
+        return 1;
+    }
+
+    std::printf ("v4_layout_test: all Mix Box V4 layout, form-factor, container and metric checks passed\n");
+    return 0;
+}
