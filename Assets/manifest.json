@@ -375,6 +375,16 @@
       "licence": "CC0-1.0",
       "source": "Original artwork generated for MiBoX by Assets/generate_asset_pack.py using Python and Pillow.",
       "author": "OpenAI Codex"
+    },
+    {
+      "name": "deck_studio_hero",
+      "file": "deck_studio_hero.png",
+      "width": 1280,
+      "height": 440,
+      "used_by": "Source/GUI/TapeScene.cpp (studio brushed-aluminum twin-reel deck centerpiece; procedural fallback)",
+      "licence": "CC0-1.0",
+      "source": "Original photorealistic brushed-aluminum twin-reel studio hardware render created for MiBoX.",
+      "author": "MiBoX Project"
     }
   ]
 }

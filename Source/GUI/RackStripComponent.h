@@ -662,11 +662,11 @@ namespace mibox::ui
                 g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
                                       r.getX() + 7.0f, r.getRight() - 7.0f);
 
-                // Card border (dashed for inserts, solid accent for selected)
+                // Card border: quiet hairline on inactive cards, crisp accent on selected
                 const auto border = selected
                                         ? model.accent.withAlpha (0.95f)
-                                        : (model.isInsert ? model.accent.withAlpha (0.60f)
-                                                          : owner.borderCol.withAlpha (hovered ? 0.80f : 0.50f));
+                                        : (model.isInsert ? model.accent.withAlpha (0.52f)
+                                                          : owner.borderCol.withAlpha (hovered ? 0.60f : 0.28f));
                 g.setColour (border);
                 if (model.isInsert)
                 {
@@ -712,15 +712,15 @@ namespace mibox::ui
 
                 const int textLeft = 9;
 
-                // Top-left slot number (01..10 or PRE/MID/POST) + bold module title
+                // Top-left slot number (01..10 or PRE/MID/POST) + bold module title (>=10 px crisp sans)
                 g.setColour (owner.textMuted.withAlpha (0.85f));
-                g.setFont (juce::Font (juce::FontOptions (9.0f, juce::Font::bold)));
-                g.drawText (model.badge, textLeft, 4, getWidth() - 42, 11,
+                g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.0f, juce::Font::plain)));
+                g.drawText (model.badge, textLeft, 4, getWidth() - 42, 12,
                             juce::Justification::centredLeft, true);
 
                 g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary);
-                g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
-                g.drawText (model.title, textLeft, 15, getWidth() - textLeft - 24, 15,
+                g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 11.5f, juce::Font::bold)));
+                g.drawText (model.title, textLeft, 16, getWidth() - textLeft - 24, 15,
                             juce::Justification::centredLeft, true);
 
                 // Hero centered vector module glyph (on standard/expanded cards)
@@ -728,20 +728,20 @@ namespace mibox::ui
                 {
                     const auto glyphBox = juce::Rectangle<float> (
                         r.getX() + 12.0f,
-                        r.getY() + 29.0f,
+                        r.getY() + 30.0f,
                         r.getWidth() - 24.0f,
-                        juce::jmax (14.0f, r.getHeight() - 50.0f));
+                        juce::jmax (14.0f, r.getHeight() - 52.0f));
                     detail::drawModuleGlyph (g, model.kind, glyphBox, model.accent,
                                              owner.textMuted, selected, model.bypassed);
                 }
 
                 // Bottom row: active 'IN PATH' pill (or 'MIX' / 'OUT' / '3 ON') + Mix %
-                const int footY = getHeight() - 18;
+                const int footY = getHeight() - 19;
                 if (model.bypassed)
                 {
                     g.setColour (owner.textMuted.withAlpha (0.75f));
-                    g.setFont (juce::Font (juce::FontOptions (8.5f, juce::Font::bold)));
-                    g.drawText ("OUT", textLeft, footY, 44, 13,
+                    g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.0f, juce::Font::bold)));
+                    g.drawText ("OUT", textLeft, footY, 44, 14,
                                 juce::Justification::centredLeft, true);
                 }
                 else if (selected || model.statusNote.isNotEmpty())
@@ -749,26 +749,25 @@ namespace mibox::ui
                     const juce::String pillTxt
                         = model.statusNote.isNotEmpty() ? model.statusNote : "IN PATH";
                     const auto pillRect = juce::Rectangle<float> (
-                        static_cast<float> (textLeft), static_cast<float> (footY + 1), 44.0f, 12.0f);
-                    g.setColour (model.accent.withAlpha (0.22f));
-                    g.fillRoundedRectangle (pillRect, 3.0f);
+                        static_cast<float> (textLeft), static_cast<float> (footY), 48.0f, 14.0f);
+                    g.setColour (model.accent.withAlpha (0.20f));
+                    g.fillRoundedRectangle (pillRect, 3.5f);
                     g.setColour (model.accent.brighter (0.15f));
-                    g.setFont (juce::Font (juce::FontOptions (8.0f, juce::Font::bold)));
+                    g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 9.5f, juce::Font::bold)));
                     g.drawText (pillTxt, pillRect.toNearestInt(), juce::Justification::centred, true);
                 }
                 else
                 {
                     g.setColour (owner.textMuted.withAlpha (0.72f));
-                    g.setFont (juce::Font (juce::FontOptions (8.5f)));
-                    g.drawText ("MIX", textLeft, footY, 36, 13,
+                    g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.0f, juce::Font::plain)));
+                    g.drawText ("MIX", textLeft, footY, 36, 14,
                                 juce::Justification::centredLeft, true);
                 }
 
                 g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.90f));
-                g.setFont (juce::Font (juce::FontOptions (
-                    juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::bold)));
+                g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.5f, juce::Font::plain)));
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
-                            getWidth() / 2, footY, getWidth() / 2 - 8, 13,
+                            getWidth() / 2, footY, getWidth() / 2 - 8, 14,
                             juce::Justification::centredRight, true);
             }
 

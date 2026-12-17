@@ -135,6 +135,10 @@ inline constexpr Slot slots[] = {
     {"spindown_blur", "spindown_blur.png", "spindown_blur_png", 256, 256,
      "Transparent radial motion streaks over the software reel, faded by the existing "
      "smoothed transport speed. The native scene renderer remains untouched."},
+
+    {"deck_studio_hero", "deck_studio_hero.png", "deck_studio_hero_png", 1280, 440,
+     "Photorealistic brushed-aluminum horizontal twin-reel tape deck studio render "
+     "composited in TapeScene with seamless obsidian edge feathering and procedural fallback."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

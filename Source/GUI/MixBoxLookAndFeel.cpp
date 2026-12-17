@@ -435,12 +435,26 @@ void MixBoxLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& 
 void MixBoxLookAndFeel::drawComboBox (juce::Graphics& g,
                                       int width, int height,
                                       bool isButtonDown,
-                                      int buttonX, int buttonY,
-                                      int buttonW, int buttonH,
+                                      int, int, int, int,
                                       juce::ComboBox& box)
 {
-    juce::LookAndFeel_V4::drawComboBox (g, width, height, isButtonDown, buttonX, buttonY,
-                                        buttonW, buttonH, box);
+    const auto& palette = paletteForTheme (theme);
+    const auto bounds = juce::Rectangle<float> (0.0f, 0.0f,
+                                                 static_cast<float> (width),
+                                                 static_cast<float> (height)).reduced (0.5f);
+
+    g.setColour (isButtonDown ? palette.readout.brighter (0.08f) : palette.readout);
+    g.fillRoundedRectangle (bounds, 6.0f);
+
+    g.setColour (palette.border.withAlpha (box.hasKeyboardFocus (false) ? 0.85f : 0.28f));
+    g.drawRoundedRectangle (bounds, 6.0f, 0.9f);
+
+    const auto caretCentre = juce::Point<float> (bounds.getRight() - 9.0f, bounds.getCentreY());
+    g.setColour (palette.secondary.brighter (0.15f));
+    g.drawLine (caretCentre.x - 3.2f, caretCentre.y - 1.6f,
+                caretCentre.x, caretCentre.y + 1.6f, 1.35f);
+    g.drawLine (caretCentre.x, caretCentre.y + 1.6f,
+                caretCentre.x + 3.2f, caretCentre.y - 1.6f, 1.35f);
 
     if (box.getComponentID() == "mibox.tape_stock")
     {
@@ -486,11 +500,12 @@ void MixBoxLookAndFeel::drawLabel (juce::Graphics& g, juce::Label& label)
                                         juce::Font::plain,
                                         static_cast<float> (label.getWidth()));
 
+    // Unified crisp sans family for both labels and numeric readouts (impeccable/operate.md)
     g.setFont (isSliderValue
-                   ? juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                    juce::jlimit (11.0f, 13.5f,
-                                                                  static_cast<float> (label.getHeight()) * 0.85f),
-                                                    juce::Font::plain))
+                   ? j37panel::panelFont (
+                         juce::jlimit (12.0f, 14.0f,
+                                       static_cast<float> (label.getHeight()) * 0.78f),
+                         juce::Font::plain)
                    : face);
 
     auto area = label.getLocalBounds().toFloat();
@@ -570,30 +585,40 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
     const bool enabled = button.isEnabled();
     const bool isOn = button.getToggleState();
+    const auto cid = button.getComponentID();
 
-    auto face = isOn ? palette.raised.interpolatedWith (palette.accent, 0.20f)
-                     : palette.readout.interpolatedWith (palette.raised, 0.38f);
+    // Ghost borderless icon controls (transport & settings gear) stay calm until hovered/active
+    const bool isGhostIcon = (cid == "mibox.btn.stop" || cid == "mibox.btn.play"
+                              || cid == "mibox.btn.start" || cid == "mibox.btn.settings");
+    if (isGhostIcon && ! isOn && ! shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown)
+        return;
+
+    auto face = isOn ? palette.raised.interpolatedWith (palette.accent, 0.18f)
+                     : (cid == "mibox.btn.preset_pill"
+                            ? palette.readout
+                            : palette.readout.interpolatedWith (palette.raised, 0.34f));
     if (! enabled)
         face = face.interpolatedWith (palette.panel, 0.55f);
     else if (shouldDrawButtonAsDown)
         face = face.darker (0.15f);
     else if (shouldDrawButtonAsHighlighted)
-        face = face.brighter (0.08f);
+        face = face.brighter (0.10f);
 
     g.setColour (face);
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    if (isDarkTheme() && enabled)
+    if (isDarkTheme() && enabled && ! isGhostIcon)
     {
-        g.setColour (juce::Colours::white.withAlpha (isOn ? 0.08f : 0.04f));
+        g.setColour (juce::Colours::white.withAlpha (isOn ? 0.08f : 0.035f));
         g.drawHorizontalLine (juce::roundToInt (bounds.getY() + 1.0f),
                               bounds.getX() + 5.0f, bounds.getRight() - 5.0f);
     }
 
     const auto borderInk = isOn ? palette.accent.withAlpha (0.85f)
-                                : palette.border.withAlpha (button.hasKeyboardFocus (false) ? 0.90f : 0.44f);
-    g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.45f));
-    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.25f : 1.0f);
+                                : palette.border.withAlpha (button.hasKeyboardFocus (false) ? 0.85f
+                                                            : (shouldDrawButtonAsHighlighted ? 0.45f : 0.24f));
+    g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.40f));
+    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.25f : 0.9f);
 }
 
 void MixBoxLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button,
@@ -643,8 +668,8 @@ void MixBoxInlineLookAndFeel::drawComboBox (juce::Graphics& g, int width, int he
     g.setColour (isButtonDown ? palette.readout.brighter (0.06f) : palette.readout);
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    g.setColour (palette.border.withAlpha (0.80f));
-    g.drawRoundedRectangle (bounds, 6.0f, 1.0f);
+    g.setColour (palette.border.withAlpha (0.34f));
+    g.drawRoundedRectangle (bounds, 6.0f, 0.9f);
 
     const auto caretCentre = juce::Point<float> (bounds.getRight() - 9.0f, bounds.getCentreY());
     g.setColour (palette.accent);
@@ -709,32 +734,38 @@ void MixBoxInlineLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::But
     const auto bounds = button.getLocalBounds().toFloat().reduced (0.5f);
     const bool enabled = button.isEnabled();
     const bool isOn = button.getToggleState();
+    const auto cid = button.getComponentID();
 
-    auto face = isOn ? palette.raised.interpolatedWith (palette.accent, 0.22f)
-                     : palette.readout.interpolatedWith (palette.raised, 0.35f);
+    // Ghost secondary buttons stay quiet and borderless until hovered/active (impeccable restraint)
+    const bool isGhost = (cid == "mibox.btn.settings" || cid == "mibox.btn.ghost");
+    if (isGhost && ! isOn && ! shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown)
+        return;
+
+    auto face = isOn ? palette.raised.interpolatedWith (palette.accent, 0.20f)
+                     : palette.readout.interpolatedWith (palette.raised, 0.32f);
 
     if (! enabled)
         face = face.interpolatedWith (palette.panel, 0.55f);
     else if (shouldDrawButtonAsDown)
         face = face.darker (0.16f);
     else if (shouldDrawButtonAsHighlighted)
-        face = face.brighter (0.08f);
+        face = face.brighter (0.10f);
 
     g.setColour (face);
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    // Subtle top specular hairline on dark surfaces
-    if (palette.panel.getPerceivedBrightness() < 0.5f && enabled)
+    if (palette.panel.getPerceivedBrightness() < 0.5f && enabled && ! isGhost)
     {
-        g.setColour (juce::Colours::white.withAlpha (isOn ? 0.08f : 0.04f));
+        g.setColour (juce::Colours::white.withAlpha (isOn ? 0.08f : 0.035f));
         g.drawHorizontalLine (juce::roundToInt (bounds.getY() + 1.0f),
                               bounds.getX() + 5.0f, bounds.getRight() - 5.0f);
     }
 
     const auto borderInk = isOn ? palette.accent.withAlpha (0.85f)
-                                : palette.border.withAlpha (button.hasKeyboardFocus (false) ? 0.90f : 0.48f);
-    g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.45f));
-    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.25f : 1.0f);
+                                : palette.border.withAlpha (button.hasKeyboardFocus (false) ? 0.85f
+                                                            : (shouldDrawButtonAsHighlighted ? 0.45f : 0.24f));
+    g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.40f));
+    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.25f : 0.9f);
 }
 
 void MixBoxInlineLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button,

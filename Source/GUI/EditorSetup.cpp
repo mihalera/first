@@ -2567,24 +2567,28 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addChildComponent (v4ModuleMixSlider);
 
     v4MoveLeftButton.setButtonText ("<");
+    v4MoveLeftButton.setComponentID ("mibox.btn.ghost");
     v4MoveLeftButton.setLookAndFeel (&inlineLookAndFeel);
     v4MoveLeftButton.onClick = [this] { moveV4Selected (-1); };
     setTip (v4MoveLeftButton, "Move selected module earlier in the chain.");
     addChildComponent (v4MoveLeftButton);
 
     v4MoveRightButton.setButtonText (">");
+    v4MoveRightButton.setComponentID ("mibox.btn.ghost");
     v4MoveRightButton.setLookAndFeel (&inlineLookAndFeel);
     v4MoveRightButton.onClick = [this] { moveV4Selected (1); };
     setTip (v4MoveRightButton, "Move selected module later in the chain.");
     addChildComponent (v4MoveRightButton);
 
     v4BypassInsertButton.setButtonText (xlat ("BYPASS"));
+    v4BypassInsertButton.setComponentID ("mibox.btn.ghost");
     v4BypassInsertButton.setClickingTogglesState (true);
     v4BypassInsertButton.setLookAndFeel (&inlineLookAndFeel);
     v4BypassInsertButton.onClick = [this] { toggleV4BypassAt (v4SelectedIndex); };
     addChildComponent (v4BypassInsertButton);
 
     v4RemoveInsertButton.setButtonText (xlat ("REMOVE"));
+    v4RemoveInsertButton.setComponentID ("mibox.btn.ghost");
     v4RemoveInsertButton.setLookAndFeel (&inlineLookAndFeel);
     v4RemoveInsertButton.onClick = [this] { removeV4SelectedInsert(); };
     addChildComponent (v4RemoveInsertButton);

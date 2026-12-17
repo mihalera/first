@@ -1182,7 +1182,9 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         // Reserve space on the left for painted "SIGNAL PATH / 02 · TAPE" + "IN PATH" pill
         hx += isPhonePortrait ? 116 : (isCompactDesktop ? 148 : 228);
 
-        // Right-aligned header actions: REMOVE (all modules!), RESET, BYPASS, RESET ORDER, <, >, MIX %
+        // Right-aligned header actions: ghost REMOVE, RESET, ghost BYPASS, ghost < >, MIX %,
+        // plus inline TAPE selectors (J37 / 15 ips / Master Bus) on 02 · TAPE so there is
+        // ZERO lopsided floating ComboBox row between the Tape Deck and the 7 knobs!
         int hrx = hdr.getRight();
         const auto placeHdrRight = [&] (juce::Component& c, int w)
         {
@@ -1195,32 +1197,45 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         const bool hasSelection = v4SelectedIndex >= 0
                                   && v4SelectedIndex < static_cast<int> (v4RackEntries.size());
         const bool isIns = v4SelectedIsInsert();
+        const bool isTapeDesktop = ! isTouch && ! isIns && hasSelection
+                                   && v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind
+                                          == mibox::ModuleKind::tape;
+
         if (hasSelection)
         {
-            placeHdrRight (v4RemoveInsertButton, 58);
-            placeHdrRight (v4ResetModuleButton, 50);
+            placeHdrRight (v4RemoveInsertButton, 54);
+            placeHdrRight (v4ResetModuleButton, 48);
             if (! isPhonePortrait)
-                placeHdrRight (v4BypassInsertButton, 56);
+                placeHdrRight (v4BypassInsertButton, 54);
         }
 
         if ((audioProcessor.isCustomCoreOrder() || audioProcessor.hasRemovedCoreModules())
             && ! isPhonePortrait)
         {
-            placeHdrRight (v4ResetOrderButton, 86);
+            placeHdrRight (v4ResetOrderButton, 82);
         }
 
         if (hasSelection)
         {
-            placeHdrRight (v4MoveRightButton, 24);
-            placeHdrRight (v4MoveLeftButton, 24);
+            placeHdrRight (v4MoveRightButton, 22);
+            placeHdrRight (v4MoveLeftButton, 22);
 
-            const int mixSliderW = isPhonePortrait ? 88 : (isCompactDesktop ? 96 : 114);
+            if (isTapeDesktop && hrx - hx > 390)
+            {
+                hrx -= 4;
+                placeHdrRight (instrumentBox, isCompactDesktop ? 86 : 108);
+                placeHdrRight (speedBox, isCompactDesktop ? 66 : 74);
+                placeHdrRight (tapeTypeBox, isCompactDesktop ? 74 : 84);
+                hrx -= 4;
+            }
+
+            const int mixSliderW = isPhonePortrait ? 88 : (isCompactDesktop ? 88 : 106);
             if (hrx - mixSliderW - 36 > hx)
             {
                 placeHdrRight (v4ModuleMixSlider, mixSliderW);
-                v4ModuleMixLabel.setBounds (hrx - 34, hBtnY, 34, hBtnH);
+                v4ModuleMixLabel.setBounds (hrx - 32, hBtnY, 32, hBtnH);
                 v4ModuleMixLabel.setVisible (true);
-                hrx -= 38;
+                hrx -= 36;
             }
         }
 
@@ -1383,13 +1398,13 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 }
                 else if (! isTouch)
                 {
-                    // Studio hero layout matching V4 preview:
-                    // 1) Full-width anisotropic metallic twin-reel TapeScene (~52% height) with built-in HUD
-                    // 2) Clean compact selector strip (TAPE / SPEED / INSTRUMENT)
-                    // 3) Single horizontal row of 7 sculpted rotary knobs below
-                    const int sceneH = juce::jlimit (136, 246, (body.getHeight() * 52) / 100);
+                    // Studio hero layout matching V4 preview (impeccable layout balance):
+                    // 1) Generous full-width photorealistic studio TapeScene (~62% height) with built-in HUD
+                    // 2) Single balanced horizontal row of 7 sculpted rotary knobs directly below
+                    // (TAPE / SPEED / INSTRUMENT selectors sit neatly integrated in the module header above!)
+                    const int sceneH = juce::jlimit (156, 290, (body.getHeight() * 61) / 100);
                     auto sceneBox = body.removeFromTop (sceneH);
-                    body.removeFromTop (6);
+                    body.removeFromTop (8);
                     tapeScene.setBounds (sceneBox);
                     tapeScene.setVisible (true);
 
@@ -1411,23 +1426,24 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                             telem.evenHarmonicRatio * 100.0f, telem.oddHarmonicRatio * 100.0f);
                     }
 
-                    auto metaStrip = body.removeFromTop (28);
-                    body.removeFromTop (6);
-
-                    const int comboH = 24;
-                    const int comboY = metaStrip.getY() + (metaStrip.getHeight() - comboH) / 2;
-                    const int tapeW = isCompactDesktop ? 90 : 112;
-                    const int speedW = isCompactDesktop ? 78 : 92;
-                    const int instW = isCompactDesktop ? 114 : 146;
-                    int mx = metaStrip.getX();
-                    tapeTypeBox.setBounds (mx, comboY, tapeW, comboH);
-                    tapeTypeBox.setVisible (true);
-                    mx += tapeW + 6;
-                    speedBox.setBounds (mx, comboY, speedW, comboH);
-                    speedBox.setVisible (true);
-                    mx += speedW + 6;
-                    instrumentBox.setBounds (mx, comboY, instW, comboH);
-                    instrumentBox.setVisible (true);
+                    // Fallback inline selector strip ONLY when compact width hid header combos
+                    if (! tapeTypeBox.isVisible())
+                    {
+                        auto metaStrip = body.removeFromTop (26);
+                        body.removeFromTop (4);
+                        const int tapeW = 86;
+                        const int speedW = 72;
+                        const int instW = 104;
+                        int mx = metaStrip.getX();
+                        tapeTypeBox.setBounds (mx, metaStrip.getY(), tapeW, 24);
+                        tapeTypeBox.setVisible (true);
+                        mx += tapeW + 6;
+                        speedBox.setBounds (mx, metaStrip.getY(), speedW, 24);
+                        speedBox.setVisible (true);
+                        mx += speedW + 6;
+                        instrumentBox.setBounds (mx, metaStrip.getY(), instW, 24);
+                        instrumentBox.setVisible (true);
+                    }
 
                     placeRotaryGrid (body, knobItems, isCompactDesktop);
                 }
@@ -1907,7 +1923,7 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                                     : palette.panel.brighter (0.04f);
     const auto surface2 = darkTheme ? palette.panel.brighter (0.04f)
                                     : palette.raised.brighter (0.03f);
-    const auto borderCol = palette.border.withAlpha (darkTheme ? 0.36f : 0.34f);
+    const auto borderCol = palette.border.withAlpha (darkTheme ? 0.24f : 0.28f);
 
     g.fillAll (surface0);
 
@@ -2043,11 +2059,11 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             g.drawHorizontalLine (iy + 19, static_cast<float> (ix), static_cast<float> (ix + iw));
 
             g.setColour (palette.secondary.withAlpha (0.85f));
-            g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
-            g.drawText (xlat ("LEVELS"), ix, iy + 22, iw, 13,
+            g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+            g.drawText (xlat ("LEVELS"), ix, iy + 22, iw, 14,
                         juce::Justification::centredLeft, false);
 
-            // Clean 2x2 studio telemetry grid at bottom of I/O panel (PEAK | RMS / LUFS | GR)
+            // Clean 2x2 studio telemetry grid at bottom of I/O panel (PEAK | RMS / LUFS | GR, >=10 px crisp sans)
             const auto gridArea = juce::Rectangle<int> (
                 v4Bounds.ioPanel.x + 8, v4Bounds.ioPanel.bottom() - 56,
                 v4Bounds.ioPanel.w - 16, 48);
@@ -2066,19 +2082,18 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                     static_cast<float> (gridArea.getX() + col * (cw + cellGap)),
                     static_cast<float> (gridArea.getY() + row * (ch + cellGap)),
                     static_cast<float> (cw), static_cast<float> (ch));
-                g.setColour (palette.readout.darker (0.12f));
+                g.setColour (palette.readout.darker (0.14f));
                 g.fillRoundedRectangle (cr, 4.0f);
-                g.setColour (borderCol.withAlpha (0.55f));
+                g.setColour (borderCol.withAlpha (0.45f));
                 g.drawRoundedRectangle (cr.reduced (0.5f), 4.0f, 0.75f);
 
                 const auto inner = cr.toNearestInt().reduced (5, 0);
                 g.setColour (palette.secondary.withAlpha (0.85f));
-                g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
-                g.drawText (lbl, inner.withWidth (32), juce::Justification::centredLeft, false);
+                g.setFont (j37panel::panelFont (10.0f, juce::Font::plain));
+                g.drawText (lbl, inner.withWidth (36), juce::Justification::centredLeft, false);
 
                 g.setColour (valCol);
-                g.setFont (juce::Font (juce::FontOptions (
-                    juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::bold)));
+                g.setFont (j37panel::panelFont (11.0f, juce::Font::bold));
                 g.drawText (val, inner, juce::Justification::centredRight, false);
             };
 
@@ -2105,8 +2120,7 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             const auto valRect = juce::Rectangle<int> (
                 lblB.getX(), lblB.getBottom() + 1, juce::jmax (54, lblB.getWidth()), 18);
             g.setColour (palette.text);
-            g.setFont (juce::Font (juce::FontOptions (
-                juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::bold)));
+            g.setFont (j37panel::panelFont (12.5f, juce::Font::bold));
             g.drawText (v4MasterSliders[i].getTextFromValue (v4MasterSliders[i].getValue()),
                         valRect, juce::Justification::centredLeft, false);
         }

@@ -157,9 +157,9 @@
     "semantic_hash": ""
   },
   "Assets/manifest.json": {
-    "mtime": 1797349508.8093889,
-    "seen": 1797425278.07533,
-    "ast_hash": "9c6fc4e2058e18aa5f87e11a0d25ef05",
+    "mtime": 1797546686.73949,
+    "seen": 1797547040.4314892,
+    "ast_hash": "9253dc7aa17604b7f7f60a6edddba132",
     "semantic_hash": ""
   },
   "Source/DSP/AmpVoicing.h": {
@@ -648,9 +648,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorMeters.cpp": {
-    "mtime": 1797545333.4272387,
-    "seen": 1797545679.582518,
-    "ast_hash": "9b38aba60646209e6ebc48f07cd50d8b",
+    "mtime": 1797546588.1405962,
+    "seen": 1797547040.4321103,
+    "ast_hash": "8150d8ce0e63e73efa912105edee1865",
     "semantic_hash": ""
   },
   "Source/GUI/EditorPaint.cpp": {
@@ -667,9 +667,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorSetup.cpp": {
-    "mtime": 1797545499.8512337,
-    "seen": 1797545679.5825388,
-    "ast_hash": "cc94be6a26acbf0f42d2a15aabd042a3",
+    "mtime": 1797546588.7843397,
+    "seen": 1797547040.432131,
+    "ast_hash": "48f20bdd218ee4cd368f106dc9c60cb2",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
@@ -797,9 +797,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelAssetSlots.h": {
-    "mtime": 1797249610.5800266,
-    "seen": 1797425278.0760942,
-    "ast_hash": "c9b07b9b957fce44fd6dda51b33fa715",
+    "mtime": 1797546686.5270793,
+    "seen": 1797547040.4322984,
+    "ast_hash": "20c5d84a6408c584cdd7b72433008314",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -893,9 +893,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/TapeScene.cpp": {
-    "mtime": 1797545500.47041,
-    "seen": 1797545679.582837,
-    "ast_hash": "043df0248ad1737c039a8f31929a33cf",
+    "mtime": 1797546686.971816,
+    "seen": 1797547040.4324317,
+    "ast_hash": "522a3455f95a713f082545a9105ceb63",
     "semantic_hash": ""
   },
   "Source/GUI/TapeScene.h": {
@@ -8628,9 +8628,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/RackStripComponent.h": {
-    "mtime": 1797544236.8023853,
-    "seen": 1797544886.2288325,
-    "ast_hash": "e81fbdcea7e291e68426aefc2ca901ee",
+    "mtime": 1797546588.5774899,
+    "seen": 1797547040.4323566,
+    "ast_hash": "e68ee97afb1d876d0945480bcd7023f1",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8694,9 +8694,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1797545500.8887005,
-    "seen": 1797545679.582558,
-    "ast_hash": "3a15dd701de3294a6329d4d6da12ebcf",
+    "mtime": 1797546687.1945934,
+    "seen": 1797547040.432151,
+    "ast_hash": "a275501a082f21dcadc9b958ea9c83f1",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8707,15 +8707,21 @@
     "language": "language=.cpp"
   },
   "Source/GUI/MixBoxLookAndFeel.cpp": {
-    "mtime": 1797545284.790846,
-    "seen": 1797545679.5825782,
-    "ast_hash": "04248a522b513b3eea6e87cc962c3a33",
+    "mtime": 1797546836.2752204,
+    "seen": 1797547040.4321723,
+    "ast_hash": "1bc7a1db8c42a5d074ce7734903b5339",
     "semantic_hash": ""
   },
   "tests/layout/v4_layout_test.cpp": {
     "mtime": 1797542721.531366,
     "seen": 1797542809.8653562,
     "ast_hash": "a7c0a5a6d6a149ffad55a41d2e66e2b2",
+    "semantic_hash": ""
+  },
+  "Assets/deck_studio_hero.png": {
+    "mtime": 1797546836.0427032,
+    "seen": 1797547040.4400704,
+    "ast_hash": "964e248cfbe3deee2e3f70436f031f56",
     "semantic_hash": ""
   }
 }

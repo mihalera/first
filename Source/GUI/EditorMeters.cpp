@@ -144,7 +144,7 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     }
 
     g.setColour (palette.secondary);
-    g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
+    g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
     g.drawText (shortTitle, juce::Rectangle<int> (0, 0, getWidth(), titleH),
                 juce::Justification::centred, false);
 
@@ -152,7 +152,7 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     const float barH = juce::jmax (36.0f, bodyBottom - bodyTop - 2.0f);
 
     const bool showScale = ! compactRail && getWidth() >= 66;
-    const float scaleW = showScale ? 22.0f : 0.0f;
+    const float scaleW = showScale ? 24.0f : 0.0f;
     const auto barRegion = juce::Rectangle<float> (
         bounds.getX() + (isOutput ? scaleW : 2.0f),
         bodyTop,
@@ -172,21 +172,20 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     const float rmsNorm = dbToNorm (displayedRms);
     const float peakNorm = dbToNorm (peakHoldDb);
 
-    // Clean dB scale ticks (0, -6, -12, -24, -36, -48, -60) with subtle horizontal hairlines
+    // Clean dB scale ticks (0, -6, -12, -24, -36, -48, -60) in crisp >=10 px sans
     if (showScale)
     {
         constexpr int ticks[7] { 0, -6, -12, -24, -36, -48, -60 };
         const float scaleX = isOutput ? bounds.getX() : (barRegion.getRight() + 1.0f);
-        g.setFont (juce::Font (juce::FontOptions (
-            juce::Font::getDefaultMonospacedFontName(), 8.5f, juce::Font::plain)));
+        g.setFont (j37panel::panelFont (10.0f, juce::Font::plain));
         for (int db : ticks)
         {
             const float n = dbToNorm (static_cast<float> (db));
             const float ty = barRegion.getBottom() - barRegion.getHeight() * n;
-            g.setColour (palette.secondary.withAlpha (0.65f));
+            g.setColour (palette.secondary.withAlpha (0.72f));
             g.drawText (juce::String (db),
-                        juce::roundToInt (scaleX), juce::roundToInt (ty) - 5,
-                        juce::roundToInt (scaleW), 10,
+                        juce::roundToInt (scaleX), juce::roundToInt (ty) - 6,
+                        juce::roundToInt (scaleW), 12,
                         isOutput ? juce::Justification::centredLeft : juce::Justification::centredRight,
                         false);
         }
@@ -196,30 +195,32 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     {
         const float bx = leftX + static_cast<float> (ch) * (barW + barGap);
         const auto track = juce::Rectangle<float> (bx, barRegion.getY(), barW, barRegion.getHeight());
-        g.setColour (palette.readout.darker (0.15f));
+        g.setColour (palette.readout.darker (0.18f));
         g.fillRoundedRectangle (track, 2.5f);
 
         // Subtle recessed tick marks at -6, -12, -24, -36, -48 dB
-        g.setColour (palette.border.withAlpha (0.18f));
+        g.setColour (palette.border.withAlpha (0.16f));
         for (int db : { -6, -12, -24, -36, -48 })
         {
             const float ty = track.getBottom() - track.getHeight() * dbToNorm (static_cast<float> (db));
             g.drawHorizontalLine (juce::roundToInt (ty), track.getX() + 1.0f, track.getRight() - 1.0f);
         }
 
-        // Slight L/R stereo realism offset if both channels carry mono telemetry
-        const float chNorm = juce::jlimit (0.0f, 1.0f, rmsNorm * (ch == 0 ? 0.96f : 1.0f));
+        const float chNorm = juce::jlimit (0.0f, 1.0f, rmsNorm * (ch == 0 ? 0.95f : 1.0f));
         if (chNorm > 0.002f)
         {
             const float fillH = track.getHeight() * chNorm;
             const auto fillRect = juce::Rectangle<float> (
                 track.getX(), track.getBottom() - fillH, track.getWidth(), fillH);
+            // Mastering gradient mapped across full 0..-60 dB track:
+            // calm studio emerald up to -6 dB, warm amber above -4 dB, crimson clip at 0 dB!
             juce::ColourGradient grad (
-                palette.accent.darker (0.18f), track.getX(), track.getBottom(),
-                palette.accent.brighter (0.12f), track.getX(),
-                track.getY() + track.getHeight() * 0.25f, false);
-            grad.addColour (0.86, juce::Colour (0xfff59e0b));
-            grad.addColour (0.96, juce::Colour (0xffef4444));
+                palette.accent.darker (0.34f), track.getX(), track.getBottom(),
+                juce::Colour (0xffef4444), track.getX(), track.getY(), false);
+            grad.addColour (0.55, palette.accent.darker (0.05f));
+            grad.addColour (0.84, palette.accent.brighter (0.18f));
+            grad.addColour (0.93, juce::Colour (0xfff59e0b));
+            grad.addColour (0.98, juce::Colour (0xffef4444));
             g.setGradientFill (grad);
             g.fillRoundedRectangle (fillRect, 2.0f);
 
@@ -242,7 +243,7 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
             g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 3.5f, 1.5f);
         }
 
-        g.setColour (palette.border.withAlpha (0.30f));
+        g.setColour (palette.border.withAlpha (0.22f));
         g.drawRoundedRectangle (track, 2.5f, 0.75f);
     }
 }
@@ -305,7 +306,7 @@ void FirstAudioProcessorEditor::CompressorMeter::paint (juce::Graphics& g)
     {
         const int titleH = 16;
         g.setColour (palette.secondary);
-        g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+        g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
         g.drawText ("GR", juce::Rectangle<int> (0, 0, getWidth(), titleH),
                     juce::Justification::centred, false);
 
