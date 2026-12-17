@@ -2772,9 +2772,9 @@
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1797525762.6503673,
-    "seen": 1797525795.4150167,
-    "ast_hash": "ec1b62f37d41e45670bf8ee65e80cf74",
+    "mtime": 1797526074.8295803,
+    "seen": 1797526100.6383586,
+    "ast_hash": "17a490aaaccdd21e8e6a6d2cabd6738d",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -3562,15 +3562,15 @@
     "semantic_hash": ""
   },
   "tests/unit/saturation_core_test.cpp": {
-    "mtime": 1796329448.103717,
-    "seen": 1796385037.7509036,
-    "ast_hash": "d4c7974ad8eb6a5c39c367e987f03f10",
+    "mtime": 1797526536.1345012,
+    "seen": 1797526572.304149,
+    "ast_hash": "c4366fb2f2ef7ef45f15a6e9c8e80fc8",
     "semantic_hash": ""
   },
   "tests/unit/tape_condition_test.cpp": {
-    "mtime": 1796329448.1047149,
-    "seen": 1796385037.7509286,
-    "ast_hash": "f6772b6b5349d2a3a95cfb9b0f0946dd",
+    "mtime": 1797526432.7263453,
+    "seen": 1797526572.304188,
+    "ast_hash": "30f61097800f987b78c5d7d277fbd7d1",
     "semantic_hash": ""
   },
   "tests/unit/vinyl_stage_test.cpp": {
@@ -8651,6 +8651,18 @@
     "mtime": 1797525738.6119213,
     "seen": 1797525795.409603,
     "ast_hash": "3153c990973c842459e778db38013ccd",
+    "semantic_hash": ""
+  },
+  "tests/unit/vinyl_setup_test.cpp": {
+    "mtime": 1797525961.6664667,
+    "seen": 1797526006.1615963,
+    "ast_hash": "7a31d753843d71819437e8c190b879bf",
+    "semantic_hash": ""
+  },
+  "tests/unit/tape_output_stage_test.cpp": {
+    "mtime": 1797526056.116336,
+    "seen": 1797526100.632725,
+    "ast_hash": "66f9c9b8d06eb8b6a5ccbfe8aed0eb3e",
     "semantic_hash": ""
   }
 }

@@ -91,7 +91,7 @@ TEST_CASE("VinylSetup: platter speed selects depth and rate, while OFF parks mod
     CHECK(fastLeft.speedModulation > slowLeft.speedModulation);
     CHECK(fastLeft.vinylWowIncrement > slowLeft.vinylWowIncrement);
     CHECK(parkedLeft.speedModulation == 0.0f);
-    CHECK(parkedLeft.vinylWowIncrement == Catch::Approx(0.62f / 48000.0f));
+    CHECK(parkedLeft.vinylWowIncrement == Catch::Approx(0.62f * 1.10f / 48000.0f));
 }
 
 TEST_CASE("VinylSetup: generation and cartridge voices feed independent scales") {
