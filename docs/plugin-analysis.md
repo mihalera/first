@@ -7,6 +7,17 @@ built on it would be the opinion.
 The rule for everything here: **a claim without a command is an opinion.** Each
 section ends with how it was measured, or says plainly that it could not be.
 
+> **Status update against the current tree:** The measurements below capture the
+> October 2026 baseline. Since that snapshot: `<JuceHeader.h>` inclusion and
+> generation have been removed, `ccache` is active in CI, `tests/linkline/check_linkline.py`
+> and `tests/definitions/check_definitions.py` enforce zero dead dependencies/macros,
+> `j37_processor_boundary_tests` / `j37_parameter_audio_tests` / `j37_reference_render`
+> / `j37_header_render_test` cover host boundaries and rendering, `check_translations.py`
+> enforces 100 % Ukrainian UI translation coverage (470 / 470 UI strings across
+> 155 registered parameters and 35 factory presets), and `TapeBlockState` /
+> `processOneSample()` in `Source/ProcessorSignalPath.cpp` have been decomposed into
+> domain sub-structs and stage methods.
+
 ## How this was measured
 
 | What | How |

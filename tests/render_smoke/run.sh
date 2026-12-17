@@ -64,6 +64,19 @@ for src in "$(j37_path juce)"/juce_graphics/juce_graphics_*.c; do
     [ -f "${src}" ] && JUCE_C_SOURCES+=("${src}")
 done
 
+cat > "${BUILD}/BinaryData.h" <<'EOF'
+#pragma once
+
+namespace BinaryData
+{
+inline const char* getNamedResource (const char*, int& dataSizeInBytes) noexcept
+{
+    dataSizeInBytes = 0;
+    return nullptr;
+}
+} // namespace BinaryData
+EOF
+
 DEFINES=(
     -DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
     -DJUCE_DEBUG=0

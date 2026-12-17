@@ -3,7 +3,7 @@
     SceneModelSlots - the parts of the deck that can be a 3D model, and what
     stands in for each until one is there.
 
-    This table is the contract between the plan (`docs/3d-model-plan.md`), the
+    This table is the contract between the model assets (`Assets/models/README.md`), the
     exporter (`Assets/models/export_model.py`) and the scene: one row per slot,
     and a row is the only place a slot's name, symbol, purpose, triangle budget
     and fallback are written down. A model is used when its bytes decode; when

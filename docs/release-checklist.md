@@ -4,7 +4,7 @@ Complete and review this checklist before publishing any MiBoX binary. A success
 ## Licensing approval — required before distribution
 - [ ] Record the exact release commit, version, target platforms, and artefacts.
 - [ ] Identify the JUCE licence path for this release: AGPLv3 compliance or a commercial JUCE licence. Record the applicable licence and evidence of permission to distribute.
-- [ ] Identify the `chowdsp_dsp_utils` licence path: GPLv3 compliance or a non-GPL licence from its author. Record the applicable licence and evidence of permission to distribute.
+- [ ] Verify that no GPLv3/LGPL dependency (such as the previously removed `chowdsp_dsp_utils`) has been linked back into `target_link_libraries(first ...)` without an approved compliance or commercial licence path.
 - [ ] Have qualified legal counsel review the combined obligations and the proposed binary distribution, including any source availability, notices, corresponding-source, and written-offer requirements that apply.
 - [ ] Prepare and verify all required licence texts, third-party notices, source materials or source-offer process, and distribution-page wording for the selected paths.
 - [ ] Do not publish if any required approval, evidence, or compliance material is missing or unresolved.

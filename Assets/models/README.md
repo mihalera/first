@@ -8,19 +8,18 @@ the procedural part in place, exactly as a missing PNG leaves the vector panel.
 
 - The byte layout, the limits and every refusal: [`Source/GUI/SceneModelFormat.h`](../../Source/GUI/SceneModelFormat.h).
 - The slots, their budgets and their fallbacks: [`Source/GUI/SceneModelSlots.h`](../../Source/GUI/SceneModelSlots.h).
-- The plan, phases and non-goals: [`docs/3d-model-plan.md`](../../docs/3d-model-plan.md).
 - Provenance and licence: [`manifest.json`](manifest.json).
 
 ## Files
 
 | Name | What |
 | --- | --- |
-| `model_reel_flange.j37mesh` | Reel flange, hub and spokes |
-| `model_tape_pack.j37mesh` | The wound roll between the flanges |
-| `model_head_block.j37mesh` | Reproduce head, shield can, mounting plate |
-| `model_guide_roller.j37mesh` | Guide roller and capstan (no procedural fallback yet) |
-| `model_chassis_panel.j37mesh` | Deck face plate and rails |
-| `model_control_bank.j37mesh` | Knob bodies and keycaps |
+| `model_reel_flange.j37mesh` | Reel flange, hub and spokes (authored, 776 / 1 200 tris) |
+| `model_tape_pack.j37mesh` | The wound roll between the flanges (stays procedural so vertices carry wind payload) |
+| `model_head_block.j37mesh` | Reproduce head, shield can, mounting plate (authored, 252 / 800 tris) |
+| `model_guide_roller.j37mesh` | Guide roller and capstan beside the head (authored, 600 / 600 tris; fallback `TapeScene::buildGuideRoller()`) |
+| `model_chassis_panel.j37mesh` | Deck face plate and rails (authored, 228 / 2 000 tris) |
+| `model_control_bank.j37mesh` | Knob bodies and keycaps (authored, 500 / 1 500 tris) |
 
 A file's name is its slot's `symbol`. A model under any other name is not read,
 and a slot with no file is drawn by its fallback.

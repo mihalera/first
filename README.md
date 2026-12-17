@@ -23,7 +23,6 @@
 | hear what each factory preset is for | [docs/presets.md](docs/presets.md) - all thirty-five, what each one sets and what a preset cannot carry |
 | change the code and know what will catch you | [docs/architecture.md](docs/architecture.md) and [tests/README.md](tests/README.md) |
 | follow one sample through the plugin | [docs/signal-path.md](docs/signal-path.md) - every stage, in order, with its rate domain and its controls |
-| see what a proposed roadmap would actually cost | [docs/requested-roadmap-status.md](docs/requested-roadmap-status.md) - each item vs. what the tree already does |
 | know what the code is actually like | [docs/plugin-analysis.md](docs/plugin-analysis.md) - the review, with the numbers |
 | add or adopt a library | [docs/library-candidates.md](docs/library-candidates.md) - every library in the build, the ones fetched but unused, and outside candidates with an adopt/reject verdict |
 | know whose code this is | [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) |

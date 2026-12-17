@@ -21,12 +21,11 @@ and the ones that do not have
 a caller are either alternatives to something already in the binary or
 references to another framework/host - not capabilities the plugin lacks.
 
-There is exactly **one place where deeper integration is a real, beneficial
-piece of work**: the staged Sokol and bgfx renderers. Both libraries are already
-integrated as far as a library can be - target, surface ownership, a compiled
-implementation - and what remains is porting the tape scene to their shaders,
-which is feature work rather than dependency work. It should happen only when
-that renderer is the goal, not because the library is present.
+At the time of the initial October 2026 audit, the one open integration area
+was porting `TapeScene` to the staged **Sokol** and **bgfx** renderers. Both
+scene ports are now complete (`Source/GUI/NativeRenderer_Sokol.cpp`,
+`Source/GUI/NativeRenderer_Bgfx.cpp`, `cmake/BgfxShaderGen.cmake`, and
+`TapeSceneBgfxShaders/`), gated on shader tools and SDKs at configure time.
 
 For everything else, deeper integration would be one of four things:
 
@@ -179,7 +178,7 @@ might one day choose, a source to read or lift from, or a backend that a
 | Library | Licence | Integration | State | Deeper integration? |
 | --- | --- | --- | --- | --- |
 | **sokol_gfx** | zlib | CPM download-only; header-only target; implementation compiled once in `SokolGfxImpl.cpp` | `J37_RENDER_BACKEND=SOKOL` owns a JUCE GL context and draws the tape scene; the adapter has the complete `SceneFrame` render path behind the capability gate. The tape scene IS ported here. | **Conditional yes — and this is now done for sokol.** The scene is in the backend; do not move sokol types into the engine |
-| **bgfx** | CC0/BSD-2 | CPM-configured only when `J37_RENDER_BACKEND=BGFX`; `bgfx.cmake`, tools and examples off | Creates a child surface in the host peer, initialises bgfx, presents a cleared frame; shader tooling is off | **Conditional yes.** Same boundary; the open work is shader binaries and the scene port, not the link line |
+| **bgfx** | CC0/BSD-2 | CPM-configured only when `J37_RENDER_BACKEND=BGFX`; `BGFX_BUILD_TOOLS_SHADER=ON` | Creates a child surface in the host peer, embeds shaders via `cmake/BgfxShaderGen.cmake` (`shaderc`), and draws `SceneFrame` (`J37_NATIVE_BGFX=1` when tools exist) | **Done behind capability gate.** Same adapter boundary; without `shaderc` it falls back honestly to CPU |
 | **wgpu-native** | Apache-2.0 | CPM download-only plus a Cargo `ExternalProject` | `j37_setup_graphics_backend` plumbing; `WGPU` is not in `J37_RENDER_BACKEND`'s `STRINGS` list | **No.** Needs Cargo and a native single-architecture build; the cost is out of proportion to a staged renderer |
 | **Dawn** | BSD-3 | CPM-configured, samples/tests/GLFW off | Plumbing; `DAWN` is not in `J37_RENDER_BACKEND`'s `STRINGS` list | **No.** A large dependency tree for a backend nothing selects |
 
@@ -370,14 +369,11 @@ table says *what*, this says *why*.
 
 ### 9c. Conditional - the one area where more integration is real work
 
-- **sokol_gfx** and **bgfx** are integrated as libraries: target, include
-  path, surface creation, device lifetime and a present call. What is missing
-  is the tape scene itself. Porting it means writing the scene's draw calls and
-  shaders for the selected API, not changing how the dependency is fetched or
-  linked. That work is worth doing only when a renderer backend is a product
-  goal; the current `AUTO` path uses the CPU renderer, so the staged backends
-  are not on the default binary's critical path.
-- **wgpu-native** and **Dawn** are the same idea with a much larger cost:
+- **sokol_gfx** and **bgfx** now both implement the full `SceneFrame` scene draw
+  path when their toolchain/dependencies are present (`NativeRenderer_Sokol.cpp`
+  and `NativeRenderer_Bgfx.cpp` + `cmake/BgfxShaderGen.cmake`), while missing
+  SDK/shader-tool builds fall back to CPU via `RenderBackend.h`.
+- **wgpu-native** and **Dawn** are the remaining staged plumbing:
   Cargo and a native single-architecture build for wgpu; a large dependency
   tree for Dawn. Neither is listed as a selectable value in
   `J37_RENDER_BACKEND`'s `STRINGS` list today (the branches exist in
@@ -391,9 +387,9 @@ table says *what*, this says *why*.
   it would not add a capability; it would add a licence and a third engine to
   measure. The correct next step for a stretcher is the existing
   `tests/pitch` comparison, not a new dependency.
-- **Assimp** is gated on content. A loader added before a licence-clean mesh
-  exists is the same mistake as the eighteen dead link-line entries; the asset is
-  the gate.
+- **Assimp** is no longer needed: 3D deck models ship in the compact
+  project-local `.j37mesh` binary format decoded directly on the message thread
+  by `Source/GUI/SceneModelFormat.h` from `Assets/models/*.j37mesh`.
 
 ## 10. Cross-cutting findings
 
@@ -422,10 +418,9 @@ table says *what*, this says *why*.
    plugin share one `nlohmann::json` type. A second JSON library, a second
    inference engine, or a second FFT would each break a boundary the build
    currently keeps clean.
-5. **The only open integration work is renderer feature work.** Sokol and bgfx
-   are staged; wgpu-native and Dawn are plumbing. The report does not
-   recommend promoting either beyond what their `J37_RENDER_BACKEND` branch
-   already does.
+5. **The Sokol and bgfx scene ports are complete.** Both draw `SceneFrame`
+   when configured with their tools/dependencies (`wgpu-native` and Dawn remain
+   unselected plumbing, and neither is recommended without a platform need).
 6. **Documentation drift found during the audit.** The counts and pins in the
    older docs have moved: the tree now has 44 `CPMAddPackage` call sites and 9
    probes, and `docs/library-candidates.md` / `THIRD_PARTY_NOTICES.md` say Catch2
@@ -458,6 +453,5 @@ vendored set is at the strongest practical depth (source on disk, local target,
 probe, fallback), the CPM set is at the right distance (upstream target, pinned
 pin, no fork), and the unlinked set is deliberately unlinked because a second
 copy of an existing capability would cost binary size, build time or a licence
-for no new sound. The only forward work that is genuinely integration-shaped is
-the staged renderer scene port; everything else is either already done or
-rejected for a reason recorded next to it.
+for no new sound. All planned runtime and renderer integrations are either done
+or deliberately deferred/rejected for the reasons recorded above.

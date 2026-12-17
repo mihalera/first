@@ -299,7 +299,7 @@ if [ -n "${Q_INCLUDE}" ] && [ -f "${Q_INCLUDE}/q/fx/envelope.hpp" ] && [ -n "${Q
     else
         echo "  skip  cycfi/q evidence not compiled on this toolchain: Q's"
         echo "        SSE fast-math header does not compile as C++ here (clang/Windows)."
-        echo "        The shipping TransientShaper is unchanged; see docs/requested-roadmap-status.md."
+        echo "        The shipping TransientShaper is unchanged (see docs/library-candidates.md)."
     fi
 else
     echo

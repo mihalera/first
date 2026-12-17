@@ -25,7 +25,7 @@ MODELS_DIR = pathlib.Path(__file__).resolve().parent
 EXPORT_SCRIPT = MODELS_DIR / "export_model.py"
 
 # Exact per-slot budgets from Source/GUI/SceneModelSlots.h (excluding model_tape_pack,
-# which remains procedural per docs/3d-model-plan.md non-goals).
+# which remains procedural so its vertices carry shader wind payload).
 MODELS = [
     {
         "symbol": "model_reel_flange",
