@@ -2772,9 +2772,9 @@
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1797526074.8295803,
-    "seen": 1797526100.6383586,
-    "ast_hash": "17a490aaaccdd21e8e6a6d2cabd6738d",
+    "mtime": 1797528073.4293506,
+    "seen": 1797528100.6550167,
+    "ast_hash": "9db7babff3e427cafb69a5d407b25540",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -8663,6 +8663,18 @@
     "mtime": 1797526056.116336,
     "seen": 1797526100.632725,
     "ast_hash": "66f9c9b8d06eb8b6a5ccbfe8aed0eb3e",
+    "semantic_hash": ""
+  },
+  "tests/unit/eq_setup_test.cpp": {
+    "mtime": 1797527891.9070919,
+    "seen": 1797527934.8305485,
+    "ast_hash": "48d56488caedf19e13130daaf0aec412",
+    "semantic_hash": ""
+  },
+  "tests/unit/fx_targets_test.cpp": {
+    "mtime": 1797528053.182866,
+    "seen": 1797528100.6489227,
+    "ast_hash": "16e601a3ef730e1808c5ed92af00f211",
     "semantic_hash": ""
   }
 }
