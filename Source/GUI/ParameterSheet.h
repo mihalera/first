@@ -297,7 +297,7 @@ inline void ParameterSheet::Sheet::paint (juce::Graphics& g)
     {
         g.setColour (palette.secondary);
         g.setFont (j37panel::panelFont (13.0f));
-        g.drawFittedText ("this build exposes no parameters", getLocalBounds(),
+        g.drawFittedText (xlat ("this build exposes no parameters"), getLocalBounds(),
                           juce::Justification::centred, 1);
     }
 }

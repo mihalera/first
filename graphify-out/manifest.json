@@ -662,9 +662,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorMeters.cpp": {
-    "mtime": 1795801147.2231882,
-    "seen": 1795801470.4883313,
-    "ast_hash": "b40e7bd05ff2098a1668ea3f7f271572",
+    "mtime": 1797503584.5364695,
+    "seen": 1797506666.6381025,
+    "ast_hash": "1c002e0b959c03327057870317c16463",
     "semantic_hash": ""
   },
   "Source/GUI/EditorPaint.cpp": {
@@ -681,9 +681,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorSetup.cpp": {
-    "mtime": 1797349508.8138967,
-    "seen": 1797425278.075947,
-    "ast_hash": "e48586c3f929bd8823918425ca7cf8d2",
+    "mtime": 1797503584.0758193,
+    "seen": 1797506666.638125,
+    "ast_hash": "0449008dbffaaf8f8cef601a4dfa0b69",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
@@ -693,9 +693,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorTimer.cpp": {
-    "mtime": 1797249855.687424,
-    "seen": 1797425278.0759587,
-    "ast_hash": "991afbb075f59fca705502cb15c3ad5c",
+    "mtime": 1797503584.3112147,
+    "seen": 1797506666.638138,
+    "ast_hash": "219b71b3a4f6366a9e8717488bd602a1",
     "semantic_hash": ""
   },
   "Source/GUI/J37LookAndFeel.cpp": {
@@ -866,10 +866,10 @@
     "language": "language=.cpp"
   },
   "Source/GUI/ParameterSheet.h": {
-    "mtime": 1794130321.1327536,
-    "seen": 1794648118.5823975,
-    "ast_hash": "0d3d35cc628844af64608be413414780",
-    "semantic_hash": "0d3d35cc628844af64608be413414780",
+    "mtime": 1797503584.7672482,
+    "seen": 1797506666.6383219,
+    "ast_hash": "40d296fe531c299b1499ee16f0a3d9ef",
+    "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/GUI/PhoneLayout.h": {
@@ -987,9 +987,9 @@
     "semantic_hash": "65848bf02e08486cfb8ce84e6021fced"
   },
   "Source/GUI/UserThemeWindow.h": {
-    "mtime": 1795506019.3514888,
-    "seen": 1795520892.3332758,
-    "ast_hash": "3b55fe09b51809bab4aa32e5fe5ec72b",
+    "mtime": 1797503589.9726183,
+    "seen": 1797506666.638503,
+    "ast_hash": "dbe85ac4027f3ae98dfcf2f64184c3ec",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -1028,9 +1028,9 @@
     "semantic_hash": ""
   },
   "Source/PluginEditor.cpp": {
-    "mtime": 1797417469.3264534,
-    "seen": 1797425278.0763164,
-    "ast_hash": "0654d2ddf4856e81541085761c06acac",
+    "mtime": 1797503583.8796859,
+    "seen": 1797506666.638544,
+    "ast_hash": "e890a4df1be25515b506716bf40177d8",
     "semantic_hash": ""
   },
   "Source/PluginEditor.h": {
@@ -1047,9 +1047,9 @@
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
-    "mtime": 1797431601.1999702,
-    "seen": 1797431749.2830966,
-    "ast_hash": "d9e20afccef310e14f6cb9de0cbd237d",
+    "mtime": 1797503814.2256439,
+    "seen": 1797506666.638564,
+    "ast_hash": "628cdead992ed356fa19a7d1eeff367b",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -1277,9 +1277,9 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1797431761.780218,
-    "seen": 1797431822.1561613,
-    "ast_hash": "423d62b55bd0fe23155e64d0448767fe",
+    "mtime": 1797504436.504706,
+    "seen": 1797506666.638827,
+    "ast_hash": "21e13c55bcd358376669dc5bea26f5af",
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
@@ -1581,9 +1581,9 @@
     "semantic_hash": ""
   },
   "tests/editor/check_editor_juce.sh": {
-    "mtime": 1797269423.6731746,
-    "seen": 1797425278.076919,
-    "ast_hash": "0f8a8cfe6f113610a3baaf0945d801ef",
+    "mtime": 1797503696.2717397,
+    "seen": 1797506666.639194,
+    "ast_hash": "afde5fe881322dc9bcb8b4b70fd13aff",
     "semantic_hash": ""
   },
   "tests/fuzz/fuzz_noise_decoder.cpp": {
@@ -2015,9 +2015,9 @@
     "semantic_hash": "e534be80f6b33d0a04fbe75b133ef250"
   },
   "tests/translations/check_translations.py": {
-    "mtime": 1797243774.3484635,
-    "seen": 1797425278.0775998,
-    "ast_hash": "534274810af6e554d793ac169e536a3e",
+    "mtime": 1797503649.4439256,
+    "seen": 1797506666.6398895,
+    "ast_hash": "91f9ac90b15d81eafae4d42c49e2da99",
     "semantic_hash": ""
   },
   "tests/transport/extract.py": {
@@ -2688,9 +2688,9 @@
     "semantic_hash": ""
   },
   "CMakeLists.txt": {
-    "mtime": 1797435133.6325655,
-    "seen": 1797435510.5029073,
-    "ast_hash": "2445cd2101bfd7a82a79df415ed04adf",
+    "mtime": 1797503695.1536276,
+    "seen": 1797506666.6449647,
+    "ast_hash": "547f2244e8af6a05aa30030f8ffd8e73",
     "semantic_hash": ""
   },
   "CODE_OF_CONDUCT.md": {
@@ -2706,15 +2706,15 @@
     "semantic_hash": ""
   },
   "Source/Translations/en.txt": {
-    "mtime": 1793289430.0526137,
-    "seen": 1794869323.1488595,
-    "ast_hash": "f74247a48fe23148c5b0db5066a2b2b8",
+    "mtime": 1797503655.7422519,
+    "seen": 1797506666.6449864,
+    "ast_hash": "14aa95dc38c26cfe10a00210ea5f3751",
     "semantic_hash": ""
   },
   "Source/Translations/uk.txt": {
-    "mtime": 1797349508.829455,
-    "seen": 1797425278.0818686,
-    "ast_hash": "cad5f42ad17b8bc3c6390c3b2366e82b",
+    "mtime": 1797503620.122504,
+    "seen": 1797506666.6449928,
+    "ast_hash": "3dca70acb60ac1822731a028a89e4eb9",
     "semantic_hash": ""
   },
   "docs/architecture.md": {
@@ -7103,15 +7103,15 @@
     "semantic_hash": ""
   },
   "tests/oversampler_alias.cpp": {
-    "mtime": 1797069851.3327434,
-    "seen": 1797425278.077173,
-    "ast_hash": "ad532d9b62ee41e7c15528c5590a3db9",
+    "mtime": 1797503695.354676,
+    "seen": 1797506666.639476,
+    "ast_hash": "a7569521ab8c39f4cd45a8caef209e96",
     "semantic_hash": ""
   },
   "tests/oversampler_null.cpp": {
-    "mtime": 1797069851.3342497,
-    "seen": 1797425278.07718,
-    "ast_hash": "086805fc9610b8b430f1088fe7229682",
+    "mtime": 1797503695.586469,
+    "seen": 1797506666.6394832,
+    "ast_hash": "019eee3de3d03416e05985ed9fb664b0",
     "semantic_hash": ""
   },
   "tests/oversampler_null_baseline.h": {
@@ -7135,15 +7135,15 @@
     "language": "language=.cpp"
   },
   "tests/render_smoke/run.sh": {
-    "mtime": 1797369663.480762,
-    "seen": 1797425278.0773683,
-    "ast_hash": "517acd15a8fecf12e6ffb92c8b29aeda",
+    "mtime": 1797503696.0425997,
+    "seen": 1797506666.6396785,
+    "ast_hash": "75e2bdd3cd01571e82939a9decb200f9",
     "semantic_hash": ""
   },
   "tests/render_smoke/smoke_main.cpp": {
-    "mtime": 1797371436.5411232,
-    "seen": 1797425278.0773764,
-    "ast_hash": "7bf10f230da78c5f796b73fcf3a4e5a1",
+    "mtime": 1797503695.8195548,
+    "seen": 1797506666.6396854,
+    "ast_hash": "4f17f6a9a57698c89dfa4623eb9be58a",
     "semantic_hash": ""
   },
   "tests/render_smoke/vulkan_stub.py": {

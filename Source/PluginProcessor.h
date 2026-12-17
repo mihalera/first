@@ -245,6 +245,10 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 // The glue compressor. Moved out of this file; measured on signal by
 // tests/dsp/subfund_test.cpp, which includes the header directly.
 #include "DSP/GlueCompressor.h"
+#include "DSP/GlueOperatingPoints.h"
+#include "DSP/MixCrossfader.h"
+#include "DSP/TapeOutputStage.h"
+#include "DSP/TapeTransportFrame.h"
 
 
 // The conventional feed-forward compressor on the finished signal, separate
@@ -410,101 +414,87 @@ public:
             safe. */
     struct TapeBlockState
     {
+        struct TrackGeometry
+        {
+            int bleedDelaySamples = 0;
+            float crosstalk = 0.0f;
+            float widthScale = 1.0f;
+        };
+
+        struct DelayConfig
+        {
+            float tone = 0.5f;
+            float toneCoefficient = 0.5f;
+            float feedbackHpR = 0.99f;
+            float controlCoefficient = 0.001f;
+            float damp = 0.0f;
+            float feedbackDampCoefficient = 1.0f;
+        };
+
+        struct MachineConfig
+        {
+            float driveCurve = 0.0f;
+            float flutterDepth = 0.0f;
+            float flutterFreq = 0.0f;
+            float headGapModulationMask = 0.0f;
+            float loadInducedSpeedError = 0.0f;
+            float platterPitchExponent = 0.0f;
+            float speedBias = 0.0f;
+            float tapeCurve = 0.0f;
+            float tapeHiss = 0.0f;
+            bool tapeTypeSwitching = false;
+            float transportActivityGate = 0.0f;
+            float twoPi = 0.0f;
+            float wearWowCoupling = 0.0f;
+            float wowDepth = 0.0f;
+            float wowFreq = 0.0f;
+            float inputEqMidCoefficient = 0.0f;
+            float outputEqMidCoefficient = 0.0f;
+        };
+
+        struct MeterState
+        {
+            float inputLoudnessCoefficient = 0.0f;
+            float outputLoudnessCoefficient = 0.0f;
+            float vuBallisticCoefficient = 0.0f;
+            bool clippingThisBlock = false;
+            float currentInputLufs = -70.0f;
+            float currentLufs = -70.0f;
+            float driftAccumulator = 0.0f;
+            std::array<float, 2> inputChainHistory {};
+            bool inputClippingThisBlock = false;
+            float inputEnvelopeActivity = 0.0f;
+            float inputPeak = 0.0f;
+            float inputPeakReductionDb = 0.0f;
+            double inputSquares = 0.0;
+            float outputPeak = 0.0f;
+            double outputSquares = 0.0;
+            float peakReductionDb = 0.0f;
+        };
+
         // The block's own frame.
         float engineSampleRate = 1.0f;
         int activeChannels = 0;
         std::array<float*, 2> channelData {};
 
-        // The controls the hot path reads.
+        // Key top-level controls and block invariants.
         bool antiPhaseGuardOn = false;
         bool autoGainEnabled = false;
         float autoTuneStrength = 0.0f;
-        float compressorAttack = 0.0f;
-        float compressorMakeup = 0.0f;
-        float compressorMixAmount = 0.0f;
-        // The multiband compressor's upward stage, 0..1. Read once per block with
-        // the rest of the COMP page and carried here so the per-sample call does
-        // not touch a parameter.
-        float compressorUpwardAmount = 0.0f;
-        float compressorRatio = 0.0f;
-        float compressorRelease = 0.0f;
-        float compressorThreshold = 0.0f;
         bool offsetRightChannel = false;
         float polaritySign = 1.0f;
-        int trackBleedDelaySamples = 0;
-        // The delay's tone, low-cut and feedback-damper coefficients, prepared
-        // once per block so the per-sample path does not rebuild an exp() twice
-        // a frame.
-        float delayTone = 0.5f;
-        float delayToneCoefficient = 0.5f;
-        float delayFeedbackHpR = 0.99f;
-        float delayControlCoefficient = 0.001f;
-        float delayDamp = 0.0f;
-        float delayFeedbackDampCoefficient = 1.0f;
-        float trackCrosstalk = 0.0f;
-        float trackWidthScale = 1.0f;
-
-        // The machine's curves, its poles and the levels it works between.
-        float dcBlockR = 0.0f;
-        float driveCurve = 0.0f;
-        float finalOutputGain = 1.0f;
-        float flutterDepth = 0.0f;
-        float flutterFreq = 0.0f;
-        float headGapModulationMask = 0.0f;
-        float hissBandLimit = 0.0f;
-        float loadInducedSpeedError = 0.0f;
         float platterGateExponent = 0.0f;
-        float platterPitchExponent = 0.0f;
-        float speedBias = 0.0f;
-        float tapeCurve = 0.0f;
-        float tapeHiss = 0.0f;
-        bool tapeTypeSwitching = false;
-        float transportActivityGate = 0.0f;
-        float twoPi = 0.0f;
-        float wearWowCoupling = 0.0f;
-        float wowDepth = 0.0f;
-        float wowFreq = 0.0f;
-
-        // The two equalisers' mid-band coefficients.
-        float inputEqMidCoefficient = 0.0f;
-        float outputEqMidCoefficient = 0.0f;
-
-        // The glue pair: their operating points, their coefficients and their makeup.
         float compensationCoefficient = 0.0f;
-        GlueCompressor::Coefficients inputCompressorCoefficients {};
-        float inputCompressorRatio = 0.0f;
-        float inputKneeDb = 0.0f;
-        float inputMakeupFraction = 0.0f;
-        float inputReductionLimitDb = 0.0f;
-        float inputThresholdDb = 0.0f;
-        GlueCompressor::Coefficients outputCompressorCoefficients {};
-        float outputCompressorRatio = 0.0f;
-        float outputKneeDb = 0.0f;
-        float outputMakeupFraction = 0.0f;
-        float outputReductionLimitDb = 0.0f;
-        float outputThresholdDb = 0.0f;
-
-        // The meters' own coefficients.
-        float inputLoudnessCoefficient = 0.0f;
-        float outputLoudnessCoefficient = 0.0f;
-        float vuBallisticCoefficient = 0.0f;
-
-        // What the loop carries from sample to sample, and what the telemetry tail reads
-        // back after it: the only fields the machine writes.
-        bool clippingThisBlock = false;
-        float currentInputLufs = -70.0f;
-        float currentLufs = -70.0f;
-        float driftAccumulator = 0.0f;
-        std::array<float, 2> inputChainHistory {};
-        bool inputClippingThisBlock = false;
-        float inputEnvelopeActivity = 0.0f;
-        float inputPeak = 0.0f;
-        float inputPeakReductionDb = 0.0f;
-        double inputSquares = 0.0;
-        float outputPeak = 0.0f;
-        double outputSquares = 0.0;
-        float peakReductionDb = 0.0f;
         float referenceBlockPower = 0.0f;
+
+        // Domain-grouped per-block parameters and coefficients.
+        TrackGeometry trackGeometry {};
+        DelayConfig delay {};
+        MachineConfig machine {};
+        j37glueop::GlueOperatingPoints gluePoints {};
+        j37dsp::fx::MultibandCompressor::Settings multibandSettings {};
+        j37out::Setup outputStage {};
+        MeterState meters {};
     };
 
     /** Shared values produced by the input stage for one audio frame. */
@@ -512,6 +502,38 @@ public:
     {
         std::array<float, 2> trimmedByChannel {};
         float detectorPower = 0.0f;
+    };
+
+    /** Per-sample smoother snapshot and transport frame advanced once per sample. */
+    struct SampleFrameControls
+    {
+        float inputGain = 1.0f;
+        float outputGain = 1.0f;
+        bool loFiModeForFrame = false;
+        float currentWidth = 0.5f;
+        float mixNow = 1.0f;
+        j37dsp::MixCrossfader::Gains mixGains {};
+        float bypassMix = 1.0f;
+        float deltaMix = 0.0f;
+        float driveNow = 0.0f;
+        float asymmetryNow = 0.0f;
+        float diNow = 0.0f;
+        float diLoadNow = 0.0f;
+        float diTransformerNow = 0.0f;
+        float distortionNow = 0.0f;
+        float preampNow = 0.0f;
+        j37dsp::TapeTransportFrame transport {};
+        float glueShare = 1.0f;
+        float linkNow = 1.0f;
+    };
+
+    /** Linked and per-channel input glue state for one sample frame. */
+    struct InputGlueFrame
+    {
+        SampleInputContext inputContext {};
+        float linkedCompressionGain = 1.0f;
+        float inputReductionDb = 0.0f;
+        std::array<float, 2> perChannelReductionDb {};
     };
 
     /** Prepare the block frame, clear output-only channels, and honor the fast bypass path. */
@@ -526,9 +548,35 @@ public:
     void finishTapeEngineBlock (TapeBlockState& state, const BlockContext& context,
                                 int numSamples, float squeezeDriveSmoothing);
 
-    /** The machine: one sample of the block, with everything the block was set up with.
-        It was the 1,669-line lambda inside processTapeEngine() - see TapeBlockState. */
+    /** The machine: orchestrates one sample frame through the per-sample DSP stages. */
     void processOneSample (TapeBlockState& state, int sample) noexcept;
+    SampleFrameControls readSampleFrameControls (TapeBlockState& state) noexcept;
+    InputGlueFrame computeInputGlueFrame (TapeBlockState& state, int sample,
+                                          const SampleFrameControls& frame) noexcept;
+    float processChannelFrontEnd (TapeBlockState& state, int channel, int sample,
+                                  const SampleFrameControls& frame,
+                                  const InputGlueFrame& inputGlue,
+                                  float& outMachineDryInput) noexcept;
+    float processChannelModulationAndSaturation (TapeBlockState& state, int channel, float input,
+                                                 const SampleFrameControls& frame,
+                                                 float& outUndertone) noexcept;
+    float processChannelTapeLossesAndPlayback (TapeBlockState& state, int channel,
+                                               float voicedCore) noexcept;
+    float processChannelDelayAndCrossfade (TapeBlockState& state, int channel, float dcBlocked,
+                                           float machineDry, const SampleFrameControls& frame,
+                                           std::array<float, 2>& delayFeedbackWriteFrame,
+                                           std::array<float, 2>& delayWriteFrame) noexcept;
+    void processPostTapeSyncAndAutoGain (TapeBlockState& state, const SampleFrameControls& frame,
+                                         const InputGlueFrame& inputGlue,
+                                         std::array<float, 2>& tapeOutput,
+                                         const std::array<float, 2>& machineDryInput,
+                                         const std::array<float, 2>& undertoneOutput,
+                                         std::array<float, 2>& outSignal,
+                                         std::array<float, 2>& outMachineDry) noexcept;
+    void processOutputEffectsAndProtection (TapeBlockState& state, int sample,
+                                            const SampleFrameControls& frame,
+                                            std::array<float, 2>& outputSignal,
+                                            const std::array<float, 2>& machineDry) noexcept;
     SampleInputContext prepareSampleInput (const TapeBlockState& state, int sample,
                                            float inputGain) noexcept;
     void updateSampleLoudnessMeters (TapeBlockState& state, int sample) noexcept;

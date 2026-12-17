@@ -94,7 +94,9 @@
 //  different chain (latency). The alias figures per platform are in
 //  docs/oversampler-alias.md.
 // =============================================================================
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
 
 #include "DSP/Oversampler.h"
 

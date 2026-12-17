@@ -336,9 +336,9 @@ void FirstAudioProcessorEditor::applyFrozenPage()
     // a broken panel, which is the one thing this affordance must not look like.
     const auto page = static_cast<std::size_t> (juce::jlimit (0, numTabs - 1, currentTab));
     sectionCaptionLabel.setText (frozen
-                                     ? juce::String ("FROZEN - click the tab again to unlock  |  ")
-                                           + tabSubtitles[page]
-                                     : juce::String (tabSubtitles[page]),
+                                     ? xlat ("FROZEN - click the tab again to unlock  |  ")
+                                           + xlat (tabSubtitles[page])
+                                     : xlat (tabSubtitles[page]),
                                  juce::dontSendNotification);
 
     repaint (getEditorLayout().controls);
@@ -371,7 +371,7 @@ void FirstAudioProcessorEditor::setCurrentTab (int newTab)
     // The section caption: the active page's own one-line subject, from the same
     // index the page itself came from, so the two can never name different pages.
     // applyFrozenPage() re-states it with the frozen marker when there is one.
-    sectionCaptionLabel.setText (tabSubtitles[static_cast<std::size_t> (currentTab)],
+    sectionCaptionLabel.setText (xlat (tabSubtitles[static_cast<std::size_t> (currentTab)]),
                                  juce::dontSendNotification);
     // paint() gates page furniture on this, looked up by NAME, not by index: a
     // name cannot drift the way a hard-coded page number did when the pages
@@ -528,6 +528,14 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     parameterSheetButton.setButtonText (xlat ("OPEN"));
     parameterSheetLabel.setText (xlat ("PARAMETERS").toUpperCase(), juce::dontSendNotification);
     parameterSheet.reset();
+    controlsHintLabel.setText (xlat ("Shift = fine tune"), juce::dontSendNotification);
+    applyFrozenPage();
+    refreshModeButtonCaption();
+    lastShownMachineState = {};
+    lastShownStatusText = {};
+    lastShownNeuralStatus = {};
+    lastShownIrStatus = {};
+    lastShownNoiseStatus = {};
 
     updateTooltips();
 }
@@ -692,7 +700,7 @@ void FirstAudioProcessorEditor::loadNeuralModelFromFile()
         return;
 
     auto chooser = std::make_shared<juce::FileChooser> (
-        "Load a neural model",
+        xlat ("Load a neural model"),
         rememberedFolder ("lastModelFolder"),
         "*.json;*.rtn;*.nam;*");
     neuralFileChooser.chooser = chooser;
@@ -782,7 +790,7 @@ void FirstAudioProcessorEditor::loadIrFromFile()
         return;
 
     auto chooser = std::make_shared<juce::FileChooser> (
-        "Load an impulse response",
+        xlat ("Load an impulse response"),
         rememberedFolder ("lastIrFolder"),
         "*.wav;*.aif;*.aiff;*");
     irFileChooser.chooser = chooser;
@@ -853,7 +861,7 @@ void FirstAudioProcessorEditor::loadNoisePrintFromFile()
         return;
 
     auto chooser = std::make_shared<juce::FileChooser> (
-        "Load a surface-noise print",
+        xlat ("Load a surface-noise print"),
         rememberedFolder ("lastNoiseFolder"),
         "*.wav;*");
     noiseFileChooser.chooser = chooser;

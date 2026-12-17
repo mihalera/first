@@ -621,7 +621,7 @@ void FirstAudioProcessorEditor::stylePanelLabels() {
                juce::Justification::left);
     styleLabel(speedLabel, "SPEED", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
-    styleLabel(deckHintLabel, "PLAY / AT SPEED", 9.0f, paletteFor(false).secondary, false,
+    styleLabel(deckHintLabel, xlat("PLAY / AT SPEED"), 9.0f, paletteFor(false).secondary, false,
                juce::Justification::centredLeft);
     styleLabel(controlsHeadingLabel, "TABS", 10.0f, paletteFor(false).accent, true,
                juce::Justification::left);
@@ -631,7 +631,7 @@ void FirstAudioProcessorEditor::stylePanelLabels() {
     // overwritten a few lines later. It is styled here only.
     styleLabel(sectionCaptionLabel, "-", 9.0f, paletteFor(false).secondary, false,
                juce::Justification::left);
-    styleLabel(controlsHintLabel, "Shift = fine tune", 9.0f, paletteFor(false).secondary, false,
+    styleLabel(controlsHintLabel, xlat("Shift = fine tune"), 9.0f, paletteFor(false).secondary, false,
                juce::Justification::right);
     // BPM belongs to the deck's readouts row now (see placeDeck), so it is inked
     // and aligned like the three beside it: an accent caption over a centred
@@ -2278,10 +2278,11 @@ void FirstAudioProcessorEditor::setUpPresetBar() {
         }
 
         auto *window = new juce::AlertWindow(
-            "Save user preset", "Name this machine state:", juce::MessageBoxIconType::NoIcon);
-        window->addTextEditor("preset_name", audioProcessor.getCurrentPresetName(), "Name:");
-        window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-        window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+            xlat("Save user preset"), xlat("Name this machine state:"),
+            juce::MessageBoxIconType::NoIcon);
+        window->addTextEditor("preset_name", audioProcessor.getCurrentPresetName(), xlat("Name:"));
+        window->addButton(xlat("Save"), 1, juce::KeyPress(juce::KeyPress::returnKey));
+        window->addButton(xlat("Cancel"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
         savePresetWindow.reset(window);
 
         window->enterModalState(
@@ -2348,17 +2349,17 @@ void FirstAudioProcessorEditor::setUpPresetBar() {
     phoneActionsButton.onClick = [this]
     {
         juce::PopupMenu menu;
-        menu.addItem (1, "MACHINE MODE", modeCycleButton.isEnabled());
+        menu.addItem (1, xlat("MACHINE MODE"), modeCycleButton.isEnabled());
         menu.addSeparator();
-        menu.addItem (2, "SAVE USER PRESET", savePresetButton.isEnabled());
-        menu.addItem (3, "DELETE USER PRESET", deletePresetButton.isEnabled());
+        menu.addItem (2, xlat("SAVE USER PRESET"), savePresetButton.isEnabled());
+        menu.addItem (3, xlat("DELETE USER PRESET"), deletePresetButton.isEnabled());
         menu.addSeparator();
-        menu.addItem (4, "COPY TO A", copyAButton.isEnabled());
-        menu.addItem (5, "COPY TO B", copyBButton.isEnabled());
-        menu.addItem (6, "COMPARE A / B", compareButton.isEnabled());
+        menu.addItem (4, xlat("COPY TO A"), copyAButton.isEnabled());
+        menu.addItem (5, xlat("COPY TO B"), copyBButton.isEnabled());
+        menu.addItem (6, xlat("COMPARE A / B"), compareButton.isEnabled());
         menu.addSeparator();
-        menu.addItem (7, "UNDO", undoButton.isEnabled());
-        menu.addItem (8, "REDO", redoButton.isEnabled());
+        menu.addItem (7, xlat("UNDO"), undoButton.isEnabled());
+        menu.addItem (8, xlat("REDO"), redoButton.isEnabled());
 
         juce::Component::SafePointer<FirstAudioProcessorEditor> safeThis (this);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&phoneActionsButton),

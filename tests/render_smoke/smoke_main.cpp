@@ -11,16 +11,17 @@
 // The frame comes from the shipping TapeScene, so the geometry and the draws
 // are the ones the editor hands to the adapters, not a triangle invented here.
 
-// Apple headers FIRST. JuceHeader.h ends with `using namespace juce;`, and
-// including any Carbon header (CoreFoundation pulls MacTypes.h) after that
-// makes Carbon's `Point` typedef ambiguous with juce::Point<...> - the same
-// trap NativeRenderer_Metal.mm avoids by putting Apple headers first.
+// Apple headers FIRST so Carbon's `Point` typedef never collides with anything.
 // JUCE_MAC is not defined yet at this point, so gate on __APPLE__.
 #if defined (__APPLE__)
  #include <CoreFoundation/CoreFoundation.h>
 #endif
 
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_data_structures/juce_data_structures.h>
+#include <juce_events/juce_events.h>
+#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include "GUI/NativeRenderer.h"
 #include "GUI/TapeScene.h"

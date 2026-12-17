@@ -63,7 +63,7 @@ void FirstAudioProcessorEditor::refreshNeuralStatus() {
     //  know the first one's load at all.
     const auto& modelName = audioProcessor.getLoadedNeuralName();
     const auto status = neuralStatusReason.isNotEmpty()
-                            ? xlat("INVALID MODEL") + " (" + neuralStatusReason + ")"
+                            ? xlat("INVALID MODEL") + " (" + xlat(neuralStatusReason) + ")"
                         : audioProcessor.hasNeuralModel() && modelName.isNotEmpty()
                             ? juce::String ("MODEL: ") + modelName + rateTag
                             : xlat("NO MODEL");
@@ -73,8 +73,8 @@ void FirstAudioProcessorEditor::refreshNeuralStatus() {
     //  engine's own sentence, and a comparison that looked only at the label left
     //  the second file's explanation invisible behind the first's. The two are
     //  compared together and the label is given the short one.
-    const auto neuralTooltip = neuralStatusDetail.isNotEmpty() ? neuralStatusDetail
-                                                              : neuralStatusReason;
+    const auto neuralTooltip = neuralStatusDetail.isNotEmpty() ? xlat(neuralStatusDetail)
+                                                              : xlat(neuralStatusReason);
     if (status == lastShownNeuralStatus && neuralTooltip == lastShownNeuralTooltip)
         return;
 
@@ -102,12 +102,13 @@ void FirstAudioProcessorEditor::refreshIrStatus() {
     //  not be able to tell whether the stage had taken it.
     const auto& irName = audioProcessor.getLoadedIrName();
     const auto status = irStatusReason.isNotEmpty()
-                            ? xlat("INVALID IR") + " (" + irStatusReason + ")"
+                            ? xlat("INVALID IR") + " (" + xlat(irStatusReason) + ")"
                         : audioProcessor.hasIr() && irName.isNotEmpty()
                             ? juce::String ("IR: ") + irName
                             : xlat("NO IR");
 
-    const auto irTooltip = irStatusDetail.isNotEmpty() ? irStatusDetail : irStatusReason;
+    const auto irTooltip = irStatusDetail.isNotEmpty() ? xlat(irStatusDetail)
+                                                      : xlat(irStatusReason);
     if (status == lastShownIrStatus && irTooltip == lastShownIrTooltip)
         return;
 
@@ -142,7 +143,7 @@ void FirstAudioProcessorEditor::refreshNoiseStatus() {
     // (the previous print may well still be playing), then the busy state, then
     // the loaded file's own name, then the synthesised surface.
     const auto status = noiseStatusReason.isNotEmpty()
-                            ? xlat("INVALID PRINT") + " (" + noiseStatusReason + ")"
+                            ? xlat("INVALID PRINT") + " (" + xlat(noiseStatusReason) + ")"
                         : audioProcessor.isNoiseLoading() ? xlat("LOADING PRINT")
                         : audioProcessor.hasNoisePrint()  ? audioProcessor.getNoiseFileName()
                                                           : xlat("NO PRINT");
@@ -191,7 +192,9 @@ void FirstAudioProcessorEditor::refreshModeButtonCaption() {
     // modes behind the panel's back, and the caption must follow all of them.
     const auto modernOn = isModeOn("modern_mode");
     const auto lofiOn = isModeOn("lofi_mode");
-    modeCycleButton.setButtonText(modernOn ? "MODE: MODERN" : lofiOn ? "MODE: LO-FI" : "MODE: OFF");
+    modeCycleButton.setButtonText(xlat(modernOn ? "MODE: MODERN"
+                                       : lofiOn ? "MODE: LO-FI"
+                                                : "MODE: OFF"));
 
     // The button's background is drawn by the base Look and Feel - this class
     // overrides captions, not button backgrounds - so the state has to arrive as
@@ -673,7 +676,7 @@ void FirstAudioProcessorEditor::timerCallback() {
     }
     else if (audioProcessor.lastLoadError().isNotEmpty())
     {
-        statusText = xlat ("LOAD FAILED") + "  " + audioProcessor.lastLoadError();
+        statusText = xlat ("LOAD FAILED") + "  " + xlat (audioProcessor.lastLoadError());
     }
     else if (auto* irMixParam = audioProcessor.parameters.getRawParameterValue ("ir_mix");
              irMixParam != nullptr && irMixParam->load() >= 0.5f && ! audioProcessor.hasIr())
@@ -773,9 +776,10 @@ void FirstAudioProcessorEditor::timerCallback() {
     // (session load, undo, preset, automation) shows up within one frame.
     refreshModeButtonCaption();
 
-    if (juce::String(machineStateText) != lastShownMachineState) {
-        lastShownMachineState = machineStateText;
-        deckHintLabel.setText(machineStateText, juce::dontSendNotification);
+    const auto translatedMachineState = xlat(machineStateText);
+    if (translatedMachineState != lastShownMachineState) {
+        lastShownMachineState = translatedMachineState;
+        deckHintLabel.setText(translatedMachineState, juce::dontSendNotification);
         deckHintLabel.setColour(juce::Label::textColourId,
                                 spindownNow || waitingForHost ? paletteFor(darkTheme).needle
                                 : transportNow == 0           ? paletteFor(darkTheme).secondary

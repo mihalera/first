@@ -86,7 +86,9 @@
 //  subtraction, a bypassed chain or a wrong backend would give. The same gates
 //  hold at every sample rate, for every programme and every window.
 // =============================================================================
-#include <JuceHeader.h>
+#include <juce_core/juce_core.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
 
 #include "DSP/Oversampler.h"
 #include "oversampler_null_baseline.h"

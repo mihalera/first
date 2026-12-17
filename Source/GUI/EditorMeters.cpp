@@ -16,6 +16,7 @@
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelTabs.h"
 #include "GUI/PanelText.h"
+#include "GUI/PanelTranslations.h"
 
 // The panel's own tables and palette names, said unqualified below as they
 // were said in PluginEditor.cpp:
@@ -825,7 +826,7 @@ void FirstAudioProcessorEditor::MixBar::paint (juce::Graphics& g)
                 heading.reduced (1.0f, 0.0f), juce::Justification::centredRight, false);
     g.setColour (palette.secondary);
     g.setFont (j37panel::panelFont (9.0f));
-    g.drawText ("nine machines' shares", heading.reduced (1.0f, 0.0f).reduced (96.0f, 0.0f),
+    g.drawText (xlat ("nine machines' shares"), heading.reduced (1.0f, 0.0f).reduced (96.0f, 0.0f),
                 juce::Justification::centredRight, false);
 
     // The cells. A 3 px gap reads as the milled groove between two plates, and

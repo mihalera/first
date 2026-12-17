@@ -524,16 +524,13 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
 endif()
 
 # ------------------------------------------------------------------------------
-#  Generated JuceHeader.h
+#  No generated JuceHeader.h
 #
-#  No plugin source includes <JuceHeader.h> any more: each file names the exact
-#  JUCE module headers it uses. This call
-#  stays because it still generates BinaryData.h, which PanelAssets.h and
-#  PluginEditor.cpp include directly, and it keeps the target's module list in one
-#  place. The generated header itself is therefore produced but unread by Source/;
-#  removing the call is a build cleanup of its own.
+#  Every source and test file names the exact JUCE module headers it uses,
+#  and BinaryData.h comes directly from juce_add_binary_data(PluginResources).
+#  Omitting juce_generate_juce_header(first) avoids building and exposing an
+#  unused monolithic header.
 # ------------------------------------------------------------------------------
-juce_generate_juce_header(first)
 
 # ------------------------------------------------------------------------------
 #  Sources

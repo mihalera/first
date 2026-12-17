@@ -64,20 +64,6 @@ for src in "$(j37_path juce)"/juce_graphics/juce_graphics_*.c; do
     [ -f "${src}" ] && JUCE_C_SOURCES+=("${src}")
 done
 
-cat > "${BUILD}/JuceHeader.h" <<'EOF'
-#pragma once
-#include <juce_core/juce_core.h>
-#include <juce_events/juce_events.h>
-#include <juce_graphics/juce_graphics.h>
-#include <juce_gui_basics/juce_gui_basics.h>
-#include <juce_gui_extra/juce_gui_extra.h>
-#include <juce_opengl/juce_opengl.h>
-#include <juce_data_structures/juce_data_structures.h>
-#if ! DONT_SET_USING_JUCE_NAMESPACE
-using namespace juce;
-#endif
-EOF
-
 DEFINES=(
     -DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
     -DJUCE_DEBUG=0

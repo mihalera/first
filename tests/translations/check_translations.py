@@ -66,16 +66,139 @@ LOOKUP_KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
 # `xlat ("SOMETHING_LIKE_THIS")` - the call sites of the keyed entries. Calls that
 # are handed a variable (xlat (spec.name), xlat (label.getText())) are not matched,
 # and do not need to be: what they are handed is a sentence, checked by rule 1.
-LOOKUP_CALL = re.compile(r'xlat \(\s*"([^"]*)"\s*\)')
+LOOKUP_CALL = re.compile(r'\bxlat\s*\(\s*"([^"]*)"\s*\)')
 
 # JUCE's unescaping, and only JUCE's: these five replacements, in this order.
 ESCAPES = (('\\"', '"'), ("\\'", "'"), ("\\t", "\t"), ("\\r", "\r"), ("\\n", "\n"))
 
-# What a TRANSLATABLE string looks like, for the coverage line below: it has a space
-# in it and it is long enough to be a sentence rather than a word. The filter is
-# deliberately loose - it is a report, not a gate, and a false positive costs one
-# sentence in a denominator while a false negative hides real work.
-SENTENCE_MIN_LENGTH = 20
+# What a TRANSLATABLE UI string looks like: every xlat/setTip call literal,
+# parameter display name (translated via ParameterSheet), tab hint/subtitle,
+# panel tooltip, help caption, and user-facing loader error message. Non-UI
+# string literals (shaders, static_asserts, diagnostic logs, asset manifests)
+# live outside this set and do not belong in translation tables.
+
+def strip_cpp_comments (text: str) -> str:
+    """Removes C++ line and block comments while keeping string literals intact."""
+    out: list[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        ch = text[index]
+        if ch == "/" and text.startswith("//", index):
+            newline = text.find("\n", index)
+            index = length if newline < 0 else newline
+            continue
+        if ch == "/" and text.startswith("/*", index):
+            close = text.find("*/", index + 2)
+            index = length if close < 0 else close + 2
+            continue
+        if ch == '"':
+            start = index
+            index += 1
+            while index < length and text[index] != '"':
+                index += 2 if text[index] == "\\" else 1
+            index += 1
+            out.append(text[start:index])
+            continue
+        if ch == "'":
+            start = index
+            index += 1
+            while index < length and text[index] != "'":
+                index += 2 if text[index] == "\\" else 1
+            index += 1
+            out.append(text[start:index])
+            continue
+        out.append(ch)
+        index += 1
+    return "".join(out)
+
+
+def decode_adjacent_literals (raw: str) -> str:
+    """Unescapes and joins adjacent C++ string literals."""
+    parts = re.findall(r'"((?:\\.|[^"\\])*)"', raw)
+    result = []
+    for part in parts:
+        i = 0
+        while i < len(part):
+            if part[i] == "\\" and i + 1 < len(part):
+                result.append(CPP_ESCAPES.get(part[i + 1], part[i + 1]))
+                i += 2
+            else:
+                result.append(part[i])
+                i += 1
+    return "".join(result)
+
+
+def collect_required_ui_strings (sources: list[pathlib.Path]) -> set[str]:
+    """Returns every user-facing UI sentence/label that non-source tables must translate."""
+    required: set[str] = set()
+    str_seq = r'(?:"(?:\\.|[^"\\])*"\s*)+'
+    rx_xlat = re.compile(rf'\bxlat\s*\(\s*({str_seq})\)')
+    rx_tip = re.compile(rf'\bsetTip(?:pedSentence)?\s*\([^,]+,\s*({str_seq})(?:,\s*({str_seq}))?')
+    rx_param = re.compile(
+        r'make_unique<juce::AudioParameter(?:Float|Choice|Bool|Int)>\s*\(\s*'
+        r'juce::ParameterID\s*\{\s*"[^"]+"\s*,\s*\d+\s*\}\s*,\s*("[^"]+")',
+        re.S,
+    )
+    rx_err_assign = re.compile(
+        rf'(?:lastLoadErrorMessage|lastErrorMessage|lastBuildError)\s*=\s*({str_seq});'
+    )
+    rx_fail_call = re.compile(rf'\bfail\s*\(\s*({str_seq})\)')
+
+    for path in sources:
+        rel = path.relative_to(REPO).as_posix()
+        clean = strip_cpp_comments(path.read_text(encoding="utf-8", errors="replace"))
+
+        for m in rx_xlat.finditer(clean):
+            val = decode_adjacent_literals(m.group(1))
+            if val and not LOOKUP_KEY.match(val):
+                required.add(val)
+
+        for m in rx_tip.finditer(clean):
+            val = decode_adjacent_literals(m.group(1))
+            if val and not LOOKUP_KEY.match(val):
+                required.add(val)
+            if m.group(2):
+                hint = decode_adjacent_literals(m.group(2))
+                if hint and not LOOKUP_KEY.match(hint):
+                    required.add(hint)
+
+        if rel == "Source/ParameterTable.cpp":
+            for m in rx_param.finditer(clean):
+                val = decode_adjacent_literals(m.group(1))
+                if val:
+                    required.add(val)
+
+        if rel == "Source/GUI/PanelTabs.h":
+            for s in cpp_strings(path):
+                if len(s) >= 20 and " " in s:
+                    required.add(s)
+
+        if rel == "Source/GUI/PanelText.h":
+            for s in cpp_strings(path):
+                if " - " in s and len(s) >= 20:
+                    required.add(s)
+
+        if rel in ("Source/PluginProcessor.cpp", "Source/DSP/NoiseDecoder.h",
+                   "Source/DSP/NoiseLoader.h", "Source/DSP/NamBackend.h",
+                   "Source/DSP/NeuralStage.h"):
+            for rx in (rx_err_assign, rx_fail_call):
+                for m in rx.finditer(clean):
+                    val = decode_adjacent_literals(m.group(1))
+                    if val:
+                        required.add(val)
+
+        if rel == "Source/GUI/HelpSheet.h":
+            for caption in ("SIGNAL PATH", "A/B COMPARE", "PRESET WORKFLOW", "LOAD A MODEL OR IR"):
+                required.add(caption)
+
+        if rel == "Source/GUI/EditorTimer.cpp":
+            for state in ("SPINDOWN / POWER CUT", "START / WAITING FOR DAW",
+                          "STOPPED / AT REST", "START / SPINNING UP", "PLAY / AT SPEED",
+                          "MODE: MODERN", "MODE: LO-FI", "MODE: OFF"):
+                required.add(state)
+
+    return required
 
 # The C++ compiler understands more than JUCE does. Decoded here so the source side
 # of the comparison is the string the compiler builds.
@@ -103,7 +226,12 @@ def parse_table (path: pathlib.Path) -> tuple[list[tuple[int, str, str]], list[s
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         line = raw.strip()
 
+        if not line or line.startswith("//"):
+            continue
+
         if not line.startswith('"'):
+            problems.append(f"{path.name}:{number}: stray non-comment line "
+                            f"(expected `\"key\" = \"value\";`): {line[:70]}")
             continue
 
         quotes = [match.start() for match in re.finditer(r'(?<!\\)"', line)]
@@ -199,8 +327,8 @@ def cpp_strings (path: pathlib.Path) -> list[str]:
 
 
 def looks_like_sentence (text: str) -> bool:
-    """Whether this literal is user-facing prose rather than a name or a path."""
-    if len(text) < SENTENCE_MIN_LENGTH or " " not in text:
+    """Compatibility helper retained for callers: whether text is prose-shaped."""
+    if len(text) < 20 or " " not in text:
         return False
 
     return not text.startswith(("Source/", "ThirdParty/", "http", "/", "\\"))
@@ -277,6 +405,21 @@ def main () -> int:
                     problems.append(f"{path.name} looks up `{call}` and {name} has no entry for "
                                     f"it, so that language shows the key itself to the user")
 
+    # Rule 4: every user-facing UI string must be translated in every non-source
+    # language table (100% UI translation gate).
+    required_ui = collect_required_ui_strings(sources)
+
+    for name in sorted(entries_by_table):
+        if name == "en.txt":
+            continue
+        translated_keys = set(entries_by_table[name])
+        missing_ui = sorted(s for s in required_ui if s not in translated_keys)
+        if missing_ui:
+            for s in missing_ui[:20]:
+                problems.append(f"{name}: missing translation for UI string: {s[:80]}")
+            if len(missing_ui) > 20:
+                problems.append(f"{name}: ... and {len(missing_ui) - 20} more untranslated UI string(s)")
+
     if problems:
         for problem in problems:
             print(f"check_translations: {problem}", file=sys.stderr)
@@ -286,32 +429,21 @@ def main () -> int:
 
     names = ", ".join(path.name for path in tables)
     print(f"check_translations: {len(tables)} table(s) [{names}], {entry_count} entries, "
-          f"{len(strings)} distinct strings in {len(sources)} source file(s)")
-
-    # How translated each language is, as a number rather than a feeling. Not a gate:
-    # a half-translated panel that shows English is the deliberate design, so this can
-    # only be reported. The denominator is the sentence-shaped literals in Source/,
-    # which is what a translator has to cover; names, ids and paths are not prose.
-    sentences = {text for text in strings if looks_like_sentence(text)}
+          f"{len(required_ui)} UI strings in {len(sources)} source file(s)")
 
     for name in sorted(entries_by_table):
-        translated_keys = set(entries_by_table[name])
-        translated = sum(1 for key in translated_keys if key in sentences)
-        untranslated = len(sentences) - translated
-        share = (100.0 * translated / len(sentences)) if sentences else 100.0
-
-        # The source language needs no sentence entries: its value IS the key it
-        # would look up. Printing "0 %" for it would read as a regression, so the
-        # table whose sentence entries are a rounding error is named as what it is.
-        if sentences and translated < max (5, len(sentences) // 100):
+        if name == "en.txt":
             print(f"check_translations: coverage {name}: source language - "
-                  f"{untranslated} sentence(s) need no entry here")
+                  f"{len(required_ui)} UI string(s) need no entry here")
             continue
-
-        print(f"check_translations: coverage {name}: {translated} of {len(sentences)} "
-              f"sentence(s) translated ({share:.0f} %), {untranslated} still English")
+        translated_keys = set(entries_by_table[name])
+        translated = sum(1 for key in required_ui if key in translated_keys)
+        untranslated = len(required_ui) - translated
+        share = (100.0 * translated / len(required_ui)) if required_ui else 100.0
+        print(f"check_translations: coverage {name}: {translated} of {len(required_ui)} "
+              f"UI string(s) translated ({share:.0f} %), {untranslated} missing")
     print("check_translations: PASSED - every key is live, every lookup is in every language, "
-          "no entry is ambiguous or empty")
+          "100% UI coverage, no entry is ambiguous or empty")
     return 0
 
 

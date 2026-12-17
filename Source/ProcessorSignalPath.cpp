@@ -117,15 +117,15 @@ inline float configureTrackGeometry (FirstAudioProcessor::TapeBlockState& state,
 
     if (tracksIndex == 3)
     {
-        state.trackWidthScale = 1.0f;
-        state.trackCrosstalk = 0.0f;
-        state.trackBleedDelaySamples = juce::jlimit (1, bleedBufferLength - 2, 1);
+        state.trackGeometry.widthScale = 1.0f;
+        state.trackGeometry.crosstalk = 0.0f;
+        state.trackGeometry.bleedDelaySamples = juce::jlimit (1, bleedBufferLength - 2, 1);
         return 1.0f;
     }
 
-    state.trackWidthScale = tracksWidthScale[tracksIndex];
-    state.trackCrosstalk = j37dsp::kTrackCrosstalk[static_cast<std::size_t> (tracksIndex)];
-    state.trackBleedDelaySamples = juce::jlimit (
+    state.trackGeometry.widthScale = tracksWidthScale[tracksIndex];
+    state.trackGeometry.crosstalk = j37dsp::kTrackCrosstalk[static_cast<std::size_t> (tracksIndex)];
+    state.trackGeometry.bleedDelaySamples = juce::jlimit (
         1, bleedBufferLength - 2,
         juce::roundToInt (j37dsp::kTrackSpacingMs[static_cast<std::size_t> (tracksIndex)]
                           * 0.001f * state.engineSampleRate));
@@ -181,20 +181,20 @@ inline void initialiseBlockMeasurements (FirstAudioProcessor::TapeBlockState& st
         state.channelData[static_cast<std::size_t> (channel)] =
             block.getChannelPointer (static_cast<std::size_t> (channel));
 
-    state.inputPeak = 0.0f;
-    state.outputPeak = 0.0f;
-    state.inputSquares = 0.0;
-    state.outputSquares = 0.0;
-    state.peakReductionDb = 0.0f;
-    state.inputPeakReductionDb = 0.0f;
-    state.inputEnvelopeActivity = 0.0f;
-    state.driftAccumulator = 0.0f;
+    state.meters.inputPeak = 0.0f;
+    state.meters.outputPeak = 0.0f;
+    state.meters.inputSquares = 0.0;
+    state.meters.outputSquares = 0.0;
+    state.meters.peakReductionDb = 0.0f;
+    state.meters.inputPeakReductionDb = 0.0f;
+    state.meters.inputEnvelopeActivity = 0.0f;
+    state.meters.driftAccumulator = 0.0f;
     state.referenceBlockPower = 0.0f;
-    state.currentLufs = -70.0f;
-    state.clippingThisBlock = false;
-    state.currentInputLufs = -70.0f;
-    state.inputClippingThisBlock = false;
-    state.inputChainHistory = {};
+    state.meters.currentLufs = -70.0f;
+    state.meters.clippingThisBlock = false;
+    state.meters.currentInputLufs = -70.0f;
+    state.meters.inputClippingThisBlock = false;
+    state.meters.inputChainHistory = {};
 }
 
 }
@@ -1452,24 +1452,25 @@ void FirstAudioProcessor::finishTapeEngineBlock (TapeBlockState& state,
     const auto measuredSamples = static_cast<double> (numSamples)
                                * static_cast<double> (juce::jmax (1, state.activeChannels));
     const float inputRms = measuredSamples > 0.0
-        ? static_cast<float> (std::sqrt (state.inputSquares / measuredSamples)) : 0.0f;
+        ? static_cast<float> (std::sqrt (state.meters.inputSquares / measuredSamples)) : 0.0f;
     const float outputRms = measuredSamples > 0.0
-        ? static_cast<float> (std::sqrt (state.outputSquares / measuredSamples)) : 0.0f;
+        ? static_cast<float> (std::sqrt (state.meters.outputSquares / measuredSamples)) : 0.0f;
 
     {
-        const auto totalSqueezeDb = j37dsp::tapeSqueezeDb (state.inputPeakReductionDb,
-                                                           state.peakReductionDb);
+        const auto totalSqueezeDb = j37dsp::tapeSqueezeDb (state.meters.inputPeakReductionDb,
+                                                           state.meters.peakReductionDb);
         const auto targetSqueeze = j37dsp::tapeSqueezeTarget (totalSqueezeDb);
         squeezeSaturationDrive += (targetSqueeze - squeezeSaturationDrive)
                                 * squeezeDriveSmoothing;
     }
 
     const float driveInto = juce::jlimit (0.0f, 1.0f, inputRms * inputGainSmoothed.getCurrentValue()
-                                                          * (0.5f + state.driveCurve));
-    publishBlockTelemetry (blockContext, state.inputPeak, inputRms, state.outputPeak, outputRms,
-                           state.inputPeakReductionDb, state.peakReductionDb, state.inputEnvelopeActivity,
-                           state.driftAccumulator, state.clippingThisBlock, state.inputClippingThisBlock,
-                           state.currentLufs, state.currentInputLufs, driveInto);
+                                                          * (0.5f + state.machine.driveCurve));
+    publishBlockTelemetry (blockContext, state.meters.inputPeak, inputRms, state.meters.outputPeak, outputRms,
+                           state.meters.inputPeakReductionDb, state.meters.peakReductionDb,
+                           state.meters.inputEnvelopeActivity, state.meters.driftAccumulator,
+                           state.meters.clippingThisBlock, state.meters.inputClippingThisBlock,
+                           state.meters.currentLufs, state.meters.currentInputLufs, driveInto);
 
 #if ! defined (J37_DSP_HARNESS) && defined (J37_ENABLE_HOTPATH_PROBE)
     hotPathThisBlockActive.store (hotPathThisSampleActive.load());
@@ -1505,13 +1506,13 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  values and check what it produces (section 20 of tests/dsp/subfund_test.cpp).
     const auto snapshot = readTapeBlockParameters();
 
-    state.compressorThreshold = snapshot.compressorThreshold;
-    state.compressorRatio = snapshot.compressorRatio;
-    state.compressorAttack = snapshot.compressorAttack;
-    state.compressorRelease = snapshot.compressorRelease;
-    state.compressorMakeup = snapshot.compressorMakeup;
-    state.compressorMixAmount = snapshot.compressorMixAmount;
-    state.compressorUpwardAmount = snapshot.compressorUpwardAmount;
+    state.multibandSettings.thresholdDb = snapshot.compressorThreshold;
+    state.multibandSettings.ratio = snapshot.compressorRatio;
+    state.multibandSettings.attackMs = snapshot.compressorAttack;
+    state.multibandSettings.releaseMs = snapshot.compressorRelease;
+    state.multibandSettings.makeupDb = snapshot.compressorMakeup;
+    state.multibandSettings.mix = snapshot.compressorMixAmount;
+    state.multibandSettings.upward = snapshot.compressorUpwardAmount;
     state.autoTuneStrength = snapshot.autoTuneStrength;
     state.antiPhaseGuardOn = snapshot.antiPhaseGuardOn;
     state.polaritySign = snapshot.polaritySign;
@@ -1594,8 +1595,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // Delay, stereo offset, noise trim and transport state are all in the snapshot above
     // and fed to smoothers from here, so none of them can step the signal. The two the
     // per-sample loop reads as plain numbers live in the block state.
-    state.delayTone = snapshot.delayTone;
-    state.delayDamp = snapshot.delayDamp;
+    state.delay.tone = snapshot.delayTone;
+    state.delay.damp = snapshot.delayDamp;
 
     // -----------------------------------------------------------------------
     //  Tempo, from the host.
@@ -1648,16 +1649,16 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // The repeat's tone is a fixed 2.5 kHz tilt; LOW CUT is a one-pole high-pass
     // in the standard DC-blocker form, rebuilt once per block from the rate. Both
     // are cheap and neither allocates on the audio thread.
-    state.delayToneCoefficient = onePoleCoefficientHz (2500.0f, state.engineSampleRate);
-    state.delayFeedbackHpR = juce::jlimit (
+    state.delay.toneCoefficient = onePoleCoefficientHz (2500.0f, state.engineSampleRate);
+    state.delay.feedbackHpR = juce::jlimit (
         0.5f, 0.9999f,
         1.0f - (juce::MathConstants<float>::twoPi * snapshot.delayLowCut) / state.engineSampleRate);
-    state.delayControlCoefficient = onePoleCoefficient (20.0f, state.engineSampleRate);
+    state.delay.controlCoefficient = onePoleCoefficient (20.0f, state.engineSampleRate);
 
     // DLY DAMP is a low-pass in the FEEDBACK path only. 0 % is bypassed outright
     // (the branch below keeps the old repeat bit-for-bit); above it the cutoff
     // falls from 20 kHz to 500 Hz, so each pass loses a little more top end.
-    state.delayFeedbackDampCoefficient = onePoleCoefficientHz (
+    state.delay.feedbackDampCoefficient = onePoleCoefficientHz (
         juce::jlimit (500.0f, 20000.0f, 20000.0f * std::pow (0.025f, snapshot.delayDamp)),
         state.engineSampleRate);
 
@@ -1899,10 +1900,10 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // switches, with the slopes table and the prose that used to live here, are
     // Source/DSP/EqSetup.h. What is left at the call site is the block's own job -
     // handing it this build's parameters.
-    state.inputEqMidCoefficient = j37eq::applyEqSetup (inputEq, state.engineSampleRate,
+    state.machine.inputEqMidCoefficient = j37eq::applyEqSetup (inputEq, state.engineSampleRate,
         j37eq::paramsFrom (inputEqHpFreqParam, inputEqLpFreqParam, inputEqOrderParam, inputEqQParam,
                   inputEqHpOnParam, inputEqLpOnParam));
-    state.outputEqMidCoefficient = j37eq::applyEqSetup (outputEq, state.engineSampleRate,
+    state.machine.outputEqMidCoefficient = j37eq::applyEqSetup (outputEq, state.engineSampleRate,
         j37eq::paramsFrom (outputEqHpFreqParam, outputEqLpFreqParam, outputEqOrderParam, outputEqQParam,
                   outputEqHpOnParam, outputEqLpOnParam));
 
@@ -1995,18 +1996,18 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // loop captures.
     const auto modulation = j37mod::makeTapeModulation (snapshot.drive, snapshot.bias, snapshot.wow, snapshot.flutter, snapshot.speed,
                                                         transport.platter(), hostTempoBpm);
-    state.driveCurve = modulation.driveCurve;
+    state.machine.driveCurve = modulation.driveCurve;
     const auto biasCurve = modulation.biasCurve;
     const auto wowCurve = modulation.wowCurve;
     const auto flutterCurve = modulation.flutterCurve;
     const auto speedScale = modulation.speedScale;
-    state.wowFreq = modulation.wowFreq;
-    state.flutterFreq = modulation.flutterFreq;
+    state.machine.wowFreq = modulation.wowFreq;
+    state.machine.flutterFreq = modulation.flutterFreq;
 
     // MIX carries no shaping curve of its own: its smoothed value IS the blend
     // position, converted to the raised-cosine dry/wet gains per sample below. Any
     // extra curve on it would only make the blend disagree with its own readout.
-    state.twoPi = juce::MathConstants<float>::twoPi;
+    state.machine.twoPi = juce::MathConstants<float>::twoPi;
 
     // The tape formula and the instrument selector's voicing, as one stage: the TONE
     // macro's crossfade between the slow and fast machine states, the TAPE TYPE
@@ -2025,9 +2026,9 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     jassert (snapshot.tapeType >= 0 && snapshot.tapeType < tapeStockCount);
 
     const auto voicing = j37voice::makeTapeVoicing (snapshot.character, snapshot.tapeType, snapshot.instrument);
-    state.tapeCurve = voicing.tapeCurve;
+    state.machine.tapeCurve = voicing.tapeCurve;
     float tapeAsymmetry = voicing.tapeAsymmetry;
-    state.tapeHiss = voicing.tapeHiss;
+    state.machine.tapeHiss = voicing.tapeHiss;
     float headDampingHz = voicing.headDampingHz;
     float hysteresis = voicing.hysteresis;
     const float instrumentTransportScale = voicing.instrumentTransportScale;
@@ -2046,7 +2047,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  a formula change pays for the slow ramp), are Source/DSP/TapeTypeSwitch.h - a
     //  header the DSP harness calls directly. What is left at the call site is the
     //  processor's own memory, handed to it.
-    j37tapetype::update ({ activeTapeType, tapeTypeChangeCountdown, state.tapeTypeSwitching,
+    j37tapetype::update ({ activeTapeType, tapeTypeChangeCountdown, state.machine.tapeTypeSwitching,
                            hystL, hystR },
                          { snapshot.tapeType, state.engineSampleRate, numSamples });
 
@@ -2059,7 +2060,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // once per block, see the end of processBlock) adds drive on top of the DRIVE
     // control. The harder the compressors work, the hotter the record head is run and
     // the harder the tape saturates - how a compressed signal hits a real machine.
-    const float driveAmount = j37dsp::tapeDriveAmount (state.driveCurve,
+    const float driveAmount = j37dsp::tapeDriveAmount (state.machine.driveCurve,
                                                        squeezeSaturationDrive);
     const float biasAmount = 0.18f + biasCurve * 1.55f;
 
@@ -2076,9 +2077,9 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     const auto modulationDepths = j37mod::makeModulationDepths (wowCurve, flutterCurve,
                                                                 speedScale,
                                                                 instrumentTransportScale);
-    state.wowDepth = modulationDepths.wowDepth;
-    state.flutterDepth = modulationDepths.flutterDepth;
-    state.speedBias = modulationDepths.speedBias;
+    state.machine.wowDepth = modulationDepths.wowDepth;
+    state.machine.flutterDepth = modulationDepths.flutterDepth;
+    state.machine.speedBias = modulationDepths.speedBias;
 
     // The device couplings, as one stage: where one control changes what another one
     // MEANS - a worn capstan deepens the wow, a hot head hisses louder, a dark gap
@@ -2088,13 +2089,13 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     const auto couplings = j37coupling::makeTapeCouplings (mechanicsSmoothed.getCurrentValue(),
                                                            wearSmoothed.getCurrentValue(),
                                                            driveAmount, snapshot.tone, wowCurve, flutterCurve);
-    state.wearWowCoupling = couplings.wearWowCoupling;
+    state.machine.wearWowCoupling = couplings.wearWowCoupling;
     const float driveHissCoupling = couplings.driveHissCoupling;
-    state.headGapModulationMask = couplings.headGapModulationMask;
-    state.platterPitchExponent = couplings.platterPitchExponent;
+    state.machine.headGapModulationMask = couplings.headGapModulationMask;
+    state.machine.platterPitchExponent = couplings.platterPitchExponent;
     state.platterGateExponent = couplings.platterGateExponent;
-    state.loadInducedSpeedError = couplings.loadInducedSpeedError;
-    state.transportActivityGate = couplings.transportActivityGate;
+    state.machine.loadInducedSpeedError = couplings.loadInducedSpeedError;
+    state.machine.transportActivityGate = couplings.transportActivityGate;
 
     // Tone tilt: 0 = warm/soft, 1 = open/bright. The coefficients are cached by
     // updateToneCoefficients, which also derives the TONE-macro machine-state scalars
@@ -2114,8 +2115,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
 
     // The magnetic curve's own two arguments ramp for the same reason: BIAS shifts the
     // whole transfer curve, so a per-block step is a hard discontinuity, not a zipper.
-    const auto shaperDriveTarget = j37dsp::tapeShaperDrive (state.driveCurve,
-                                                            state.tapeCurve, hysteresis,
+    const auto shaperDriveTarget = j37dsp::tapeShaperDrive (state.machine.driveCurve,
+                                                            state.machine.tapeCurve, hysteresis,
                                                             squeezeSaturationDrive);
     const auto shaperAsymmetryTarget = tapeAsymmetry * (biasAmount * 0.42f);
     shaperDriveSmoothed.setTargetValue (shaperDriveTarget);
@@ -2166,10 +2167,10 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // The floor's density and its transport-gated version, with the prose that used to
     // sit around them (the band limit, the missing sqrt(rate) term, MODERN's lower
     // floor, the track-width scaling and the gate), are Source/DSP/TapeHeadPoles.h.
-    const auto hissGains = j37head::makeHissGains (state.tapeHiss, modernHissScale,
+    const auto hissGains = j37head::makeHissGains (state.machine.tapeHiss, modernHissScale,
                                                    noiseLvlSmoothed.getCurrentValue(),
                                                    trackNoiseScale,
-                                                   state.transportActivityGate,
+                                                   state.machine.transportActivityGate,
                                                    driveHissCoupling);
 
     // The floor is gated by the transport. Tape hiss exists only while the tape is
@@ -2252,13 +2253,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // the 16 kHz corner is converted to a time constant before onePoleCoefficient sees
     // it, why the DC blocker's corner is 8 Hz, and why the output trim is close to
     // unity now that the shaper only compresses when it is pushed.
-    const auto outputStage = j37out::makeTapeOutputStage (state.driveCurve, speedScale,
-                                                          state.engineSampleRate);
-    state.hissBandLimit = outputStage.hissBandLimit;
-    state.dcBlockR = outputStage.dcBlockR;
-
-    // The static calibration itself is part of the group above (j37out::makeTapeOutputStage),
-    // which also carries the note on what it compensates and why it is close to unity.
+    state.outputStage = j37out::makeTapeOutputStage (state.machine.driveCurve, speedScale,
+                                                     state.engineSampleRate);
 
     // -----------------------------------------------------------------------
     //  Compressor-coupled saturation.
@@ -2277,18 +2273,6 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // 200 ms, stated as a duration rather than as a reciprocal.
     const float squeezeDriveSmoothing = onePoleCoefficient (200.0f, state.engineSampleRate);
 
-    // The static calibration stays as designed: the slow programme compensator after
-    // the output stage already restores any residual broadband loss against the
-    // post-INPUT reference, so no extra static boost is wanted here - with the tape
-    // poles now in the audio range the passband is close to unity and the wet path
-    // level-tracks the dry one at any MIX setting.
-    state.finalOutputGain = outputStage.finalOutputGain;
-
-    // Continuous pseudo-random tape noise: a 32-bit LCG held per instance, so the
-    // hiss is uncorrelated between instances and reproducible for a given one.
-    // The floor itself is constant - see the note in the tape loop for why there is
-    // no programme-dependent levelling.
-
     initialiseBlockMeasurements (state, block, blockContext.channels);
 
     // Slow one-pole coefficient for the compensation itself. Deliberately far slower
@@ -2302,7 +2286,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // computed once here instead of re-evaluating an exp() twice per sample inside
     // the loop below.
     // 300 ms, stated as a duration rather than as a reciprocal.
-    state.vuBallisticCoefficient = onePoleCoefficient (300.0f, state.engineSampleRate);
+    state.meters.vuBallisticCoefficient = onePoleCoefficient (300.0f, state.engineSampleRate);
 
     // The two glue stages' calibration, as one stage: the thresholds, knees, ratios
     // and reduction limits both trims dial in, the attack and release the tape formula
@@ -2310,29 +2294,15 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // pays its reduction back with. It is a pure function of the two trims, the
     // formula and the speed scale, so it is Source/DSP/GlueOperatingPoints.h - a header
     // the DSP harness calls directly.
-    const auto gluePoints = j37glueop::makeGlueOperatingPoints (snapshot.inputDb, snapshot.outputDb, snapshot.tapeType,
-                                                                speedScale, state.engineSampleRate);
-    state.inputThresholdDb = gluePoints.inputThresholdDb;
-    state.inputKneeDb = gluePoints.inputKneeDb;
-    state.inputCompressorRatio = gluePoints.inputCompressorRatio;
-    state.inputReductionLimitDb = gluePoints.inputReductionLimitDb;
-    state.outputThresholdDb = gluePoints.outputThresholdDb;
-    state.outputKneeDb = gluePoints.outputKneeDb;
-    state.outputCompressorRatio = gluePoints.outputCompressorRatio;
-    state.outputReductionLimitDb = gluePoints.outputReductionLimitDb;
-    state.inputCompressorCoefficients = gluePoints.inputCoefficients;
-    state.outputCompressorCoefficients = gluePoints.outputCoefficients;
+    state.gluePoints = j37glueop::makeGlueOperatingPoints (snapshot.inputDb, snapshot.outputDb,
+                                                            snapshot.tapeType, speedScale,
+                                                            state.engineSampleRate);
 
     // The K-weighted meters' 400 ms window coefficients, same reasoning: a function
     // of the rate alone, so two std::exp calls per frame per meter become two per
     // block.
-    state.outputLoudnessCoefficient = LoudnessMeter::makeWindowCoefficient (state.engineSampleRate);
-    state.inputLoudnessCoefficient = LoudnessMeter::makeWindowCoefficient (state.engineSampleRate);
-
-    // Makeup rides with the same trim control and is computed beside the rest of the
-    // stage's calibration (see Source/DSP/GlueOperatingPoints.h).
-    state.inputMakeupFraction = gluePoints.inputMakeupFraction;
-    state.outputMakeupFraction = gluePoints.outputMakeupFraction;
+    state.meters.outputLoudnessCoefficient = LoudnessMeter::makeWindowCoefficient (state.engineSampleRate);
+    state.meters.inputLoudnessCoefficient = LoudnessMeter::makeWindowCoefficient (state.engineSampleRate);
 
 
 
@@ -2365,1050 +2335,672 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
     std::array<float, 2> delayFeedbackWriteFrame {};
     std::array<float, 2> delayWriteFrame {};
 
-    // -----------------------------------------------------------------
-    //  SAMPLE-LEVEL CONTROL READS.
-    //
-    //  Every control that the hot path depends on is read ONCE per sample
-    //  from a single advancing sample clock, in the order below. The block-
-    //  rate feed points live above this function; this function only READS, it
-    //  never feeds a target. That split is the rule: block rate sets up the
-    //  ramp, sample rate consumes it. If a control is read here it must be
-    //  read from the same per-sample value everywhere else in the frame.
-    //
-    // INPUT owns the shared sample-clock advance; the following reads advance
-    //  their individual ramps lazily for this same frame.
-    const float inputGain = inputGainSmoothed.getNextValue();
-    const float outputGain = outputGainSmoothed.getCurrentValue();
-    const bool loFiModeForFrame = lofiMode;
-    const float currentWidth = widthSmoothed.getCurrentValue();
-    // MIX is the equal-power dry/wet crossfade and Source/DSP/MixCrossfader.h is
-    // the law: the gain pair, the endpoint behaviour and the transport gate both
-    // legs carry. tests/mix_crossfader measures it; this reads one position per
-    // frame off the block-rate smoother and keeps it for the hot-path probe below.
-    const float mixNow = j37dsp::MixCrossfader::clampMix (mixSmoothed.getCurrentValue());
-    const auto mixGains = j37dsp::MixCrossfader::gainsFor (mixNow);
-    const float bypassMix = bypassSmoothed.getCurrentValue();
-    const float deltaMix = deltaListenSmoothed.getCurrentValue();
-    const float driveNow = shaperDriveSmoothed.getCurrentValue();
-    const float asymmetryNow = shaperAsymmetrySmoothed.getCurrentValue();
-    const float diNow = diSmoothed.getCurrentValue();
-    const float diLoadNow = diLoadSmoothed.getCurrentValue();
-    const float diTransformerNow = diTransformerSmoothed.getCurrentValue();
-    const float distortionNow = distortionSmoothed.getCurrentValue();
-    const float preampNow = preampSmoothed.getCurrentValue();
-    state.referenceBlockPower = 0.0f;
-    // Optional hot-path activity probe. Behind the DSP harness guard so the
-    // release and the harness both compile, and behind an explicit enable so
-    // it never runs in a normal build. The probe is deliberately read-only and
-    // allocation-free: it exists to make the hot loop observable, not to change
-    // it. It sits after the sample clock has advanced and after MIX has been
-    // read, so its reads are peeks and no smoother can advance twice a sample.
-#if ! defined (J37_DSP_HARNESS) && defined (J37_ENABLE_HOTPATH_PROBE)
-    ++hotPathSampleCount;
-    hotPathThisSampleActive = (mixNow > 1.0e-5f)
-                             || (driveNow > 1.0e-5f)
-                             || (subFundamentalSmoothed.getCurrentValue() > 1.0e-5f);
-#endif
-
-    // ------------------------------------------------------------------
-    //  The transport's own frame.
-    //
-    //  One advance per FRAME and one value used for the whole frame, so both
-    //  channels ride the same capstan - advancing a ramp per channel would put
-    //  the sides a sample apart, which is a channel skew, not a transport. The
-    //  rig owns the arithmetic and the gesture; this is the only place the
-    //  engine touches it inside the loop.
-    // ------------------------------------------------------------------
-    transport.advanceFrame();
-
-    // The transport's frame: what the platter is doing, how much of the
-    // machine's own motion reaches the signal, and what the output gate passes.
-    // The arithmetic and the numbers behind it live in
-    // Source/DSP/TapeTransportFrame.h, where tests/transport can reach them;
-    // what stays here is the frame's place in the chain.
-    const auto transportFrame = j37dsp::tapeTransportFrame (transport.platter(),
-                                                            transport.spindown,
-                                                            state.platterPitchExponent,
-                                                            state.platterGateExponent,
-                                                            state.loadInducedSpeedError);
-    const float platterSpeed = transportFrame.platterSpeed;
-    const float speedError = transportFrame.speedError;
-    const float platterGate = transportFrame.platterGate;
-
-    // Publish the platter speed and the run-down alone for the editor's reels
-    // and momentary button. Relaxed stores: these are advisory UI values, and
-    // the UI reads them with relaxed loads, so there is nothing to synchronise.
-    transportRampPublished.store (platterSpeed, std::memory_order_relaxed);
-    spindownRampPublished.store (transportFrame.spindown, std::memory_order_relaxed);
+    const auto frame = readSampleFrameControls (state);
+    const auto inputGlue = computeInputGlueFrame (state, sample, frame);
 
     std::array<float, 2> tapeOutput {};
-
-    // The machine's DRY leg, for DELTA listen: the signal after the input trim
-    // and the input glue compressor and nothing else - the same `x` the raised-
-    // cosine MIX crossfade feeds its dry side further down. Held per channel so
-    // it can be scaled by stageGain once that gain is known, which it is not at
-    // this point in the frame.
     std::array<float, 2> machineDryInput {};
-
-    // The SUBFUND undertones, one per channel. They are generated from the
-    // shaper's output down in the tape loop but deliberately NOT summed into
-    // the tape path: everything between there and here is a nonlinearity that
-    // would distort them into harmonics of themselves. They join the finished
-    // signal further down instead, where the remaining stages are linear or
-    // gain-only.
     std::array<float, 2> undertoneOutput {};
-
-    // ------------------------------------------------------------------
-    //  Input stage glue compressor, detected ONCE per frame.
-    //
-    //  It sits straight after the input trim, so the signal that reaches the
-    //  tape is always the controlled one and the INPUT control is what drives
-    //  this stage - exactly like hitting a recorder input harder. Fully
-    //  independent of the output stage: this detector only ever sees the
-    //  trimmed input.
-    //
-    //  It used to run inside the per-channel loop, once per channel, on that
-    //  channel's own power. In stereo that is a detector advancing twice per
-    //  frame, so every attack and release constant silently halved, and each
-    //  channel taking its gain from an envelope the other channel had already
-    //  moved - the two sides compressed at slightly different instants, which
-    //  is where stereo image wander on a transient comes from. The gain is now
-    //  computed once, from the power averaged over the channels, and both
-    //  sides are given the same one. This is the arrangement the OUTPUT stage
-    //  compressor below has always used.
-    // ------------------------------------------------------------------
-    const auto inputContext = prepareSampleInput (state, sample, inputGain);
-    const auto& inputTrimmedByChannel = inputContext.trimmedByChannel;
-    const auto inputDetectorPower = inputContext.detectorPower;
-
-    // ------------------------------------------------------------------
-    //  Input stage glue, LINKED or per-channel.
-    //
-    //  The shared detector always runs: it is the linked answer, and it is the
-    //  path that has to stay warm so moving ST LINK cannot resume it from a
-    //  stale envelope. When ST LINK is below 100 % each channel's own detector
-    //  is advanced too, on that channel's own power, and the control blends
-    //  the two gains.
-    //
-    //  Both paths use the same coefficients, so the only thing that differs is
-    //  WHICH signal the detector sees: the channel average, or one side. That
-    //  is exactly the difference between a bus compressor and a dual-mono one.
-    //
-    //  The blend happens per channel below, where each side's gain is applied,
-    //  because the unlinked answer is different for L and R.
-    // ------------------------------------------------------------------
-    //  The two glue stages' own switch, as a SHARE of their gain reduction.
-    //  Scaling the reduction (rather than bypassing the stages) is what lets the
-    //  switch be a fade: at 0 the detectors still run, every gain becomes 1.0 and
-    //  both makeups collapse with it, so the machine is exactly the machine with
-    //  the compressors out.
-    const float glueShare = glueShareSmoothed.getCurrentValue();
-
-    const float inputEnvelopeDb = inputCompressor.processDetection (
-        inputDetectorPower, state.engineSampleRate, state.inputCompressorCoefficients);
-    const float linkedReductionDb = juce::jmax (state.inputReductionLimitDb,
-                                                softKneeReductionDb (inputEnvelopeDb,
-                                                                     state.inputThresholdDb,
-                                                                     state.inputKneeDb,
-                                                                     state.inputCompressorRatio));
-    const float inputReductionDb = linkedReductionDb * glueShare;
-    const float linkNow = stLinkSmoothed.getCurrentValue();
-
-    // The per-channel reductions, valid only when the control is actually
-    // asking for them. At full link this array is unused and the detectors are
-    // left alone, so the default path costs nothing extra.
-    std::array<float, 2> inputPerChannelReductionDb {};
-    if (linkNow < 0.999f)
-    {
-        for (int channel = 0; channel < state.activeChannels; ++channel)
-        {
-            const auto trimmed = inputTrimmedByChannel[static_cast<std::size_t> (channel)];
-            const auto channelEnvelopeDb = inputCompressorChannels[static_cast<std::size_t> (channel)]
-                .processDetection (trimmed * trimmed, state.engineSampleRate,
-                                   state.inputCompressorCoefficients);
-            inputPerChannelReductionDb[static_cast<std::size_t> (channel)] =
-                juce::jmax (state.inputReductionLimitDb,
-                            softKneeReductionDb (channelEnvelopeDb, state.inputThresholdDb,
-                                                 state.inputKneeDb, state.inputCompressorRatio));
-        }
-    }
-
-    const float inputCompressionGain = juce::Decibels::decibelsToGain (linkedReductionDb * glueShare);
-
-    state.inputPeakReductionDb = juce::jmin (state.inputPeakReductionDb, inputReductionDb);
-    state.inputEnvelopeActivity = juce::jmax (state.inputEnvelopeActivity,
-                                        inputCompressor.getEnvelopeActivity());
 
     for (int channel = 0; channel < state.activeChannels; ++channel)
     {
-        auto& wowPhase = channel == 0 ? wowPhaseL : wowPhaseR;
-        auto& flutterPhase = channel == 0 ? flutterPhaseL : flutterPhaseR;
-        auto& hysteresisMemory = channel == 0 ? hystL : hystR;
-        auto& highFreqMemory = channel == 0 ? highFreqL : highFreqR;
-
-        const float rawInput = state.channelData[static_cast<std::size_t> (channel)][sample];
-        state.inputPeak = juce::jmax (state.inputPeak, std::abs (rawInput));
-        state.inputSquares += static_cast<double> (rawInput) * rawInput;
-        state.inputChainHistory[static_cast<std::size_t> (channel)] = rawInput;
-
-        // Input-side VU ballistic and clipping, measured on the raw signal arriving
-        // at the plugin so the INPUT meter shows what the host is actually sending.
-        inputVuAverage += (std::abs (rawInput) - inputVuAverage) * state.vuBallisticCoefficient;
-        if (std::abs (rawInput) > 1.0f)
-            state.inputClippingThisBlock = true;
-
-        // The trimmed input for this channel, and this frame's compressor gain
-        // for both of them, as computed once above the loop.
-        const float inputTrimmed = inputTrimmedByChannel[static_cast<std::size_t> (channel)];
-
-        // Track the power of the post-INPUT, pre-first-compressor signal, summed
-        // over every active channel and averaged right after the loop. The old
-        // first-channel-only reference was a different scale from the averaged
-        // post-compressor power it is compared against, so a hard-panned right
-        // channel could hide a genuine level loss and switch the compensation off.
-        state.referenceBlockPower += inputTrimmed * inputTrimmed;
-
-        // The glue gain for THIS channel. At full link it is the shared
-        // reduction, as it always was; below that it is a blend toward this
-        // channel's own reduction, so a loud left side ducks only the left.
-        float inputCompressionGainThisChannel = inputCompressionGain;
-        if (linkNow < 0.999f)
-        {
-            const auto unlinkedGain = juce::Decibels::decibelsToGain (
-                inputPerChannelReductionDb[static_cast<std::size_t> (channel)] * glueShare);
-            inputCompressionGainThisChannel = inputCompressionGain
-                                            + (unlinkedGain - inputCompressionGain)
-                                                  * (1.0f - linkNow);
-        }
-
-        float x = inputTrimmed * inputCompressionGainThisChannel;
-
-        // ------------------------------------------------------------------
-        //  Preamp and distortion - the two gain stages in FRONT of the machine.
-        //
-        //  They run here, on the trimmed and glue-compressed input, so the tape
-        //  stage hears what they produced. That ordering is the whole point:
-        //  a distorted signal recorded to tape sounds like a record rather than
-        //  a pedal precisely because the machine smooths what the pedal did.
-        //
-        //  Both are level-matched internally (see InputStage), so neither
-        //  changes the operating level - the INPUT control remains the thing
-        //  that sets it, and these two only change the character.
-        // ------------------------------------------------------------------
-        auto& inputStage = channel == 0 ? inputStageL : inputStageR;
-
-        // ------------------------------------------------------------------
-        //  THE DI BOX, first in the chain.
-        //
-        //  First for a physical reason, not an arbitrary one: a DI box is
-        //  what the instrument is plugged INTO, so everything after it - the
-        //  distortion, the preamp, the saturation curve, the glue stages -
-        //  hears a signal the box has already loaded, padded and coloured.
-        //  That ordering is what makes the DI a real part of the chain
-        //  rather than a tone control: a padded signal drives the tape curve
-        //  differently from an unpadded one at the same level.
-        //
-        //  It runs before the IN EQ as well, because on the hardware the
-        //  box is physically between the instrument and everything else.
-        // ------------------------------------------------------------------
-        if (diNow > 1.0e-5f)
-        {
-            x = inputStage.processDiBox (x, diNow, diLoadNow,
-                                         diPadDb, diTransformerNow,
-                                         diLoadCoefficient, diTransformerCoefficient,
-                                         diHumIncrement);
-        }
-
-        if (distortionNow > 1.0e-5f)
-            x = inputStage.processDistortion (x, distortionNow);
-
-        if (preampNow > 1.0e-5f)
-            x = inputStage.processPreamp (x, preampNow, preampLowCutCoefficient);
-        // ------------------------------------------------------------------
-        //  IN EQ - the input equaliser, and the position is the point.
-        //
-        //  It sits here, after the trim and the two input stages and BEFORE
-        //  the tape, so what it shapes is what the machine HEARS. That makes
-        //  it a different control from the output EQ: lifting the low end
-        //  here pushes more low end into the saturation curve and the glue
-        //  compressors, so the result is not merely a bass boost - the machine
-        //  processes that bass, saturates on it and compresses it, and the
-        //  character of the whole chain changes with it. This is the EQ an
-        //  engineer uses to feed the recorder what it wants.
-        //
-        //  `machineDryInput` is captured BEFORE the EQ so that DELTA still
-        //  subtracts the machine's own dry reference and not the EQ'd version
-        //  of it - otherwise a neutral EQ would be invisible in delta while a
-        //  boosted one would read as "character", which it is not.
-        // ------------------------------------------------------------------
-        machineDryInput[static_cast<std::size_t> (channel)] = x;
-
-        inputEq.lowGain = inputEqLowSmoothed.getCurrentValue();
-        inputEq.midGain = inputEqMidSmoothed.getCurrentValue();
-        inputEq.highGain = inputEqHighSmoothed.getCurrentValue();
-        x = inputEq.process (x, channel, state.inputEqMidCoefficient);
-
-        const float wowLfo = std::sin (wowPhase);
-        const float flutterLfo = std::sin (flutterPhase);
-        const float grainLfo = std::sin (wowPhase * 0.8f + flutterPhase * 1.3f
-                                         + static_cast<float> (channel) * 2.4f);
-
-        wowPhase += (state.twoPi * state.wowFreq) / state.engineSampleRate;
-        flutterPhase += (state.twoPi * state.flutterFreq) / state.engineSampleRate;
-        // Wrap rather than a single subtraction: at very low rates, or with a
-        // high wow/flutter setting, one increment can exceed a full turn and a
-        // lone `-= twoPi` would leave the phase running away unbounded.
-        wowPhase = std::fmod (wowPhase, state.twoPi);
-        flutterPhase = std::fmod (flutterPhase, state.twoPi);
-
-        if (channel == 0)
-            state.driftAccumulator = wowLfo * state.wowDepth + flutterLfo * state.flutterDepth;
-
-        // Transport speed modulation: wow is a slow pitch wander, flutter a fast
-        // shimmer, and the grain term adds the fine tape-surface texture. The grain
-        // is gated by the transport's actual activity: with Wow AND Flutter both at
-        // zero the machine is mathematically still, so no modulation of any kind
-        // reaches the signal.
-        // Every transport term is scaled by speedError, which is below 1 while
-        // START spins the capstan up. That is what turns the transport ramp into a
-        // PITCH ramp rather than a level fade: the modulation deepens and the whole
-        // wet path runs flat until the machine reaches speed.
-        // MECHANICS and WEAR both add irregularity on top of the periodic wow
-        // and flutter, and they are different mechanisms: MECHANICS is the
-        // transport (dry bearings, a slack belt), WEAR is the medium (patchy
-        // contact against the head). Both are folded in as extra depth rather
-        // than as separate oscillators, because that is what they do to the
-        // modulation that already exists - they make it less even, not more.
-        const float mechanicsNow = mechanicsSmoothed.getCurrentValue();
-        const float wearNowMod = wearSmoothed.getCurrentValue();
-        // Two couplings meet here:
-        //   - wearWowCoupling, the part WEAR/MECHANICS own on their own, so a
-        //     worn machine wanders even with WOW and FLUTTER closed;
-        //   - headGapModulationMask, the dark-head damping that softens the
-        //     pitch shimmer at the top of the TONE travel before it softens
-        //     anything else. Both are block-rate constants.
-        // The depth the two irregularity mechanisms add, the drift's own offset,
-        // and the shaping the head-gap mask and the transport put on it - all in
-        // Source/DSP/TapeModulationFrame.h, where each literal is named and
-        // explained.
-        const float irregularDepth = j37mod::irregularDepth (state.wowDepth, mechanicsNow,
-                                                             wearNowMod,
-                                                             state.wearWowCoupling);
-        const float irregularOffset = j37mod::irregularOffset (
-            (channel == 0 ? tapeConditionL : tapeConditionR).driftState, mechanicsNow);
-
-        const float wowMod = j37mod::wowModulation (wowLfo, irregularDepth, irregularOffset,
-                                                    state.headGapModulationMask, speedError);
-        const float flutterMod = j37mod::flutterModulation (
-            flutterLfo, state.flutterDepth, flutterScaleSmoothed.getCurrentValue(),
-            state.headGapModulationMask, speedError);
-        const float grainMod = j37mod::grainModulation (state.tapeHiss,
-                                                        state.transportActivityGate, grainLfo);
-
-        // Record head: pre-emphasis, tape bias offset and drive. With DRIVE at zero
-        // this is exactly unity, so the saturator sees the signal at the level the
-        // user dialled in rather than a pre-boosted version of it. The TONE macro
-        // adds the slow-machine pre-bias on top, scaled by the speed's own bias so
-        // the two controls multiply naturally instead of fighting.
-        const float preDrive = j37dsp::tapePreDrive (x, driveAmountSmoothed.getCurrentValue(),
-                                                     state.speedBias,
-                                                     preDriveGainSmoothed.getCurrentValue());
-        // Magnetic hysteresis with memory - the core of the tape sound. The
-        // squeeze term in the slope is the compressor coupling: dense, compressed
-        // programme literally thickens the magnetic curve, not just its level.
-        // Both arguments come from the ramps, so DRIVE and BIAS morph the curve
-        // continuously instead of stepping it on every block boundary - BIAS was
-        // the loudest of all, because its asymmetry term shifts the whole curve
-        // rather than merely scaling it.
-        // ------------------------------------------------------------------
-        //  The saturation core.
-        //
-        //  This replaces the single magneticHysteresis call. It runs the same
-        //  DRIVE and BIAS arguments the old shaper took - so both controls keep
-        //  their meaning and their existing calibration - but weights nine
-        //  distinct curve shapes together: tape, valve, pentode, triode,
-        //  transistor, fold, glass, transformer and digital. See SaturationCore
-        //  for what each one is and why they are genuinely different mechanisms
-        //  rather than nine settings of one.
-        //
-        //  The weights come from the SMOOTHED SOURCE controls, so moving a
-        //  SOURCE knob morphs the harmonics continuously instead of stepping
-        //  between nine curves on a block boundary.
-        //
-        //  SAG acts on the DRIVE, not on the output, because that is what the
-        //  supply does: it is the gain that droops under sustained demand. The
-        //  sag envelope follows the signal's own power, so a held chord gives
-        //  and then recovers while a short transient never moves it - which is
-        //  exactly how a real amplifier behaves.
-        // ------------------------------------------------------------------
-        auto& saturation = channel == 0 ? saturationL : saturationR;
-        auto& amp = channel == 0 ? ampL : ampR;
-
-        saturation.setWeights (tapeSourceSmoothed.getCurrentValue(),
-                               valveSourceSmoothed.getCurrentValue(),
-                               pentodeSourceSmoothed.getCurrentValue(),
-                               triodeSourceSmoothed.getCurrentValue(),
-                               transistorSourceSmoothed.getCurrentValue(),
-                               foldSourceSmoothed.getCurrentValue(),
-                               glassSourceSmoothed.getCurrentValue(),
-                               transformerSourceSmoothed.getCurrentValue(),
-                               digitalSourceSmoothed.getCurrentValue());
-
-        // The type switches re-voice their own curve. Valve, transformer and
-        // digital are voices on SaturationCore's curves and live here; the tape
-        // stock is applied by the head, and the vinyl type re-voices the
-        // VinylStage at the end of the chain once per block.
-        //
-        // Each switch is cheap - a table read into three floats - but it is
-        // still per sample here rather than per block so that sweeping a type
-        // control mid-note lands the same way the curve does: sample-locked
-        // to the block the host handed us, with no extra state to unwind.
-        saturation.setValveVoice (valveTypeCached);
-        saturation.setPentodeVoice (pentodeTypeCached);
-        saturation.setTriodeVoice (triodeTypeCached);
-        saturation.setTransistorVoice (transistorTypeCached);
-        saturation.setTransformerVoice (transformerTypeCached);
-        saturation.setDigitalVoice (digitalTypeCached);
-
-        // AMP BIAS lands with the amp's own voice members: the smoothed control
-        // was ramped per block at the top of the frame, and the curve reads it
-        // per sample inside shapeAmp.
-        saturation.setAmpBiasAmount (ampBiasSmoothed.getCurrentValue());
-
-        // Sag: the supply envelope. The two coefficients are BLOCK-RATE
-        // constants (see where they are built, above the loop) - rebuilding
-        // them here cost two std::exp per sample per channel for values that
-        // cannot change within the block.
-        const float sagAmountNow = sagSmoothed.getCurrentValue();
-        // The demand the supply sees is the signal ARRIVING at the stage, not
-        // what leaves it: a real supply droops in proportion to how hard it is
-        // being asked to work, which is the input to the gain stage.
-        const float demand = std::abs (preDrive);
-        const float sagCoefficient = demand > amp.sagEnvelope ? sagAttackCoefficient
-                                                              : sagReleaseCoefficient;
-        amp.sagEnvelope += (demand - amp.sagEnvelope) * sagCoefficient;
-        amp.sagGain = j37dsp::tapeSagGain (sagAmountNow, amp.sagEnvelope);
-
-        const float driveWithSag = driveNow * amp.sagGain;
-
-        const float shapedCore = saturation.process (preDrive, driveWithSag,
-                                                     asymmetryNow);
-
-        // The amp's post-curve voicing: cabinet, then presence. It is applied
-        // only in proportion to how much amp is in the blend, so a pure tape
-        // setting is bit-for-bit the machine it always was.
-        //  The AMP practice curve is gone, and its share folded onto VALVE; the
-        //  cabinet and presence stay gated on that share so a pure TAPE setting
-        //  is still bit-for-bit the machine it always was. The gate is the
-        //  saturation mix, not a loaded NAM model - SAG, PRESENCE, CABINET and
-        //  AMP BIAS all work on an empty rack.
-        const float ampShare = juce::jlimit (0.0f, 1.0f, saturation.valveWeight);
-        float voicedCore = shapedCore;
-        if (ampShare > 1.0e-4f)
-        {
-            const float voiced = amp.process (shapedCore,
-                                              cabinetLowCoefficient,
-                                              cabinetPeakCoefficient,
-                                              presenceCoefficient,
-                                              (presenceSmoothed.getCurrentValue() - 0.5f) * 2.0f
-                                                  * 0.6f);
-            // Crossfade rather than switch, so the voicing fades in with the
-            // amp share and there is no step at any BLEND position.
-            voicedCore = shapedCore + (voiced - shapedCore)
-                                      * ampShare * cabinetSmoothed.getCurrentValue();
-        }
-
-        hysteresisMemory[2] = hysteresisMemory[1];
-        hysteresisMemory[1] = hysteresisMemory[0];
-        hysteresisMemory[0] = voicedCore;
-
-        // ------------------------------------------------------------------
-        //  Sub-Fundamental: the multi-stage undertone series with downward saturation.
-        //
-        //  Generated here, from the SHAPER's output rather than the raw input, so
-        //  it is excited by the signal that actually reached the magnetic domain,
-        //  and per channel: one generator on the mono sum would collapse the
-        //  stereo image at precisely the octave the control is meant to thicken.
-        //
-        //  The result is parked in undertoneOutput[] rather than summed into the
-        //  tape path. Everything between here and the output is a nonlinearity -
-        //  the bias-compression curve, the wow and flutter modulation, the output
-        //  glue compressor - and each of them will happily turn the undertones
-        //  into harmonics of themselves. That is the "regular harmonics are
-        //  generated from the subharmonic" report: the undertones went in as
-        //  partials and came out as a full harmonic series built on each of them.
-        //  They are added back where the rest of the chain is linear or gain-only.
-        // ------------------------------------------------------------------
-        auto& subharmonic = channel == 0 ? subharmonicL : subharmonicR;
-        undertoneOutput[static_cast<std::size_t> (channel)] = subharmonic.process (
-            voicedCore, driveAmountSmoothed.getCurrentValue(),
-            subFundamentalSmoothed.getCurrentValue(), state.engineSampleRate);
-
-        // A parallel addition, not a blend: the control reads as adding weight
-        // below the note instead of crossfading the tape away. The depth ramp keeps
-        // the level change from stepping the phase-locked oscillator.
-        // The voiced core is what continues down the tape path: the cabinet and
-        // presence stages are part of the amp, so discarding them here would
-        // compute the whole voicing and then throw it away.
-        const float withSubharmonic = voicedCore;
-
-        // Measure what the shaper actually produced, comparing its input against its
-        // output. Harmonics are the reason this plugin exists, so the character is
-        // observed rather than assumed: the analyser separates the even content
-        // (warmth, from the bias asymmetry) from the odd content (edge, from the
-        // symmetric tanh). Only the left channel is measured, since the two are driven
-        // identically and doubling the analyser would cost twice as much for the same
-        // reading.
-        if (channel == 0)
-        {
-            harmonicAnalyser.analyse (preDrive, voicedCore, state.engineSampleRate);
-
-            // The spectrum, fed the same sample the harmonic balance is measured
-            // on: the shaper's own output, which is what makes the curve a
-            // measurement of what the machine produced rather than a copy of what
-            // went into it. One sample per call and the transform every 512 of
-            // them, so the per-sample cost is a call and a store and the work is
-            // amortised - the same shape the analyser beside it already has, and
-            // the reason it is measured on channel 0 alone (the two channels are
-            // driven identically; see the comment above).
-            spectrumAnalyser.process (&voicedCore, 1);
-        }
-
-        // Tape is a low-pass medium: the faster the tape and the brighter the
-        // tone setting, the more top end survives. The undertones are NOT part of
-        // this - they join below, after the last nonlinearity.
-        highFreqMemory[1] += (withSubharmonic - highFreqMemory[1]) * toneLpSmoothed.getCurrentValue();
-        const float afterTapeLoss = highFreqMemory[1];
-
-        // Per-model head damping (the headDampingHz each TAPE TYPE sets, scaled
-        // by the transport speed). This pole used to be computed and then never
-        // applied - the formulas' damping figures were a no-op.
-        //
-        // Two ramps share this target: the ordinary 20 ms control ramp, and the
-        // slow one used while a tape formula is being switched. A formula change
-        // moves this pole by up to 8 kHz, and 20 ms of that travel is an audible
-        // sweep rather than a crossfade, which is why the slow ramp exists.
-        const float dampingCoefficient = state.tapeTypeSwitching
-            ? headDampingSwitchSmoothed.getCurrentValue()
-            : hfPostSmoothed.getCurrentValue();
-
-        // Both ramps must advance every sample even when one is idle, or the unused
-        // one would resume from a stale value on the next switch. Reading advances
-        // it lazily through the shared sample clock, so touching the other one here
-        // is enough.
-        if (state.tapeTypeSwitching)
-            hfPostSmoothed.getCurrentValue();
-        else
-            headDampingSwitchSmoothed.getCurrentValue();
-
-        highFreqMemory[2] += (afterTapeLoss - highFreqMemory[2]) * dampingCoefficient;
-        const float dampedLoss = highFreqMemory[2];
-
-        // Playback head gap loss: the TONE macro's crossfade of the head itself.
-        highFreqMemory[0] += (dampedLoss - highFreqMemory[0]) * headGapSmoothed.getCurrentValue();
-        const float headLoss = highFreqMemory[0];
-        highFreqMemory[1] = afterTapeLoss;
-
-        // ------------------------------------------------------------------
-        //  MODELED TRACKS: the track WIDTH's two consequences.
-        //
-        //  A narrower track reads less low end per channel, because the head
-        //  gap sees less of the recorded wavelength at the bottom of the
-        //  band. That is the same geometry that raised the noise floor above,
-        //  and it is applied here as a gentle bottom-end tilt rather than as
-        //  a level change: the machine's overall level is the OUTPUT
-        //  control's job, and a layout should not be a volume knob.
-        //
-        // The tilt is taken from the same split the tape condition stage
-        // uses, so a narrower track's difference lands in the same place a
-        // FLUX change does - which is correct, because both are statements
-        // about how much of the medium's depth is being used. At the
-        // two-track default the scale is exactly 1.0, so the machine is
-        // bit-for-bit what it always was.
-        // ------------------------------------------------------------------
-        const float widthTilt = j37dsp::trackWidthTilt (state.trackWidthScale);
-
-        // Scale compensation, gentle level-dependent bias compression and the
-        // tape noise floor ride on the modulated signal.
-        const float compensation = state.tapeCurve / 1.30f * widthTilt;
-
-        // Nonlinearity costs level, but only when the shaper is actually working. The
-        // corrected shaper is near-unity at low drive, so this correction scales with
-        // the drive amount rather than applying a large standing boost - the old 2.2x
-        // ceiling was compensating for a stage that saturated at every setting and is
-        // no longer appropriate, which is part of why the plugin came out harsh and
-        // loud. It now recovers a modest amount of the level the clamps removed and
-        // stays close to unity when the machine is running clean.
-        const float shapedLevel = std::abs (voicedCore);
-        const float shaperLoss = juce::jlimit (0.0f, 1.0f,
-                                               state.driveCurve * 0.22f * (1.0f - shapedLevel * 0.7f));
-        const float driveCompensation = 1.0f + shaperLoss;
-
-        const float compressedBias = headLoss * (1.0f - 0.18f * headLoss * headLoss)
-                                   / juce::jmax (0.35f, compensation)
-                                   * juce::jlimit (0.8f, 1.35f, driveCompensation);
-
-        // The hiss is band-limited rather than white, so its spectrum is the same at
-        // 44.1 kHz and 192 kHz and it reads as tape noise instead of digital hiss. The
-        // filter state is per channel so the two sides stay uncorrelated.
-        auto& hissLowPass = channel == 0 ? hissLowPassL : hissLowPassR;
-        const float rawHiss = nextNoise (noiseState) * hissGainSmoothed.getCurrentValue();
-        hissLowPass += (rawHiss - hissLowPass) * state.hissBandLimit;
-
-        // The band limit costs most of the noise power, so the gain is compensated by
-        // the inverse of the filter's RMS response. Deriving it from the coefficient
-        // rather than a fixed number keeps the perceived level flat at every rate.
-        //
-        // NOTE: there is deliberately no programme-dependent levelling here. An
-        // earlier version divided the floor back up by the amount the glue stages had
-        // ducked, with the intent of holding the level constant between pause and
-        // signal. The maths was inverted - the compensation ran from 1.0 in a pause up
-        // to a 1.05 ceiling under signal - so the hiss was loudest when nothing was
-        // playing and slightly louder still when the compressors clamped down. Tape
-        // hiss is simply a constant floor; tracking the programme makes it breathe
-        // with the music, which is the one thing a noise floor must not do.
-        const float bandLimitCompensation = 1.0f / std::sqrt (juce::jmax (0.05f, state.hissBandLimit));
-        // The NOISE control trims the floor on top of the formula's own figure:
-        // 0.5 is unity, so the knob starts neutral and the stock's own character
-        // is unchanged unless the user asks for a different floor. The multiplier
-        // is carried by a smoother, so dragging the knob glides the hiss rather
-        // than stepping it.
-        const float noiseFloor = hissLowPass * bandLimitCompensation
-                               * noiseTrimSmoothed.getCurrentValue();
-
-        const float motioned = (compressedBias + noiseFloor) * wowMod * flutterMod * grainMod;
-
-        // Playback EQ: the BRIGHTNESS tilt. A one-pole low-pass at the fixed
-        // 1.6 kHz pivot splits the wet signal ITSELF into low and high bands
-        // (the old code split it against its own filtered copy, so the "high
-        // band" was hiss residue and the control was inaudible on an
-        // analyser). The matched gain pair then moves the two bands in
-        // opposite directions - removals capped near 4 dB, boosts to +15 dB,
-        // exactly unity at the 50 percent pivot. Both smoothers advance every sample, so the
-        // tilt can never step the waveform.
-        auto& pivotLow = toneShelfSplit[static_cast<std::size_t> (channel)];
-        pivotLow += (motioned - pivotLow) * toneShelfCoefficient;
-        const float highBand = motioned - pivotLow;
-        const float deEmphasised = pivotLow * toneShelfGainSmoothed.getCurrentValue()
-                                 + highBand * toneShelfBoostSmoothed.getCurrentValue();
-
-        // ------------------------------------------------------------------
-        //  Tape condition: FLUX and WEAR.
-        //
-        //  FLUX is the record head's depth into the oxide - more flux is more
-        //  low end and a stronger hysteresis memory, less is thin and bright.
-        //  WEAR is the state of the heads and the tape: a rounded gap and
-        //  patchy oxide lose top end.
-        //
-        //  They run here, after the playback tilt, because both are properties
-        //  of the RECORDED signal rather than of the electronics - the tilt is
-        //  the playback EQ, and these two are what the medium did before it.
-        // ------------------------------------------------------------------
-        auto& condition = channel == 0 ? tapeConditionL : tapeConditionR;
-        const float fluxNow = fluxSmoothed.getCurrentValue();
-        const float wearNow = wearSmoothed.getCurrentValue();
-
-        float conditioned = deEmphasised;
-        if (std::abs (fluxNow - 0.5f) > 1.0e-4f || wearNow > 1.0e-5f)
-            conditioned = condition.processTone (deEmphasised, channel,
-                                                 fluxNow, wearNow,
-                                                 fluxShelfCoefficient, wearLossCoefficient);
-
-        // -------------------------------------------------------------------
-        //  Playback AC coupling (DC blocker) - the fix for "MIX at maximum
-        //  produces garbage instead of a warm signal".
-        //
-        //  The shaper is deliberately asymmetric (that asymmetry is what creates
-        //  the even harmonics), which leaves a small DC component and a slightly
-        //  lopsided envelope on the tape signal. On a real machine the playback
-        //  electronics are AC-coupled, so that offset never reaches the output;
-        //  here it used to ride all the way into the glue compressor, the safety
-        //  limiter and the soft clipper. The clipper then worked on an off-centre
-        //  waveform: one half clipped much earlier than the other, the safety
-        //  limiter sat permanently pulled down by the DC, and the result was a
-        //  harsh, congested mess exactly when MIX was at 100 %.
-        //
-        //  A gentle one-pole DC blocker (about 8 Hz corner) removes the offset
-        //  without touching the bass the way a steep high-pass would, which is
-        //  precisely what the coupling capacitors in the playback chain do.
-        // -------------------------------------------------------------------
-        auto& dcX = dcBlockXState[static_cast<std::size_t> (channel)];
-        auto& dcY = dcBlockYState[static_cast<std::size_t> (channel)];
-        const float dcBlocked = conditioned - dcX + state.dcBlockR * dcY;
-        dcX = conditioned;
-        dcY = dcBlocked;
-
-        // -------------------------------------------------------------------
-        //  Playback head delay.
-        //
-        //  The delayed signal is taken from the DC-blocked wet path, which is
-        //  the signal as it actually leaves the playback head - so the repeats
-        //  inherit the tape's own bandwidth and saturation rather than being a
-        //  clean digital echo of the input. That is the whole difference between
-        //  a second tape head and a delay unit.
-        //
-        //  The read offset is the smoothed delay in samples, read with a
-        //  four-point cubic: the smoothing means the offset is almost never
-        //  whole, and linear interpolation loses top end and adds a moving
-        //  comb as the knob sweeps. The cubic needs one sample either side of
-        //  the read point, so the read itself stays three samples behind the
-        //  write head; a shorter setting is still a delay, just not one where
-        //  the interpolator can see a sample that has not been written yet.
-        // -------------------------------------------------------------------
-        // Zero means the second head is disengaged. An active head must read at
-        // least one sample behind the current write position, or a zero offset
-        // wraps around and reads stale audio from the end of the ring.
-        const float requestedDelaySamples = delaySamplesSmoothed.getCurrentValue();
-        const bool delayEnabled = requestedDelaySamples > 0.0f;
-        const float delaySamples = juce::jmax (1.0f, requestedDelaySamples);
-        float delayed = 0.0f;
-        if (delayBufferLength > 0 && delayEnabled)
-        {
-            const float readDelaySamples = juce::jmax (3.0f, delaySamples);
-            float readPosition = static_cast<float> (delayWritePosition) - readDelaySamples;
-            if (readPosition < 0.0f)
-                readPosition += static_cast<float> (delayBufferLength);
-
-            const int readIndex = static_cast<int> (readPosition);
-            const float fraction = readPosition - static_cast<float> (readIndex);
-            const auto* delayRead = delayBuffer.getReadPointer (channel);
-
-            const auto tap = [delayRead, this, readIndex] (int offset) noexcept
-            {
-                auto index = (readIndex + offset) % delayBufferLength;
-                if (index < 0)
-                    index += delayBufferLength;
-                return delayRead[index];
-            };
-
-            const auto y0 = tap (-1);
-            const auto y1 = tap (0);
-            const auto y2 = tap (1);
-            const auto y3 = tap (2);
-
-            // Catmull-Rom, the same four-point kernel the reverb's rate bridge
-            // uses: it passes through the sample at fraction 0 and has a
-            // continuous first derivative across taps.
-            const auto c0 = y1;
-            const auto c1 = 0.5f * (y2 - y0);
-            const auto c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
-            const auto c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-
-            delayed = ((c3 * fraction + c2) * fraction + c1) * fraction + c0;
-        }
-
-        // LOW CUT is a one-pole high-pass at the head of the repeat path. It is
-        // before the character filter so the first repeat and every feedback pass
-        // share it, and it is what keeps a long delay from turning the low end
-        // into a cloud.
-        // Advance the two control ramps once per frame, not once per channel; the
-        // second channel reads the value the first one just produced.
-        if (channel == 0)
-        {
-            delayToneCurrent += (state.delayTone - delayToneCurrent) * state.delayControlCoefficient;
-            delayFeedbackHpRCurrent += (state.delayFeedbackHpR - delayFeedbackHpRCurrent)
-                                       * state.delayControlCoefficient;
-        }
-
-        auto& delayHpX = delayHpXState[static_cast<std::size_t> (channel)];
-        auto& delayHpY = delayHpYState[static_cast<std::size_t> (channel)];
-        delayHpY = delayed - delayHpX + delayFeedbackHpRCurrent * delayHpY;
-        delayHpX = delayed;
-        const float delayedLowCut = delayHpY;
-
-        // ------------------------------------------------------------------
-        //  The repeat's character: TAPE / BBD / MODERN.
-        //
-        //  DELAY and DLY LVL set the time and the level; this sets what the
-        //  repeats SOUND like, and the three are genuinely different machines
-        //  rather than three amounts of the same loss:
-        //
-        //    TAPE   - the original behaviour. Each pass round the loop loses
-        //             top end, because the repeat is recorded onto the tape and
-        //             played back through the same losses the main path has.
-        //    BBD    - a bucket-brigade chip, the analogue delay of the era.
-        //             Darker still, and its bandwidth narrows as the delay
-        //             lengthens - which is what a BBD physically does, because
-        //             the same number of buckets is being clocked more slowly.
-        //    MODERN - a clean digital delay: full bandwidth, no loss.
-        // ------------------------------------------------------------------
-        auto& damp = delayDampState[static_cast<std::size_t> (channel)];
-        float delayCharacter = delayedLowCut;
-
-        if (delayTypeCached == 0)
-        {
-            // TAPE: the original damping, unchanged.
-            damp += (delayedLowCut - damp) * delayDampCoefficient;
-            delayCharacter = damp;
-        }
-        else if (delayTypeCached == 1)
-        {
-            // BBD: darker still, and the loss rises with the delay time - a
-            // long setting on a bucket brigade is a dull one, because the same
-            // buckets are being clocked more slowly and the anti-alias filter
-            // tracks the clock.
-            auto& bbdLow = channel == 0 ? bbdLowL : bbdLowR;
-            auto& bbdNoise = channel == 0 ? bbdNoiseStateL : bbdNoiseStateR;
-
-            // The BBD's bandwidth is a fraction of its clock, which is the
-            // defining limitation of the technology - and the clock rate is
-            // set by the delay time, so this coefficient DOES have to track a
-            // smoothed value and cannot be hoisted to the block.
-            //
-            // It is refreshed on a stride instead. The delay time ramps over
-            // 20 ms, so recomputing the coefficient every 32 samples still
-            // follows that ramp with 750 points at 48 kHz - indistinguishable
-            // - and it costs one std::exp per 32 samples rather than one per
-            // sample. The counter is advanced once per frame, not per channel,
-            // so both sides refresh on the same instants.
-            if (channel == 0 && --bbdCoefficientCountdown <= 0)
-            {
-                bbdCoefficientCountdown = bbdCoefficientStride;
-
-                const float delaySamplesNow = juce::jmax (1.0f, delaySamplesSmoothed.getCurrentValue());
-                const float clockRate = state.engineSampleRate / delaySamplesNow;
-                const float bbdBandwidthHz = juce::jlimit (800.0f, 6000.0f, clockRate * 0.22f);
-                bbdLowCoefficient = onePoleCoefficientHz (bbdBandwidthHz, state.engineSampleRate);
-            }
-
-            bbdLow += (delayedLowCut - bbdLow) * bbdLowCoefficient;
-
-            // The clock's own noise: a small, high-frequency buzz riding on the
-            // repeats, which is the audible signature of a BBD.
-            bbdNoise = bbdNoise * 1664525u + 1013904223u;
-            const float clockNoise = (static_cast<float> ((bbdNoise >> 8) & 0x00ffffffu)
-                                        * (1.0f / 8388608.0f) - 1.0f) * 0.006f;
-
-            delayCharacter = bbdLow + clockNoise;
-            damp = bbdLow;
-        }
-        else
-        {
-            // MODERN: full bandwidth. The damping state is still advanced so
-            // switching back to TAPE does not resume from a stale value.
-            damp += (delayedLowCut - damp) * delayDampCoefficient;
-            delayCharacter = delayedLowCut;
-        }
-
-        // TONE is a tilt around 2.5 kHz. At 50 percent the two legs are equal
-        // and the repeat is what the character stage made; above that it leans
-        // on the low-pass, below it lifts the top end. It also gives BBD and
-        // MODERN a colour control, which scaling the tape's damping could not.
-        auto& delayToneLp = delayToneLpState[static_cast<std::size_t> (channel)];
-        delayToneLp += (delayCharacter - delayToneLp) * state.delayToneCoefficient;
-        const float tilt = (delayToneCurrent - 0.5f) * 2.0f;
-        const float voiced = delayCharacter + tilt * (delayToneLp - delayCharacter);
-
-        const float delayAmount = delayFeedbackSmoothed.getCurrentValue();
-        const float delayTap = voiced * delayAmount;
-
-        // ------------------------------------------------------------------
-        //  What is written back into the line.
-        //
-        //  Two things matter here, and both are what make this a head on the
-        //  machine rather than a parallel effect:
-        //
-        //    - the wet signal is written, so the echo is recorded onto the
-        //      tape and saturates on the way round;
-        //
-        //    - the FEEDBACK goes into the line as well, and which line it
-        //      goes into is what PING-PONG changes. At 0 the repeat is written
-        //      back into its own channel, so the echoes stay where they started
-        //      - a normal tape slap. At 1 it is written into the OTHER channel,
-        //      so each repeat arrives on the opposite side and the echoes
-        //      alternate left, right, left - the classic ping-pong.
-        //
-        //  The delay line itself is one stereo buffer indexed by channel, so
-        //  "the other channel" is a one-bit difference in this index. That is
-        //  the whole of the implementation: ping-pong is not a second delay
-        //  unit, it is the SAME head read on the other side of the machine,
-        //  which is what it physically is when two heads are wired across a
-        //  stereo pair.
-        // ------------------------------------------------------------------
-        if (delayBufferLength > 0)
-        {
-            // The channel the feedback is written into. At a full ping-pong
-            // this is the other side; in between it is neither, and the two
-            // writes below distribute the feedback across both lines so the
-            // control sweeps continuously rather than switching.
-            // The tone is an OUTPUT trim, so the feedback stays on the
-            // character stage's own signal. Putting the bright half of the tilt
-            // inside the loop would give it more than unity gain at the top end
-            // and turn a long repeat into a runaway filter; the low cut is before
-            // this point, so it still governs what accumulates.
-            //  DLY DAMP is inside the loop and nowhere else: it shapes what the
-            //  NEXT pass records, not the repeat the user hears now. The branch
-            //  at 0 keeps the old feedback bit-for-bit; above it the low-pass
-            //  state is per channel and follows the character stage.
-            auto& feedbackDamp = delayFeedbackDampState[static_cast<std::size_t> (channel)];
-            float feedbackSignal = delayCharacter;
-
-            if (state.delayDamp > 1.0e-4f)
-            {
-                feedbackDamp += (delayCharacter - feedbackDamp)
-                                * state.delayFeedbackDampCoefficient;
-                feedbackSignal = feedbackDamp;
-            }
-
-            const float feedbackAmount = delayAmount * feedbackSignal;
-            const float pingPongNow = pingPongSmoothed.getCurrentValue();
-            StereoDelayFeedback::accumulate (delayFeedbackWriteFrame, channel,
-                                             state.activeChannels, feedbackAmount,
-                                             pingPongNow, delayEnabled);
-        }
-
-        const float withDelay = dcBlocked + delayTap;
-
-        // Store the dry delay input first; cross-channel ping-pong feedback from a
-        // higher channel index can still add into delayFeedbackWriteFrame[0], so
-        // the buffer write sums both after the whole frame has accumulated.
-        delayWriteFrame[static_cast<std::size_t> (channel)] = dcBlocked;
-        if (channel + 1 == state.activeChannels && delayBufferLength > 0)
-            for (int writeChannel = 0; writeChannel < state.activeChannels; ++writeChannel)
-                delayBuffer.getWritePointer (writeChannel)[delayWritePosition] =
-                    delayWriteFrame[static_cast<std::size_t> (writeChannel)]
-                    + delayFeedbackWriteFrame[static_cast<std::size_t> (writeChannel)];
-
-        // -------------------------------------------------------------------
-        //  Stereo tape offset.
-        //
-        //  A fractional-sample delay on ONE channel, set by ST OFFSET. Each side
-        //  keeps its own history so a left delay can never read the right channel.
-        //  It is deliberately tiny - a few tens of microseconds - and it is what
-        //  makes a tape bounce sit wide instead of merely being equalised wide.
-        //
-        //  A linear-interpolating buffer rather than an all-pass: an all-pass
-        //  gives the same group delay for less memory but colours the phase
-        //  differently across the band, and the point here is that the two
-        //  channels differ by TIME, not by filter shape.
-        // -------------------------------------------------------------------
-        float aligned = withDelay;
-        stOffsetBuffer.write (channel, withDelay);
-        const bool offsetThisChannel = (channel == 1) == state.offsetRightChannel;
-        if (offsetThisChannel && state.activeChannels > 1)
-            aligned = stOffsetBuffer.readInterpolated (
-                channel, stOffsetSamplesSmoothed.getCurrentValue());
-        // Raised-cosine crossfade between the DRY INPUT and the fully processed
-        // tape signal, driven by the smoothed MIX. 0 % is a transparent dry signal
-        // and 100 % is all tape, both at unity, with the level held across the
-        // middle of the travel.
-        //
-        // The dry leg is `machineDryInput` - the sample captured right after the
-        // input trim and glue compressor, BEFORE the DI, DISTORT, PREAMP and the
-        // IN EQ - and not `x`, which by this point has been through every one of
-        // those stages. The dry leg used to ride `x`, so MIX 0 was never the
-        // untouched input: with a DI engaged the dry side carried the box's
-        // colouring, and the whole output then multiplied by stageGain (the
-        // compressors' gain, both makeups and the static calibration) left MIX 0
-        // both coloured AND several dB off the input. `machineDryInput` is the
-        // same capture DELTA subtracts its reference from, so both controls now
-        // agree on what "dry" means - and because the dry leg no longer rides
-        // the processed signal, MIX 0 IS the input, whatever the front-end
-        // stages are doing.
-        //
-        //  The transport gates BOTH legs. A stopped machine passes nothing, so
-        //  STOP is silence rather than "the wet part went away and the input is
-        //  still there" - which is exactly what a stop on a deck does, and
-        //  what the panel's STOP key and its tooltip promise. With MIX at 0 the
-        //  machine is the input's path, so STOP there is a stop too. The gate's
-        //  SHAPE is `platterGate` and not the platter speed itself: a linear
-        //  gate is a fader, and a fader is what the report heard. tests/transport
-        //  reads both of these legs as text precisely so neither can lose it, and
-        //  the crossfade itself - the gain pair and the gate on BOTH legs - lives
-        //  in Source/DSP/MixCrossfader.h.
-        const float wetMix = j37dsp::MixCrossfader::wetLeg (aligned, mixGains, platterGate);
-        const float dryMix = j37dsp::MixCrossfader::dryLeg (
-            machineDryInput[static_cast<std::size_t> (channel)], mixGains, platterGate);
-        tapeOutput[static_cast<std::size_t> (channel)] = dryMix + wetMix;
+        const auto index = static_cast<std::size_t> (channel);
+        const float frontEnd = processChannelFrontEnd (state, channel, sample, frame,
+                                                       inputGlue, machineDryInput[index]);
+        const float motioned = processChannelModulationAndSaturation (
+            state, channel, frontEnd, frame, undertoneOutput[index]);
+        const float dcBlocked = processChannelTapeLossesAndPlayback (state, channel, motioned);
+        tapeOutput[index] = processChannelDelayAndCrossfade (
+            state, channel, dcBlocked, machineDryInput[index], frame,
+            delayFeedbackWriteFrame, delayWriteFrame);
     }
 
-    // ------------------------------------------------------------------
-    //  THE REPITCH STAGE - the pitch of the transport.
+    std::array<float, 2> outputSignal {};
+    std::array<float, 2> machineDry {};
+    processPostTapeSyncAndAutoGain (state, frame, inputGlue, tapeOutput,
+                                    machineDryInput, undertoneOutput,
+                                    outputSignal, machineDry);
+
+    processOutputEffectsAndProtection (state, sample, frame, outputSignal, machineDry);
+}
+
+FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameControls (
+    TapeBlockState& state) noexcept
+{
+    SampleFrameControls frame;
+
+    frame.inputGain = inputGainSmoothed.getNextValue();
+    frame.outputGain = outputGainSmoothed.getCurrentValue();
+    frame.loFiModeForFrame = lofiMode;
+    frame.currentWidth = widthSmoothed.getCurrentValue();
+    frame.mixNow = j37dsp::MixCrossfader::clampMix (mixSmoothed.getCurrentValue());
+    frame.mixGains = j37dsp::MixCrossfader::gainsFor (frame.mixNow);
+    frame.bypassMix = bypassSmoothed.getCurrentValue();
+    frame.deltaMix = deltaListenSmoothed.getCurrentValue();
+    frame.driveNow = shaperDriveSmoothed.getCurrentValue();
+    frame.asymmetryNow = shaperAsymmetrySmoothed.getCurrentValue();
+    frame.diNow = diSmoothed.getCurrentValue();
+    frame.diLoadNow = diLoadSmoothed.getCurrentValue();
+    frame.diTransformerNow = diTransformerSmoothed.getCurrentValue();
+    frame.distortionNow = distortionSmoothed.getCurrentValue();
+    frame.preampNow = preampSmoothed.getCurrentValue();
+    state.referenceBlockPower = 0.0f;
+
+#if ! defined (J37_DSP_HARNESS) && defined (J37_ENABLE_HOTPATH_PROBE)
+    ++hotPathSampleCount;
+    hotPathThisSampleActive = (frame.mixNow > 1.0e-5f)
+                             || (frame.driveNow > 1.0e-5f)
+                             || (subFundamentalSmoothed.getCurrentValue() > 1.0e-5f);
+#endif
+
+    transport.advanceFrame();
+    frame.transport = j37dsp::tapeTransportFrame (transport.platter(),
+                                                  transport.spindown,
+                                                  state.machine.platterPitchExponent,
+                                                  state.platterGateExponent,
+                                                  state.machine.loadInducedSpeedError);
+
+    transportRampPublished.store (frame.transport.platterSpeed, std::memory_order_relaxed);
+    spindownRampPublished.store (frame.transport.spindown, std::memory_order_relaxed);
+
+    frame.glueShare = glueShareSmoothed.getCurrentValue();
+    frame.linkNow = stLinkSmoothed.getCurrentValue();
+    return frame;
+}
+
+FirstAudioProcessor::InputGlueFrame FirstAudioProcessor::computeInputGlueFrame (
+    TapeBlockState& state, int sample, const SampleFrameControls& frame) noexcept
+{
+    InputGlueFrame inputGlue;
+    inputGlue.inputContext = prepareSampleInput (state, sample, frame.inputGain);
+
+    const float inputEnvelopeDb = inputCompressor.processDetection (
+        inputGlue.inputContext.detectorPower, state.engineSampleRate,
+        state.gluePoints.inputCoefficients);
+    const float linkedReductionDb = juce::jmax (state.gluePoints.inputReductionLimitDb,
+                                                softKneeReductionDb (inputEnvelopeDb,
+                                                                     state.gluePoints.inputThresholdDb,
+                                                                     state.gluePoints.inputKneeDb,
+                                                                     state.gluePoints.inputCompressorRatio));
+    inputGlue.inputReductionDb = linkedReductionDb * frame.glueShare;
+
+    if (frame.linkNow < 0.999f)
+    {
+        for (int channel = 0; channel < state.activeChannels; ++channel)
+        {
+            const auto trimmed = inputGlue.inputContext.trimmedByChannel[static_cast<std::size_t> (channel)];
+            const auto channelEnvelopeDb = inputCompressorChannels[static_cast<std::size_t> (channel)]
+                .processDetection (trimmed * trimmed, state.engineSampleRate,
+                                   state.gluePoints.inputCoefficients);
+            inputGlue.perChannelReductionDb[static_cast<std::size_t> (channel)] =
+                juce::jmax (state.gluePoints.inputReductionLimitDb,
+                            softKneeReductionDb (channelEnvelopeDb,
+                                                 state.gluePoints.inputThresholdDb,
+                                                 state.gluePoints.inputKneeDb,
+                                                 state.gluePoints.inputCompressorRatio));
+        }
+    }
+
+    inputGlue.linkedCompressionGain = juce::Decibels::decibelsToGain (linkedReductionDb * frame.glueShare);
+
+    state.meters.inputPeakReductionDb = juce::jmin (state.meters.inputPeakReductionDb,
+                                                    inputGlue.inputReductionDb);
+    state.meters.inputEnvelopeActivity = juce::jmax (state.meters.inputEnvelopeActivity,
+                                                     inputCompressor.getEnvelopeActivity());
+    return inputGlue;
+}
+
+float FirstAudioProcessor::processChannelFrontEnd (
+    TapeBlockState& state, int channel, int sample, const SampleFrameControls& frame,
+    const InputGlueFrame& inputGlue, float& outMachineDryInput) noexcept
+{
+    const auto index = static_cast<std::size_t> (channel);
+    const float rawInput = state.channelData[index][sample];
+    state.meters.inputPeak = juce::jmax (state.meters.inputPeak, std::abs (rawInput));
+    state.meters.inputSquares += static_cast<double> (rawInput) * rawInput;
+    state.meters.inputChainHistory[index] = rawInput;
+
+    inputVuAverage += (std::abs (rawInput) - inputVuAverage) * state.meters.vuBallisticCoefficient;
+    if (std::abs (rawInput) > 1.0f)
+        state.meters.inputClippingThisBlock = true;
+
+    const float inputTrimmed = inputGlue.inputContext.trimmedByChannel[index];
+    state.referenceBlockPower += inputTrimmed * inputTrimmed;
+
+    float inputCompressionGainThisChannel = inputGlue.linkedCompressionGain;
+    if (frame.linkNow < 0.999f)
+    {
+        const auto unlinkedGain = juce::Decibels::decibelsToGain (
+            inputGlue.perChannelReductionDb[index] * frame.glueShare);
+        inputCompressionGainThisChannel = inputGlue.linkedCompressionGain
+                                        + (unlinkedGain - inputGlue.linkedCompressionGain)
+                                              * (1.0f - frame.linkNow);
+    }
+
+    float x = inputTrimmed * inputCompressionGainThisChannel;
+    auto& inputStage = channel == 0 ? inputStageL : inputStageR;
+
+    if (frame.diNow > 1.0e-5f)
+    {
+        x = inputStage.processDiBox (x, frame.diNow, frame.diLoadNow,
+                                     diPadDb, frame.diTransformerNow,
+                                     diLoadCoefficient, diTransformerCoefficient,
+                                     diHumIncrement);
+    }
+
+    if (frame.distortionNow > 1.0e-5f)
+        x = inputStage.processDistortion (x, frame.distortionNow);
+
+    if (frame.preampNow > 1.0e-5f)
+        x = inputStage.processPreamp (x, frame.preampNow, preampLowCutCoefficient);
+
+    outMachineDryInput = x;
+
+    inputEq.lowGain = inputEqLowSmoothed.getCurrentValue();
+    inputEq.midGain = inputEqMidSmoothed.getCurrentValue();
+    inputEq.highGain = inputEqHighSmoothed.getCurrentValue();
+    return inputEq.process (x, channel, state.machine.inputEqMidCoefficient);
+}
+
+float FirstAudioProcessor::processChannelModulationAndSaturation (
+    TapeBlockState& state, int channel, float x,
+    const SampleFrameControls& frame, float& outUndertone) noexcept
+{
+    auto& wowPhase = channel == 0 ? wowPhaseL : wowPhaseR;
+    auto& flutterPhase = channel == 0 ? flutterPhaseL : flutterPhaseR;
+    auto& hysteresisMemory = channel == 0 ? hystL : hystR;
+
+    const float wowLfo = std::sin (wowPhase);
+    const float flutterLfo = std::sin (flutterPhase);
+    const float grainLfo = std::sin (wowPhase * 0.8f + flutterPhase * 1.3f
+                                     + static_cast<float> (channel) * 2.4f);
+
+    wowPhase += (state.machine.twoPi * state.machine.wowFreq) / state.engineSampleRate;
+    flutterPhase += (state.machine.twoPi * state.machine.flutterFreq) / state.engineSampleRate;
+    wowPhase = std::fmod (wowPhase, state.machine.twoPi);
+    flutterPhase = std::fmod (flutterPhase, state.machine.twoPi);
+
+    if (channel == 0)
+        state.meters.driftAccumulator = wowLfo * state.machine.wowDepth
+                                      + flutterLfo * state.machine.flutterDepth;
+
+    const float mechanicsNow = mechanicsSmoothed.getCurrentValue();
+    const float wearNowMod = wearSmoothed.getCurrentValue();
+    const float irregularDepth = j37mod::irregularDepth (state.machine.wowDepth, mechanicsNow,
+                                                         wearNowMod,
+                                                         state.machine.wearWowCoupling);
+    const float irregularOffset = j37mod::irregularOffset (
+        (channel == 0 ? tapeConditionL : tapeConditionR).driftState, mechanicsNow);
+
+    const float wowMod = j37mod::wowModulation (wowLfo, irregularDepth, irregularOffset,
+                                                state.machine.headGapModulationMask,
+                                                frame.transport.speedError);
+    const float flutterMod = j37mod::flutterModulation (
+        flutterLfo, state.machine.flutterDepth, flutterScaleSmoothed.getCurrentValue(),
+        state.machine.headGapModulationMask, frame.transport.speedError);
+    const float grainMod = j37mod::grainModulation (state.machine.tapeHiss,
+                                                    state.machine.transportActivityGate, grainLfo);
+
+    const float preDrive = j37dsp::tapePreDrive (x, driveAmountSmoothed.getCurrentValue(),
+                                                 state.machine.speedBias,
+                                                 preDriveGainSmoothed.getCurrentValue());
+
+    auto& saturation = channel == 0 ? saturationL : saturationR;
+    auto& amp = channel == 0 ? ampL : ampR;
+
+    saturation.setWeights (tapeSourceSmoothed.getCurrentValue(),
+                           valveSourceSmoothed.getCurrentValue(),
+                           pentodeSourceSmoothed.getCurrentValue(),
+                           triodeSourceSmoothed.getCurrentValue(),
+                           transistorSourceSmoothed.getCurrentValue(),
+                           foldSourceSmoothed.getCurrentValue(),
+                           glassSourceSmoothed.getCurrentValue(),
+                           transformerSourceSmoothed.getCurrentValue(),
+                           digitalSourceSmoothed.getCurrentValue());
+
+    saturation.setValveVoice (valveTypeCached);
+    saturation.setPentodeVoice (pentodeTypeCached);
+    saturation.setTriodeVoice (triodeTypeCached);
+    saturation.setTransistorVoice (transistorTypeCached);
+    saturation.setTransformerVoice (transformerTypeCached);
+    saturation.setDigitalVoice (digitalTypeCached);
+    saturation.setAmpBiasAmount (ampBiasSmoothed.getCurrentValue());
+
+    const float sagAmountNow = sagSmoothed.getCurrentValue();
+    const float demand = std::abs (preDrive);
+    const float sagCoefficient = demand > amp.sagEnvelope ? sagAttackCoefficient
+                                                          : sagReleaseCoefficient;
+    amp.sagEnvelope += (demand - amp.sagEnvelope) * sagCoefficient;
+    amp.sagGain = j37dsp::tapeSagGain (sagAmountNow, amp.sagEnvelope);
+
+    const float driveWithSag = frame.driveNow * amp.sagGain;
+    const float shapedCore = saturation.process (preDrive, driveWithSag, frame.asymmetryNow);
+
+    const float ampShare = juce::jlimit (0.0f, 1.0f, saturation.valveWeight);
+    float voicedCore = shapedCore;
+    if (ampShare > 1.0e-4f)
+    {
+        const float voiced = amp.process (shapedCore,
+                                          cabinetLowCoefficient,
+                                          cabinetPeakCoefficient,
+                                          presenceCoefficient,
+                                          (presenceSmoothed.getCurrentValue() - 0.5f) * 2.0f
+                                              * 0.6f);
+        voicedCore = shapedCore + (voiced - shapedCore)
+                                  * ampShare * cabinetSmoothed.getCurrentValue();
+    }
+
+    hysteresisMemory[2] = hysteresisMemory[1];
+    hysteresisMemory[1] = hysteresisMemory[0];
+    hysteresisMemory[0] = voicedCore;
+
+    auto& subharmonic = channel == 0 ? subharmonicL : subharmonicR;
+    outUndertone = subharmonic.process (voicedCore, driveAmountSmoothed.getCurrentValue(),
+                                        subFundamentalSmoothed.getCurrentValue(),
+                                        state.engineSampleRate);
+
+    const float withSubharmonic = voicedCore;
+
+    // Measure what the shaper actually produced, comparing its input against its
+    // output. Harmonics are the reason this plugin exists, so the character is
+    // observed rather than assumed: the analyser separates the even content
+    // (warmth, from the bias asymmetry) from the odd content (edge, from the
+    // symmetric tanh). Only the left channel is measured, since the two are driven
+    // identically and doubling the analyser would cost twice as much for the same
+    // reading.
+    if (channel == 0)
+    {
+        harmonicAnalyser.analyse (preDrive, voicedCore, state.engineSampleRate);
+
+        // The spectrum, fed the same sample the harmonic balance is measured
+        // on: the shaper's own output, which is what makes the curve a
+        // measurement of what the machine produced rather than a copy of what
+        // went into it. One sample per call and the transform every 512 of
+        // them, so the per-sample cost is a call and a store and the work is
+        // amortised - the same shape the analyser beside it already has, and
+        // the reason it is measured on channel 0 alone (the two channels are
+        // driven identically; see the comment above).
+        spectrumAnalyser.process (&voicedCore, 1);
+    }
+
+    auto& highFreqMemory = channel == 0 ? highFreqL : highFreqR;
+
+    // Tape is a low-pass medium: the faster the tape and the brighter the
+    // tone setting, the more top end survives. The undertones are NOT part of
+    // this - they join below, after the last nonlinearity.
+    highFreqMemory[1] += (withSubharmonic - highFreqMemory[1]) * toneLpSmoothed.getCurrentValue();
+    const float afterTapeLoss = highFreqMemory[1];
+
+    // Per-model head damping (the headDampingHz each TAPE TYPE sets, scaled
+    // by the transport speed). This pole used to be computed and then never
+    // applied - the formulas' damping figures were a no-op.
     //
-    //  Everything above this line reads the platter's speed as a GAIN: the
-    //  level, the modulation depth, the heads' speed response and the gate
-    //  that shapes STOP. None of those can bend a pitch, and a deck slowing
-    //  down is first of all a pitch. This stage is the one place the format
-    //  of the machine's output changes rather than its level: the finished
-    //  frame is recorded into a delay line and read back out at the
-    //  platter's own speed, so a coast walks the programme down through the
-    //  octaves and a spin-up walks it back.
-    //
-    //  It sits AFTER the crossfade, on the frame both legs made, because the
-    //  transport governs both legs - a stopped deck passes nothing, whatever
-    //  its MIX is set to - and it sits BEFORE every gain that follows, so the
-    //  machine's own level, the compensator and the limiter all see the
-    //  pitch-bent signal rather than the other way round. One call per FRAME,
-    //  like the transport's own advance: the delay line's two heads move once
-    //  per frame and the two channels are one tape.
-    // ------------------------------------------------------------------
-    activeRepitchStage().processFrame (tapeOutput, state.activeChannels, platterSpeed);
+    // Two ramps share this target: the ordinary 20 ms control ramp, and the
+    // slow one used while a tape formula is being switched. A formula change
+    // moves this pole by up to 8 kHz, and 20 ms of that travel is an audible
+    // sweep rather than a crossfade, which is why the slow ramp exists.
+    const float dampingCoefficient = state.machine.tapeTypeSwitching
+        ? headDampingSwitchSmoothed.getCurrentValue()
+        : hfPostSmoothed.getCurrentValue();
+
+    // Both ramps must advance every sample even when one is idle, or the unused
+    // one would resume from a stale value on the next switch. Reading advances
+    // it lazily through the shared sample clock, so touching the other one here
+    // is enough.
+    if (state.machine.tapeTypeSwitching)
+        hfPostSmoothed.getCurrentValue();
+    else
+        headDampingSwitchSmoothed.getCurrentValue();
+
+    highFreqMemory[2] += (afterTapeLoss - highFreqMemory[2]) * dampingCoefficient;
+    const float dampedLoss = highFreqMemory[2];
+
+    // Playback head gap loss: the TONE macro's crossfade of the head itself.
+    highFreqMemory[0] += (dampedLoss - highFreqMemory[0]) * headGapSmoothed.getCurrentValue();
+    const float headLoss = highFreqMemory[0];
+    highFreqMemory[1] = afterTapeLoss;
 
     // ------------------------------------------------------------------
-    //  Subharmonic anti-phase protection.
+    //  MODELED TRACKS: the track WIDTH's two consequences.
     //
-    //  Runs once per FRAME, after both channels have generated their
-    //  undertones, because it is a statement about the PAIR - the channel loop
-    //  cannot see both sides at once.
+    //  A narrower track reads less low end per channel, because the head
+    //  gap sees less of the recorded wavelength at the bottom of the
+    //  band. That is the same geometry that raised the noise floor above,
+    //  and it is applied here as a gentle bottom-end tilt rather than as
+    //  a level change: the machine's overall level is the OUTPUT
+    //  control's job, and a layout should not be a volume knob.
     //
-    //  The 1/2 stage carries the most energy of the whole cascade, so it is
-    //  the one that matters if the two sides disagree: two octaves in opposite
-    //  phase cancel when the mix is summed to mono, and the low end the
-    //  control was asked for simply disappears. That is not a fault in either
-    //  generator - each is correctly locked to its own channel's waveform -
-    //  but it is a fault in the result.
-    //
-    //  The fix is to pull the two octaves back together. The correction is a
-    //  small rotation of the master phase toward the other channel's, applied
-    //  only while the two are actually disagreeing and only in proportion to
-    //  how much they disagree, so an already-aligned pair is untouched.
+    // The tilt is taken from the same split the tape condition stage
+    // uses, so a narrower track's difference lands in the same place a
+    // FLUX change does - which is correct, because both are statements
+    // about how much of the medium's depth is being used. At the
+    // two-track default the scale is exactly 1.0, so the machine is
+    // bit-for-bit what it always was.
     // ------------------------------------------------------------------
+    const float widthTilt = j37dsp::trackWidthTilt (state.trackGeometry.widthScale);
+
+    // Scale compensation, gentle level-dependent bias compression and the
+    // tape noise floor ride on the modulated signal.
+    const float compensation = state.machine.tapeCurve / 1.30f * widthTilt;
+
+    // Nonlinearity costs level, but only when the shaper is actually working. The
+    // corrected shaper is near-unity at low drive, so this correction scales with
+    // the drive amount rather than applying a large standing boost - the old 2.2x
+    // ceiling was compensating for a stage that saturated at every setting and is
+    // no longer appropriate, which is part of why the plugin came out harsh and
+    // loud. It now recovers a modest amount of the level the clamps removed and
+    // stays close to unity when the machine is running clean.
+    const float shapedLevel = std::abs (voicedCore);
+    const float shaperLoss = juce::jlimit (0.0f, 1.0f,
+                                           state.machine.driveCurve * 0.22f
+                                               * (1.0f - shapedLevel * 0.7f));
+    const float driveCompensation = 1.0f + shaperLoss;
+
+    const float compressedBias = headLoss * (1.0f - 0.18f * headLoss * headLoss)
+                               / juce::jmax (0.35f, compensation)
+                               * juce::jlimit (0.8f, 1.35f, driveCompensation);
+
+    // The hiss is band-limited rather than white, so its spectrum is the same at
+    // 44.1 kHz and 192 kHz and it reads as tape noise instead of digital hiss. The
+    // filter state is per channel so the two sides stay uncorrelated.
+    auto& hissLowPass = channel == 0 ? hissLowPassL : hissLowPassR;
+    const float rawHiss = nextNoise (noiseState) * hissGainSmoothed.getCurrentValue();
+    hissLowPass += (rawHiss - hissLowPass) * state.outputStage.hissBandLimit;
+
+    // The band limit costs most of the noise power, so the gain is compensated by
+    // the inverse of the filter's RMS response. Deriving it from the coefficient
+    // rather than a fixed number keeps the perceived level flat at every rate.
+    //
+    // NOTE: there is deliberately no programme-dependent levelling here. An
+    // earlier version divided the floor back up by the amount the glue stages had
+    // ducked, with the intent of holding the level constant between pause and
+    // signal. The maths was inverted - the compensation ran from 1.0 in a pause up
+    // to a 1.05 ceiling under signal - so the hiss was loudest when nothing was
+    // playing and slightly louder still when the compressors clamped down. Tape
+    // hiss is simply a constant floor; tracking the programme makes it breathe
+    // with the music, which is the one thing a noise floor must not do.
+    const float bandLimitCompensation =
+        1.0f / std::sqrt (juce::jmax (0.05f, state.outputStage.hissBandLimit));
+    // The NOISE control trims the floor on top of the formula's own figure:
+    // 0.5 is unity, so the knob starts neutral and the stock's own character
+    // is unchanged unless the user asks for a different floor. The multiplier
+    // is carried by a smoother, so dragging the knob glides the hiss rather
+    // than stepping it.
+    const float noiseFloor = hissLowPass * bandLimitCompensation
+                           * noiseTrimSmoothed.getCurrentValue();
+
+    return (compressedBias + noiseFloor) * wowMod * flutterMod * grainMod;
+}
+
+float FirstAudioProcessor::processChannelTapeLossesAndPlayback (
+    TapeBlockState& state, int channel, float motioned) noexcept
+{
+
+    // Playback EQ: the BRIGHTNESS tilt. A one-pole low-pass at the fixed
+    // 1.6 kHz pivot splits the wet signal ITSELF into low and high bands
+    // (the old code split it against its own filtered copy, so the "high
+    // band" was hiss residue and the control was inaudible on an
+    // analyser). The matched gain pair then moves the two bands in
+    // opposite directions - removals capped near 4 dB, boosts to +15 dB,
+    // exactly unity at the 50 percent pivot. Both smoothers advance every sample, so the
+    // tilt can never step the waveform.
+    auto& pivotLow = toneShelfSplit[static_cast<std::size_t> (channel)];
+    pivotLow += (motioned - pivotLow) * toneShelfCoefficient;
+    const float highBand = motioned - pivotLow;
+    const float deEmphasised = pivotLow * toneShelfGainSmoothed.getCurrentValue()
+                             + highBand * toneShelfBoostSmoothed.getCurrentValue();
+
+    // ------------------------------------------------------------------
+    //  Tape condition: FLUX and WEAR.
+    //
+    //  FLUX is the record head's depth into the oxide - more flux is more
+    //  low end and a stronger hysteresis memory, less is thin and bright.
+    //  WEAR is the state of the heads and the tape: a rounded gap and
+    //  patchy oxide lose top end.
+    //
+    //  They run here, after the playback tilt, because both are properties
+    //  of the RECORDED signal rather than of the electronics - the tilt is
+    //  the playback EQ, and these two are what the medium did before it.
+    // ------------------------------------------------------------------
+    auto& condition = channel == 0 ? tapeConditionL : tapeConditionR;
+    const float fluxNow = fluxSmoothed.getCurrentValue();
+    const float wearNow = wearSmoothed.getCurrentValue();
+
+    float conditioned = deEmphasised;
+    if (std::abs (fluxNow - 0.5f) > 1.0e-4f || wearNow > 1.0e-5f)
+        conditioned = condition.processTone (deEmphasised, channel,
+                                             fluxNow, wearNow,
+                                             fluxShelfCoefficient, wearLossCoefficient);
+
+    // -------------------------------------------------------------------
+    //  Playback AC coupling (DC blocker) - the fix for "MIX at maximum
+    //  produces garbage instead of a warm signal".
+    //
+    //  The shaper is deliberately asymmetric (that asymmetry is what creates
+    //  the even harmonics), which leaves a small DC component and a slightly
+    //  lopsided envelope on the tape signal. On a real machine the playback
+    //  electronics are AC-coupled, so that offset never reaches the output;
+    //  here it used to ride all the way into the glue compressor, the safety
+    //  limiter and the soft clipper. The clipper then worked on an off-centre
+    //  waveform: one half clipped much earlier than the other, the safety
+    //  limiter sat permanently pulled down by the DC, and the result was a
+    //  harsh, congested mess exactly when MIX was at 100 %.
+    //
+    //  A gentle one-pole DC blocker (about 8 Hz corner) removes the offset
+    //  without touching the bass the way a steep high-pass would, which is
+    //  precisely what the coupling capacitors in the playback chain do.
+    // -------------------------------------------------------------------
+    auto& dcX = dcBlockXState[static_cast<std::size_t> (channel)];
+    auto& dcY = dcBlockYState[static_cast<std::size_t> (channel)];
+    const float dcBlocked = conditioned - dcX + state.outputStage.dcBlockR * dcY;
+    dcX = conditioned;
+    dcY = dcBlocked;
+    return dcBlocked;
+}
+
+float FirstAudioProcessor::processChannelDelayAndCrossfade (
+    TapeBlockState& state, int channel, float dcBlocked, float machineDryInputChannel,
+    const SampleFrameControls& frame,
+    std::array<float, 2>& delayFeedbackWriteFrame,
+    std::array<float, 2>& delayWriteFrame) noexcept
+{
+
+    // -------------------------------------------------------------------
+    //  Playback head delay.
+    //
+    //  The delayed signal is taken from the DC-blocked wet path, which is
+    //  the signal as it actually leaves the playback head - so the repeats
+    //  inherit the tape's own bandwidth and saturation rather than being a
+    //  clean digital echo of the input. That is the whole difference between
+    //  a second tape head and a delay unit.
+    //
+    //  The read offset is the smoothed delay in samples, read with a
+    //  four-point cubic: the smoothing means the offset is almost never
+    //  whole, and linear interpolation loses top end and adds a moving
+    //  comb as the knob sweeps. The cubic needs one sample either side of
+    //  the read point, so the read itself stays three samples behind the
+    //  write head; a shorter setting is still a delay, just not one where
+    //  the interpolator can see a sample that has not been written yet.
+    // -------------------------------------------------------------------
+    // Zero means the second head is disengaged. An active head must read at
+    // least one sample behind the current write position, or a zero offset
+    // wraps around and reads stale audio from the end of the ring.
+    const float requestedDelaySamples = delaySamplesSmoothed.getCurrentValue();
+    const bool delayEnabled = requestedDelaySamples > 0.0f;
+    const float delaySamples = juce::jmax (1.0f, requestedDelaySamples);
+    float delayed = 0.0f;
+    if (delayBufferLength > 0 && delayEnabled)
+    {
+        const float readDelaySamples = juce::jmax (3.0f, delaySamples);
+        float readPosition = static_cast<float> (delayWritePosition) - readDelaySamples;
+        if (readPosition < 0.0f)
+            readPosition += static_cast<float> (delayBufferLength);
+
+        const int readIndex = static_cast<int> (readPosition);
+        const float fraction = readPosition - static_cast<float> (readIndex);
+        const auto* delayRead = delayBuffer.getReadPointer (channel);
+
+        const auto tap = [delayRead, this, readIndex] (int offset) noexcept
+        {
+            auto index = (readIndex + offset) % delayBufferLength;
+            if (index < 0)
+                index += delayBufferLength;
+            return delayRead[index];
+        };
+
+        const auto y0 = tap (-1);
+        const auto y1 = tap (0);
+        const auto y2 = tap (1);
+        const auto y3 = tap (2);
+
+        // Catmull-Rom, the same four-point kernel the reverb's rate bridge
+        // uses: it passes through the sample at fraction 0 and has a
+        // continuous first derivative across taps.
+        const auto c0 = y1;
+        const auto c1 = 0.5f * (y2 - y0);
+        const auto c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+        const auto c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+
+        delayed = ((c3 * fraction + c2) * fraction + c1) * fraction + c0;
+    }
+
+    // LOW CUT is a one-pole high-pass at the head of the repeat path. It is
+    // before the character filter so the first repeat and every feedback pass
+    // share it, and it is what keeps a long delay from turning the low end
+    // into a cloud.
+    // Advance the two control ramps once per frame, not once per channel; the
+    // second channel reads the value the first one just produced.
+    if (channel == 0)
+    {
+        delayToneCurrent += (state.delay.tone - delayToneCurrent) * state.delay.controlCoefficient;
+        delayFeedbackHpRCurrent += (state.delay.feedbackHpR - delayFeedbackHpRCurrent)
+                                   * state.delay.controlCoefficient;
+    }
+
+    auto& delayHpX = delayHpXState[static_cast<std::size_t> (channel)];
+    auto& delayHpY = delayHpYState[static_cast<std::size_t> (channel)];
+    delayHpY = delayed - delayHpX + delayFeedbackHpRCurrent * delayHpY;
+    delayHpX = delayed;
+    const float delayedLowCut = delayHpY;
+
+    auto& damp = delayDampState[static_cast<std::size_t> (channel)];
+    float delayCharacter = delayedLowCut;
+
+    if (delayTypeCached == 0)
+    {
+        damp += (delayedLowCut - damp) * delayDampCoefficient;
+        delayCharacter = damp;
+    }
+    else if (delayTypeCached == 1)
+    {
+        auto& bbdLow = channel == 0 ? bbdLowL : bbdLowR;
+        auto& bbdNoise = channel == 0 ? bbdNoiseStateL : bbdNoiseStateR;
+
+        if (channel == 0 && --bbdCoefficientCountdown <= 0)
+        {
+            bbdCoefficientCountdown = bbdCoefficientStride;
+
+            const float delaySamplesNow = juce::jmax (1.0f, delaySamplesSmoothed.getCurrentValue());
+            const float clockRate = state.engineSampleRate / delaySamplesNow;
+            const float bbdBandwidthHz = juce::jlimit (800.0f, 6000.0f, clockRate * 0.22f);
+            bbdLowCoefficient = onePoleCoefficientHz (bbdBandwidthHz, state.engineSampleRate);
+        }
+
+        bbdLow += (delayedLowCut - bbdLow) * bbdLowCoefficient;
+
+        bbdNoise = bbdNoise * 1664525u + 1013904223u;
+        const float clockNoise = (static_cast<float> ((bbdNoise >> 8) & 0x00ffffffu)
+                                    * (1.0f / 8388608.0f) - 1.0f) * 0.006f;
+
+        delayCharacter = bbdLow + clockNoise;
+        damp = bbdLow;
+    }
+    else
+    {
+        damp += (delayedLowCut - damp) * delayDampCoefficient;
+        delayCharacter = delayedLowCut;
+    }
+
+    auto& delayToneLp = delayToneLpState[static_cast<std::size_t> (channel)];
+    delayToneLp += (delayCharacter - delayToneLp) * state.delay.toneCoefficient;
+    const float tilt = (delayToneCurrent - 0.5f) * 2.0f;
+    const float voiced = delayCharacter + tilt * (delayToneLp - delayCharacter);
+
+    const float delayAmount = delayFeedbackSmoothed.getCurrentValue();
+    const float delayTap = voiced * delayAmount;
+
+    if (delayBufferLength > 0)
+    {
+        auto& feedbackDamp = delayFeedbackDampState[static_cast<std::size_t> (channel)];
+        float feedbackSignal = delayCharacter;
+
+        if (state.delay.damp > 1.0e-4f)
+        {
+            feedbackDamp += (delayCharacter - feedbackDamp)
+                            * state.delay.feedbackDampCoefficient;
+            feedbackSignal = feedbackDamp;
+        }
+
+        const float feedbackAmount = delayAmount * feedbackSignal;
+        const float pingPongNow = pingPongSmoothed.getCurrentValue();
+        StereoDelayFeedback::accumulate (delayFeedbackWriteFrame, channel,
+                                         state.activeChannels, feedbackAmount,
+                                         pingPongNow, delayEnabled);
+    }
+
+    const float withDelay = dcBlocked + delayTap;
+
+    delayWriteFrame[static_cast<std::size_t> (channel)] = dcBlocked;
+    if (channel + 1 == state.activeChannels && delayBufferLength > 0)
+        for (int writeChannel = 0; writeChannel < state.activeChannels; ++writeChannel)
+            delayBuffer.getWritePointer (writeChannel)[delayWritePosition] =
+                delayWriteFrame[static_cast<std::size_t> (writeChannel)]
+                + delayFeedbackWriteFrame[static_cast<std::size_t> (writeChannel)];
+
+    float aligned = withDelay;
+    stOffsetBuffer.write (channel, withDelay);
+    const bool offsetThisChannel = (channel == 1) == state.offsetRightChannel;
+    if (offsetThisChannel && state.activeChannels > 1)
+        aligned = stOffsetBuffer.readInterpolated (
+            channel, stOffsetSamplesSmoothed.getCurrentValue());
+
+    const float wetMix = j37dsp::MixCrossfader::wetLeg (aligned, frame.mixGains,
+                                                        frame.transport.platterGate);
+    const float dryMix = j37dsp::MixCrossfader::dryLeg (
+        machineDryInputChannel, frame.mixGains, frame.transport.platterGate);
+    return dryMix + wetMix;
+}
+
+void FirstAudioProcessor::processPostTapeSyncAndAutoGain (
+    TapeBlockState& state, const SampleFrameControls& frame,
+    const InputGlueFrame& inputGlue, std::array<float, 2>& tapeOutput,
+    const std::array<float, 2>& machineDryInput,
+    const std::array<float, 2>& undertoneOutput,
+    std::array<float, 2>& outputSignal,
+    std::array<float, 2>& machineDry) noexcept
+{
+    activeRepitchStage().processFrame (tapeOutput, state.activeChannels, frame.transport.platterSpeed);
+
     if (state.activeChannels == 2)
     {
         const float errorL = subharmonicL.getOctavePhaseError();
         const float errorR = subharmonicR.getOctavePhaseError();
 
-        // The signed difference, wrapped to [-0.5, 0.5): zero means the two
-        // octaves are in phase, +/-0.5 means they are exactly opposite.
         float octaveError = errorL - errorR;
         if (octaveError > 0.5f)  octaveError -= 1.0f;
         if (octaveError < -0.5f) octaveError += 1.0f;
 
-        // Only correct a genuine disagreement, and only gently. A 0.05
-        // threshold means small tracking differences are left alone - they are
-        // not audible and correcting them would fight the per-channel lock -
-        // while a real opposition is pulled back over a few cycles.
         if (std::abs (octaveError) > 0.05f)
-        {
-            const float correction = -octaveError * 0.02f;
-            subharmonicR.nudgeMasterPhase (correction);
-        }
+            subharmonicR.nudgeMasterPhase (-octaveError * 0.02f);
     }
 
-    // One advance of the delay line's write head per FRAME, not per channel:
-    // advancing it inside the channel loop would move the line twice per stereo
-    // frame, halving every delay time and putting the two channels a sample
-    // apart. The ST OFFSET buffer advances with it so the two stay aligned.
     if (delayBufferLength > 0)
         delayWritePosition = (delayWritePosition + 1) % delayBufferLength;
     stOffsetBuffer.advanceFrame();
-
-    // The track-bleed ring advances once per FRAME for the same reason the
-    // other two do: advancing it per channel would move it twice per stereo
-    // frame and halve the spacing between the two heads.
     tracksBleedWritePosition = (tracksBleedWritePosition + 1) % tracksBleedBufferLength;
 
-    // The reference is a per-channel average now, the same scale the
-    // post-compressor power below is measured on.
     state.referenceBlockPower /= static_cast<float> (juce::jmax (1, state.activeChannels));
 
-    // ---------------------------------------------------------------------
-    //  Output stage glue compressor. It is immediately before the output trim,
-    //  so the headroom it creates is spent directly on the OUTPUT control and
-    //  the level leaving the plugin stays calibrated. Independent of the input
-    //  stage: this detector only sees the tape output, and its operating point
-    //  follows the OUTPUT trim.
-    // ---------------------------------------------------------------------
     float detectorPower = 0.0f;
     if (state.activeChannels > 0)
     {
@@ -3420,100 +3012,68 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
         detectorPower /= static_cast<float> (state.activeChannels);
     }
 
-    const float envelopeDb = outputCompressor.processDetection (detectorPower, state.engineSampleRate,
-                                                                state.outputCompressorCoefficients);
-    //  The same share the input stage uses. Both stages are one switch, so both
-    //  are scaled by the value read once per sample above the input detector.
-    const float reductionDb = juce::jmax (state.outputReductionLimitDb,
+    const float envelopeDb = outputCompressor.processDetection (
+        detectorPower, state.engineSampleRate, state.gluePoints.outputCoefficients);
+    const float reductionDb = juce::jmax (state.gluePoints.outputReductionLimitDb,
                                           softKneeReductionDb (envelopeDb,
-                                                               state.outputThresholdDb,
-                                                               state.outputKneeDb,
-                                                               state.outputCompressorRatio)) * glueShare;
+                                                               state.gluePoints.outputThresholdDb,
+                                                               state.gluePoints.outputKneeDb,
+                                                               state.gluePoints.outputCompressorRatio))
+                            * frame.glueShare;
 
-    // The output stage's per-channel detectors, on the same terms as the input
-    // stage's: advanced only when ST LINK is actually asking for them, so the
-    // default linked path costs nothing extra. They see the TAPE output, which
-    // is what this stage has always detected.
     std::array<float, 2> outputPerChannelReductionDb {};
-    if (linkNow < 0.999f)
+    if (frame.linkNow < 0.999f)
     {
         for (int channel = 0; channel < state.activeChannels; ++channel)
         {
             const auto signal = tapeOutput[static_cast<std::size_t> (channel)];
             const auto channelEnvelopeDb = outputCompressorChannels[static_cast<std::size_t> (channel)]
                 .processDetection (signal * signal, state.engineSampleRate,
-                                   state.outputCompressorCoefficients);
+                                   state.gluePoints.outputCoefficients);
             outputPerChannelReductionDb[static_cast<std::size_t> (channel)] =
-                juce::jmax (state.outputReductionLimitDb,
-                            softKneeReductionDb (channelEnvelopeDb, state.outputThresholdDb,
-                                                 state.outputKneeDb, state.outputCompressorRatio));
+                juce::jmax (state.gluePoints.outputReductionLimitDb,
+                            softKneeReductionDb (channelEnvelopeDb,
+                                                 state.gluePoints.outputThresholdDb,
+                                                 state.gluePoints.outputKneeDb,
+                                                 state.gluePoints.outputCompressorRatio));
         }
     }
-    // The output stage's three dB-to-gain conversions are also per sample. They
-    // are grouped behind one guard rather than three, because the branch is
-    // compile-time and the three always travel together.
+
 #if J37_HAS_CHOWDSP_MATH
     const float compressionGain = chowdsp::DecibelsApprox::decibelsToGain (reductionDb);
 #else
     const float compressionGain = juce::Decibels::decibelsToGain (reductionDb);
 #endif
-    state.peakReductionDb = juce::jmin (state.peakReductionDb, reductionDb);
+    state.meters.peakReductionDb = juce::jmin (state.meters.peakReductionDb, reductionDb);
 
-    // Each stage pays back part of the reduction it applied, weighted by how hard
-    // its trim control is driving it, so both together cannot leave the machine
-    // quieter than it arrived. Use the live smoothed input reduction rather than
-    // the block-peak latch so inputMakeup tracks compression smoothly without
-    // resetting to 0 dB at every block boundary.
 #if J37_HAS_CHOWDSP_MATH
-    const float inputMakeup = chowdsp::DecibelsApprox::decibelsToGain (-inputReductionDb
-                                                                        * state.inputMakeupFraction);
+    const float inputMakeup = chowdsp::DecibelsApprox::decibelsToGain (-inputGlue.inputReductionDb
+                                                                        * state.gluePoints.inputMakeupFraction);
     const float outputMakeup = chowdsp::DecibelsApprox::decibelsToGain (-reductionDb
-                                                                         * state.outputMakeupFraction);
+                                                                         * state.gluePoints.outputMakeupFraction);
 #else
-    const float inputMakeup = juce::Decibels::decibelsToGain (-inputReductionDb
-                                                              * state.inputMakeupFraction);
+    const float inputMakeup = juce::Decibels::decibelsToGain (-inputGlue.inputReductionDb
+                                                              * state.gluePoints.inputMakeupFraction);
     const float outputMakeup = juce::Decibels::decibelsToGain (-reductionDb
-                                                               * state.outputMakeupFraction);
+                                                               * state.gluePoints.outputMakeupFraction);
 #endif
-    const float stageGain = compressionGain * outputMakeup * state.finalOutputGain * inputMakeup;
+    const float stageGain = compressionGain * outputMakeup
+                          * state.outputStage.finalOutputGain * inputMakeup;
 
-    // The same blend for the output stage's gain, per channel. Held as an
-    // array so the loop below applies each side's own answer.
     std::array<float, 2> stageGainPerChannel { stageGain, stageGain };
-    if (linkNow < 0.999f)
+    if (frame.linkNow < 0.999f)
     {
         for (int channel = 0; channel < state.activeChannels; ++channel)
         {
             const auto unlinkedCompressionGain = juce::Decibels::decibelsToGain (
-                outputPerChannelReductionDb[static_cast<std::size_t> (channel)] * glueShare);
+                outputPerChannelReductionDb[static_cast<std::size_t> (channel)] * frame.glueShare);
             const auto blended = compressionGain
-                               + (unlinkedCompressionGain - compressionGain) * (1.0f - linkNow);
+                               + (unlinkedCompressionGain - compressionGain) * (1.0f - frame.linkNow);
             stageGainPerChannel[static_cast<std::size_t> (channel)] =
-                blended * outputMakeup * state.finalOutputGain * inputMakeup;
+                blended * outputMakeup * state.outputStage.finalOutputGain * inputMakeup;
         }
     }
 
-    // ---------------------------------------------------------------------
-    //  Final gain compensation.
-    //
-    //  Source/DSP/AutoGainCompensator.h is the rule itself - restore what the
-    //  chain lost, never boost, smooth it over 450 ms, stop at 12 dB - and
-    //  tests/gain measures it on signal. What is here is the measurement it is
-    //  handed and the gate around it.
-    //
-    //  The compensation measures the MACHINE's output against the input, so it
-    //  must not try to correct a machine that is not running: with STOP gating
-    //  that output the measurement would collapse, the compensator would ramp
-    //  to its +12 dB limit while the machine sat still, and START would then
-    //  come back loud before the correction relaxed. While the platter is not
-    //  at speed the stage is not advanced at all, so the last correction is
-    //  held - which is also the honest reading, because a stopped machine has
-    //  no output to measure.
-    //
-    //  The power below is the signal as it leaves the compressors and tape
-    //  stage, but BEFORE this compensation is folded in - measuring the
-    //  compensated output would make the correction chase its own tail.
-    // ---------------------------------------------------------------------
     float compensationGain = 1.0f;
 
     if (state.autoGainEnabled && transport.atSpeed())
@@ -3531,82 +3091,28 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
                                                        state.compensationCoefficient);
     }
 
-    // Item 12: publish what the compensator is doing, once per block, so the
-    // panel can say "AUTO GAIN is restoring level" instead of leaving a quiet
-    // output unexplained. Relaxed store, message-thread reader, the same
-    // pattern as every other published value on this class.
     autoGainDbPublished.store (autoGainCompensator.getSmoothedDb(),
                                std::memory_order_relaxed);
 
-    std::array<float, 2> outputSignal {};
-    std::array<float, 2> machineDry {};
     for (int channel = 0; channel < state.activeChannels; ++channel)
     {
         const auto index = static_cast<std::size_t> (channel);
         outputSignal[index] = tapeOutput[index]
                             * stageGainPerChannel[index] * compensationGain;
-
-        // The same signal at MIX 0. Because it carries the identical
-        // stageGain * compensationGain, everything that is gain rather than
-        // character cancels in the subtraction below and DELTA shows only what
-        // the machine ADDS. Subtracting the raw host sample instead left all of
-        // it in the difference: the input trim, both compressors, both makeups,
-        // the compensator and the output trim all read as "character", so a
-        // perfectly dry MIX 0 still monitored as a loud level change rather than
-        // silence.
-        // Gated with the machine, for the same reason the dry leg is: DELTA is
-        // the difference between what the machine made and the same signal at
-        // MIX 0, and at rest both are nothing. Ungated, DELTA on a stopped
-        // machine would monitor the input on its own - the opposite of silence.
         machineDry[index] = machineDryInput[index]
-                          * stageGainPerChannel[index] * compensationGain * platterSpeed;
+                          * stageGainPerChannel[index] * compensationGain * frame.transport.platterSpeed;
     }
 
-    // -------------------------------------------------------------------
-    //  SUBFUND joins here: the one point in the chain where the undertones
-    //  can enter without anything downstream turning them into harmonics of
-    //  themselves.
-    //
-    //  Upstream of here sit the three stages that caused the fault - the
-    //  bias-compression curve, the wow and flutter modulation and the output
-    //  glue compressor - which is why the sum was held back rather than added
-    //  at the shaper. Downstream of here every stage is linear or gain-only:
-    //  the stereo width, the OUTPUT trim, the safety limiter and the bypass
-    //  crossfade. The limiter still sees the undertones, so a genuine
-    //  overshoot is caught by it and the soft clipper stays a safety net
-    //  rather than a shaper of them.
-    //
-    //  Two scalings keep the control meaning what it says:
-    //
-    //    - `mixGains.wet`, so MIX 0 is the untouched input and the undertones go
-    //      with it, exactly like the rest of the tape path;
-    //    - `finalOutputGain`, the machine's static output calibration, so the
-    //      knob holds the same level in the mix that it held when the sum ran
-    //      through the whole chain. The DYNAMIC part of the glue stage is
-    //      deliberately left out: a per-sample gain riding on the undertones
-    //      would pump them at the note rate, which is the same fault as letting
-    //      the compressor distort them.
-    // -------------------------------------------------------------------
     for (int channel = 0; channel < state.activeChannels; ++channel)
         outputSignal[static_cast<std::size_t> (channel)] +=
-            undertoneOutput[static_cast<std::size_t> (channel)] * mixGains.wet * state.finalOutputGain
-            * platterSpeed;
+            undertoneOutput[static_cast<std::size_t> (channel)] * frame.mixGains.wet
+            * state.outputStage.finalOutputGain * frame.transport.platterSpeed;
+}
 
-    // -------------------------------------------------------------------
-    //  OUT EQ - the output equaliser, at the other end of the machine.
-    //
-    //  It sits after everything the machine does - the tape, both glue
-    //  stages, the SUBFUND undertones - and before the width, the output
-    //  trim, the anti-phase guard and the limiter. That means it corrects
-    //  the RESULT rather than the input: nothing downstream responds to what
-    //  it does, so it is the neutral, predictable EQ - the one you use to
-    //  place the finished sound. The input EQ is the one that changes what
-    //  the machine does; this is the one that changes what comes out.
-    //
-    //  It runs before the limiter deliberately: a boost here is caught by
-    //  the protection chain like any other level, rather than being applied
-    //  after the ceiling and forcing the clipper to work.
-    // -------------------------------------------------------------------
+void FirstAudioProcessor::processOutputEffectsAndProtection (
+    TapeBlockState& state, int sample, const SampleFrameControls& frame,
+    std::array<float, 2>& outputSignal, const std::array<float, 2>& machineDry) noexcept
+{
     for (int channel = 0; channel < state.activeChannels; ++channel)
     {
         outputEq.lowGain = outputEqLowSmoothed.getCurrentValue();
@@ -3614,26 +3120,9 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
         outputEq.highGain = outputEqHighSmoothed.getCurrentValue();
         outputSignal[static_cast<std::size_t> (channel)] =
             outputEq.process (outputSignal[static_cast<std::size_t> (channel)],
-                              channel, state.outputEqMidCoefficient);
+                              channel, state.machine.outputEqMidCoefficient);
     }
 
-    // -------------------------------------------------------------------
-    //  NEURAL stage.
-    //
-    //  A learned model run as a per-channel nonlinearity, in the wet path
-    //  and after the machine's own curve. It is deliberately placed AFTER
-    //  the tape and BEFORE the transient shaper: a model that has been
-    //  trained on a piece of hardware is itself a saturation curve, so it
-    //  belongs beside the hand-written one rather than after the envelope
-    //  stage - and running it before the shaper means the shaper can still
-    //  sharpen whatever the model produced, which is the order an engineer
-    //  would use the two.
-    //
-    //  At NEURAL MIX 0, or with no model loaded, this is a bit-for-bit
-    //  pass-through, so a build without a model is exactly the plugin it was
-    //  before this stage existed. The model is read-only at run time; the
-    //  per-channel state lives in each stage.
-    // -------------------------------------------------------------------
     const float neuralMixNow = neuralMixSmoothed.getCurrentValue();
     if (neuralMixNow > 1.0e-5f)
     {
@@ -3645,20 +3134,6 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
         }
     }
 
-    // -------------------------------------------------------------------
-    //  TRANSIENT SHAPER.
-    //
-    //  Attack and sustain, applied to the finished wet signal. It is the
-    //  only stage in the chain that changes the ENVELOPE rather than the
-    //  waveform, which is why it sits here: it moves the level of events
-    //  without adding a harmonic, so the character the machine and the model
-    //  just produced survives intact.
-    //
-    //  At both amounts zero the stage is transparent - the envelopes still
-    //  run so the controls do not restart from rest, but the applied gain
-    //  stays exactly 1. TRANSIENT MIX crossfades the shaped signal against
-    //  the unshaped one, so the stage can be blended rather than switched.
-    // -------------------------------------------------------------------
     const float transientMixNow = transientMixSmoothed.getCurrentValue();
     const float transientAttackNow = transientAttackSmoothed.getCurrentValue();
     const float transientSustainNow = transientSustainSmoothed.getCurrentValue();
@@ -3676,30 +3151,10 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
                                                  transientFastCoefficient,
                                                  transientSlowCoefficient,
                                                  transientGainCoefficient);
-
-            // The wet/dry crossfade is the MIX control: the shaper is the
-            // wet leg, the untouched signal the dry one, so MIX 0 is exactly
-            // the plugin without the stage.
             outputSignal[index] += (shaped - outputSignal[index]) * transientMixNow;
         }
     }
 
-    // ------------------------------------------------------------------
-    // -------------------------------------------------------------------
-    //  THE CREATIVE EFFECTS RACK.
-    //
-    //  Twenty-five stages, in a pedalboard's order, at the ENGINE rate: the rack
-    //  sits inside the oversampled region, so the stages that make harmonics get
-    //  their headroom from the same factor the record head's own curvature does.
-    //  It is deliberately BEFORE the compressor and everything after it, so the
-    //  protection chain still sees what the rack produced rather than being asked
-    //  to clean up behind a fuzz it never heard.
-    //
-    //  An untouched rack - every amount at zero - is bit-for-bit the signal it was
-    //  handed: Source/DSP/FxRack.h does not call a stage whose smoothed amount is
-    //  zero. A rate change prepares the rack slots in prepareOversamplingStages
-    //  and resets the active slot on a switch so no stale tail plays across rates.
-    // -------------------------------------------------------------------
     if (auto& rack = activeFxRack(); rack.isActive())
     {
         if (state.activeChannels >= 2)
@@ -3708,292 +3163,97 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
         }
         else
         {
-            // Mono: the two-sample interface still needs a right leg, and there
-            // is nothing else to hand it than the same sample.
             auto monoRight = outputSignal[0];
             rack.processSample (outputSignal[0], monoRight);
         }
     }
 
-    // ------------------------------------------------------------------
-    //  AUTOTUNE is no longer here.
-    //
-    //  It was the last per-frame stage in this loop, and the phase vocoder the
-    //  corrector is built on (Source/DSP/CorrectorStage.h) is a BLOCK processor:
-    //  it analyses overlapping windows, so it cannot be driven a frame at a time
-    //  without a wrapper whose only job would be to pretend a block is a frame.
-    //  The stage therefore moved to the block section of the chain, which is where
-    //  the other block-rate stages already live - see processPostMachineStages(),
-    //  which runs it before the IR cabinet, the reverb and the vinyl stage.
-    //
-    //  Two consequences, stated rather than discovered:
-    //
-    //    * the corrector now runs AFTER the per-frame protection chain (the
-    //      compressor, the width stage, the anti-phase guard, the output trim, the
-    //      limiter and the soft clipper) rather than before it. What that costs is
-    //      the limiter no longer seeing a corrected signal; what it buys is the
-    //      stage running on the block the engine actually has, and its own
-    //      lookahead being reported to the host instead of hidden in the middle of
-    //      the chain, where it would move every later stage against the host's
-    //      timeline;
-    //
-    //    * the rate it sees is the ENGINE's (see processPostMachineStages), which
-    //      is the rate every other block stage in that function is prepared at and
-    //      the rate the tracker's period is already rescaled to here.
-    // ------------------------------------------------------------------
-    // -------------------------------------------------------------------
-    //  Conventional compressor - now MULTIBAND, with an upward stage.
-    //
-    //  It is still post-tape, pre-width and independent of both glue stages, and
-    //  it is still a transparent bypass at MIX 0. What changed is that the
-    //  finished signal is split at 120 Hz and 1.2 kHz and each band is compressed
-    //  on its own, so a loud bass note no longer ducks the presence range with it
-    //  - the single-band stage's most audible fault on a full mix. UPWARD lifts
-    //  what sits below its own ceiling toward it, which is the other half of a
-    //  mastering compressor and the reason the quiet end of a programme can be
-    //  brought forward without the loud end being pushed down further.
-    //
-    //  The detector is linked across the two channels per band (see
-    //  MultibandCompressor::process): the sides must not compress at different
-    //  instants, which is the same rule the input and output glue stages state.
-    // -------------------------------------------------------------------
-    if (state.compressorMixAmount > 1.0e-5f)
+    if (state.multibandSettings.mix > 1.0e-5f)
     {
-        j37dsp::fx::MultibandCompressor::Settings compressorSettings;
-        compressorSettings.thresholdDb = state.compressorThreshold;
-        compressorSettings.ratio = state.compressorRatio;
-        compressorSettings.attackMs = state.compressorAttack;
-        compressorSettings.releaseMs = state.compressorRelease;
-        compressorSettings.makeupDb = state.compressorMakeup;
-        compressorSettings.mix = state.compressorMixAmount;
-        compressorSettings.upward = state.compressorUpwardAmount;
-
         if (state.activeChannels >= 2)
         {
-            multibandCompressor.process (outputSignal[0], outputSignal[1], compressorSettings);
+            multibandCompressor.process (outputSignal[0], outputSignal[1], state.multibandSettings);
         }
         else
         {
             auto monoRight = outputSignal[0];
-            multibandCompressor.process (outputSignal[0], monoRight, compressorSettings);
+            multibandCompressor.process (outputSignal[0], monoRight, state.multibandSettings);
         }
     }
 
     if (state.activeChannels == 2)
     {
-        // ------------------------------------------------------------------
-        //  MODELED TRACKS: the bleed between the two heads.
-        //
-        //  Each channel reads what the OTHER wrote a few samples ago and
-        //  adds a little of it to itself - the fringing field reaching the
-        //  neighbouring track. It runs BEFORE the width stage because it is
-        //  part of what the machine put on the tape, not part of how the
-        //  image is presented: the width control is the user's choice, the
-        //  bleed is the layout's consequence.
-        //
-        //  The writes happen FIRST, for both channels, so the read below
-        //  always sees the other channel's CURRENT frame rather than a frame
-        //  that has already been overwritten by this one. That is the same
-        //  discipline the ST OFFSET buffer uses and for the same reason.
-        //
-        //  At a two-track layout with the crosstalk figures above the leak
-        //  is 0.010 to 0.055 - about -40 to -25 dB, which is the range real
-        //  track-to-track bleed sits in. It is a small number on purpose: it
-        //  should be felt as the image sitting slightly differently, not
-        //  heard as anything at all.
-        // ------------------------------------------------------------------
         tracksBleedBuffer[0][static_cast<std::size_t> (tracksBleedWritePosition)]
             = outputSignal[0];
         tracksBleedBuffer[1][static_cast<std::size_t> (tracksBleedWritePosition)]
             = outputSignal[1];
 
-        // The read position, wrapped rather than clamped: the ring is a
-        // circle, and the delay is always well under its length.
-        int bleedReadPosition = tracksBleedWritePosition - state.trackBleedDelaySamples;
+        int bleedReadPosition = tracksBleedWritePosition - state.trackGeometry.bleedDelaySamples;
         if (bleedReadPosition < 0)
             bleedReadPosition += tracksBleedBufferLength;
 
-        // Each channel takes the OTHER channel's delayed sample. This is what
-        // makes the two sides of a three-track deck sound slightly closer
-        // together: the leak is symmetric, so the image narrows a touch
-        // without either side gaining on the other.
         const float bleedToLeft  = tracksBleedBuffer[1][static_cast<std::size_t> (bleedReadPosition)];
         const float bleedToRight = tracksBleedBuffer[0][static_cast<std::size_t> (bleedReadPosition)];
 
-        if (j37dsp::MixCrossfader::isOpen (mixNow))
+        if (j37dsp::MixCrossfader::isOpen (frame.mixNow))
         {
             const auto bleed = j37dsp::trackBleedFrame (outputSignal[0], outputSignal[1],
                                                         bleedToLeft, bleedToRight,
-                                                        state.trackCrosstalk);
+                                                        state.trackGeometry.crosstalk);
             outputSignal[0] = bleed.left;
             outputSignal[1] = bleed.right;
         }
 
-        // Keep the transport's inter-track bleed here. The user WIDTH control
-        // is applied once at the final output stage, after the anti-phase guard.
-
-        // ------------------------------------------------------------------
-        //  Anti-phase prevention.
-        //
-        //  A stereo signal whose two sides are largely in OPPOSITE polarity
-        //  cancels when the mix is folded to mono - the classic cause being an
-        //  inverted source, a mis-wired cable, or the plugin's own modulation
-        //  and undertone generators landing out of step across the pair. It is
-        //  inaudible in stereo and then the low end and the centre of the image
-        //  simply disappear the moment anything downstream sums the channels:
-        //  a broadcast mono fold-down, a club PA, a phone speaker, a mono
-        //  mastering check.
-        //
-        //  The guard measures how much of the frame's energy sits in the SIDE
-        //  (the difference) relative to the MID (the sum), using the smoothed
-        //  correlation of the two channels. When the two are genuinely in
-        //  anti-phase the correlation goes negative and the guard ROTATES the
-        //  pair's mid/side plane toward mono - in proportion to how wrong it
-        //  is, over a slow ramp, so a real stereo image is never touched and a
-        //  genuinely inverted channel is recovered over tens of milliseconds
-        //  rather than switched.
-        //
-        //  ROTATION rather than attenuation, and the difference is the whole
-        //  point of the guard. Attenuating the SIDE does not make a folding
-        //  mix quieter in the way that matters: the mono sum is 2 x MID and
-        //  scaling SIDE leaves MID exactly where it was, so the null it exists
-        //  to prevent survives untouched - and on a fully inverted pair, where
-        //  MID is zero and every bit of the programme is in SIDE, it fades the
-        //  whole signal to silence instead of recovering it. Rotating the pair
-        //  moves what is in SIDE into MID, which is what makes the fold-down
-        //  audible again: at full engagement an inverted pair comes out as the
-        //  (correct, full-level) mono signal it actually is. The rotation is
-        //  orthogonal, so it preserves the pair's energy exactly - no pumping,
-        //  no fading, nothing to hear except the image coming back.
-        //
-        //  It deliberately does NOT touch the width control: WIDTH can widen
-        //  the image as far as the user likes, because a wide image is a
-        //  legitimate stereo choice. What this prevents is the OTHER thing -
-        //  the sides being in OPPOSITE polarity, which is not width at all.
-        //
-        //  antiPhaseGuardOn is the user's switch. With the guard off the
-        //  correction is not merely skipped, it is RELAXED through the same
-        //  pole the engagement uses, so turning the switch off unwinds the
-        //  rotation smoothly instead of switching the image back in one
-        //  sample - a click, which is the one thing this stage must never
-        //  make. The DETECTOR keeps running while it is off, because the
-        //  readout is the panel's warning that the sides are in opposition.
-        // ------------------------------------------------------------------
         const float frameMid = outputSignal[0] + outputSignal[1];
         const float frameSide = outputSignal[0] - outputSignal[1];
 
-        // The correlation envelope: a slow one-pole on the difference between
-        // the mid power and the side power. Positive means the frame's energy
-        // sits in the SUM (the sides agree - normal stereo), negative means it
-        // sits in the DIFFERENCE (the sides oppose - the fault).
         antiPhaseProduct = j37dsp::antiPhaseTrackEnergy (
             antiPhaseProduct, j37dsp::antiPhaseFrameEnergy (frameMid, frameSide),
             antiPhaseCoefficient);
-
-        // The normaliser tracks the frame's total energy on the same pole, so
-        // the guard measures a RATIO and cannot be fooled by the programme
-        // simply being louder or quieter.
         antiPhaseProductMagnitude = j37dsp::antiPhaseTrackMagnitude (
             antiPhaseProductMagnitude, j37dsp::antiPhaseFrameMagnitude (frameMid, frameSide),
             antiPhaseCoefficient);
 
-        // A bounded correction: only an actual negative correlation pulls the
-        // guard into action, and it can only ever REDUCE the opposition, never
-        // invert a healthy image.
         const float opposition = j37dsp::antiPhaseOpposition (antiPhaseProduct,
                                                               antiPhaseProductMagnitude);
         antiPhaseCorrection = j37dsp::antiPhaseEngage (antiPhaseCorrection, opposition,
                                                        antiPhaseCoefficient,
                                                        state.antiPhaseGuardOn);
-
-        // What the panel shows: the amount the guard is actually working by,
-        // so a switch that is off reads as 0 rather than as the detector's
-        // opinion. The readout's own text distinguishes "off" from "clean".
         antiPhaseAmount.store (state.antiPhaseGuardOn ? antiPhaseCorrection : 0.0f,
                                std::memory_order_relaxed);
 
         if (j37dsp::antiPhaseIsEngaged (antiPhaseCorrection)
-            && j37dsp::MixCrossfader::isOpen (mixNow))
+            && j37dsp::MixCrossfader::isOpen (frame.mixNow))
         {
-            // The correction above is the FRAME's, and it is what gates the
-            // guard. The rotation itself happens per BAND, in
-            // Source/DSP/MultibandPhaseGuard.h: the frame is split by
-            // Linkwitz-Riley crossovers at 200 Hz and 2 kHz, each band's own
-            // correlation decides how far that band rotates, and the result is
-            // blended back by the frame's engagement times the opposition the
-            // bands actually reported. So a low end that cancels is fixed
-            // without flattening the bands that were fine - and a frame with no
-            // fault comes back bit for bit, because the blend is zero.
-            //
-            // Two things that used to be inline and are now in that header, so
-            // they are not lost: the rotation is stated as an ANGLE rather than
-            // as its sine (d(angle)/d(sin) is unbounded at a quarter turn, and a
-            // guard sitting at full engagement would turn every wobble of the
-            // detector into a step), and the rotation is ORTHOGONAL, so it moves
-            // what opposes from side into mid instead of fading it out - no
-            // pumping, no level lost, nothing to hear but the image coming back.
             antiPhaseGuard.process (outputSignal[0], outputSignal[1],
                                     juce::jlimit (0.0f, 1.0f, antiPhaseCorrection));
         }
+
+        const auto widened = j37dsp::stereoWidthFrame (outputSignal[0], outputSignal[1],
+                                                       frame.currentWidth);
+        outputSignal[0] = widened.left;
+        outputSignal[1] = widened.right;
     }
     else
     {
-        // Mono: there is no pair to be out of phase, so the guard's state is
-        // allowed to relax rather than freezing at whatever the last stereo
-        // block left it at.
         antiPhaseCorrection += (0.0f - antiPhaseCorrection) * antiPhaseCoefficient;
         antiPhaseAmount.store (0.0f, std::memory_order_relaxed);
     }
 
-    // Final stereo width matrix. It runs immediately before output trim/limiting,
-    // so the protection sees the widened peaks. 50% is unity Side, 0% is mono,
-    // 100% is 2x Side; the Mid component remains unchanged.
-    if (state.activeChannels == 2)
-    {
-        const auto widened = j37dsp::stereoWidthFrame (outputSignal[0], outputSignal[1],
-                                                       currentWidth);
-        outputSignal[0] = widened.left;
-        outputSignal[1] = widened.right;
-    }
-
-    // Apply output trim before the limiter so boosts remain protected.
     for (int channel = 0; channel < state.activeChannels; ++channel)
-        outputSignal[static_cast<std::size_t> (channel)] *= outputGain;
+        outputSignal[static_cast<std::size_t> (channel)] *= frame.outputGain;
 
-    // ---------------------------------------------------------------------
-    //  Program-dependent safety limiter.
-    //
-    //  This exists so the soft clipper downstream stays idle. It watches the loudest
-    //  channel of the frame and pulls the gain back whenever the signal is heading for
-    //  the ceiling, then releases slowly enough to stay musical.
-    //
-    //  It is a GAIN stage rather than a shaper, so it adds no harmonics of its own:
-    //  the only distortion in the output is the tape stage's, which is intentional.
-    //  Normal material is limited transparently and only genuinely excessive level
-    //  ever reaches the clipper.
-    // ---------------------------------------------------------------------
     float framePeak = 0.0f;
     for (int channel = 0; channel < state.activeChannels; ++channel)
         framePeak = juce::jmax (framePeak, std::abs (outputSignal[static_cast<std::size_t> (channel)]));
 
-    // The stage itself - the fast detector, the catch/release asymmetry and the
-    // ceiling on softClip's knee - is Source/DSP/SafetyLimiter.h, and tests/limiter
-    // measures it on generated signal. It is handed the FRAME's loudest channel, so
-    // both sides get one gain and limiting cannot shift the image; and its four
-    // coefficients are block-rate constants, built above the loop rather than
-    // rebuilt here (four std::exp per sample per channel, with both branches of a
-    // ternary evaluated and one thrown away).
     const auto limiterGain = limiter.process (framePeak);
-
-    // Item 12: publish the gain the limiter just applied, once per block,
-    // beside the compensation above. 1.0 is idle; anything below is the
-    // catch the user hears as a quieter output.
     limiterGainPublished.store (limiterGain, std::memory_order_relaxed);
 
     for (int channel = 0; channel < state.activeChannels; ++channel)
         outputSignal[static_cast<std::size_t> (channel)] *= limiterGain;
 
-    const bool captureLofiSample = loFiModeForFrame
+    const bool captureLofiSample = frame.loFiModeForFrame
                                 && loFiHoldClock.beginFrame (lofiHoldSamples);
 
     for (int channel = 0; channel < state.activeChannels; ++channel)
@@ -4001,115 +3261,53 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
         const auto index = static_cast<std::size_t> (channel);
         auto& destination = state.channelData[index][sample];
 
-        // DELTA listen: the finished signal minus the machine's own dry
-        // reference. Both legs are computed on this frame, in this loop, from
-        // the same input sample, so the subtraction is phase-perfect at every
-        // oversampling factor with no compensation delay of its own. The
-        // reference is the signal the machine WOULD have produced with the tape
-        // stage silent - same input trim, same input compressor, same static
-        // output gain - so what is left is character, not level.
         const auto delta = outputSignal[index] - machineDry[index];
+        const auto monitored = destination + (outputSignal[index] - destination) * frame.bypassMix;
+        const auto deltaMonitored = delta * frame.bypassMix;
+        const auto blended = monitored + (deltaMonitored - monitored) * frame.deltaMix;
 
-        // Normal monitoring: the bypass crossfade, from the untouched host sample
-        // to the finished signal. DELTA applies the SAME crossfade to the
-        // difference rather than replacing it, so engaging BYPASS while DELTA
-        // listens ramps the difference to silence instead of snapping to the dry
-        // signal - and the early return above is held off until that ramp has
-        // finished, so there is no step at the end of it either.
-        const auto monitored = destination + (outputSignal[index] - destination) * bypassMix;
-        const auto deltaMonitored = delta * bypassMix;
-
-        // The two monitor positions themselves are crossfaded by the smoothed
-        // DELTA ramp, so switching the button in or out is a 20 ms fade between
-        // two continuous signals rather than a step. The meters keep reading the
-        // finished output path below, so in delta mode they show the level of what
-        // the machine adds.
-        const auto blended = monitored + (deltaMonitored - monitored) * deltaMix;
-
-        // Protection for the output, in two stages:
-        //
-        //   1. The safety limiter above keeps normal programme below the ceiling.
-        //   2. The soft clipper only bends what still overshoots - a peak faster than
-        //      the limiter's attack - so it is the last resort, not the mechanism that
-        //      keeps the level in range.
-        //
-        // The flag therefore means "the soft clipper had to act", not merely "the
-        // signal was loud", so the meter warns about real distortion.
         if (std::abs (blended) > 0.985f)
-            state.clippingThisBlock = true;
+            state.meters.clippingThisBlock = true;
 
-        // ------------------------------------------------------------------
-        //  LO-FI mode: the deliberate degradation.
-        //
-        //  Where MODERN opens the machine up, LO-FI closes it down: a hard
-        //  bandwidth limit, a sample-and-hold quantisation (the bit-crush that
-        //  gives the mode its grit) and a raised noise floor. It runs on the
-        //  finished sample, after the protection chain, so the quantisation
-        //  cannot be smoothed away by the limiter - the point of the mode is
-        //  that it is a fault, and a fault should survive to the output.
-        // ------------------------------------------------------------------
         float modeProcessed = blended;
-
         if (lofiMode)
         {
             auto& lofiLow = channel == 0 ? lofiLowL : lofiLowR;
             auto& lofiHold = channel == 0 ? lofiHoldL : lofiHoldR;
-
-            // The bandwidth limit: a 3.2 kHz one-pole, which is the telephone/
-            // cheap-radio band and the single most recognisable part of the
-            // mode.
             lofiLow += (modeProcessed - lofiLow) * lofiLowCoefficient;
-
-            // The sample-and-hold: the signal is held for a few samples, which
-            // is a sample-rate reduction rather than a bit-depth one - it is
-            // the aliasing that gives the mode its edge. The hold counter is
-            // advanced once per frame by the caller, so both channels hold the
-            // same instants and the image does not smear.
-            // One frame-level capture decision is shared by both channels, keeping
-            // the sample-and-hold clocks synchronized without favoring the left.
             if (captureLofiSample)
                 lofiHold = lofiLow;
-
             modeProcessed = lofiHold;
         }
 
-        // The polarity switch flips the finished sample after the clipper, so a
-        // 180-degree source mis-wiring is corrected at the very last stage.
         const auto limitedOut = softClip (modeProcessed) * state.polaritySign;
         destination = limitedOut;
-        state.outputPeak = juce::jmax (state.outputPeak, std::abs (limitedOut));
-        state.outputSquares += static_cast<double> (limitedOut) * limitedOut;
-
-        // VU ballistics read the magnitude, so a polarity flip cannot make the
-        // meter lie about the programme level.
-        vuAverage += (std::abs (limitedOut) - vuAverage) * state.vuBallisticCoefficient;
+        state.meters.outputPeak = juce::jmax (state.meters.outputPeak, std::abs (limitedOut));
+        state.meters.outputSquares += static_cast<double> (limitedOut) * limitedOut;
+        vuAverage += (std::abs (limitedOut) - vuAverage) * state.meters.vuBallisticCoefficient;
     }
 
-    // Measure K-weighted output loudness after state.channelData[c][sample] holds
-    // limitedOut, while state.inputChainHistory still holds the pre-chain pair.
     updateSampleLoudnessMeters (state, sample);
 }
 
 void FirstAudioProcessor::updateSampleLoudnessMeters (TapeBlockState& state, int sample) noexcept
 {
-    // K-weighted loudness runs on the finished output sample. The input pair was
-    // saved before the buffer was overwritten, so both meters see this same frame.
     if (state.activeChannels == 2)
     {
-        state.currentLufs = outputLoudness.processFrame (state.channelData[0][sample],
-                                                        state.channelData[1][sample],
-                                                        state.outputLoudnessCoefficient);
-        state.currentInputLufs = inputLoudness.processFrame (state.inputChainHistory[0],
-                                                             state.inputChainHistory[1],
-                                                             state.inputLoudnessCoefficient);
+        state.meters.currentLufs = outputLoudness.processFrame (state.channelData[0][sample],
+                                                                state.channelData[1][sample],
+                                                                state.meters.outputLoudnessCoefficient);
+        state.meters.currentInputLufs = inputLoudness.processFrame (state.meters.inputChainHistory[0],
+                                                                    state.meters.inputChainHistory[1],
+                                                                    state.meters.inputLoudnessCoefficient);
     }
     else if (state.activeChannels == 1)
     {
-        state.currentLufs = outputLoudness.processFrame (state.channelData[0][sample],
-                                                        state.channelData[0][sample],
-                                                        state.outputLoudnessCoefficient);
-        state.currentInputLufs = inputLoudness.processFrame (state.inputChainHistory[0],
-                                                             state.inputChainHistory[0],
-                                                             state.inputLoudnessCoefficient);
+        state.meters.currentLufs = outputLoudness.processFrame (state.channelData[0][sample],
+                                                                state.channelData[0][sample],
+                                                                state.meters.outputLoudnessCoefficient);
+        state.meters.currentInputLufs = inputLoudness.processFrame (state.meters.inputChainHistory[0],
+                                                                    state.meters.inputChainHistory[0],
+                                                                    state.meters.inputLoudnessCoefficient);
     }
 }

@@ -42,6 +42,7 @@
 
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelPaint.h"
+#include "GUI/PanelTranslations.h"
 
 #include <functional>
 #include <memory>
@@ -273,7 +274,7 @@ class UserThemePane final : public juce::Component {
 
         g.setColour(palette.secondary);
         g.setFont (panelFont (10.0f));
-        g.drawText("start from a preset, then click any colour to edit it",
+        g.drawText(xlat("start from a preset, then click any colour to edit it"),
                    header.reduced(14, 0).withTrimmedTop(20), juce::Justification::centredLeft,
                    false);
 
@@ -599,7 +600,7 @@ class UserThemePane final : public juce::Component {
         g.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 3.0f, 1.0f);
         g.setColour(patinaEnabled ? palette.readout : palette.text);
         g.setFont(panelFont(9.0f, juce::Font::bold));
-        g.drawText(patinaEnabled ? "ON  ·  subtle chassis wear" : "OFF  ·  original clean finish",
+        g.drawText(xlat(patinaEnabled ? "ON  ·  subtle chassis wear" : "OFF  ·  original clean finish"),
                    bounds, juce::Justification::centred, false);
     }
 
