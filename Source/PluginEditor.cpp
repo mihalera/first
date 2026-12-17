@@ -1202,7 +1202,10 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     deletePresetButton.setLookAndFeel (nullptr);
     v4EngineButton.setLookAndFeel (nullptr);
     v4SettingsButton.setLookAndFeel (nullptr);
+    v4IoSheetButton.setLookAndFeel (nullptr);
     v4DrawerCloseButton.setLookAndFeel (nullptr);
+    for (auto& b : v4PickerZoneButtons)
+        b.setLookAndFeel (nullptr);
     v4BackButton.setLookAndFeel (nullptr);
     v4MoveLeftButton.setLookAndFeel (nullptr);
     v4MoveRightButton.setLookAndFeel (nullptr);

@@ -1077,6 +1077,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void addV4Insert (mibox::ModuleKind kind);
     void removeV4SelectedInsert();
     void moveV4Selected (int delta);
+    void reorderV4Card (int fromIdx, int toIdx);
     void resetV4CoreOrder();
     void resetV4SelectedModule();
     void toggleV4Drawer (int drawerKind);
@@ -1102,11 +1103,37 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
         mibox::InsertZone zone = mibox::InsertZone::mid;
     };
 
+    struct V4DrawerBackdrop final : public juce::Component
+    {
+        juce::Colour fillColour { 0xff1b212b };
+        juce::Colour borderColour { 0xff34d399 };
+        juce::Colour titleColour { 0xff34d399 };
+        juce::String titleText;
+
+        void paint (juce::Graphics& g) override
+        {
+            auto rf = getLocalBounds().toFloat();
+            g.setColour (fillColour);
+            g.fillRoundedRectangle (rf, 10.0f);
+            g.setColour (borderColour);
+            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.25f);
+            g.setColour (titleColour);
+            g.setFont (j37panel::panelFont (12.0f, juce::Font::bold));
+            g.drawText (titleText, 14, 12, getWidth() - 96, 26,
+                        juce::Justification::centredLeft, true);
+        }
+    };
+
     bool v4ShellActive = true;
+    std::unique_ptr<V4DrawerBackdrop> v4DrawerBackdrop;
     juce::TextButton v4EngineButton{"ENGINE"};
     juce::TextButton v4SettingsButton{"SETTINGS"};
+    juce::TextButton v4IoSheetButton{"I/O"};
     juce::TextButton v4DrawerCloseButton{"CLOSE"};
     std::unique_ptr<mibox::ui::RackStripComponent> v4RackStrip;
+    juce::TextEditor v4PickerSearch;
+    std::array<juce::TextButton, 3> v4PickerZoneButtons;
+    mibox::InsertZone v4PickerTargetZone = mibox::InsertZone::post;
     std::array<juce::TextButton, 6> v4PickerButtons;
     juce::TextButton v4BackButton{"< CHAIN"};
     std::array<juce::TextButton, j37panel::maxContainerSubViews> v4SubViewButtons;

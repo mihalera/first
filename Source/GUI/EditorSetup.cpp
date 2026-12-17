@@ -2733,6 +2733,9 @@ void FirstAudioProcessorEditor::finishConstruction() {
 }
 
 void FirstAudioProcessorEditor::setUpV4Shell() {
+    v4DrawerBackdrop = std::make_unique<V4DrawerBackdrop>();
+    addChildComponent (*v4DrawerBackdrop);
+
     // 1. Floating drawer toggles in the Top Bar
     v4EngineButton.setButtonText (xlat ("ENGINE"));
     v4EngineButton.setClickingTogglesState (true);
@@ -2750,6 +2753,13 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             "Open interface preferences (theme, custom colours, language, UI scale, parameters sheet, guide).");
     addAndMakeVisible (v4SettingsButton);
 
+    v4IoSheetButton.setButtonText ("I/O");
+    v4IoSheetButton.setClickingTogglesState (true);
+    v4IoSheetButton.setLookAndFeel (&inlineLookAndFeel);
+    v4IoSheetButton.onClick = [this] { toggleV4Drawer (3); };
+    setTip (v4IoSheetButton, "Open the full stereo input, output, and gain-reduction meters sheet.");
+    addChildComponent (v4IoSheetButton);
+
     v4DrawerCloseButton.setButtonText (xlat ("CLOSE"));
     v4DrawerCloseButton.setLookAndFeel (&inlineLookAndFeel);
     v4DrawerCloseButton.onClick = [this] { toggleV4Drawer (0); };
@@ -2762,19 +2772,44 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             [this] (int idx) { toggleV4BypassAt (idx); },
             [this] {
                 v4PickerOpen = ! v4PickerOpen;
+                if (v4PickerOpen)
+                    v4PickerSearch.setText ({}, juce::dontSendNotification);
                 resized();
                 repaint();
             },
             [this] {
                 v4AllExpanded = ! v4AllExpanded;
+                if (v4RackStrip != nullptr)
+                    v4RackStrip->setExpandedAll (v4AllExpanded);
                 resized();
                 repaint();
             },
-            nullptr
+            [this] (int fromIdx, int toIdx) { reorderV4Card (fromIdx, toIdx); }
         });
     addAndMakeVisible (*v4RackStrip);
 
-    // 3. Inline 6-type Insert Picker (toggled by the single pinned '+' button)
+    // 3. Inline Searchable 6-type Insert Picker + Zone Selector (PRE / MID / POST)
+    v4PickerSearch.setTextToShowWhenEmpty ("Filter...", juce::Colour (0xff8a94a6));
+    v4PickerSearch.onTextChange = [this] { resized(); repaint(); };
+    addChildComponent (v4PickerSearch);
+
+    constexpr const char* zoneNames[3] { "PRE", "MID", "POST" };
+    constexpr mibox::InsertZone zones[3] {
+        mibox::InsertZone::pre, mibox::InsertZone::mid, mibox::InsertZone::post
+    };
+    for (std::size_t z = 0; z < 3; ++z)
+    {
+        v4PickerZoneButtons[z].setButtonText (zoneNames[z]);
+        v4PickerZoneButtons[z].setClickingTogglesState (true);
+        v4PickerZoneButtons[z].setRadioGroupId (812);
+        v4PickerZoneButtons[z].setLookAndFeel (&inlineLookAndFeel);
+        v4PickerZoneButtons[z].setToggleState (zones[z] == v4PickerTargetZone,
+                                               juce::dontSendNotification);
+        v4PickerZoneButtons[z].onClick = [this, target = zones[z]] {
+            v4PickerTargetZone = target;
+        };
+        addChildComponent (v4PickerZoneButtons[z]);
+    }
     constexpr const char* pickerNames[6] { "EQ", "COMP", "DRIVE", "FILTER", "DELAY", "SPACE" };
     constexpr mibox::ModuleKind pickerKinds[6] {
         mibox::ModuleKind::insertEq,     mibox::ModuleKind::insertComp,
@@ -2875,6 +2910,26 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     // 5. Parametric EQ insert graph + touch-native docked selected-band controls
     v4EqView = std::make_unique<mibox::ui::ParametricEqComponent>();
+    v4EqView->onGestureBegin = [this]
+    {
+        if (! v4SelectedIsEq() || v4EqView == nullptr)
+            return;
+        const int inst = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance;
+        const int band = v4EqView->getSelectedBand() + 1;
+        const auto bp = "ins_eq" + juce::String (inst) + "_b" + juce::String (band) + "_";
+        v4BeginGesture (bp + "freq");
+        v4BeginGesture (bp + "gain");
+    };
+    v4EqView->onGestureEnd = [this]
+    {
+        if (! v4SelectedIsEq() || v4EqView == nullptr)
+            return;
+        const int inst = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance;
+        const int band = v4EqView->getSelectedBand() + 1;
+        const auto bp = "ins_eq" + juce::String (inst) + "_b" + juce::String (band) + "_";
+        v4EndGesture (bp + "freq");
+        v4EndGesture (bp + "gain");
+    };
     v4EqView->onParamsChanged = [this] (const mibox::ParametricEqParams& next)
     {
         pushV4EqToApvts (next);
@@ -2962,7 +3017,6 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
     constexpr const char* masterIds[4] { "input", "mix", "output", "width" };
     constexpr const char* masterNames[4] { "INPUT", "MIX", "OUTPUT", "WIDTH" };
-    constexpr const char* masterSuffixes[4] { " dB", " %", " dB", " %" };
     for (std::size_t i = 0; i < 4; ++i)
     {
         v4MasterLabels[i].setText (masterNames[i], juce::dontSendNotification);
@@ -2972,12 +3026,30 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
         v4MasterSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
         v4MasterSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 52, 20);
-        v4MasterSliders[i].setTextValueSuffix (masterSuffixes[i]);
         addAndMakeVisible (v4MasterSliders[i]);
 
         v4MasterAttachments[i]
             = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
                 audioProcessor.parameters, masterIds[i], v4MasterSliders[i]);
+
+        if (i == 0 || i == 2)
+        {
+            v4MasterSliders[i].setNumDecimalPlacesToDisplay (1);
+            v4MasterSliders[i].setTextValueSuffix (" dB");
+        }
+        else if (i == 1)
+        {
+            v4MasterSliders[i].setNumDecimalPlacesToDisplay (0);
+            v4MasterSliders[i].setTextValueSuffix (" %");
+        }
+        else
+        {
+            v4MasterSliders[i].setNumDecimalPlacesToDisplay (0);
+            v4MasterSliders[i].textFromValueFunction = [] (double v)
+            { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
+            v4MasterSliders[i].valueFromTextFunction = [] (const juce::String& t)
+            { return juce::jlimit (0.0, 1.0, t.getDoubleValue() / 100.0); };
+        }
     }
 
     syncV4RackFromProcessor();

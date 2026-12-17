@@ -433,6 +433,30 @@ struct J37HeaderRenderProbe
     }
     void v4AddEqInsert() { editor.addV4Insert (mibox::ModuleKind::insertEq); }
     void v4RemoveSelectedInsert() { editor.removeV4SelectedInsert(); }
+    void v4ReorderCard (int fromIdx, int toIdx) { editor.reorderV4Card (fromIdx, toIdx); }
+    void v4SetExpandedAll (bool expanded)
+    {
+        editor.v4AllExpanded = expanded;
+        if (editor.v4RackStrip != nullptr)
+            editor.v4RackStrip->setExpandedAll (expanded);
+        editor.resized();
+        editor.repaint();
+    }
+    bool v4IsExpandedAll() const noexcept
+    {
+        return editor.v4RackStrip != nullptr && editor.v4RackStrip->isExpandedAll();
+    }
+    int v4CardCount() const noexcept
+    {
+        return editor.v4RackStrip != nullptr
+                   ? static_cast<int> (editor.v4RackStrip->getCardCount())
+                   : 0;
+    }
+    bool v4IoSheetWidgetsVisible() const noexcept
+    {
+        return editor.inputMeter.isVisible() && editor.outputMeter.isVisible()
+               && editor.compressorMeterIn.isVisible() && editor.compressorMeterOut.isVisible();
+    }
     bool v4EqVisible() const noexcept
     {
         return editor.v4EqView != nullptr && editor.v4EqView->isVisible()
@@ -1376,6 +1400,24 @@ int main()
             { "phoneLandscapeW", 915,  412, true,  false }
         };
 
+        const auto evidenceDirEnv = juce::SystemStats::getEnvironmentVariable (
+            "J37_RENDER_EVIDENCE_DIR", {});
+        const auto saveEvidencePng = [&] (const juce::Image& img, const juce::String& fileName)
+        {
+            if (evidenceDirEnv.isEmpty() || ! img.isValid())
+                return;
+            juce::File dir (evidenceDirEnv);
+            dir.createDirectory();
+            auto target = dir.getChildFile (fileName);
+            target.deleteFile();
+            juce::FileOutputStream os (target);
+            if (os.openedOk())
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream (img, os);
+            }
+        };
+
         for (const auto& vp : viewports)
         {
             j37panel::phoneLayoutRenderOverride = vp.handheld;
@@ -1408,9 +1450,11 @@ int main()
             const int distinct = Probe::colourCount (shot);
             std::printf ("      %-16s %dx%d  colours %d\n", vp.name, vp.w, vp.h, distinct);
             expect (distinct >= 12, tag + ": rendered pixels have multi-tone content");
+            saveEvidencePng (shot, juce::String ("v4-") + vp.name + ".png");
         }
 
-        // Desktop standard interactive checks: 02 · TAPE 3D deck exclusivity, EQ insert, drawers
+        // Desktop standard interactive checks: 02 · TAPE 3D deck exclusivity, EQ insert,
+        // drag-and-drop reorder, ALL multi-row grid, ENGINE / SETTINGS / I/O drawers
         j37panel::phoneLayoutRenderOverride = false;
         probe.useTheme (j37panel::ThemeChoice::darkMetal);
         probe.useLanguage (0);
@@ -1418,28 +1462,51 @@ int main()
         probe.v4SelectEntry (1, false); // 02 · TAPE
         pumpMessages (60);
         expect (probe.v4TapeSceneVisible(), "V4 shell: 02 · TAPE mounts metallic 3D TapeScene");
+        saveEvidencePng (paint (*editor), "v4-desktopStandard-darkMetal-tape.png");
 
         probe.v4SelectEntry (0, false); // 01 · INPUT
         pumpMessages (40);
         expect (! probe.v4TapeSceneVisible(),
                 "V4 shell: non-TAPE containers hide 3D TapeScene cleanly");
 
+        const int beforeAdd = probe.v4CardCount();
         probe.v4AddEqInsert();
         pumpMessages (40);
+        expect (probe.v4CardCount() == beforeAdd + 1, "V4 shell: adding EQ insert grows Rack Strip");
         expect (probe.v4EqVisible(), "V4 shell: EQ insert mounts ParametricEqComponent + docked bar");
         const auto eqShot = paint (*editor);
         expect (Probe::colourCount (eqShot) >= 16, "V4 shell: EQ insert paints visible response view");
+        saveEvidencePng (eqShot, "v4-desktopStandard-darkMetal-eq.png");
+
+        // Drag-and-drop insert from POST to PRE (index 0) and verify card stays live
+        probe.v4ReorderCard (probe.v4CardCount() - 1, 0);
+        pumpMessages (30);
+        expect (probe.v4CardCount() == beforeAdd + 1, "V4 shell: drag-drop reorder preserves card count");
+
+        // ALL multi-row grid expand
+        probe.v4SetExpandedAll (true);
+        pumpMessages (30);
+        expect (probe.v4IsExpandedAll(), "V4 shell: ALL expand mode switches RackStrip to multi-row grid");
+        saveEvidencePng (paint (*editor), "v4-desktopStandard-darkMetal-all.png");
+        probe.v4SetExpandedAll (false);
+
         probe.v4RemoveSelectedInsert();
 
         probe.v4ToggleDrawer (1); // ENGINE
         pumpMessages (30);
         expect (probe.v4ActiveDrawer() == 1 && probe.v4EngineDrawerWidgetsVisible(),
                 "V4 shell: ENGINE drawer opens with whole-machine switches");
+        saveEvidencePng (paint (*editor), "v4-desktopStandard-darkMetal-engine.png");
 
         probe.v4ToggleDrawer (2); // SETTINGS
         pumpMessages (30);
         expect (probe.v4ActiveDrawer() == 2 && probe.v4SettingsDrawerWidgetsVisible(),
                 "V4 shell: SETTINGS sheet opens with theme, language, and scale controls");
+
+        probe.v4ToggleDrawer (3); // I/O Sheet
+        pumpMessages (30);
+        expect (probe.v4ActiveDrawer() == 3 && probe.v4IoSheetWidgetsVisible(),
+                "V4 shell: I/O sheet opens with stereo meters and GR bars");
 
         probe.v4ToggleDrawer (0); // close
         pumpMessages (30);

@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Implemented & Verified (`Stage 0`, `P1–P11`: live default V4 Mix Box UI shell across desktop & mobile, flat 270° gauges, bar-pair I/O meters, `317` APVTS params, `nonlinStateFormat = 7`, `mibox_core` alias, `643/643` `uk.txt` 100%, `151` themed widgets, `443/443` `header_render`, `0` warnings; `MiBoX Synth` voices deferred per §13b) |
+| **Status** | Implemented & Verified (`Stage 0`, `P1–P11`: live default V4 Mix Box UI shell with drag-and-drop Rack Strip, multi-row `ALL` grid, searchable `PRE`/`MID`/`POST` insert picker, Shift-fine/double-click Graph EQ, clickable preset tag chips, flat 270° gauges, bar-pair I/O meters + mobile `I/O` sheet, `317` APVTS params, `nonlinStateFormat = 7`, `mibox_core` alias, `644/644` `uk.txt` 100%, `153` themed widgets, `447/447` `header_render`, `0` warnings; `MiBoX Synth` voices deferred per §13b) |
 | **Scope** | `Source/` refactor into `mibox_core`, 2-tier Rack UI, `PRE`/`MID`/`POST` insert zones (`P6–P10`), free chain (`P11`), and zero-cost `Synth` hooks (`§13b`) |
 | **Explicitly Out of Scope** | Changing host plugin IDs (`Manu`/`Zy59`/`com.mcsmes.mibox`), splitting `TAPE` before `P12`, active synth voices/mod-matrix UI in Release 1, binary distribution |
 | **Grounded Baseline** | `155` registered parameters (`ParameterTable.cpp`), `102` `controlSpecs`, `35` factory presets (`144` set / `16` excluded), `470` UI strings (`100 %` `uk.txt`), `124` theme widgets, `nonlinStateFormat = 5` |

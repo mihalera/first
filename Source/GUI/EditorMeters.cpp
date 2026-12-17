@@ -312,14 +312,19 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     {
         // P5 (§3.5): Modern vertical stereo bar-pair meter with smooth RMS fill,
         // crisp peak-hold tick line, clip latch indicator, and aligned tabular rows.
+        // In compact 40 px rail mode (< 64 px wide), omit numeric rows so bars stay
+        // tall and legible without crushed text.
+        const bool compactRail = getWidth() < 64;
         constexpr int modernRows = 3;
         const auto mRowH = juce::jlimit (12, 18, juce::roundToInt (13.0f * textScale));
-        const float mReadoutH = static_cast<float> (modernRows * mRowH);
+        const float mReadoutH = compactRail ? 0.0f : static_cast<float> (modernRows * mRowH);
         const float mBarH = juce::jmax (24.0f, bodyBottom - bodyTop - mReadoutH - 6.0f);
-        const auto barRegion = juce::Rectangle<float> (bounds.getX() + 6.0f, bodyTop + 2.0f,
-                                                       bounds.getWidth() - 12.0f, mBarH);
-        const float barGap = 4.0f;
-        const float barW = juce::jlimit (6.0f, 18.0f, (barRegion.getWidth() - barGap - 16.0f) * 0.5f);
+        const auto barRegion = juce::Rectangle<float> (bounds.getX() + 4.0f, bodyTop + 2.0f,
+                                                       bounds.getWidth() - 8.0f, mBarH);
+        const float barGap = compactRail ? 3.0f : 4.0f;
+        const float barW = compactRail
+                               ? juce::jlimit (4.0f, 10.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f)
+                               : juce::jlimit (6.0f, 18.0f, (barRegion.getWidth() - barGap - 16.0f) * 0.5f);
         const float pairW = barW * 2.0f + barGap;
         const float leftX = barRegion.getCentreX() - pairW * 0.5f;
 
@@ -368,6 +373,9 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
             g.setColour (palette.border.withAlpha (0.45f));
             g.drawRoundedRectangle (track, 3.0f, 0.75f);
         }
+
+        if (compactRail)
+            return;
 
         // Crisp aligned tabular monospace readout rows: PEAK / RMS / LUFS
         const float mRowsTop = barRegion.getBottom() + 4.0f;

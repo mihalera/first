@@ -843,3 +843,4 @@
 "Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, mode, guard, UI sounds)." = "Відкрити панель рушія (полярність, автопідсилення, OSC-кільце, клей-компресор, оверсемплінг, режим, захист фази, звуки інтерфейсу).";
 "Reset the active module's controls to their default values." = "Скинути регулятори активного модуля до значень за замовчуванням.";
 "Restore the default 10-stage core chain order." = "Відновити стандартний порядок 10 базових блоків ланцюга.";
+"Open the full stereo input, output, and gain-reduction meters sheet." = "Відкрити повну панель стерео-метрів входу, виходу та зменшення підсилення.";

@@ -59,6 +59,8 @@ void FirstAudioProcessorEditor::applyTheme() {
     inlineLookAndFeel.setTheme(themeChoice);
     if (mixBoxRackOverlay != nullptr)
         mixBoxRackOverlay->setDarkTheme(darkTheme);
+    if (presetBrowserOverlay != nullptr)
+        presetBrowserOverlay->setDarkTheme(darkTheme);
 
     inputMeter.setDarkTheme(darkTheme);
     outputMeter.setDarkTheme(darkTheme);
@@ -464,6 +466,7 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets(const j37panel::UiPalette &p
 
     styleBtn(v4EngineButton);
     styleBtn(v4SettingsButton);
+    styleBtn(v4IoSheetButton);
     styleBtn(v4DrawerCloseButton);
     styleBtn(v4BackButton);
     styleBtn(v4MoveLeftButton);
@@ -476,10 +479,16 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets(const j37panel::UiPalette &p
     styleBtn(v4EqRemoveBandButton);
     styleBtn(v4EqFlatButton);
 
+    for (auto &b : v4PickerZoneButtons)
+        styleBtn(b);
     for (auto &b : v4PickerButtons)
         styleBtn(b);
     for (auto &b : v4SubViewButtons)
         styleBtn(b);
+
+    v4PickerSearch.setColour(juce::TextEditor::backgroundColourId, palette.raised);
+    v4PickerSearch.setColour(juce::TextEditor::textColourId, palette.text);
+    v4PickerSearch.setColour(juce::TextEditor::outlineColourId, palette.knobEdge.withAlpha(0.55f));
 
     v4ModuleMixLabel.setColour(juce::Label::textColourId, palette.secondary);
     styleLinear(v4ModuleMixSlider);

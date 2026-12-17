@@ -1,9 +1,10 @@
 // =============================================================================
 //  Mix Box V4 Preset Browser Overlay (P8).
 //
-//  Provides instant text search (name, category, tags), category filter pills,
+//  Provides instant text search (name, category, tags), category selector,
 //  clickable tag filter chips, FACTORY / USER switching, '+' insert badge,
-//  teaching empty state with one-click filter reset, and footer workflow keys.
+//  theme-synced dark/light colours, teaching empty state with one-click filter
+//  reset, and footer workflow keys.
 // =============================================================================
 #pragma once
 
@@ -12,6 +13,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -90,9 +92,46 @@ namespace mibox::ui
                 selectedTag = tagBox.getSelectedId() <= 1
                                   ? juce::String()
                                   : tagBox.getText().trimCharactersAtStart ("#");
+                syncTagChipToggles();
                 rebuildList();
             };
             addAndMakeVisible (tagBox);
+
+            // Clickable tag filter chips (up to 8 quick-filter tags from factory catalog)
+            for (std::size_t i = 0; i < tagChipButtons.size(); ++i)
+            {
+                const int tagIdx = static_cast<int> (i);
+                if (tagIdx < tags.size())
+                {
+                    tagChipValues[i] = tags[tagIdx];
+                    tagChipButtons[i].setButtonText ("#" + tags[tagIdx]);
+                    tagChipButtons[i].setClickingTogglesState (true);
+                    tagChipButtons[i].onClick = [this, i]
+                    {
+                        if (selectedTag.equalsIgnoreCase (tagChipValues[i]))
+                        {
+                            selectedTag.clear();
+                            tagBox.setSelectedId (1, juce::dontSendNotification);
+                        }
+                        else
+                        {
+                            selectedTag = tagChipValues[i];
+                            for (int id = 2; id <= tagBox.getNumItems(); ++id)
+                            {
+                                if (tagBox.getItemText (id - 1).trimCharactersAtStart ("#")
+                                        .equalsIgnoreCase (selectedTag))
+                                {
+                                    tagBox.setSelectedId (id, juce::dontSendNotification);
+                                    break;
+                                }
+                            }
+                        }
+                        syncTagChipToggles();
+                        rebuildList();
+                    };
+                    addAndMakeVisible (tagChipButtons[i]);
+                }
+            }
 
             saveButton.setButtonText ("SAVE");
             saveButton.onClick = [this]
@@ -120,10 +159,47 @@ namespace mibox::ui
 
             listBox.setModel (this);
             listBox.setRowHeight (34);
-            listBox.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff12161c));
             addAndMakeVisible (listBox);
 
+            setDarkTheme (true);
             rebuildList();
+        }
+
+        void setDarkTheme (bool darkIn)
+        {
+            darkMode = darkIn;
+            const auto bg = darkMode ? juce::Colour (0xff12161c) : juce::Colour (0xfff4f6f9);
+            const auto raised = darkMode ? juce::Colour (0xff1d242e) : juce::Colour (0xffe5eaf0);
+            const auto text = darkMode ? juce::Colour (0xffe8eef6) : juce::Colour (0xff151b24);
+            const auto accent = juce::Colour (0xff34d399);
+
+            listBox.setColour (juce::ListBox::backgroundColourId, bg);
+            searchBox.setColour (juce::TextEditor::backgroundColourId, raised);
+            searchBox.setColour (juce::TextEditor::textColourId, text);
+            searchBox.setColour (juce::TextEditor::outlineColourId, accent.withAlpha (0.45f));
+
+            auto styleBtn = [&] (juce::TextButton& b)
+            {
+                b.setColour (juce::TextButton::buttonColourId, raised);
+                b.setColour (juce::TextButton::buttonOnColourId, accent);
+                b.setColour (juce::TextButton::textColourOffId, text);
+                b.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff0d1117));
+            };
+            for (auto* b : { &clearFiltersButton, &closeButton, &sourceAllButton,
+                             &sourceFactoryButton, &sourceUserButton,
+                             &saveButton, &deleteButton, &rndButton })
+                styleBtn (*b);
+            for (auto& chip : tagChipButtons)
+                styleBtn (chip);
+
+            for (auto* cb : { &categoryBox, &tagBox })
+            {
+                cb->setColour (juce::ComboBox::backgroundColourId, raised);
+                cb->setColour (juce::ComboBox::textColourId, text);
+                cb->setColour (juce::ComboBox::outlineColourId, accent.withAlpha (0.35f));
+            }
+            repaint();
+            listBox.repaint();
         }
 
         void refresh() { rebuildList(); }
@@ -141,16 +217,16 @@ namespace mibox::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (juce::Colour (0xe60d1014));
+            g.fillAll (darkMode ? juce::Colour (0xe60d1014) : juce::Colour (0xe6cfd6e0));
             auto card = getLocalBounds().reduced (12).toFloat();
-            g.setColour (juce::Colour (0xff181d25));
+            g.setColour (darkMode ? juce::Colour (0xff181d25) : juce::Colour (0xfff9fafb));
             g.fillRoundedRectangle (card, 10.0f);
-            g.setColour (juce::Colour (0xff2e3746));
+            g.setColour (darkMode ? juce::Colour (0xff2e3746) : juce::Colour (0xffb8c2d0));
             g.drawRoundedRectangle (card, 10.0f, 1.0f);
 
             if (rows.empty())
             {
-                g.setColour (juce::Colour (0xff9aa5b5));
+                g.setColour (darkMode ? juce::Colour (0xff9aa5b5) : juce::Colour (0xff475569));
                 g.setFont (juce::Font (juce::FontOptions (14.0f)));
                 g.drawText ("No presets match the current search or tag filter.",
                             listBox.getBounds().withTrimmedBottom (48),
@@ -165,7 +241,7 @@ namespace mibox::ui
             const int rowH = isTouchFormFactor (ff) ? 48 : 34;
             listBox.setRowHeight (rowH);
 
-            auto area = getLocalBounds().reduced (24);
+            auto area = getLocalBounds().reduced (22);
             auto topRow = area.removeFromTop (juce::jmax (34, tokens.minTouchTarget));
             closeButton.setBounds (topRow.removeFromRight (76));
             topRow.removeFromRight (8);
@@ -173,16 +249,39 @@ namespace mibox::ui
 
             area.removeFromTop (8);
             auto filterRow = area.removeFromTop (juce::jmax (30, tokens.minTouchTarget - 6));
-            sourceAllButton.setBounds (filterRow.removeFromLeft (56));
+            sourceAllButton.setBounds (filterRow.removeFromLeft (52));
             filterRow.removeFromLeft (4);
-            sourceFactoryButton.setBounds (filterRow.removeFromLeft (78));
+            sourceFactoryButton.setBounds (filterRow.removeFromLeft (74));
             filterRow.removeFromLeft (4);
-            sourceUserButton.setBounds (filterRow.removeFromLeft (64));
-            filterRow.removeFromLeft (10);
-            const int halfW = juce::jmax (90, (filterRow.getWidth() - 8) / 2);
+            sourceUserButton.setBounds (filterRow.removeFromLeft (60));
+            filterRow.removeFromLeft (8);
+            const int halfW = juce::jmax (80, (filterRow.getWidth() - 8) / 2);
             categoryBox.setBounds (filterRow.removeFromLeft (halfW));
             filterRow.removeFromLeft (8);
             tagBox.setBounds (filterRow);
+
+            // Clickable tag chips row
+            area.removeFromTop (6);
+            auto chipRow = area.removeFromTop (24);
+            int visibleChips = 0;
+            for (const auto& v : tagChipValues)
+                if (v.isNotEmpty())
+                    ++visibleChips;
+            if (visibleChips > 0)
+            {
+                const int maxFit = juce::jmax (1, chipRow.getWidth() / 76);
+                const int showN = juce::jmin (visibleChips, maxFit);
+                const int cw = juce::jmax (1, (chipRow.getWidth() - (showN - 1) * 4) / showN);
+                for (int i = 0; i < static_cast<int> (tagChipButtons.size()); ++i)
+                {
+                    const auto idx = static_cast<std::size_t> (i);
+                    const bool show = i < showN && tagChipValues[idx].isNotEmpty();
+                    tagChipButtons[idx].setVisible (show);
+                    if (show)
+                        tagChipButtons[idx].setBounds (
+                            chipRow.getX() + i * (cw + 4), chipRow.getY(), cw, chipRow.getHeight());
+                }
+            }
 
             area.removeFromTop (8);
             auto footer = area.removeFromBottom (juce::jmax (34, tokens.minTouchTarget));
@@ -211,6 +310,14 @@ namespace mibox::ui
             bool usesInserts = false;
         };
 
+        void syncTagChipToggles()
+        {
+            for (std::size_t i = 0; i < tagChipButtons.size(); ++i)
+                tagChipButtons[i].setToggleState (
+                    selectedTag.isNotEmpty() && selectedTag.equalsIgnoreCase (tagChipValues[i]),
+                    juce::dontSendNotification);
+        }
+
         void clearAllFilters()
         {
             searchBox.setText ({}, juce::dontSendNotification);
@@ -220,6 +327,7 @@ namespace mibox::ui
             selectedTag.clear();
             categoryBox.setSelectedId (1, juce::dontSendNotification);
             tagBox.setSelectedId (1, juce::dontSendNotification);
+            syncTagChipToggles();
             rebuildList();
         }
 
@@ -266,11 +374,15 @@ namespace mibox::ui
                 return;
 
             const auto& item = rows[static_cast<std::size_t> (row)];
-            g.setColour (selected ? juce::Colour (0x3334d399) : juce::Colour (0xff151a22));
+            const auto rowBg = darkMode ? juce::Colour (0xff151a22) : juce::Colour (0xffe9edf3);
+            const auto textPrimary = darkMode ? juce::Colour (0xffe8eef6) : juce::Colour (0xff151b24);
+            const auto textMuted = darkMode ? juce::Colour (0xff8c99ad) : juce::Colour (0xff475569);
+
+            g.setColour (selected ? juce::Colour (0x3334d399) : rowBg);
             g.fillRoundedRectangle (2.0f, 2.0f, static_cast<float> (width - 4),
                                     static_cast<float> (height - 4), 6.0f);
 
-            g.setColour (juce::Colour (0xffe8eef6));
+            g.setColour (textPrimary);
             g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
             const auto title = item.usesInserts ? (item.name + "  [+]") : item.name;
             g.drawText (title, 12, 0, width / 2, height, juce::Justification::centredLeft, true);
@@ -278,7 +390,7 @@ namespace mibox::ui
             juce::String metaLine = item.category;
             if (! item.tags.isEmpty())
                 metaLine << "  ·  #" << item.tags.joinIntoString (" #");
-            g.setColour (juce::Colour (0xff8c99ad));
+            g.setColour (textMuted);
             g.setFont (juce::Font (juce::FontOptions (11.0f)));
             g.drawText (metaLine, width / 2, 0, width / 2 - 12, height,
                         juce::Justification::centredRight, true);
@@ -306,12 +418,15 @@ namespace mibox::ui
         juce::String selectedCategory;
         juce::String selectedTag;
         std::vector<RowItem> rows;
+        bool darkMode = true;
 
         juce::TextEditor searchBox;
         juce::TextButton clearFiltersButton;
         juce::TextButton closeButton;
         juce::TextButton sourceAllButton, sourceFactoryButton, sourceUserButton;
         juce::ComboBox categoryBox, tagBox;
+        std::array<juce::TextButton, 8> tagChipButtons;
+        std::array<juce::String, 8> tagChipValues;
         juce::TextButton saveButton, deleteButton, rndButton;
         juce::ListBox listBox;
     };

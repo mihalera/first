@@ -1,11 +1,11 @@
 // =============================================================================
-//  Mix Box V4 Parametric EQ Graph Component (P6b, §7.4 touch-native).
+//  Mix Box V4 Parametric EQ Graph Component (P6b, §5.2.1, §7.4 touch-native).
 //
 //  Plots a 256-point log-frequency curve directly from mibox::ParametricEq
 //  (exact same RBJ biquad coefficients as the audio thread), renders 5-12
 //  draggable band nodes with adaptive desktop (14 px) vs touch (32 px) hit
-//  radii, supports mouse wheel Q + touch docked selected-band controls, and
-//  never allocates inside paint().
+//  radii, supports Shift-fine drag, double-click band reset, wheel Q, crisp
+//  Hz/dB axis labels, live selected-band readout pill, and host gesture hooks.
 // =============================================================================
 #pragma once
 
@@ -26,6 +26,8 @@ namespace mibox::ui
         static constexpr int curvePoints = 256;
 
         std::function<void (const ParametricEqParams&)> onParamsChanged;
+        std::function<void()> onGestureBegin;
+        std::function<void()> onGestureEnd;
 
         ParametricEqComponent()
         {
@@ -109,7 +111,8 @@ namespace mibox::ui
 
         static float xToHz (float x, juce::Rectangle<float> plot) noexcept
         {
-            const float t = juce::jlimit (0.0f, 1.0f, (x - plot.getX()) / juce::jmax (1.0f, plot.getWidth()));
+            const float t = juce::jlimit (
+                0.0f, 1.0f, (x - plot.getX()) / juce::jmax (1.0f, plot.getWidth()));
             return 20.0f * std::pow (1000.0f, t);
         }
 
@@ -122,7 +125,8 @@ namespace mibox::ui
 
         static float yToDb (float y, juce::Rectangle<float> plot) noexcept
         {
-            const float t = juce::jlimit (0.0f, 1.0f, (plot.getBottom() - y) / juce::jmax (1.0f, plot.getHeight()));
+            const float t = juce::jlimit (
+                0.0f, 1.0f, (plot.getBottom() - y) / juce::jmax (1.0f, plot.getHeight()));
             return juce::jmap (t, -18.0f, 18.0f);
         }
 
@@ -139,23 +143,37 @@ namespace mibox::ui
             g.setColour (bgColour);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
 
-            // Grid lines (Hz and dB)
-            g.setColour (gridColour);
+            const auto labelInk = zeroLineColour.brighter (0.45f);
+            g.setFont (juce::Font (juce::FontOptions (9.0f)));
+
+            // Grid lines + Hz labels
             constexpr float freqLines[] { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f };
-            for (const float hz : freqLines)
+            constexpr const char* freqLabels[] { "50", "100", "200", "500", "1k", "2k", "5k", "10k" };
+            for (std::size_t i = 0; i < 8; ++i)
             {
-                const float x = hzToX (hz, plot);
+                const float x = hzToX (freqLines[i], plot);
+                g.setColour (gridColour);
                 g.drawVerticalLine (juce::roundToInt (x), plot.getY(), plot.getBottom());
-            }
-            constexpr float dbLines[] { -12.0f, -6.0f, 0.0f, 6.0f, 12.0f };
-            for (const float db : dbLines)
-            {
-                const float y = dbToY (db, plot);
-                g.setColour (db > -0.5f && db < 0.5f ? zeroLineColour : gridColour);
-                g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
+                g.setColour (labelInk);
+                g.drawText (freqLabels[i], juce::roundToInt (x) - 14,
+                            juce::roundToInt (plot.getBottom()) + 1, 28, 12,
+                            juce::Justification::centred, false);
             }
 
-            // 256-point response path (pre-computed, zero alloc in audio; lightweight path)
+            // Grid lines + dB labels
+            constexpr float dbLines[] { -12.0f, -6.0f, 0.0f, 6.0f, 12.0f };
+            constexpr const char* dbLabels[] { "-12", "-6", "0", "+6", "+12" };
+            for (std::size_t i = 0; i < 5; ++i)
+            {
+                const float y = dbToY (dbLines[i], plot);
+                g.setColour (i == 2 ? zeroLineColour : gridColour);
+                g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
+                g.setColour (labelInk);
+                g.drawText (dbLabels[i], 2, juce::roundToInt (y) - 6, 22, 12,
+                            juce::Justification::centredRight, false);
+            }
+
+            // 256-point response path + subtle fill
             curvePath.clear();
             for (int i = 0; i < curvePoints; ++i)
             {
@@ -194,15 +212,158 @@ namespace mibox::ui
                 g.setColour (nodeStrokeColour);
                 g.drawEllipse (nx - 5.5f, ny - 5.5f, 11.0f, 11.0f, 1.5f);
             }
+
+            // Live selected-band readout pill (top-left inside plot)
+            if (selectedBand >= 0 && selectedBand < params.activeBands)
+            {
+                const auto& sel = params.bands[static_cast<std::size_t> (selectedBand)];
+                const juce::String freqStr = sel.freqHz >= 1000.0f
+                                                 ? juce::String (sel.freqHz / 1000.0f, 2) + " kHz"
+                                                 : juce::String (juce::roundToInt (sel.freqHz)) + " Hz";
+                const juce::String gainStr
+                    = (sel.gainDb >= 0.0f ? "+" : "") + juce::String (sel.gainDb, 1) + " dB";
+                const juce::String text = "B" + juce::String (selectedBand + 1) + " · "
+                                          + typeLabel (sel.type) + " · " + freqStr + " · "
+                                          + gainStr + " · Q " + juce::String (sel.q, 2);
+                auto pill = juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 4.0f,
+                                                    juce::jmin (260.0f, plot.getWidth() - 12.0f),
+                                                    18.0f);
+                g.setColour (bgColour.withAlpha (0.86f));
+                g.fillRoundedRectangle (pill, 5.0f);
+                g.setColour (accentColour.withAlpha (0.55f));
+                g.drawRoundedRectangle (pill, 5.0f, 1.0f);
+                g.setColour (accentColour.brighter (0.35f));
+                g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)));
+                g.drawText (text, pill.toNearestInt().reduced (6, 0),
+                            juce::Justification::centredLeft, true);
+            }
         }
 
         void mouseDown (const juce::MouseEvent& e) override
         {
             const auto plot = plotBounds();
+            const int closest = hitTestBand (e.position, plot);
+
+            if (closest >= 0)
+            {
+                selectedBand = closest;
+                dragging = true;
+                dragLastPos = e.position;
+                if (onGestureBegin)
+                    onGestureBegin();
+                repaint();
+            }
+            else if (plot.contains (e.position))
+            {
+                if (addBandAt (xToHz (e.position.x, plot), yToDb (e.position.y, plot)) >= 0)
+                {
+                    dragging = true;
+                    dragLastPos = e.position;
+                    if (onGestureBegin)
+                        onGestureBegin();
+                }
+            }
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (! dragging || selectedBand < 0 || selectedBand >= params.activeBands)
+                return;
+
+            const auto plot = plotBounds();
+            auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
+            if (e.mods.isShiftDown())
+            {
+                // Fine-tune mode: 10 % delta sensitivity on X (log Hz) and Y (dB)
+                const float dx = (e.position.x - dragLastPos.x) * 0.1f;
+                const float dy = (e.position.y - dragLastPos.y) * 0.1f;
+                const float curX = hzToX (band.freqHz, plot) + dx;
+                const float curY = dbToY (band.gainDb, plot) + dy;
+                band.freqHz = xToHz (curX, plot);
+                band.gainDb = yToDb (curY, plot);
+            }
+            else
+            {
+                band.freqHz = xToHz (e.position.x, plot);
+                band.gainDb = yToDb (e.position.y, plot);
+            }
+            dragLastPos = e.position;
+            band.enabled = true;
+            previewEq.setParams (params, true);
+            recomputeCurve();
+            repaint();
+            if (onParamsChanged)
+                onParamsChanged (params);
+        }
+
+        void mouseUp (const juce::MouseEvent&) override
+        {
+            if (dragging)
+            {
+                dragging = false;
+                if (onGestureEnd)
+                    onGestureEnd();
+            }
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            const auto plot = plotBounds();
+            const int closest = hitTestBand (e.position, plot);
+            if (closest >= 0 && closest < params.activeBands)
+            {
+                const auto def = ParametricEqParams::makeDefault();
+                auto& b = params.bands[static_cast<std::size_t> (closest)];
+                if (closest < static_cast<int> (minEqBands))
+                    b = def.bands[static_cast<std::size_t> (closest)];
+                else
+                {
+                    b.gainDb = 0.0f;
+                    b.q = 1.0f;
+                }
+                selectedBand = closest;
+                previewEq.setParams (params, true);
+                recomputeCurve();
+                repaint();
+                if (onParamsChanged)
+                    onParamsChanged (params);
+            }
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+        {
+            if (selectedBand < 0 || selectedBand >= params.activeBands)
+                return;
+            auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
+            const float step = e.mods.isShiftDown() ? 0.03f : 0.12f;
+            const float factor = wheel.deltaY >= 0.0f ? (1.0f + step) : (1.0f / (1.0f + step));
+            band.q = juce::jlimit (0.1f, 18.0f, band.q * factor);
+            previewEq.setParams (params, true);
+            recomputeCurve();
+            repaint();
+            if (onParamsChanged)
+                onParamsChanged (params);
+        }
+
+    private:
+        static const char* typeLabel (EqBandType t) noexcept
+        {
+            switch (t)
+            {
+                case EqBandType::bell:      return "BELL";
+                case EqBandType::lowShelf:  return "LO SHELF";
+                case EqBandType::highShelf: return "HI SHELF";
+                case EqBandType::highPass:  return "HP";
+                case EqBandType::lowPass:   return "LP";
+                case EqBandType::notch:     return "NOTCH";
+            }
+            return "BELL";
+        }
+
+        int hitTestBand (juce::Point<float> pos, juce::Rectangle<float> plot) const noexcept
+        {
             const auto ff = resolveFormFactor (getWidth(), getHeight());
             const float hitRadius = static_cast<float> (tokensForFormFactor (ff).eqNodeHitRadius);
-            const auto pos = e.position;
-
             int closest = -1;
             float bestDist = hitRadius;
             for (int b = 0; b < params.activeBands; ++b)
@@ -222,57 +383,13 @@ namespace mibox::ui
                     closest = b;
                 }
             }
-
-            if (closest >= 0)
-            {
-                selectedBand = closest;
-                dragging = true;
-                repaint();
-            }
-            else if (plot.contains (pos))
-            {
-                if (addBandAt (xToHz (pos.x, plot), yToDb (pos.y, plot)) >= 0)
-                    dragging = true;
-            }
+            return closest;
         }
 
-        void mouseDrag (const juce::MouseEvent& e) override
-        {
-            if (! dragging || selectedBand < 0 || selectedBand >= params.activeBands)
-                return;
-
-            const auto plot = plotBounds();
-            auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
-            band.freqHz = xToHz (e.position.x, plot);
-            band.gainDb = yToDb (e.position.y, plot);
-            band.enabled = true;
-            previewEq.setParams (params, true);
-            recomputeCurve();
-            repaint();
-            if (onParamsChanged)
-                onParamsChanged (params);
-        }
-
-        void mouseUp (const juce::MouseEvent&) override { dragging = false; }
-
-        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
-        {
-            if (selectedBand < 0 || selectedBand >= params.activeBands)
-                return;
-            auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
-            const float factor = wheel.deltaY >= 0.0f ? 1.12f : 0.89f;
-            band.q = juce::jlimit (0.1f, 18.0f, band.q * factor);
-            previewEq.setParams (params, true);
-            recomputeCurve();
-            repaint();
-            if (onParamsChanged)
-                onParamsChanged (params);
-        }
-
-    private:
         juce::Rectangle<float> plotBounds() const noexcept
         {
-            return getLocalBounds().toFloat().reduced (14.0f, 12.0f);
+            return getLocalBounds().toFloat().withTrimmedLeft (28.0f).withTrimmedRight (12.0f)
+                .withTrimmedTop (10.0f).withTrimmedBottom (18.0f);
         }
 
         void recomputeCurve() noexcept
@@ -292,6 +409,7 @@ namespace mibox::ui
         juce::Path curvePath;
         int selectedBand = 2;
         bool dragging = false;
+        juce::Point<float> dragLastPos {};
         juce::Colour bgColour { 0xff12161c };
         juce::Colour gridColour { 0xff232b36 };
         juce::Colour zeroLineColour { 0xff3a4658 };
