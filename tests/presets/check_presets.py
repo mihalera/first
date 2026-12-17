@@ -265,6 +265,7 @@ transparent = {
     "transistor_type": 4, "transformer_type": 5,
     "digital_type": 5, "vinyl_type": 6, "speed": 1, "delay_type": 0,
     "transport": 1, "st_link": 1.0, "anti_phase_guard": 1, "auto_gain": 0,
+    "core_input_mix": 100.0, "core_tape_mix": 100.0, "core_saturation_mix": 100.0, "core_delay_mix": 100.0, "core_dynamics_mix": 100.0, "core_rack_mix": 100.0, "core_autotune_mix": 100.0, "core_space_mix": 100.0, "core_vinyl_mix": 100.0, "core_output_mix": 100.0,
 }
 
 floor = values.get("minimum", {})

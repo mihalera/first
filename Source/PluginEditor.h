@@ -1196,6 +1196,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     // The guide sheet's key. It lives in the HEADER (placeHeader), beside the
     // title: the sheet documents the machine rather than setting it up.
     juce::TextButton guideButton{"GUIDE"};
+    juce::TextButton rackStudioButton{"MIX BOX"};
+    juce::TextButton presetBrowserButton{"BROWSE"};
     std::unique_ptr<j37panel::HelpSheet> helpSheet;
     std::unique_ptr<mibox::ui::PresetBrowserOverlay> presetBrowserOverlay;
     std::unique_ptr<mibox::ui::MixBoxRackOverlay> mixBoxRackOverlay;

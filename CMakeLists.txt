@@ -411,6 +411,13 @@ juce_add_plugin(first
     COPY_PLUGIN_AFTER_BUILD     ${COPY_PLUGIN_AFTER_BUILD}
     VST3_CATEGORIES             Fx Instrument)
 
+# Stage 0 / §13b modular core seam: expose the shared static library under its
+# product-neutral target alias `mibox_core` while keeping host plugin IDs
+# (`Manu`/`Zy59`/`com.mcsmes.mibox`) and existing `first` test targets intact.
+if(NOT TARGET mibox_core)
+    add_library(mibox_core ALIAS first)
+endif()
+
 if(J37_ENABLE_AAP)
     # Called after JUCE and this plugin target exist. Adds the AAP JUCE module,
     # target-specific defines/include paths, and Android runtime dependencies.

@@ -1869,6 +1869,15 @@ void FirstAudioProcessorEditor::toggleMixBoxRack() {
             if (mixBoxRackOverlay != nullptr)
                 mixBoxRackOverlay->setVisible(false);
         };
+        cb.onOpenCoreContainer = [this](int coreIndex) {
+            constexpr std::array<int, 10> containerToTab {
+                0, 1, 3, 12, 13, 7, 11, 14, 10, 10
+            };
+            const int safe = juce::jlimit (0, 9, coreIndex);
+            setCurrentTab (containerToTab[static_cast<std::size_t> (safe)]);
+            if (mixBoxRackOverlay != nullptr)
+                mixBoxRackOverlay->setVisible(false);
+        };
         mixBoxRackOverlay =
             std::make_unique<mibox::ui::MixBoxRackOverlay>(audioProcessor, std::move(cb));
         addChildComponent(*mixBoxRackOverlay);
@@ -1879,6 +1888,7 @@ void FirstAudioProcessorEditor::toggleMixBoxRack() {
         return;
     }
 
+    mixBoxRackOverlay->setDarkTheme(darkTheme);
     mixBoxRackOverlay->syncFromProcessor();
     mixBoxRackOverlay->setBounds(getLocalBounds());
     mixBoxRackOverlay->setVisible(true);
@@ -2311,6 +2321,12 @@ void FirstAudioProcessorEditor::setUpPresetBar() {
     workflowButtonSetup(savePresetButton, "Store the whole machine state as a user "
                                           "preset you can recall in any session.");
     workflowButtonSetup(deletePresetButton, "Delete the selected user preset file.");
+    workflowButtonSetup(rackStudioButton, "Open the Mix Box modular rack (PRE / MID / POST inserts, "
+                                          "Parametric EQ, Core MIX and free-chain order).");
+    rackStudioButton.onClick = [this] { toggleMixBoxRack(); };
+    workflowButtonSetup(presetBrowserButton, "Open the unified preset browser with categories, "
+                                             "tags and instant search.");
+    presetBrowserButton.onClick = [this] { togglePresetBrowser(); };
     savePresetButton.onClick = [this] {
         if (savePresetWindow != nullptr) {
             savePresetWindow->exitModalState(0);
@@ -2400,6 +2416,9 @@ void FirstAudioProcessorEditor::setUpPresetBar() {
         menu.addSeparator();
         menu.addItem (7, xlat("UNDO"), undoButton.isEnabled());
         menu.addItem (8, xlat("REDO"), redoButton.isEnabled());
+        menu.addSeparator();
+        menu.addItem (9, xlat("MIX BOX RACK"), true);
+        menu.addItem (10, xlat("PRESET BROWSER"), true);
 
         juce::Component::SafePointer<FirstAudioProcessorEditor> safeThis (this);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&phoneActionsButton),
@@ -2418,6 +2437,8 @@ void FirstAudioProcessorEditor::setUpPresetBar() {
                 case 6: safeThis->compareButton.triggerClick(); break;
                 case 7: safeThis->undoButton.triggerClick(); break;
                 case 8: safeThis->redoButton.triggerClick(); break;
+                case 9: safeThis->toggleMixBoxRack(); break;
+                case 10: safeThis->togglePresetBrowser(); break;
                 default: break;
             }
         });

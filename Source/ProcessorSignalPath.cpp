@@ -533,36 +533,159 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
     const bool autoTuneEngaged = autoTuneAmountParam != nullptr
                                  && autoTuneAmountParam->load() > 1.0e-5f;
 
-    if (autoTuneEngaged && activeCorrector().isPrepared())
+    const auto runAutotuneStage = [&]() noexcept
     {
+        if (! autoTuneEngaged || ! activeCorrector().isPrepared())
+            return;
+
         const auto frameChannels = juce::jmin (2, channels);
+        const int ringLen = coreAutotuneDryRing.getNumSamples();
+        const int totalLat = juce::jlimit (
+            0, juce::jmax (0, ringLen - 1),
+            activeCorrector().latencyFrames() + activeAutoTuneInputDelay().frames());
 
         for (int i = 0; i < samples; ++i)
         {
+            const float coreAtMix = coreAutotuneMixSmoothed.getNextValue();
             std::array<float, 2> tuneFrame {};
+            std::array<float, 2> dryDelayed {};
 
             for (int c = 0; c < frameChannels; ++c)
-                tuneFrame[static_cast<std::size_t> (c)]
-                    = block.getChannelPointer (static_cast<std::size_t> (c))[i];
+            {
+                const float inSample = block.getChannelPointer (static_cast<std::size_t> (c))[i];
+                tuneFrame[static_cast<std::size_t> (c)] = inSample;
+                if (ringLen > 0)
+                {
+                    auto* ring = coreAutotuneDryRing.getWritePointer (c);
+                    ring[coreAutotuneDryWritePos] = inSample;
+                    const int readPos = (coreAutotuneDryWritePos - totalLat + ringLen) % ringLen;
+                    dryDelayed[static_cast<std::size_t> (c)] = ring[readPos];
+                }
+                else
+                {
+                    dryDelayed[static_cast<std::size_t> (c)] = inSample;
+                }
+            }
+            if (ringLen > 0)
+                coreAutotuneDryWritePos = (coreAutotuneDryWritePos + 1) % ringLen;
 
-            //  ONE pass per frame. processAutoTuneSample() is the whole stage -
-            //  it measures the note AND hands the frame to the corrector - so
-            //  calling processFrame() again here ran the shifter twice on every
-            //  sample. That is what the stage sounded like: the first pass made
-            //  the corrected note, the second shifted it a second time, and the
-            //  two grains did not cancel, they chorused. The corrector is
-            //  in place, so the frame written back below is the once-corrected
-            //  one and nothing original is left underneath it.
             processAutoTuneSample (tuneFrame.data(), frameChannels, context.sampleRate);
 
             for (int c = 0; c < frameChannels; ++c)
-                block.getChannelPointer (static_cast<std::size_t> (c))[i]
-                    = tuneFrame[static_cast<std::size_t> (c)];
+            {
+                const float wet = tuneFrame[static_cast<std::size_t> (c)];
+                const float outSample = (coreAtMix < 0.999999f)
+                    ? (dryDelayed[static_cast<std::size_t> (c)]
+                       + (wet - dryDelayed[static_cast<std::size_t> (c)]) * coreAtMix)
+                    : wet;
+                block.getChannelPointer (static_cast<std::size_t> (c))[i] = outSample;
+            }
+        }
+    };
+
+    if (! customCoreOrderActive.load (std::memory_order_acquire))
+    {
+        runAutotuneStage();
+        const auto irActive = processIrStage (block, channels, samples, irMix);
+        processReverbAndVinylStages (block, context, irMix, irActive);
+    }
+    else
+    {
+        // P11 custom free-chain order across post-machine atomic stages
+        // (AUTOTUNE, IR/SATURATION, SPACE, VINYL) while keeping POST & safety limiter last.
+        for (std::size_t slot = 0; slot < mibox::coreKindCount; ++slot)
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (
+                coreOrderKinds[slot].load (std::memory_order_relaxed));
+            if (kind == mibox::ModuleKind::autotune)
+            {
+                runAutotuneStage();
+            }
+            else if (kind == mibox::ModuleKind::saturation)
+            {
+                if (processIrStage (block, channels, samples, irMix))
+                {
+                    const auto frameWidth = juce::jmin (2, channels);
+                    for (int i = 0; i < samples; ++i)
+                        for (int c = 0; c < frameWidth; ++c)
+                        {
+                            auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                            data[i] += (postFxScratch.getSample (c, i) - data[i]) * irMix;
+                        }
+                }
+            }
+            else if (kind == mibox::ModuleKind::space)
+            {
+                const auto reverbMix = reverbMixSmoothed.getCurrentValue();
+                if (reverbMix > 1.0e-5f)
+                {
+                    DattorroRoom::Settings reverbSettings;
+                    reverbSettings.size = reverbSizeSmoothed.getCurrentValue();
+                    reverbSettings.mix = reverbMix;
+                    reverbSettings.preDelayMs = reverbPreDelayParam != nullptr ? reverbPreDelayParam->load() : 20.0f;
+                    reverbSettings.damping = reverbDampParam != nullptr ? reverbDampParam->load() : 0.45f;
+                    reverbSettings.width = reverbWidthParam != nullptr ? reverbWidthParam->load() : 1.0f;
+                    reverbSettings.lowCutHz = reverbLowCutParam != nullptr ? reverbLowCutParam->load() : 120.0f;
+                    const auto frameWidth = juce::jmin (2, channels);
+                    float frame[2] {};
+                    float preFrame[2] {};
+                    for (int i = 0; i < samples; ++i)
+                    {
+                        const float cSpaceMix = coreSpaceMixSmoothed.getNextValue();
+                        for (int c = 0; c < frameWidth; ++c)
+                        {
+                            frame[c] = block.getChannelPointer (static_cast<std::size_t> (c))[i];
+                            preFrame[c] = frame[c];
+                        }
+                        activeReverb().processFrame (frame, frameWidth, reverbSettings);
+                        for (int c = 0; c < frameWidth; ++c)
+                        {
+                            const float outS = (cSpaceMix < 0.999999f)
+                                ? (preFrame[c] + (frame[c] - preFrame[c]) * cSpaceMix)
+                                : frame[c];
+                            block.getChannelPointer (static_cast<std::size_t> (c))[i] = outS;
+                        }
+                    }
+                }
+            }
+            else if (kind == mibox::ModuleKind::vinyl)
+            {
+                const auto vinylMix = vinylSmoothed.getCurrentValue();
+                if (vinylMix > 1.0e-5f)
+                {
+                    const auto frameWidth = juce::jmin (2, channels);
+                    const auto* noisePrint = noiseLoader.active();
+                    vinylL.noisePrint = noisePrint;
+                    vinylR.noisePrint = noisePrint;
+                    const double printStep = (noisePrint != nullptr && ! noisePrint->empty())
+                        ? (1.0 / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor)))
+                        : 1.0;
+                    vinylL.noisePrintStep = printStep;
+                    vinylR.noisePrintStep = printStep;
+                    const auto noiseLevel = noiseLvlSmoothed.getCurrentValue() * noiseTrimSmoothed.getCurrentValue();
+                    for (int i = 0; i < samples; ++i)
+                    {
+                        const float cVinylMix = coreVinylMixSmoothed.getNextValue();
+                        for (int c = 0; c < frameWidth; ++c)
+                        {
+                            auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                            const float preV = data[i];
+                            auto& stage = c == 0 ? vinylL : vinylR;
+                            const float wetV = stage.process (
+                                preV, c,
+                                vinylCrackleSmoothed.getCurrentValue() * vinylMix * noiseLevel,
+                                vinylRumbleSmoothed.getCurrentValue() * vinylMix * noiseLevel,
+                                vinylMix, vinylRumbleCoefficient, vinylWarmthCoefficient,
+                                vinylNoiseState, noiseLevel * vinylMix);
+                            data[i] = (cVinylMix < 0.999999f)
+                                ? (preV + (wetV - preV) * cVinylMix)
+                                : wetV;
+                        }
+                    }
+                }
+            }
         }
     }
-
-    const auto irActive = processIrStage (block, channels, samples, irMix);
-    processReverbAndVinylStages (block, context, irMix, irActive);
 
     if (insertRackEngine.hasActivePost())
     {
@@ -659,6 +782,9 @@ void FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
 
     for (int i = 0; i < samples; ++i)
     {
+        const float coreSpaceMixNow = coreSpaceMixSmoothed.getNextValue();
+        const float coreVinylMixNow = coreVinylMixSmoothed.getNextValue();
+
         for (int c = 0; c < frameWidth; ++c)
         {
             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
@@ -668,7 +794,13 @@ void FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
         }
 
         if (reverbMix > 1.0e-5f)
+        {
+            const float preSpace[2] { frame[0], frame[1] };
             activeReverb().processFrame (frame, frameWidth, reverbSettings);
+            if (coreSpaceMixNow < 0.999999f)
+                for (int c = 0; c < frameWidth; ++c)
+                    frame[c] = preSpace[c] + (frame[c] - preSpace[c]) * coreSpaceMixNow;
+        }
 
         for (int c = 0; c < frameWidth; ++c)
         {
@@ -676,6 +808,7 @@ void FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
             auto value = frame[c];
             if (vinylMix > 1.0e-5f)
             {
+                const float preVinyl = value;
                 auto& stage = c == 0 ? vinylL : vinylR;
                 const auto noiseLevel = noiseLvlSmoothed.getCurrentValue() * noiseTrimSmoothed.getCurrentValue();
 
@@ -687,6 +820,8 @@ void FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
                                        vinylRumbleSmoothed.getCurrentValue() * vinylMix * noiseLevel, vinylMix,
                                        vinylRumbleCoefficient, vinylWarmthCoefficient, vinylNoiseState,
                                        noiseLevel * vinylMix);
+                if (coreVinylMixNow < 0.999999f)
+                    value = preVinyl + (value - preVinyl) * coreVinylMixNow;
             }
             data[i] = value;
         }
@@ -1454,6 +1589,22 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                              TapeBlockState& state, int numSamples,
                                              const BlockContext& blockContext)
 {
+    auto loadCoreMix = [] (const std::atomic<float>* p) noexcept -> float
+    {
+        return p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
+                            : 1.0f;
+    };
+    coreInputMixSmoothed.setTargetValue (loadCoreMix (coreInputMixParam));
+    coreTapeMixSmoothed.setTargetValue (loadCoreMix (coreTapeMixParam));
+    coreSaturationMixSmoothed.setTargetValue (loadCoreMix (coreSaturationMixParam));
+    coreDelayMixSmoothed.setTargetValue (loadCoreMix (coreDelayMixParam));
+    coreDynamicsMixSmoothed.setTargetValue (loadCoreMix (coreDynamicsMixParam));
+    coreRackMixSmoothed.setTargetValue (loadCoreMix (coreRackMixParam));
+    coreAutotuneMixSmoothed.setTargetValue (loadCoreMix (coreAutotuneMixParam));
+    coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam));
+    coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam));
+    coreOutputMixSmoothed.setTargetValue (loadCoreMix (coreOutputMixParam));
+
     if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
     {
         const int preCh = juce::jmin (2, state.activeChannels);
@@ -2390,6 +2541,13 @@ void FirstAudioProcessor::processOneSample (TapeBlockState& state, int sample) n
                                     machineDryInput, undertoneOutput,
                                     outputSignal, machineDry);
 
+    if (frame.coreTapeMix < 0.999999f)
+        for (int c = 0; c < state.activeChannels; ++c)
+        {
+            const auto idx = static_cast<std::size_t> (c);
+            outputSignal[idx] = machineDry[idx] + (outputSignal[idx] - machineDry[idx]) * frame.coreTapeMix;
+        }
+
     if (insertRackEngine.hasActiveMid() && state.activeChannels > 0)
     {
         const int midCh = juce::jmin (2, state.activeChannels);
@@ -2445,6 +2603,13 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
 
     frame.glueShare = glueShareSmoothed.getCurrentValue();
     frame.linkNow = stLinkSmoothed.getCurrentValue();
+    frame.coreInputMix = coreInputMixSmoothed.getNextValue();
+    frame.coreTapeMix = coreTapeMixSmoothed.getNextValue();
+    frame.coreSaturationMix = coreSaturationMixSmoothed.getNextValue();
+    frame.coreDelayMix = coreDelayMixSmoothed.getNextValue();
+    frame.coreDynamicsMix = coreDynamicsMixSmoothed.getNextValue();
+    frame.coreRackMix = coreRackMixSmoothed.getNextValue();
+    frame.coreOutputMix = coreOutputMixSmoothed.getNextValue();
     return frame;
 }
 
@@ -2539,7 +2704,13 @@ float FirstAudioProcessor::processChannelFrontEnd (
     inputEq.lowGain = inputEqLowSmoothed.getCurrentValue();
     inputEq.midGain = inputEqMidSmoothed.getCurrentValue();
     inputEq.highGain = inputEqHighSmoothed.getCurrentValue();
-    return inputEq.process (x, channel, state.machine.inputEqMidCoefficient);
+    const float eqOut = inputEq.process (x, channel, state.machine.inputEqMidCoefficient);
+    if (frame.coreInputMix < 0.999999f)
+    {
+        outMachineDryInput = rawInput + (outMachineDryInput - rawInput) * frame.coreInputMix;
+        return rawInput + (eqOut - rawInput) * frame.coreInputMix;
+    }
+    return eqOut;
 }
 
 float FirstAudioProcessor::processChannelModulationAndSaturation (
@@ -2629,6 +2800,9 @@ float FirstAudioProcessor::processChannelModulationAndSaturation (
         voicedCore = shapedCore + (voiced - shapedCore)
                                   * ampShare * cabinetSmoothed.getCurrentValue();
     }
+
+    if (frame.coreSaturationMix < 0.999999f)
+        voicedCore = preDrive + (voicedCore - preDrive) * frame.coreSaturationMix;
 
     hysteresisMemory[2] = hysteresisMemory[1];
     hysteresisMemory[1] = hysteresisMemory[0];
@@ -2988,7 +3162,9 @@ float FirstAudioProcessor::processChannelDelayAndCrossfade (
                                          pingPongNow, delayEnabled);
     }
 
-    const float withDelay = dcBlocked + delayTap;
+    const float withDelay = (frame.coreDelayMix < 0.999999f)
+        ? (dcBlocked + delayTap * frame.coreDelayMix)
+        : (dcBlocked + delayTap);
 
     delayWriteFrame[static_cast<std::size_t> (channel)] = dcBlocked;
     if (channel + 1 == state.activeChannels && delayBufferLength > 0)
@@ -3153,135 +3329,236 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
     TapeBlockState& state, int sample, const SampleFrameControls& frame,
     std::array<float, 2>& outputSignal, const std::array<float, 2>& machineDry) noexcept
 {
-    for (int channel = 0; channel < state.activeChannels; ++channel)
-    {
-        outputEq.lowGain = outputEqLowSmoothed.getCurrentValue();
-        outputEq.midGain = outputEqMidSmoothed.getCurrentValue();
-        outputEq.highGain = outputEqHighSmoothed.getCurrentValue();
-        outputSignal[static_cast<std::size_t> (channel)] =
-            outputEq.process (outputSignal[static_cast<std::size_t> (channel)],
-                              channel, state.machine.outputEqMidCoefficient);
-    }
-
-    const float neuralMixNow = neuralMixSmoothed.getCurrentValue();
-    if (neuralMixNow > 1.0e-5f)
+    const auto runOutEq = [&]() noexcept
     {
         for (int channel = 0; channel < state.activeChannels; ++channel)
         {
-            auto& neural = channel == 0 ? neuralL : neuralR;
-            outputSignal[static_cast<std::size_t> (channel)] =
-                neural.process (outputSignal[static_cast<std::size_t> (channel)], neuralMixNow);
+            const auto idx = static_cast<std::size_t> (channel);
+            const float dryEq = outputSignal[idx];
+            outputEq.lowGain = outputEqLowSmoothed.getCurrentValue();
+            outputEq.midGain = outputEqMidSmoothed.getCurrentValue();
+            outputEq.highGain = outputEqHighSmoothed.getCurrentValue();
+            const float wetEq = outputEq.process (dryEq, channel, state.machine.outputEqMidCoefficient);
+            outputSignal[idx] = (frame.coreOutputMix < 0.999999f)
+                ? (dryEq + (wetEq - dryEq) * frame.coreOutputMix)
+                : wetEq;
         }
-    }
+    };
 
-    const float transientMixNow = transientMixSmoothed.getCurrentValue();
-    const float transientAttackNow = transientAttackSmoothed.getCurrentValue();
-    const float transientSustainNow = transientSustainSmoothed.getCurrentValue();
-
-    if (transientMixNow > 1.0e-5f
-        && (std::abs (transientAttackNow) > 1.0e-5f || std::abs (transientSustainNow) > 1.0e-5f))
+    const auto runNeural = [&]() noexcept
     {
+        const float neuralMixNow = neuralMixSmoothed.getCurrentValue();
+        if (neuralMixNow > 1.0e-5f)
+        {
+            for (int channel = 0; channel < state.activeChannels; ++channel)
+            {
+                const auto idx = static_cast<std::size_t> (channel);
+                const float dryN = outputSignal[idx];
+                auto& neural = channel == 0 ? neuralL : neuralR;
+                const float wetN = neural.process (dryN, neuralMixNow);
+                outputSignal[idx] = (frame.coreSaturationMix < 0.999999f)
+                    ? (dryN + (wetN - dryN) * frame.coreSaturationMix)
+                    : wetN;
+            }
+        }
+    };
+
+    const auto runTransient = [&]() noexcept
+    {
+        const float transientMixNow = transientMixSmoothed.getCurrentValue();
+        const float transientAttackNow = transientAttackSmoothed.getCurrentValue();
+        const float transientSustainNow = transientSustainSmoothed.getCurrentValue();
+
+        if (transientMixNow > 1.0e-5f
+            && (std::abs (transientAttackNow) > 1.0e-5f || std::abs (transientSustainNow) > 1.0e-5f))
+        {
+            for (int channel = 0; channel < state.activeChannels; ++channel)
+            {
+                auto& shaper = channel == 0 ? transientL : transientR;
+                const auto index = static_cast<std::size_t> (channel);
+                const float dryT = outputSignal[index];
+
+                const float shaped = shaper.process (dryT,
+                                                     transientAttackNow, transientSustainNow,
+                                                     transientFastCoefficient,
+                                                     transientSlowCoefficient,
+                                                     transientGainCoefficient);
+                const float wetT = dryT + (shaped - dryT) * transientMixNow;
+                outputSignal[index] = (frame.coreDynamicsMix < 0.999999f)
+                    ? (dryT + (wetT - dryT) * frame.coreDynamicsMix)
+                    : wetT;
+            }
+        }
+    };
+
+    const auto runFxRack = [&]() noexcept
+    {
+        if (auto& rack = activeFxRack(); rack.isActive())
+        {
+            const std::array<float, 2> dryRack = outputSignal;
+            if (state.activeChannels >= 2)
+            {
+                rack.processSample (outputSignal[0], outputSignal[1]);
+            }
+            else
+            {
+                auto monoRight = outputSignal[0];
+                rack.processSample (outputSignal[0], monoRight);
+            }
+            if (frame.coreRackMix < 0.999999f)
+                for (int c = 0; c < state.activeChannels; ++c)
+                {
+                    const auto idx = static_cast<std::size_t> (c);
+                    outputSignal[idx] = dryRack[idx] + (outputSignal[idx] - dryRack[idx]) * frame.coreRackMix;
+                }
+        }
+    };
+
+    const auto runMultibandComp = [&]() noexcept
+    {
+        if (state.multibandSettings.mix > 1.0e-5f)
+        {
+            const std::array<float, 2> dryComp = outputSignal;
+            if (state.activeChannels >= 2)
+            {
+                multibandCompressor.process (outputSignal[0], outputSignal[1], state.multibandSettings);
+            }
+            else
+            {
+                auto monoRight = outputSignal[0];
+                multibandCompressor.process (outputSignal[0], monoRight, state.multibandSettings);
+            }
+            if (frame.coreDynamicsMix < 0.999999f)
+                for (int c = 0; c < state.activeChannels; ++c)
+                {
+                    const auto idx = static_cast<std::size_t> (c);
+                    outputSignal[idx] = dryComp[idx] + (outputSignal[idx] - dryComp[idx]) * frame.coreDynamicsMix;
+                }
+        }
+    };
+
+    const auto runOutputTrimStage = [&]() noexcept
+    {
+        const std::array<float, 2> dryOut = outputSignal;
+        if (state.activeChannels == 2)
+        {
+            tracksBleedBuffer[0][static_cast<std::size_t> (tracksBleedWritePosition)]
+                = outputSignal[0];
+            tracksBleedBuffer[1][static_cast<std::size_t> (tracksBleedWritePosition)]
+                = outputSignal[1];
+
+            int bleedReadPosition = tracksBleedWritePosition - state.trackGeometry.bleedDelaySamples;
+            if (bleedReadPosition < 0)
+                bleedReadPosition += tracksBleedBufferLength;
+
+            const float bleedToLeft  = tracksBleedBuffer[1][static_cast<std::size_t> (bleedReadPosition)];
+            const float bleedToRight = tracksBleedBuffer[0][static_cast<std::size_t> (bleedReadPosition)];
+
+            if (j37dsp::MixCrossfader::isOpen (frame.mixNow))
+            {
+                const auto bleed = j37dsp::trackBleedFrame (outputSignal[0], outputSignal[1],
+                                                            bleedToLeft, bleedToRight,
+                                                            state.trackGeometry.crosstalk);
+                outputSignal[0] = bleed.left;
+                outputSignal[1] = bleed.right;
+            }
+
+            const float frameMid = outputSignal[0] + outputSignal[1];
+            const float frameSide = outputSignal[0] - outputSignal[1];
+
+            antiPhaseProduct = j37dsp::antiPhaseTrackEnergy (
+                antiPhaseProduct, j37dsp::antiPhaseFrameEnergy (frameMid, frameSide),
+                antiPhaseCoefficient);
+            antiPhaseProductMagnitude = j37dsp::antiPhaseTrackMagnitude (
+                antiPhaseProductMagnitude, j37dsp::antiPhaseFrameMagnitude (frameMid, frameSide),
+                antiPhaseCoefficient);
+
+            const float opposition = j37dsp::antiPhaseOpposition (antiPhaseProduct,
+                                                                  antiPhaseProductMagnitude);
+            antiPhaseCorrection = j37dsp::antiPhaseEngage (antiPhaseCorrection, opposition,
+                                                           antiPhaseCoefficient,
+                                                           state.antiPhaseGuardOn);
+            antiPhaseAmount.store (state.antiPhaseGuardOn ? antiPhaseCorrection : 0.0f,
+                                   std::memory_order_relaxed);
+
+            if (j37dsp::antiPhaseIsEngaged (antiPhaseCorrection)
+                && j37dsp::MixCrossfader::isOpen (frame.mixNow))
+            {
+                antiPhaseGuard.process (outputSignal[0], outputSignal[1],
+                                        juce::jlimit (0.0f, 1.0f, antiPhaseCorrection));
+            }
+
+            const auto widened = j37dsp::stereoWidthFrame (outputSignal[0], outputSignal[1],
+                                                           frame.currentWidth);
+            outputSignal[0] = widened.left;
+            outputSignal[1] = widened.right;
+        }
+        else
+        {
+            antiPhaseCorrection += (0.0f - antiPhaseCorrection) * antiPhaseCoefficient;
+            antiPhaseAmount.store (0.0f, std::memory_order_relaxed);
+        }
+
         for (int channel = 0; channel < state.activeChannels; ++channel)
-        {
-            auto& shaper = channel == 0 ? transientL : transientR;
-            const auto index = static_cast<std::size_t> (channel);
+            outputSignal[static_cast<std::size_t> (channel)] *= frame.outputGain;
 
-            const float shaped = shaper.process (outputSignal[index],
-                                                 transientAttackNow, transientSustainNow,
-                                                 transientFastCoefficient,
-                                                 transientSlowCoefficient,
-                                                 transientGainCoefficient);
-            outputSignal[index] += (shaped - outputSignal[index]) * transientMixNow;
-        }
-    }
+        if (frame.coreOutputMix < 0.999999f)
+            for (int c = 0; c < state.activeChannels; ++c)
+            {
+                const auto idx = static_cast<std::size_t> (c);
+                outputSignal[idx] = dryOut[idx] + (outputSignal[idx] - dryOut[idx]) * frame.coreOutputMix;
+            }
+    };
 
-    if (auto& rack = activeFxRack(); rack.isActive())
+    if (! customCoreOrderActive.load (std::memory_order_acquire))
     {
-        if (state.activeChannels >= 2)
-        {
-            rack.processSample (outputSignal[0], outputSignal[1]);
-        }
-        else
-        {
-            auto monoRight = outputSignal[0];
-            rack.processSample (outputSignal[0], monoRight);
-        }
-    }
-
-    if (state.multibandSettings.mix > 1.0e-5f)
-    {
-        if (state.activeChannels >= 2)
-        {
-            multibandCompressor.process (outputSignal[0], outputSignal[1], state.multibandSettings);
-        }
-        else
-        {
-            auto monoRight = outputSignal[0];
-            multibandCompressor.process (outputSignal[0], monoRight, state.multibandSettings);
-        }
-    }
-
-    if (state.activeChannels == 2)
-    {
-        tracksBleedBuffer[0][static_cast<std::size_t> (tracksBleedWritePosition)]
-            = outputSignal[0];
-        tracksBleedBuffer[1][static_cast<std::size_t> (tracksBleedWritePosition)]
-            = outputSignal[1];
-
-        int bleedReadPosition = tracksBleedWritePosition - state.trackGeometry.bleedDelaySamples;
-        if (bleedReadPosition < 0)
-            bleedReadPosition += tracksBleedBufferLength;
-
-        const float bleedToLeft  = tracksBleedBuffer[1][static_cast<std::size_t> (bleedReadPosition)];
-        const float bleedToRight = tracksBleedBuffer[0][static_cast<std::size_t> (bleedReadPosition)];
-
-        if (j37dsp::MixCrossfader::isOpen (frame.mixNow))
-        {
-            const auto bleed = j37dsp::trackBleedFrame (outputSignal[0], outputSignal[1],
-                                                        bleedToLeft, bleedToRight,
-                                                        state.trackGeometry.crosstalk);
-            outputSignal[0] = bleed.left;
-            outputSignal[1] = bleed.right;
-        }
-
-        const float frameMid = outputSignal[0] + outputSignal[1];
-        const float frameSide = outputSignal[0] - outputSignal[1];
-
-        antiPhaseProduct = j37dsp::antiPhaseTrackEnergy (
-            antiPhaseProduct, j37dsp::antiPhaseFrameEnergy (frameMid, frameSide),
-            antiPhaseCoefficient);
-        antiPhaseProductMagnitude = j37dsp::antiPhaseTrackMagnitude (
-            antiPhaseProductMagnitude, j37dsp::antiPhaseFrameMagnitude (frameMid, frameSide),
-            antiPhaseCoefficient);
-
-        const float opposition = j37dsp::antiPhaseOpposition (antiPhaseProduct,
-                                                              antiPhaseProductMagnitude);
-        antiPhaseCorrection = j37dsp::antiPhaseEngage (antiPhaseCorrection, opposition,
-                                                       antiPhaseCoefficient,
-                                                       state.antiPhaseGuardOn);
-        antiPhaseAmount.store (state.antiPhaseGuardOn ? antiPhaseCorrection : 0.0f,
-                               std::memory_order_relaxed);
-
-        if (j37dsp::antiPhaseIsEngaged (antiPhaseCorrection)
-            && j37dsp::MixCrossfader::isOpen (frame.mixNow))
-        {
-            antiPhaseGuard.process (outputSignal[0], outputSignal[1],
-                                    juce::jlimit (0.0f, 1.0f, antiPhaseCorrection));
-        }
-
-        const auto widened = j37dsp::stereoWidthFrame (outputSignal[0], outputSignal[1],
-                                                       frame.currentWidth);
-        outputSignal[0] = widened.left;
-        outputSignal[1] = widened.right;
+        runOutEq();
+        runNeural();
+        runTransient();
+        runFxRack();
+        runMultibandComp();
+        runOutputTrimStage();
     }
     else
     {
-        antiPhaseCorrection += (0.0f - antiPhaseCorrection) * antiPhaseCoefficient;
-        antiPhaseAmount.store (0.0f, std::memory_order_relaxed);
+        // P11 custom free-chain order across in-loop post-tape atomic stages;
+        // protection tail (SafetyLimiter + LoFi + SoftClip + Polarity) always runs last.
+        for (std::size_t slot = 0; slot < mibox::coreKindCount; ++slot)
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (
+                coreOrderKinds[slot].load (std::memory_order_relaxed));
+            switch (kind)
+            {
+                case mibox::ModuleKind::saturation:
+                    runNeural();
+                    break;
+                case mibox::ModuleKind::dynamics:
+                    runTransient();
+                    runMultibandComp();
+                    break;
+                case mibox::ModuleKind::rack:
+                    runFxRack();
+                    break;
+                case mibox::ModuleKind::output:
+                    runOutEq();
+                    runOutputTrimStage();
+                    break;
+                case mibox::ModuleKind::input:
+                case mibox::ModuleKind::tape:
+                case mibox::ModuleKind::delay:
+                case mibox::ModuleKind::space:
+                case mibox::ModuleKind::vinyl:
+                case mibox::ModuleKind::autotune:
+                case mibox::ModuleKind::insertEq:
+                case mibox::ModuleKind::insertComp:
+                case mibox::ModuleKind::insertDrive:
+                case mibox::ModuleKind::insertFilter:
+                case mibox::ModuleKind::insertDelay:
+                case mibox::ModuleKind::insertSpace:
+                    break;
+            }
+        }
     }
-
-    for (int channel = 0; channel < state.activeChannels; ++channel)
-        outputSignal[static_cast<std::size_t> (channel)] *= frame.outputGain;
 
     float framePeak = 0.0f;
     for (int channel = 0; channel < state.activeChannels; ++channel)

@@ -272,6 +272,18 @@ ValueTree ValueTree::getChild (int index) const
     return data->children[static_cast<std::size_t> (index)];
 }
 
+ValueTree ValueTree::getChildWithName (const String& typeName) const
+{
+    for (int i = 0; i < getNumChildren(); ++i)
+    {
+        const auto child = getChild (i);
+        if (child.getType() == typeName)
+            return child;
+    }
+
+    return {};
+}
+
 ValueTree ValueTree::getChildWithProperty (const String& name, const var& value) const
 {
     for (int i = 0; i < getNumChildren(); ++i)

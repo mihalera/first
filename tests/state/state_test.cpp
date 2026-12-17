@@ -73,6 +73,35 @@ struct FirstAudioProcessor : public juce::AudioProcessor
 
     void getStateInformation (juce::MemoryBlock& destData);
     void setStateInformation (const void* data, int sizeInBytes);
+
+    juce::ValueTree lastChainTree;
+
+    void attachChainStateToTree (juce::ValueTree& tree) const
+    {
+        if (auto existing = tree.getChildWithName ("miboxChain"); existing.isValid())
+            tree.removeChild (existing, nullptr);
+        if (lastChainTree.isValid())
+        {
+            tree.addChild (lastChainTree.createCopy(), -1, nullptr);
+        }
+        else
+        {
+            juce::ValueTree chain ("miboxChain");
+            chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+            chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+            chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+            chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+            tree.addChild (chain, -1, nullptr);
+        }
+    }
+
+    void restoreChainStateFromTree (const juce::ValueTree& tree)
+    {
+        if (auto chain = tree.getChildWithName ("miboxChain"); chain.isValid())
+            lastChainTree = chain.createCopy();
+        else
+            lastChainTree = {};
+    }
 };
 
 // The shipping definitions - createParameterLayout() and the four state
@@ -267,8 +296,10 @@ void checkTheRoundTrip()
     if (xml != nullptr)
     {
         const auto written = juce::ValueTree::fromXml (*xml);
-        checkEqual (static_cast<float> (written.getNumChildren()), static_cast<float> (count),
-                    "the state carries one child per parameter");
+        checkEqual (static_cast<float> (written.getNumChildren()), static_cast<float> (count + 1),
+                    "the state carries one child per parameter plus miboxChain");
+        check (written.getChildWithName ("miboxChain").isValid(),
+               "the state carries a miboxChain child (format 6/7)");
         checkEqual (static_cast<float> (static_cast<int> (written.getProperty ("nonlinStateFormat", juce::var (0)))),
                     static_cast<float> (currentStateFormat),
                     "the state is stamped with the current format");

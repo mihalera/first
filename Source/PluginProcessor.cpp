@@ -123,7 +123,48 @@ namespace
             "fx_pitch", "fx_comb", "fx_formant", "fx_dynamic_eq", "fx_de_esser",
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
             "fx_rotary", "fx_vocoder", "fx_granular", "fx_spectral", "fx_stutter", "fx_speed",
-            "comp_upward"
+            "comp_upward",
+            "core_input_mix", "core_tape_mix", "core_saturation_mix", "core_delay_mix",
+            "core_dynamics_mix", "core_rack_mix", "core_autotune_mix", "core_space_mix",
+            "core_vinyl_mix", "core_output_mix", "ins_comp1_thresh", "ins_comp1_ratio",
+            "ins_comp1_attack", "ins_comp1_release", "ins_comp1_makeup", "ins_comp1_mix",
+            "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
+            "ins_comp2_makeup", "ins_comp2_mix", "ins_drive1_drive", "ins_drive1_tone",
+            "ins_drive1_mix", "ins_drive2_drive", "ins_drive2_tone", "ins_drive2_mix",
+            "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
+            "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
+            "ins_delay1_time", "ins_delay1_feedback", "ins_delay1_tone", "ins_delay1_low_cut",
+            "ins_delay1_damp", "ins_delay1_ping_pong", "ins_delay1_mix", "ins_delay2_time",
+            "ins_delay2_feedback", "ins_delay2_tone", "ins_delay2_low_cut", "ins_delay2_damp",
+            "ins_delay2_ping_pong", "ins_delay2_mix", "ins_space1_size", "ins_space1_pre_delay",
+            "ins_space1_damp", "ins_space1_width", "ins_space1_low_cut", "ins_space1_mix",
+            "ins_space2_size", "ins_space2_pre_delay", "ins_space2_damp", "ins_space2_width",
+            "ins_space2_low_cut", "ins_space2_mix", "ins_eq1_b1_freq", "ins_eq1_b1_gain",
+            "ins_eq1_b1_q", "ins_eq1_b1_type", "ins_eq1_b2_freq", "ins_eq1_b2_gain",
+            "ins_eq1_b2_q", "ins_eq1_b2_type", "ins_eq1_b3_freq", "ins_eq1_b3_gain",
+            "ins_eq1_b3_q", "ins_eq1_b3_type", "ins_eq1_b4_freq", "ins_eq1_b4_gain",
+            "ins_eq1_b4_q", "ins_eq1_b4_type", "ins_eq1_b5_freq", "ins_eq1_b5_gain",
+            "ins_eq1_b5_q", "ins_eq1_b5_type", "ins_eq1_b6_freq", "ins_eq1_b6_gain",
+            "ins_eq1_b6_q", "ins_eq1_b6_type", "ins_eq1_b7_freq", "ins_eq1_b7_gain",
+            "ins_eq1_b7_q", "ins_eq1_b7_type", "ins_eq1_b8_freq", "ins_eq1_b8_gain",
+            "ins_eq1_b8_q", "ins_eq1_b8_type", "ins_eq1_b9_freq", "ins_eq1_b9_gain",
+            "ins_eq1_b9_q", "ins_eq1_b9_type", "ins_eq1_b10_freq", "ins_eq1_b10_gain",
+            "ins_eq1_b10_q", "ins_eq1_b10_type", "ins_eq1_b11_freq", "ins_eq1_b11_gain",
+            "ins_eq1_b11_q", "ins_eq1_b11_type", "ins_eq1_b12_freq", "ins_eq1_b12_gain",
+            "ins_eq1_b12_q", "ins_eq1_b12_type", "ins_eq1_mix", "ins_eq1_out_gain",
+            "ins_eq2_b1_freq", "ins_eq2_b1_gain", "ins_eq2_b1_q", "ins_eq2_b1_type",
+            "ins_eq2_b2_freq", "ins_eq2_b2_gain", "ins_eq2_b2_q", "ins_eq2_b2_type",
+            "ins_eq2_b3_freq", "ins_eq2_b3_gain", "ins_eq2_b3_q", "ins_eq2_b3_type",
+            "ins_eq2_b4_freq", "ins_eq2_b4_gain", "ins_eq2_b4_q", "ins_eq2_b4_type",
+            "ins_eq2_b5_freq", "ins_eq2_b5_gain", "ins_eq2_b5_q", "ins_eq2_b5_type",
+            "ins_eq2_b6_freq", "ins_eq2_b6_gain", "ins_eq2_b6_q", "ins_eq2_b6_type",
+            "ins_eq2_b7_freq", "ins_eq2_b7_gain", "ins_eq2_b7_q", "ins_eq2_b7_type",
+            "ins_eq2_b8_freq", "ins_eq2_b8_gain", "ins_eq2_b8_q", "ins_eq2_b8_type",
+            "ins_eq2_b9_freq", "ins_eq2_b9_gain", "ins_eq2_b9_q", "ins_eq2_b9_type",
+            "ins_eq2_b10_freq", "ins_eq2_b10_gain", "ins_eq2_b10_q", "ins_eq2_b10_type",
+            "ins_eq2_b11_freq", "ins_eq2_b11_gain", "ins_eq2_b11_q", "ins_eq2_b11_type",
+            "ins_eq2_b12_freq", "ins_eq2_b12_gain", "ins_eq2_b12_q", "ins_eq2_b12_type",
+            "ins_eq2_mix", "ins_eq2_out_gain"
         }; 
 
         return ids;
@@ -214,6 +255,7 @@ FirstAudioProcessor::FirstAudioProcessor()
     // builds; every member stays nullptr-initialised so a miss is a visible
     // meter read of zero, never a dereference of a bad pointer.
     cacheRawParameterPointers();
+    insertRackEngine.bindParameters (parameters);
 
     spindownHeld.store (spindownParam != nullptr && spindownParam->load() >= 0.5f,
                         std::memory_order_relaxed);
@@ -442,6 +484,16 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "fx_stutter", &FirstAudioProcessor::fxStutterParam },
         { "fx_speed", &FirstAudioProcessor::fxSpeedParam },
         { "comp_upward", &FirstAudioProcessor::compUpwardParam },
+        { "core_input_mix", &FirstAudioProcessor::coreInputMixParam },
+        { "core_tape_mix", &FirstAudioProcessor::coreTapeMixParam },
+        { "core_saturation_mix", &FirstAudioProcessor::coreSaturationMixParam },
+        { "core_delay_mix", &FirstAudioProcessor::coreDelayMixParam },
+        { "core_dynamics_mix", &FirstAudioProcessor::coreDynamicsMixParam },
+        { "core_rack_mix", &FirstAudioProcessor::coreRackMixParam },
+        { "core_autotune_mix", &FirstAudioProcessor::coreAutotuneMixParam },
+        { "core_space_mix", &FirstAudioProcessor::coreSpaceMixParam },
+        { "core_vinyl_mix", &FirstAudioProcessor::coreVinylMixParam },
+        { "core_output_mix", &FirstAudioProcessor::coreOutputMixParam },
     };
 
     for (const auto& entry : entries)
@@ -616,6 +668,47 @@ void FirstAudioProcessor::auditFactoryPresets()
             // deliberately running without them. A factory preset leaves the
             // switch where the user put it.
             "glue_on",
+            // Modular insert slot parameters (ins_*) are scoped to active PRE/MID/POST
+            // insert zones serialized in the chain block rather than fixed columns of the
+            // 35 legacy factory presets; user presets and chain presets capture all 317.
+            "ins_comp1_thresh", "ins_comp1_ratio", "ins_comp1_attack", "ins_comp1_release",
+            "ins_comp1_makeup", "ins_comp1_mix", "ins_comp2_thresh", "ins_comp2_ratio",
+            "ins_comp2_attack", "ins_comp2_release", "ins_comp2_makeup", "ins_comp2_mix",
+            "ins_drive1_drive", "ins_drive1_tone", "ins_drive1_mix", "ins_drive2_drive",
+            "ins_drive2_tone", "ins_drive2_mix", "ins_filter1_cutoff", "ins_filter1_resonance",
+            "ins_filter1_mode", "ins_filter1_mix", "ins_filter2_cutoff", "ins_filter2_resonance",
+            "ins_filter2_mode", "ins_filter2_mix", "ins_delay1_time", "ins_delay1_feedback",
+            "ins_delay1_tone", "ins_delay1_low_cut", "ins_delay1_damp", "ins_delay1_ping_pong",
+            "ins_delay1_mix", "ins_delay2_time", "ins_delay2_feedback", "ins_delay2_tone",
+            "ins_delay2_low_cut", "ins_delay2_damp", "ins_delay2_ping_pong", "ins_delay2_mix",
+            "ins_space1_size", "ins_space1_pre_delay", "ins_space1_damp", "ins_space1_width",
+            "ins_space1_low_cut", "ins_space1_mix", "ins_space2_size", "ins_space2_pre_delay",
+            "ins_space2_damp", "ins_space2_width", "ins_space2_low_cut", "ins_space2_mix",
+            "ins_eq1_b1_freq", "ins_eq1_b1_gain", "ins_eq1_b1_q", "ins_eq1_b1_type",
+            "ins_eq1_b2_freq", "ins_eq1_b2_gain", "ins_eq1_b2_q", "ins_eq1_b2_type",
+            "ins_eq1_b3_freq", "ins_eq1_b3_gain", "ins_eq1_b3_q", "ins_eq1_b3_type",
+            "ins_eq1_b4_freq", "ins_eq1_b4_gain", "ins_eq1_b4_q", "ins_eq1_b4_type",
+            "ins_eq1_b5_freq", "ins_eq1_b5_gain", "ins_eq1_b5_q", "ins_eq1_b5_type",
+            "ins_eq1_b6_freq", "ins_eq1_b6_gain", "ins_eq1_b6_q", "ins_eq1_b6_type",
+            "ins_eq1_b7_freq", "ins_eq1_b7_gain", "ins_eq1_b7_q", "ins_eq1_b7_type",
+            "ins_eq1_b8_freq", "ins_eq1_b8_gain", "ins_eq1_b8_q", "ins_eq1_b8_type",
+            "ins_eq1_b9_freq", "ins_eq1_b9_gain", "ins_eq1_b9_q", "ins_eq1_b9_type",
+            "ins_eq1_b10_freq", "ins_eq1_b10_gain", "ins_eq1_b10_q", "ins_eq1_b10_type",
+            "ins_eq1_b11_freq", "ins_eq1_b11_gain", "ins_eq1_b11_q", "ins_eq1_b11_type",
+            "ins_eq1_b12_freq", "ins_eq1_b12_gain", "ins_eq1_b12_q", "ins_eq1_b12_type",
+            "ins_eq1_mix", "ins_eq1_out_gain", "ins_eq2_b1_freq", "ins_eq2_b1_gain",
+            "ins_eq2_b1_q", "ins_eq2_b1_type", "ins_eq2_b2_freq", "ins_eq2_b2_gain",
+            "ins_eq2_b2_q", "ins_eq2_b2_type", "ins_eq2_b3_freq", "ins_eq2_b3_gain",
+            "ins_eq2_b3_q", "ins_eq2_b3_type", "ins_eq2_b4_freq", "ins_eq2_b4_gain",
+            "ins_eq2_b4_q", "ins_eq2_b4_type", "ins_eq2_b5_freq", "ins_eq2_b5_gain",
+            "ins_eq2_b5_q", "ins_eq2_b5_type", "ins_eq2_b6_freq", "ins_eq2_b6_gain",
+            "ins_eq2_b6_q", "ins_eq2_b6_type", "ins_eq2_b7_freq", "ins_eq2_b7_gain",
+            "ins_eq2_b7_q", "ins_eq2_b7_type", "ins_eq2_b8_freq", "ins_eq2_b8_gain",
+            "ins_eq2_b8_q", "ins_eq2_b8_type", "ins_eq2_b9_freq", "ins_eq2_b9_gain",
+            "ins_eq2_b9_q", "ins_eq2_b9_type", "ins_eq2_b10_freq", "ins_eq2_b10_gain",
+            "ins_eq2_b10_q", "ins_eq2_b10_type", "ins_eq2_b11_freq", "ins_eq2_b11_gain",
+            "ins_eq2_b11_q", "ins_eq2_b11_type", "ins_eq2_b12_freq", "ins_eq2_b12_gain",
+            "ins_eq2_b12_q", "ins_eq2_b12_type", "ins_eq2_mix", "ins_eq2_out_gain",
     };
 
         for (const auto& id : registered)
@@ -1367,6 +1460,10 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     // prepareOversamplingStages().
     multibandCompressor.prepare (engineRate);
     insertRackEngine.prepare (engineRate, juce::jmax (1, lastBlockSize * 8), 2);
+    resetCoreMixSmoothers (engineRate, false);
+    coreAutotuneDryRing.setSize (2, juce::jmax (64, static_cast<int> (engineRate * 0.25)), false, true, true);
+    coreAutotuneDryRing.clear();
+    coreAutotuneDryWritePos = 0;
 
     // The neural stage's recurrent state is let go of on a rate change for the same
     // reason the shaper's is: resuming a hidden state from a different rate would
@@ -1452,6 +1549,7 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     // leave 20 ms ramps sized for the old rate. Preserve live values so
     // automating OVERSAMPLING does not step audio parameters.
     resetControlSmoothers (engineRate, true);
+    resetCoreMixSmoothers (engineRate, true);
 
     // Force the tone filter cache to rebuild at the new engine rate.
     previousToneSampleRate = -1.0f;
@@ -1460,7 +1558,6 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     // new engine rate immediately; all slot-based allocating stages were
     // prepared for every factor in prepareOversamplingStages().
     multibandCompressor.prepare (engineRate);
-    insertRackEngine.prepare (engineRate, juce::jmax (1, lastBlockSize * 8), 2);
     antiPhaseGuard.prepare (engineRate);
     outputLoudness.prepare (engineRate);
     inputLoudness.prepare (engineRate);
@@ -2024,6 +2121,7 @@ void FirstAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     // Stamped with the current format, so the session this saves never needs
     // migrating when it is opened again.
     auto state = captureState (parameters);
+    attachChainStateToTree (state);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -2044,6 +2142,7 @@ void FirstAudioProcessor::setStateInformation (const void* data, int sizeInBytes
         // before the format marker existed.
         auto tree = juce::ValueTree::fromXml (*xmlState);
         migrateStateFormat (tree);
+        restoreChainStateFromTree (tree);
         parameters.replaceState (tree);
     }
 

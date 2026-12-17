@@ -172,11 +172,12 @@ void FirstAudioProcessorEditor::attachButtonSounds()
     // juce::Button* named explicitly: the members mix ToggleButton and
     // TextButton, and an initializer_list cannot be deduced from a
     // heterogeneous braced list - the common base is what the loop wants.
-    const std::array<juce::Button*, 17> stateButtons { { &bypassButton, &deltaButton, &polarityButton,
+    const std::array<juce::Button*, 19> stateButtons { { &bypassButton, &deltaButton, &polarityButton,
                           &autoGainButton, &oscButton, &glueButton, &levelsButton,
                           &modeCycleButton, &delaySyncButton, &themeButton,
                           &savePresetButton, &deletePresetButton, &copyAButton,
-                          &copyBButton, &compareButton, &undoButton, &redoButton } };
+                          &copyBButton, &compareButton, &undoButton, &redoButton,
+                          &rackStudioButton, &presetBrowserButton } };
     for (auto* button : stateButtons)
         attachVoice (*button, UiSoundEngine::Voice::click);
 
@@ -1195,6 +1196,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     delaySyncButton.setLookAndFeel (nullptr);
     modeCycleButton.setLookAndFeel (nullptr);
     savePresetButton.setLookAndFeel (nullptr);
+    rackStudioButton.setLookAndFeel (nullptr);
+    presetBrowserButton.setLookAndFeel (nullptr);
     deletePresetButton.setLookAndFeel (nullptr);
 
     guard.phase ("editor dtor: look-and-feels cleared");
@@ -2340,9 +2343,19 @@ void FirstAudioProcessorEditor::placeDeck (juce::Rectangle<int> deck)
     presetArtworkBadge.setBounds (deck.getX() + 22, deckTop (j37panel::DeckBands::badge),
                                   20, deckBandHeight (j37panel::DeckBands::badge));
     presetArtworkBadge.setVisible (true);
-    presetBadgeLabel.setBounds (deck.getX() + 48, deckTop (j37panel::DeckBands::badge),
-                                deck.getWidth() - 230,
-                                deckBandHeight (j37panel::DeckBands::badge));
+    const int badgeY = deckTop (j37panel::DeckBands::badge);
+    const int badgeH = deckBandHeight (j37panel::DeckBands::badge);
+    const int quickRight = deck.getRight() - 122;
+    constexpr int quickBtnW = 64;
+    constexpr int quickGap = 4;
+    rackStudioButton.setBounds (quickRight - quickBtnW, badgeY, quickBtnW, badgeH);
+    presetBrowserButton.setBounds (rackStudioButton.getX() - quickGap - quickBtnW, badgeY,
+                                   quickBtnW, badgeH);
+    rackStudioButton.setVisible (true);
+    presetBrowserButton.setVisible (true);
+    presetBadgeLabel.setBounds (deck.getX() + 48, badgeY,
+                                juce::jmax (80, presetBrowserButton.getX() - (deck.getX() + 56)),
+                                badgeH);
     presetBadgeLabel.setFont (shrinkingFont (presetBadgeLabel.getText(), 8.0f,
                                              juce::Font::plain,
                                              static_cast<float> (presetBadgeLabel.getWidth()) - 4.0f));

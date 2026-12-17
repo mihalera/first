@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 5;   // 5 = the nine-model saturation set
+    constexpr int currentStateFormat = 7;   // 6 = PRE/MID/POST insert zones; 7 = P11 free core order
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -123,6 +123,37 @@ namespace
             // along in every future save as an id no parameter answers to.
             if (auto ampType = tree.getChildWithProperty ("id", "amp_type"); ampType.isValid())
                 tree.removeChild (ampType, nullptr);
+        }
+
+        if (sourceFormat < 6)
+        {
+            // Format 6 introduces the Mix Box insert zones (PRE / MID / POST).
+            // Older sessions migrate with empty zones so they stay bit-exact.
+            if (! tree.getChildWithName ("miboxChain").isValid())
+            {
+                juce::ValueTree chain ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+        }
+
+        if (sourceFormat < 7)
+        {
+            // Format 7 (P11) adds an optional unified atomic core-block order list.
+            // An empty order list means the calibrated default stage order (1-38).
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            if (! chain.getChildWithName ("order").isValid())
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
         }
 
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);

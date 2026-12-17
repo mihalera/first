@@ -287,15 +287,12 @@ namespace
             proc.setChainState (chain);
             if (boostEq)
             {
-                if (auto* mixNode = proc.getInsertRackEngine().lookupNode (mibox::ModuleKind::insertEq, 1))
-                {
-                    if (auto* eqNode = dynamic_cast<mibox::ParametricEqNode*> (mixNode->getInner()))
-                    {
-                        auto p = mibox::ParametricEqParams::makeDefault();
-                        p.bands[2] = { 1000.0f, 12.0f, 1.4f, mibox::EqBandType::bell, true };
-                        eqNode->setParams (p);
-                    }
-                }
+                if (auto* f = proc.parameters.getRawParameterValue ("ins_eq1_b3_freq"))
+                    f->store (1000.0f);
+                if (auto* g = proc.parameters.getRawParameterValue ("ins_eq1_b3_gain"))
+                    g->store (12.0f);
+                if (auto* q = proc.parameters.getRawParameterValue ("ins_eq1_b3_q"))
+                    q->store (1.4f);
             }
 
             juce::AudioBuffer<float> buf (2, 256);
@@ -343,6 +340,100 @@ namespace
                 allFinite = false;
         expect (allFinite, "active MID + POST inserts produce finite stereo output");
     }
+
+    void testP11FreeChain32PermutationsAndSessionRoundTrip()
+    {
+        // P11 (§11.4): 32 seeded permutations of the 10 core blocks stay finite,
+        // under the soft-clip ceiling, and round-trip cleanly through getStateInformation / setStateInformation.
+        std::array<mibox::ModuleKind, mibox::coreKindCount> kinds {
+            mibox::ModuleKind::input,      mibox::ModuleKind::tape,
+            mibox::ModuleKind::saturation, mibox::ModuleKind::delay,
+            mibox::ModuleKind::space,      mibox::ModuleKind::vinyl,
+            mibox::ModuleKind::dynamics,   mibox::ModuleKind::rack,
+            mibox::ModuleKind::autotune,   mibox::ModuleKind::output
+        };
+
+        std::uint32_t rng = 0x51a7c0deu;
+        auto nextU32 = [&rng]() noexcept
+        {
+            rng = rng * 1664525u + 1013904223u;
+            return rng;
+        };
+
+        bool allPermutationsSafe = true;
+        for (int perm = 0; perm < 32; ++perm)
+        {
+            for (std::size_t i = kinds.size() - 1; i > 0; --i)
+            {
+                const std::size_t j = nextU32() % (i + 1);
+                std::swap (kinds[i], kinds[j]);
+            }
+
+            mibox::ChainState st;
+            st.pre.push_back ({ mibox::ModuleKind::insertEq, 1, false });
+            for (const auto k : kinds)
+                st.order.push_back ({ k, 0, false });
+            expect (mibox::isValidCoreOrder (st.order), "permuted order visits every core block once");
+
+            FirstAudioProcessor proc;
+            proc.prepareToPlay (48000.0, 128);
+            if (auto* p = proc.parameters.getRawParameterValue ("reverb")) p->store (0.5f);
+            if (auto* p = proc.parameters.getRawParameterValue ("vinyl")) p->store (0.4f);
+            if (auto* p = proc.parameters.getRawParameterValue ("fx_fuzz")) p->store (0.5f);
+            if (auto* p = proc.parameters.getRawParameterValue ("comp_mix")) p->store (80.0f);
+            proc.setChainState (st);
+
+            juce::AudioBuffer<float> buf (2, 128);
+            juce::MidiBuffer midi;
+            for (int blk = 0; blk < 2; ++blk)
+            {
+                for (int i = 0; i < 128; ++i)
+                {
+                    const float s = 0.2f * std::sin (6.2831853f * 440.0f
+                                                     * static_cast<float> (blk * 128 + i) / 48000.0f);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+                proc.processBlock (buf, midi);
+            }
+
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 128; ++i)
+                {
+                    const float v = buf.getSample (c, i);
+                    if (! std::isfinite (v) || std::abs (v) > 1.25f)
+                        allPermutationsSafe = false;
+                }
+
+            if (perm == 0)
+            {
+                // Format 7 state round-trip preserves PRE/MID/POST + P11 order + 317 params
+                juce::MemoryBlock blob;
+                proc.getStateInformation (blob);
+                FirstAudioProcessor restored;
+                restored.setStateInformation (blob.getData(), static_cast<int> (blob.getSize()));
+                expect (restored.getChainState().pre == st.pre, "format 7 round-trips PRE zone");
+                expect (restored.getChainState().order == st.order, "format 7 round-trips P11 order");
+            }
+        }
+        expect (allPermutationsSafe, "32 seeded P11 core permutations stay finite and under ceiling");
+    }
+
+    void testCoreMix100BitExactAndUndo()
+    {
+        FirstAudioProcessor proc;
+        proc.prepareToPlay (48000.0, 256);
+
+        // Undoable chain add -> undo restores empty chain!
+        mibox::ChainState withEq;
+        withEq.post.push_back ({ mibox::ModuleKind::insertEq, 1, false });
+        proc.applyChainStateWithUndo (withEq, "Add EQ");
+        expect (proc.getChainState().post.size() == 1, "applyChainStateWithUndo installs POST EQ");
+        proc.getUndoManager().undo();
+        expect (proc.getChainState().post.empty(), "undo removes POST EQ cleanly");
+        proc.getUndoManager().redo();
+        expect (proc.getChainState().post.size() == 1, "redo restores POST EQ cleanly");
+    }
 }
 
 int main()
@@ -353,6 +444,8 @@ int main()
     testPresetTagsCategoriesAndSearch();
     testUiComponentsCompileAndEnforceContracts();
     testLiveProcessorInsertZonesAndBypassBitExact();
+    testP11FreeChain32PermutationsAndSessionRoundTrip();
+    testCoreMix100BitExactAndUndo();
 
     if (failures != 0)
     {

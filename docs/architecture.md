@@ -12,13 +12,13 @@ was measured, and the command that measures it is in
 
 ## The whole thing in one paragraph
 
-`first` is a VST3 / CLAP / Standalone audio effect: **one** `AudioProcessor`
-(`FirstAudioProcessor`) and **one** editor (`FirstAudioProcessorEditor`). The
-processor owns a parameter tree of **147** parameters, a tape-machine signal path
-that runs entirely on the audio thread, and a saved state of its own format with
-a migration path. The editor owns a panel of **97** widgets, three themes, two
-renderers (OpenGL through JUCE, or a software path), a decorative 3D tape deck with
-a dust simulation of its own (`Source/GUI/DeckDust.h`), and meters. Nothing in the audio path allocates, locks or touches the
+`first` (exposed via CMake alias `mibox_core`) is a VST3 / CLAP / Standalone audio effect: **one** `AudioProcessor`
+(`FirstAudioProcessor` / `mibox::MixBoxProcessor`) and **one** editor (`FirstAudioProcessorEditor`). The
+processor owns a parameter tree of **317** parameters (`155` core + `10` per-container `core_*_mix` + `152` modular `ins_*` insert parameters across 6 insert types × 2 instances), a tape-machine + modular `PRE`/`MID`/`POST` insert and P11 free-chain signal path
+that runs entirely on the audio thread, and a saved state (`nonlinStateFormat = 7`) with
+a deterministic `v1..v5 -> v6 -> v7` migration path. The editor owns a panel of widgets, six themes, multiple
+renderers (Sokol, native GPU adapters, or CPU software path), a decorative 3D tape deck with
+a dust simulation (`Source/GUI/DeckDust.h`), interactive Mix Box Modular Rack Studio (`MixBoxRackOverlay`), unified tagged Preset Browser (`PresetBrowserOverlay`), and meters. Nothing in the audio path allocates, locks or touches the
 editor; the editor reads published numbers.
 
 ## Entry points
@@ -27,9 +27,11 @@ editor; the editor reads published numbers.
 | --- | --- |
 | `Source/PluginProcessor.h/.cpp` | the processor's lifecycle: the constructor, `prepareToPlay`, `processBlock`, the state save/load, and the declarations everything else in the tree needs |
 | `Source/ProcessorSignalPath.cpp` | the signal path itself: `processBlock`'s body, `processTapeEngine`, `processOneSample`, and the stages that run before and after the machine |
-| `Source/ParameterTable.cpp` | `createParameterLayout()` - 24 groups, 147 parameters, and the four range constants the table is built from |
-| `Source/ProcessorPresets.h/.cpp` | the factory preset table, the user preset directory, A/B compare, whole-state undo/redo |
-| `Source/ProcessorStateFormat.h` | the saved-state format: its marker, its version, and the migration that reads an older file |
+| `Source/ParameterTable.cpp` | `createParameterLayout()` - 27 groups, 317 parameters (`155` core + `10` `core_*_mix` + `152` `ins_*`), and the range constants the table is built from |
+| `Source/Graph/*.h` | Mix Box modular graph core: `ChainModel.h`, `ChainNode.h` (`ProcessContext`, `ModulationFrame`, `SynthVoiceContract`, `MixNode`, `ChainGraph`), `ChainStateCodec.h`, `GraphSwapController.h`, and `InsertRackEngine.h` |
+| `Source/DSP/ParametricEq.h` | 5-to-12-band double-precision RBJ parametric EQ with coefficient smoothing and bit-exact flat bypass |
+| `Source/ProcessorPresets.h/.cpp` | the 35 tagged/categorized factory presets, preset search, user preset directory (`.miboxpreset` with chain state), A/B compare, whole-state & chain undo/redo |
+| `Source/ProcessorStateFormat.h` | the saved-state format (`nonlinStateFormat = 7`): its marker, version, and deterministic migrations (`v1..v5 -> v6 -> v7`) |
 | `Source/PluginEditor.h/.cpp` | the editor: the widget declarations, the constructor entry point, and the resource accessors |
 | `Source/GUI/*.cpp` | the editor split by concern - setup, theme, paint, timer, meters, look-and-feels, interface sounds, the deck scene, the native renderers |
 

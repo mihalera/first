@@ -172,6 +172,30 @@ Render renderWith (const Overrides& overrides, const std::vector<float>& inL,
 
 /** A stereo render of one mono signal, at MIX 100 (all machine) unless the
     overrides say otherwise - the position where the machine alone is heard. */
+
+Render renderWithInsert (mibox::ModuleKind kind, int instance,
+                         const Overrides& overrides, const std::vector<float>& signal)
+{
+    Engine engine;
+    mibox::ChainState chain;
+    chain.post.push_back ({ kind, instance, false });
+    engine.processor.setChainState (chain);
+    for (const auto& ov : overrides)
+        engine.set (ov.first, ov.second);
+    return engine.run (signal, signal);
+}
+
+double maxAbsDiff (const std::vector<float>& a, const std::vector<float>& b,
+                   std::size_t from, std::size_t to)
+{
+    from = std::min (from, std::min (a.size(), b.size()));
+    to = std::min (to, std::min (a.size(), b.size()));
+    double m = 0.0;
+    for (std::size_t i = from; i < to; ++i)
+        m = std::max (m, std::abs (static_cast<double> (a[i]) - static_cast<double> (b[i])));
+    return m;
+}
+
 Render renderMono (const Overrides& overrides, const std::vector<float>& signal)
 {
     return renderWith (overrides, signal, signal);
@@ -2574,6 +2598,1148 @@ static const Row table[] = {
         const auto fail0 = failures;
         check (rn > ro + 2.0, "upward lifts");
         return failures == fail0;
+    } },
+{ "core_input_mix", "blends input stage dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "input", 12.0f }, { "auto_gain", 0.0f }, { "core_input_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "input", 12.0f }, { "auto_gain", 0.0f }, { "core_input_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "core_input_mix changes level"); return failures == f0;
+    } },
+{ "core_tape_mix", "blends tape engine outer dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "drive", 0.9f }, { "mix", 100.0f }, { "core_tape_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "drive", 0.9f }, { "mix", 100.0f }, { "core_tape_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_tape_mix changes output"); return failures == f0;
+    } },
+{ "core_saturation_mix", "blends saturation tap dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "drive", 0.95f }, { "mix", 100.0f }, { "core_saturation_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "drive", 0.95f }, { "mix", 100.0f }, { "core_saturation_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_saturation_mix changes saturation"); return failures == f0;
+    } },
+{ "core_delay_mix", "blends tape delay tap dry/wet", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 4800, 24000);
+const auto r0 = renderMono ({{ "delay_time", 80.0f }, { "delay_feedback", 0.7f }, { "mix", 100.0f }, { "core_delay_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "delay_time", 80.0f }, { "delay_feedback", 0.7f }, { "mix", 100.0f }, { "core_delay_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 6000, 20000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_delay_mix controls delay tap"); return failures == f0;
+    } },
+{ "core_dynamics_mix", "blends dynamics stage dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "comp_threshold", -30.0f }, { "comp_ratio", 8.0f }, { "comp_mix", 100.0f }, { "core_dynamics_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "comp_threshold", -30.0f }, { "comp_ratio", 8.0f }, { "comp_mix", 100.0f }, { "core_dynamics_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_dynamics_mix controls comp/transient"); return failures == f0;
+    } },
+{ "core_rack_mix", "blends FX rack dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "fx_fuzz", 0.9f }, { "core_rack_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "fx_fuzz", 0.9f }, { "core_rack_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "core_rack_mix controls FX rack"); return failures == f0;
+    } },
+{ "core_autotune_mix", "blends autotune stage dry/wet", [] (std::string& note) {
+        const auto t = sine (455.0, 24000);
+const auto r0 = renderMono ({{ "autotune_amount", 1.0f }, { "autotune_speed", 1.0f }, { "core_autotune_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "autotune_amount", 1.0f }, { "autotune_speed", 1.0f }, { "core_autotune_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 6000, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_autotune_mix blends autotune"); return failures == f0;
+    } },
+{ "core_space_mix", "blends space reverb outer dry/wet", [] (std::string& note) {
+        const auto t = toneThenSilence (440.0, 4800, 24000);
+const auto r0 = renderMono ({{ "reverb", 1.0f }, { "reverb_size", 0.6f }, { "core_space_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "reverb", 1.0f }, { "reverb_size", 0.6f }, { "core_space_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 8000, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_space_mix controls reverb"); return failures == f0;
+    } },
+{ "core_vinyl_mix", "blends vinyl stage outer dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "vinyl", 1.0f }, { "vinyl_crackle", 1.0f }, { "core_vinyl_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "vinyl", 1.0f }, { "vinyl_crackle", 1.0f }, { "core_vinyl_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_vinyl_mix controls vinyl"); return failures == f0;
+    } },
+{ "core_output_mix", "blends output stage dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 24000);
+const auto r0 = renderMono ({{ "output", 9.0f }, { "core_output_mix", 0.0f }}, t);
+const auto r1 = renderMono ({{ "output", 9.0f }, { "core_output_mix", 100.0f }}, t);
+const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "core_output_mix controls output trim"); return failures == f0;
+    } },
+{ "ins_comp1_thresh", "comp insert threshold changes compression", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_thresh", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_thresh", -36.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp1_thresh audible"); return failures == f0;
+    } },
+{ "ins_comp1_ratio", "comp insert ratio changes compression", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_ratio", 1.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_ratio", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp1_ratio audible"); return failures == f0;
+    } },
+{ "ins_comp1_attack", "comp insert attack changes transient response", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_attack", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_attack", 80.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 200, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp1_attack audible"); return failures == f0;
+    } },
+{ "ins_comp1_release", "comp insert release changes recovery", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_release", 15.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_release", 600.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 200, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp1_release audible"); return failures == f0;
+    } },
+{ "ins_comp1_makeup", "comp insert makeup lifts output", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_makeup", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_makeup", 9.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp1_makeup audible"); return failures == f0;
+    } },
+{ "ins_comp1_mix", "comp insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp1_mix audible"); return failures == f0;
+    } },
+{ "ins_comp2_thresh", "comp insert threshold changes compression", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_thresh", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_thresh", -36.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp2_thresh audible"); return failures == f0;
+    } },
+{ "ins_comp2_ratio", "comp insert ratio changes compression", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_ratio", 1.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_ratio", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp2_ratio audible"); return failures == f0;
+    } },
+{ "ins_comp2_attack", "comp insert attack changes transient response", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_attack", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_attack", 80.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 200, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp2_attack audible"); return failures == f0;
+    } },
+{ "ins_comp2_release", "comp insert release changes recovery", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_release", 15.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_release", 600.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 200, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp2_release audible"); return failures == f0;
+    } },
+{ "ins_comp2_makeup", "comp insert makeup lifts output", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_makeup", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_makeup", 9.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp2_makeup audible"); return failures == f0;
+    } },
+{ "ins_comp2_mix", "comp insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_attack", 2.0f }, { "ins_comp2_release", 60.0f }, { "ins_comp2_makeup", 0.0f }, { "ins_comp2_mix", 100.0f }, { "ins_comp2_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_comp2_mix audible"); return failures == f0;
+    } },
+{ "ins_drive1_drive", "drive insert amount shapes signal", [] (std::string& note) {
+        const auto t = twoTone (440.0, 4500.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDrive, 1, {{ "ins_drive1_drive", 0.8f }, { "ins_drive1_tone", 0.5f }, { "ins_drive1_mix", 100.0f }, { "ins_drive1_drive", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDrive, 1, {{ "ins_drive1_drive", 0.8f }, { "ins_drive1_tone", 0.5f }, { "ins_drive1_mix", 100.0f }, { "ins_drive1_drive", 0.9f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_drive1_drive audible"); return failures == f0;
+    } },
+{ "ins_drive1_tone", "drive insert tone tilts brightness", [] (std::string& note) {
+        const auto t = twoTone (440.0, 4500.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDrive, 1, {{ "ins_drive1_drive", 0.8f }, { "ins_drive1_tone", 0.5f }, { "ins_drive1_mix", 100.0f }, { "ins_drive1_tone", 0.05f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDrive, 1, {{ "ins_drive1_drive", 0.8f }, { "ins_drive1_tone", 0.5f }, { "ins_drive1_mix", 100.0f }, { "ins_drive1_tone", 0.95f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_drive1_tone audible"); return failures == f0;
+    } },
+{ "ins_drive1_mix", "drive insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = twoTone (440.0, 4500.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDrive, 1, {{ "ins_drive1_drive", 0.8f }, { "ins_drive1_tone", 0.5f }, { "ins_drive1_mix", 100.0f }, { "ins_drive1_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDrive, 1, {{ "ins_drive1_drive", 0.8f }, { "ins_drive1_tone", 0.5f }, { "ins_drive1_mix", 100.0f }, { "ins_drive1_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_drive1_mix audible"); return failures == f0;
+    } },
+{ "ins_drive2_drive", "drive insert amount shapes signal", [] (std::string& note) {
+        const auto t = twoTone (440.0, 4500.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDrive, 2, {{ "ins_drive2_drive", 0.8f }, { "ins_drive2_tone", 0.5f }, { "ins_drive2_mix", 100.0f }, { "ins_drive2_drive", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDrive, 2, {{ "ins_drive2_drive", 0.8f }, { "ins_drive2_tone", 0.5f }, { "ins_drive2_mix", 100.0f }, { "ins_drive2_drive", 0.9f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_drive2_drive audible"); return failures == f0;
+    } },
+{ "ins_drive2_tone", "drive insert tone tilts brightness", [] (std::string& note) {
+        const auto t = twoTone (440.0, 4500.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDrive, 2, {{ "ins_drive2_drive", 0.8f }, { "ins_drive2_tone", 0.5f }, { "ins_drive2_mix", 100.0f }, { "ins_drive2_tone", 0.05f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDrive, 2, {{ "ins_drive2_drive", 0.8f }, { "ins_drive2_tone", 0.5f }, { "ins_drive2_mix", 100.0f }, { "ins_drive2_tone", 0.95f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_drive2_tone audible"); return failures == f0;
+    } },
+{ "ins_drive2_mix", "drive insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = twoTone (440.0, 4500.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDrive, 2, {{ "ins_drive2_drive", 0.8f }, { "ins_drive2_tone", 0.5f }, { "ins_drive2_mix", 100.0f }, { "ins_drive2_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDrive, 2, {{ "ins_drive2_drive", 0.8f }, { "ins_drive2_tone", 0.5f }, { "ins_drive2_mix", 100.0f }, { "ins_drive2_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_drive2_mix audible"); return failures == f0;
+    } },
+{ "ins_filter1_cutoff", "filter insert cutoff moves corner", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_cutoff", 300.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_cutoff", 8000.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter1_cutoff audible"); return failures == f0;
+    } },
+{ "ins_filter1_resonance", "filter insert resonance boosts corner", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_resonance", 0.7f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_resonance", 6.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter1_resonance audible"); return failures == f0;
+    } },
+{ "ins_filter1_mode", "filter insert mode switches LP/HP", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_mode", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_mode", 1.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter1_mode audible"); return failures == f0;
+    } },
+{ "ins_filter1_mix", "filter insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 1, {{ "ins_filter1_cutoff", 1000.0f }, { "ins_filter1_resonance", 2.0f }, { "ins_filter1_mode", 0.0f }, { "ins_filter1_mix", 100.0f }, { "ins_filter1_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter1_mix audible"); return failures == f0;
+    } },
+{ "ins_filter2_cutoff", "filter insert cutoff moves corner", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_cutoff", 300.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_cutoff", 8000.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter2_cutoff audible"); return failures == f0;
+    } },
+{ "ins_filter2_resonance", "filter insert resonance boosts corner", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_resonance", 0.7f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_resonance", 6.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter2_resonance audible"); return failures == f0;
+    } },
+{ "ins_filter2_mode", "filter insert mode switches LP/HP", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_mode", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_mode", 1.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter2_mode audible"); return failures == f0;
+    } },
+{ "ins_filter2_mix", "filter insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = twoTone (250.0, 3000.0, 12000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertFilter, 2, {{ "ins_filter2_cutoff", 1000.0f }, { "ins_filter2_resonance", 2.0f }, { "ins_filter2_mode", 0.0f }, { "ins_filter2_mix", 100.0f }, { "ins_filter2_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_filter2_mix audible"); return failures == f0;
+    } },
+{ "ins_delay1_time", "delay insert time moves echo", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_time", 25.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_time", 90.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay1_time audible"); return failures == f0;
+    } },
+{ "ins_delay1_feedback", "delay insert feedback extends tail", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_feedback", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_feedback", 0.8f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay1_feedback audible"); return failures == f0;
+    } },
+{ "ins_delay1_tone", "delay insert tone filters repeats", [] (std::string& note) {
+        const auto t = twoTone (120.0, 4000.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_tone", 0.05f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_tone", 0.95f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay1_tone audible"); return failures == f0;
+    } },
+{ "ins_delay1_low_cut", "delay insert low cut rolls off bass", [] (std::string& note) {
+        const auto t = twoTone (120.0, 4000.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_low_cut", 20.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_low_cut", 900.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay1_low_cut audible"); return failures == f0;
+    } },
+{ "ins_delay1_damp", "delay insert damp darkens feedback", [] (std::string& note) {
+        const auto t = twoTone (120.0, 4000.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_damp", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_damp", 0.9f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay1_damp audible"); return failures == f0;
+    } },
+{ "ins_delay1_ping_pong", "delay insert ping-pong alternates L/R", [] (std::string& note) {
+        const auto sigL = toneThenSilence (1000.0, 2400, 14000);
+        const auto sigR = zeros (14000);
+        Engine e0, e1; mibox::ChainState cs; cs.post.push_back ({ mibox::ModuleKind::insertDelay, 1, false });
+        e0.processor.setChainState (cs); e1.processor.setChainState (cs);
+        for (const auto& kv : Overrides {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_ping_pong", 0.0f }}) e0.set (kv.first, kv.second);
+        for (const auto& kv : Overrides {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_ping_pong", 1.0f }}) e1.set (kv.first, kv.second);
+        const auto a = e0.run (sigL, sigR); const auto b = e1.run (sigL, sigR);
+        const double d = maxAbsDiff (a.right, b.right, 2400, 13000);
+        note = "diffR=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_delay1_ping_pong audible"); return failures == f0;
+    } },
+{ "ins_delay1_mix", "delay insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 1, {{ "ins_delay1_time", 40.0f }, { "ins_delay1_feedback", 0.6f }, { "ins_delay1_tone", 0.6f }, { "ins_delay1_low_cut", 80.0f }, { "ins_delay1_damp", 0.2f }, { "ins_delay1_ping_pong", 0.0f }, { "ins_delay1_mix", 50.0f }, { "ins_delay1_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay1_mix audible"); return failures == f0;
+    } },
+{ "ins_delay2_time", "delay insert time moves echo", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_time", 25.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_time", 90.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay2_time audible"); return failures == f0;
+    } },
+{ "ins_delay2_feedback", "delay insert feedback extends tail", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_feedback", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_feedback", 0.8f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay2_feedback audible"); return failures == f0;
+    } },
+{ "ins_delay2_tone", "delay insert tone filters repeats", [] (std::string& note) {
+        const auto t = twoTone (120.0, 4000.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_tone", 0.05f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_tone", 0.95f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay2_tone audible"); return failures == f0;
+    } },
+{ "ins_delay2_low_cut", "delay insert low cut rolls off bass", [] (std::string& note) {
+        const auto t = twoTone (120.0, 4000.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_low_cut", 20.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_low_cut", 900.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay2_low_cut audible"); return failures == f0;
+    } },
+{ "ins_delay2_damp", "delay insert damp darkens feedback", [] (std::string& note) {
+        const auto t = twoTone (120.0, 4000.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_damp", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_damp", 0.9f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay2_damp audible"); return failures == f0;
+    } },
+{ "ins_delay2_ping_pong", "delay insert ping-pong alternates L/R", [] (std::string& note) {
+        const auto sigL = toneThenSilence (1000.0, 2400, 14000);
+        const auto sigR = zeros (14000);
+        Engine e0, e1; mibox::ChainState cs; cs.post.push_back ({ mibox::ModuleKind::insertDelay, 2, false });
+        e0.processor.setChainState (cs); e1.processor.setChainState (cs);
+        for (const auto& kv : Overrides {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_ping_pong", 0.0f }}) e0.set (kv.first, kv.second);
+        for (const auto& kv : Overrides {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_ping_pong", 1.0f }}) e1.set (kv.first, kv.second);
+        const auto a = e0.run (sigL, sigR); const auto b = e1.run (sigL, sigR);
+        const double d = maxAbsDiff (a.right, b.right, 2400, 13000);
+        note = "diffR=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_delay2_ping_pong audible"); return failures == f0;
+    } },
+{ "ins_delay2_mix", "delay insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertDelay, 2, {{ "ins_delay2_time", 40.0f }, { "ins_delay2_feedback", 0.6f }, { "ins_delay2_tone", 0.6f }, { "ins_delay2_low_cut", 80.0f }, { "ins_delay2_damp", 0.2f }, { "ins_delay2_ping_pong", 0.0f }, { "ins_delay2_mix", 50.0f }, { "ins_delay2_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2400, 13000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_delay2_mix audible"); return failures == f0;
+    } },
+{ "ins_space1_size", "space insert size changes tail", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_size", 0.1f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_size", 0.9f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space1_size audible"); return failures == f0;
+    } },
+{ "ins_space1_pre_delay", "space insert pre-delay shifts onset", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_pre_delay", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_pre_delay", 60.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space1_pre_delay audible"); return failures == f0;
+    } },
+{ "ins_space1_damp", "space insert damp darkens tail", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_damp", 0.05f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_damp", 0.9f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space1_damp audible"); return failures == f0;
+    } },
+{ "ins_space1_width", "space insert width changes stereo spread", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_width", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_width", 1.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space1_width audible"); return failures == f0;
+    } },
+{ "ins_space1_low_cut", "space insert low cut filters bass", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_low_cut", 20.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_low_cut", 900.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space1_low_cut audible"); return failures == f0;
+    } },
+{ "ins_space1_mix", "space insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 1, {{ "ins_space1_size", 0.6f }, { "ins_space1_pre_delay", 10.0f }, { "ins_space1_damp", 0.3f }, { "ins_space1_width", 1.0f }, { "ins_space1_low_cut", 80.0f }, { "ins_space1_mix", 80.0f }, { "ins_space1_mix", 100.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space1_mix audible"); return failures == f0;
+    } },
+{ "ins_space2_size", "space insert size changes tail", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_size", 0.1f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_size", 0.9f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space2_size audible"); return failures == f0;
+    } },
+{ "ins_space2_pre_delay", "space insert pre-delay shifts onset", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_pre_delay", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_pre_delay", 60.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space2_pre_delay audible"); return failures == f0;
+    } },
+{ "ins_space2_damp", "space insert damp darkens tail", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_damp", 0.05f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_damp", 0.9f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space2_damp audible"); return failures == f0;
+    } },
+{ "ins_space2_width", "space insert width changes stereo spread", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_width", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_width", 1.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space2_width audible"); return failures == f0;
+    } },
+{ "ins_space2_low_cut", "space insert low cut filters bass", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_low_cut", 20.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_low_cut", 900.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space2_low_cut audible"); return failures == f0;
+    } },
+{ "ins_space2_mix", "space insert mix blends dry/wet", [] (std::string& note) {
+        const auto t = twoTone (120.0, 2500.0, 14000);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertSpace, 2, {{ "ins_space2_size", 0.6f }, { "ins_space2_pre_delay", 10.0f }, { "ins_space2_damp", 0.3f }, { "ins_space2_width", 1.0f }, { "ins_space2_low_cut", 80.0f }, { "ins_space2_mix", 80.0f }, { "ins_space2_mix", 100.0f }}, t);
+        const double d = std::max (maxAbsDiff (a.left, b.left, 2400, 13000), maxAbsDiff (a.right, b.right, 2400, 13000));
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "ins_space2_mix audible"); return failures == f0;
+    } },
+{ "ins_eq1_b1_freq", "EQ1 band 1 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_gain", 12.0f }, { "ins_eq1_b1_freq", 200.0f }, { "ins_eq1_b1_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_gain", 12.0f }, { "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b1_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b1_gain", "EQ1 band 1 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b1_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b1_q", "EQ1 band 1 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_gain", 12.0f }, { "ins_eq1_b1_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_gain", 12.0f }, { "ins_eq1_b1_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b1_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b1_type", "EQ1 band 1 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_gain", 0.0f }, { "ins_eq1_b1_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b1_freq", 1000.0f }, { "ins_eq1_b1_gain", 0.0f }, { "ins_eq1_b1_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b1_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b2_freq", "EQ1 band 2 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_gain", 12.0f }, { "ins_eq1_b2_freq", 200.0f }, { "ins_eq1_b2_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_gain", 12.0f }, { "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b2_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b2_gain", "EQ1 band 2 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b2_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b2_q", "EQ1 band 2 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_gain", 12.0f }, { "ins_eq1_b2_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_gain", 12.0f }, { "ins_eq1_b2_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b2_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b2_type", "EQ1 band 2 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_gain", 0.0f }, { "ins_eq1_b2_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b2_freq", 1000.0f }, { "ins_eq1_b2_gain", 0.0f }, { "ins_eq1_b2_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b2_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b3_freq", "EQ1 band 3 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_gain", 12.0f }, { "ins_eq1_b3_freq", 200.0f }, { "ins_eq1_b3_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_gain", 12.0f }, { "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b3_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b3_gain", "EQ1 band 3 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b3_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b3_q", "EQ1 band 3 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 12.0f }, { "ins_eq1_b3_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 12.0f }, { "ins_eq1_b3_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b3_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b3_type", "EQ1 band 3 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 0.0f }, { "ins_eq1_b3_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 0.0f }, { "ins_eq1_b3_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b3_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b4_freq", "EQ1 band 4 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_gain", 12.0f }, { "ins_eq1_b4_freq", 200.0f }, { "ins_eq1_b4_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_gain", 12.0f }, { "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b4_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b4_gain", "EQ1 band 4 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b4_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b4_q", "EQ1 band 4 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_gain", 12.0f }, { "ins_eq1_b4_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_gain", 12.0f }, { "ins_eq1_b4_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b4_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b4_type", "EQ1 band 4 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_gain", 0.0f }, { "ins_eq1_b4_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b4_freq", 1000.0f }, { "ins_eq1_b4_gain", 0.0f }, { "ins_eq1_b4_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b4_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b5_freq", "EQ1 band 5 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_gain", 12.0f }, { "ins_eq1_b5_freq", 200.0f }, { "ins_eq1_b5_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_gain", 12.0f }, { "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b5_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b5_gain", "EQ1 band 5 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b5_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b5_q", "EQ1 band 5 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_gain", 12.0f }, { "ins_eq1_b5_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_gain", 12.0f }, { "ins_eq1_b5_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b5_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b5_type", "EQ1 band 5 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_gain", 0.0f }, { "ins_eq1_b5_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b5_freq", 1000.0f }, { "ins_eq1_b5_gain", 0.0f }, { "ins_eq1_b5_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b5_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b6_freq", "EQ1 band 6 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_gain", 12.0f }, { "ins_eq1_b6_freq", 200.0f }, { "ins_eq1_b6_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_gain", 12.0f }, { "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b6_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b6_gain", "EQ1 band 6 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b6_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b6_q", "EQ1 band 6 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_gain", 12.0f }, { "ins_eq1_b6_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_gain", 12.0f }, { "ins_eq1_b6_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b6_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b6_type", "EQ1 band 6 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_gain", 0.0f }, { "ins_eq1_b6_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b6_freq", 1000.0f }, { "ins_eq1_b6_gain", 0.0f }, { "ins_eq1_b6_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b6_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b7_freq", "EQ1 band 7 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_gain", 12.0f }, { "ins_eq1_b7_freq", 200.0f }, { "ins_eq1_b7_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_gain", 12.0f }, { "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b7_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b7_gain", "EQ1 band 7 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b7_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b7_q", "EQ1 band 7 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_gain", 12.0f }, { "ins_eq1_b7_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_gain", 12.0f }, { "ins_eq1_b7_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b7_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b7_type", "EQ1 band 7 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_gain", 0.0f }, { "ins_eq1_b7_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b7_freq", 1000.0f }, { "ins_eq1_b7_gain", 0.0f }, { "ins_eq1_b7_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b7_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b8_freq", "EQ1 band 8 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_gain", 12.0f }, { "ins_eq1_b8_freq", 200.0f }, { "ins_eq1_b8_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_gain", 12.0f }, { "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b8_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b8_gain", "EQ1 band 8 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b8_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b8_q", "EQ1 band 8 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_gain", 12.0f }, { "ins_eq1_b8_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_gain", 12.0f }, { "ins_eq1_b8_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b8_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b8_type", "EQ1 band 8 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_gain", 0.0f }, { "ins_eq1_b8_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b8_freq", 1000.0f }, { "ins_eq1_b8_gain", 0.0f }, { "ins_eq1_b8_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b8_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b9_freq", "EQ1 band 9 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_gain", 12.0f }, { "ins_eq1_b9_freq", 200.0f }, { "ins_eq1_b9_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_gain", 12.0f }, { "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b9_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b9_gain", "EQ1 band 9 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b9_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b9_q", "EQ1 band 9 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_gain", 12.0f }, { "ins_eq1_b9_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_gain", 12.0f }, { "ins_eq1_b9_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b9_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b9_type", "EQ1 band 9 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_gain", 0.0f }, { "ins_eq1_b9_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b9_freq", 1000.0f }, { "ins_eq1_b9_gain", 0.0f }, { "ins_eq1_b9_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b9_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b10_freq", "EQ1 band 10 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_gain", 12.0f }, { "ins_eq1_b10_freq", 200.0f }, { "ins_eq1_b10_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_gain", 12.0f }, { "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b10_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b10_gain", "EQ1 band 10 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b10_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b10_q", "EQ1 band 10 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_gain", 12.0f }, { "ins_eq1_b10_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_gain", 12.0f }, { "ins_eq1_b10_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b10_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b10_type", "EQ1 band 10 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_gain", 0.0f }, { "ins_eq1_b10_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b10_freq", 1000.0f }, { "ins_eq1_b10_gain", 0.0f }, { "ins_eq1_b10_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b10_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b11_freq", "EQ1 band 11 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_gain", 12.0f }, { "ins_eq1_b11_freq", 200.0f }, { "ins_eq1_b11_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_gain", 12.0f }, { "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b11_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b11_gain", "EQ1 band 11 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b11_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b11_q", "EQ1 band 11 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_gain", 12.0f }, { "ins_eq1_b11_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_gain", 12.0f }, { "ins_eq1_b11_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b11_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b11_type", "EQ1 band 11 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_gain", 0.0f }, { "ins_eq1_b11_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b11_freq", 1000.0f }, { "ins_eq1_b11_gain", 0.0f }, { "ins_eq1_b11_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b11_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_b12_freq", "EQ1 band 12 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_gain", 12.0f }, { "ins_eq1_b12_freq", 200.0f }, { "ins_eq1_b12_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_gain", 12.0f }, { "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b12_freq audible"); return failures == f0;
+    } },
+{ "ins_eq1_b12_gain", "EQ1 band 12 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_b12_gain audible"); return failures == f0;
+    } },
+{ "ins_eq1_b12_q", "EQ1 band 12 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_gain", 12.0f }, { "ins_eq1_b12_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_gain", 12.0f }, { "ins_eq1_b12_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq1_b12_q audible"); return failures == f0;
+    } },
+{ "ins_eq1_b12_type", "EQ1 band 12 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_gain", 0.0f }, { "ins_eq1_b12_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b12_freq", 1000.0f }, { "ins_eq1_b12_gain", 0.0f }, { "ins_eq1_b12_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq1_b12_type audible"); return failures == f0;
+    } },
+{ "ins_eq1_mix", "EQ1 mix blends dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 12.0f }, { "ins_eq1_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_b3_freq", 1000.0f }, { "ins_eq1_b3_gain", 12.0f }, { "ins_eq1_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_mix audible"); return failures == f0;
+    } },
+{ "ins_eq1_out_gain", "EQ1 out_gain trims output", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_out_gain", -6.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 1, {{ "ins_eq1_out_gain", 6.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq1_out_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b1_freq", "EQ2 band 1 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_gain", 12.0f }, { "ins_eq2_b1_freq", 200.0f }, { "ins_eq2_b1_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_gain", 12.0f }, { "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b1_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b1_gain", "EQ2 band 1 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b1_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b1_q", "EQ2 band 1 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_gain", 12.0f }, { "ins_eq2_b1_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_gain", 12.0f }, { "ins_eq2_b1_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b1_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b1_type", "EQ2 band 1 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_gain", 0.0f }, { "ins_eq2_b1_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b1_freq", 1000.0f }, { "ins_eq2_b1_gain", 0.0f }, { "ins_eq2_b1_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b1_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b2_freq", "EQ2 band 2 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_gain", 12.0f }, { "ins_eq2_b2_freq", 200.0f }, { "ins_eq2_b2_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_gain", 12.0f }, { "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b2_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b2_gain", "EQ2 band 2 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b2_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b2_q", "EQ2 band 2 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_gain", 12.0f }, { "ins_eq2_b2_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_gain", 12.0f }, { "ins_eq2_b2_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b2_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b2_type", "EQ2 band 2 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_gain", 0.0f }, { "ins_eq2_b2_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b2_freq", 1000.0f }, { "ins_eq2_b2_gain", 0.0f }, { "ins_eq2_b2_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b2_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b3_freq", "EQ2 band 3 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_gain", 12.0f }, { "ins_eq2_b3_freq", 200.0f }, { "ins_eq2_b3_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_gain", 12.0f }, { "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b3_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b3_gain", "EQ2 band 3 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b3_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b3_q", "EQ2 band 3 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 12.0f }, { "ins_eq2_b3_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 12.0f }, { "ins_eq2_b3_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b3_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b3_type", "EQ2 band 3 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 0.0f }, { "ins_eq2_b3_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 0.0f }, { "ins_eq2_b3_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b3_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b4_freq", "EQ2 band 4 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_gain", 12.0f }, { "ins_eq2_b4_freq", 200.0f }, { "ins_eq2_b4_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_gain", 12.0f }, { "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b4_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b4_gain", "EQ2 band 4 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b4_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b4_q", "EQ2 band 4 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_gain", 12.0f }, { "ins_eq2_b4_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_gain", 12.0f }, { "ins_eq2_b4_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b4_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b4_type", "EQ2 band 4 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_gain", 0.0f }, { "ins_eq2_b4_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b4_freq", 1000.0f }, { "ins_eq2_b4_gain", 0.0f }, { "ins_eq2_b4_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b4_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b5_freq", "EQ2 band 5 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_gain", 12.0f }, { "ins_eq2_b5_freq", 200.0f }, { "ins_eq2_b5_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_gain", 12.0f }, { "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b5_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b5_gain", "EQ2 band 5 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b5_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b5_q", "EQ2 band 5 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_gain", 12.0f }, { "ins_eq2_b5_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_gain", 12.0f }, { "ins_eq2_b5_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b5_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b5_type", "EQ2 band 5 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_gain", 0.0f }, { "ins_eq2_b5_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b5_freq", 1000.0f }, { "ins_eq2_b5_gain", 0.0f }, { "ins_eq2_b5_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b5_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b6_freq", "EQ2 band 6 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_gain", 12.0f }, { "ins_eq2_b6_freq", 200.0f }, { "ins_eq2_b6_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_gain", 12.0f }, { "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b6_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b6_gain", "EQ2 band 6 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b6_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b6_q", "EQ2 band 6 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_gain", 12.0f }, { "ins_eq2_b6_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_gain", 12.0f }, { "ins_eq2_b6_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b6_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b6_type", "EQ2 band 6 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_gain", 0.0f }, { "ins_eq2_b6_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b6_freq", 1000.0f }, { "ins_eq2_b6_gain", 0.0f }, { "ins_eq2_b6_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b6_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b7_freq", "EQ2 band 7 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_gain", 12.0f }, { "ins_eq2_b7_freq", 200.0f }, { "ins_eq2_b7_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_gain", 12.0f }, { "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b7_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b7_gain", "EQ2 band 7 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b7_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b7_q", "EQ2 band 7 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_gain", 12.0f }, { "ins_eq2_b7_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_gain", 12.0f }, { "ins_eq2_b7_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b7_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b7_type", "EQ2 band 7 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_gain", 0.0f }, { "ins_eq2_b7_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b7_freq", 1000.0f }, { "ins_eq2_b7_gain", 0.0f }, { "ins_eq2_b7_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b7_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b8_freq", "EQ2 band 8 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_gain", 12.0f }, { "ins_eq2_b8_freq", 200.0f }, { "ins_eq2_b8_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_gain", 12.0f }, { "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b8_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b8_gain", "EQ2 band 8 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b8_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b8_q", "EQ2 band 8 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_gain", 12.0f }, { "ins_eq2_b8_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_gain", 12.0f }, { "ins_eq2_b8_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b8_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b8_type", "EQ2 band 8 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_gain", 0.0f }, { "ins_eq2_b8_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b8_freq", 1000.0f }, { "ins_eq2_b8_gain", 0.0f }, { "ins_eq2_b8_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b8_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b9_freq", "EQ2 band 9 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_gain", 12.0f }, { "ins_eq2_b9_freq", 200.0f }, { "ins_eq2_b9_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_gain", 12.0f }, { "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b9_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b9_gain", "EQ2 band 9 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b9_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b9_q", "EQ2 band 9 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_gain", 12.0f }, { "ins_eq2_b9_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_gain", 12.0f }, { "ins_eq2_b9_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b9_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b9_type", "EQ2 band 9 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_gain", 0.0f }, { "ins_eq2_b9_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b9_freq", 1000.0f }, { "ins_eq2_b9_gain", 0.0f }, { "ins_eq2_b9_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b9_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b10_freq", "EQ2 band 10 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_gain", 12.0f }, { "ins_eq2_b10_freq", 200.0f }, { "ins_eq2_b10_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_gain", 12.0f }, { "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b10_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b10_gain", "EQ2 band 10 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b10_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b10_q", "EQ2 band 10 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_gain", 12.0f }, { "ins_eq2_b10_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_gain", 12.0f }, { "ins_eq2_b10_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b10_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b10_type", "EQ2 band 10 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_gain", 0.0f }, { "ins_eq2_b10_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b10_freq", 1000.0f }, { "ins_eq2_b10_gain", 0.0f }, { "ins_eq2_b10_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b10_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b11_freq", "EQ2 band 11 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_gain", 12.0f }, { "ins_eq2_b11_freq", 200.0f }, { "ins_eq2_b11_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_gain", 12.0f }, { "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b11_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b11_gain", "EQ2 band 11 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b11_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b11_q", "EQ2 band 11 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_gain", 12.0f }, { "ins_eq2_b11_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_gain", 12.0f }, { "ins_eq2_b11_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b11_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b11_type", "EQ2 band 11 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_gain", 0.0f }, { "ins_eq2_b11_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b11_freq", 1000.0f }, { "ins_eq2_b11_gain", 0.0f }, { "ins_eq2_b11_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b11_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_b12_freq", "EQ2 band 12 freq moves peak", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_gain", 12.0f }, { "ins_eq2_b12_freq", 200.0f }, { "ins_eq2_b12_q", 2.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_gain", 12.0f }, { "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_q", 2.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b12_freq audible"); return failures == f0;
+    } },
+{ "ins_eq2_b12_gain", "EQ2 band 12 gain boosts/cuts", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_gain", -12.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_gain", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_b12_gain audible"); return failures == f0;
+    } },
+{ "ins_eq2_b12_q", "EQ2 band 12 Q narrows/widens", [] (std::string& note) {
+        const auto t = sine (1500.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_gain", 12.0f }, { "ins_eq2_b12_q", 0.5f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_gain", 12.0f }, { "ins_eq2_b12_q", 12.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "ins_eq2_b12_q audible"); return failures == f0;
+    } },
+{ "ins_eq2_b12_type", "EQ2 band 12 type changes filter shape", [] (std::string& note) {
+        const auto t = sine (250.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_gain", 0.0f }, { "ins_eq2_b12_type", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b12_freq", 1000.0f }, { "ins_eq2_b12_gain", 0.0f }, { "ins_eq2_b12_type", 3.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "ins_eq2_b12_type audible"); return failures == f0;
+    } },
+{ "ins_eq2_mix", "EQ2 mix blends dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 12.0f }, { "ins_eq2_mix", 0.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_b3_freq", 1000.0f }, { "ins_eq2_b3_gain", 12.0f }, { "ins_eq2_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_mix audible"); return failures == f0;
+    } },
+{ "ins_eq2_out_gain", "EQ2 out_gain trims output", [] (std::string& note) {
+        const auto t = sine (1000.0, 4096);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_out_gain", -6.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertEq, 2, {{ "ins_eq2_out_gain", 6.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1024, 3800);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "ins_eq2_out_gain audible"); return failures == f0;
     } },
 };
 int main ()

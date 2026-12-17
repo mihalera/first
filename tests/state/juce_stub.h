@@ -194,6 +194,7 @@ public:
     ValueTree createCopy() const;
 
     const String& getType() const noexcept;
+    bool hasType (const String& typeName) const noexcept { return getType() == typeName; }
 
     void setProperty (const String& name, const var& value, void* undoManager = nullptr);
     var getProperty (const String& name) const;
@@ -202,8 +203,14 @@ public:
 
     int getNumChildren() const;
     ValueTree getChild (int index) const;
+    ValueTree getChildWithName (const String& typeName) const;
     ValueTree getChildWithProperty (const String& name, const var& value) const;
     void addChild (const ValueTree& child, int index);
+    void addChild (const ValueTree& child, int index, void* undoManager)
+    {
+        (void) undoManager;
+        addChild (child, index);
+    }
     void removeChild (const ValueTree& child, void* undoManager);
     void removeAllChildren();
 

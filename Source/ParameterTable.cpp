@@ -1688,6 +1688,771 @@ namespace
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
     }
 
+
+    void addCoreMixControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_input_mix", 1 }, "Core Input Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_tape_mix", 1 }, "Core Tape Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_saturation_mix", 1 }, "Core Saturation Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_delay_mix", 1 }, "Core Delay Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_dynamics_mix", 1 }, "Core Dynamics Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_rack_mix", 1 }, "Core Rack Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_autotune_mix", 1 }, "Core Autotune Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_space_mix", 1 }, "Core Space Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_vinyl_mix", 1 }, "Core Vinyl Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "core_output_mix", 1 }, "Core Output Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+    }
+
+    void addInsertEffectControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_thresh", 1 }, "Insert Comp 1 Thresh",
+            juce::NormalisableRange<float> (-48.0f, 0.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_ratio", 1 }, "Insert Comp 1 Ratio",
+            juce::NormalisableRange<float> (1.0f, 20.0f, 0.1f),
+            2.0f,
+            juce::AudioParameterFloatAttributes().withLabel (":1")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_attack", 1 }, "Insert Comp 1 Attack",
+            juce::NormalisableRange<float> (0.1f, 100.0f, 0.1f),
+            10.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_release", 1 }, "Insert Comp 1 Release",
+            juce::NormalisableRange<float> (10.0f, 1000.0f, 1.0f),
+            120.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_makeup", 1 }, "Insert Comp 1 Makeup",
+            juce::NormalisableRange<float> (-12.0f, 24.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_mix", 1 }, "Insert Comp 1 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_thresh", 1 }, "Insert Comp 2 Thresh",
+            juce::NormalisableRange<float> (-48.0f, 0.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_ratio", 1 }, "Insert Comp 2 Ratio",
+            juce::NormalisableRange<float> (1.0f, 20.0f, 0.1f),
+            2.0f,
+            juce::AudioParameterFloatAttributes().withLabel (":1")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_attack", 1 }, "Insert Comp 2 Attack",
+            juce::NormalisableRange<float> (0.1f, 100.0f, 0.1f),
+            10.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_release", 1 }, "Insert Comp 2 Release",
+            juce::NormalisableRange<float> (10.0f, 1000.0f, 1.0f),
+            120.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_makeup", 1 }, "Insert Comp 2 Makeup",
+            juce::NormalisableRange<float> (-12.0f, 24.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_mix", 1 }, "Insert Comp 2 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_drive1_drive", 1 }, "Insert Drive 1 Drive",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_drive1_tone", 1 }, "Insert Drive 1 Tone",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.5f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_drive1_mix", 1 }, "Insert Drive 1 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_drive2_drive", 1 }, "Insert Drive 2 Drive",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_drive2_tone", 1 }, "Insert Drive 2 Tone",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.5f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_drive2_mix", 1 }, "Insert Drive 2 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_filter1_cutoff", 1 }, "Insert Filter 1 Cutoff",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            18000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_filter1_resonance", 1 }, "Insert Filter 1 Resonance",
+            juce::NormalisableRange<float> (0.5f, 10.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_filter1_mode", 1 }, "Insert Filter 1 Mode",
+            juce::StringArray {"LP", "HP", "BP"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_filter1_mix", 1 }, "Insert Filter 1 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_filter2_cutoff", 1 }, "Insert Filter 2 Cutoff",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            18000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_filter2_resonance", 1 }, "Insert Filter 2 Resonance",
+            juce::NormalisableRange<float> (0.5f, 10.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_filter2_mode", 1 }, "Insert Filter 2 Mode",
+            juce::StringArray {"LP", "HP", "BP"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_filter2_mix", 1 }, "Insert Filter 2 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay1_time", 1 }, "Insert Delay 1 Time",
+            juce::NormalisableRange<float> (1.0f, 1000.0f, 0.1f),
+            250.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay1_feedback", 1 }, "Insert Delay 1 Feedback",
+            juce::NormalisableRange<float> (0.0f, 0.95f, 0.001f),
+            0.25f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay1_tone", 1 }, "Insert Delay 1 Tone",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.6f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay1_low_cut", 1 }, "Insert Delay 1 Low Cut",
+            juce::NormalisableRange<float> (20.0f, 1000.0f, 1.0f),
+            80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay1_damp", 1 }, "Insert Delay 1 Damp",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.3f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "ins_delay1_ping_pong", 1 }, "Insert Delay 1 Ping-Pong", false));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay1_mix", 1 }, "Insert Delay 1 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay2_time", 1 }, "Insert Delay 2 Time",
+            juce::NormalisableRange<float> (1.0f, 1000.0f, 0.1f),
+            250.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay2_feedback", 1 }, "Insert Delay 2 Feedback",
+            juce::NormalisableRange<float> (0.0f, 0.95f, 0.001f),
+            0.25f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay2_tone", 1 }, "Insert Delay 2 Tone",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.6f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay2_low_cut", 1 }, "Insert Delay 2 Low Cut",
+            juce::NormalisableRange<float> (20.0f, 1000.0f, 1.0f),
+            80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay2_damp", 1 }, "Insert Delay 2 Damp",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.3f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "ins_delay2_ping_pong", 1 }, "Insert Delay 2 Ping-Pong", false));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_delay2_mix", 1 }, "Insert Delay 2 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space1_size", 1 }, "Insert Space 1 Size",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.5f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space1_pre_delay", 1 }, "Insert Space 1 Pre-Delay",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            12.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space1_damp", 1 }, "Insert Space 1 Damp",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.4f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space1_width", 1 }, "Insert Space 1 Width",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space1_low_cut", 1 }, "Insert Space 1 Low Cut",
+            juce::NormalisableRange<float> (20.0f, 1000.0f, 1.0f),
+            80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space1_mix", 1 }, "Insert Space 1 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space2_size", 1 }, "Insert Space 2 Size",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.5f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space2_pre_delay", 1 }, "Insert Space 2 Pre-Delay",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            12.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space2_damp", 1 }, "Insert Space 2 Damp",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            0.4f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space2_width", 1 }, "Insert Space 2 Width",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space2_low_cut", 1 }, "Insert Space 2 Low Cut",
+            juce::NormalisableRange<float> (20.0f, 1000.0f, 1.0f),
+            80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_space2_mix", 1 }, "Insert Space 2 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+    }
+
+    void addInsertEqControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b1_freq", 1 }, "Insert EQ 1 B1 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            30.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b1_gain", 1 }, "Insert EQ 1 B1 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b1_q", 1 }, "Insert EQ 1 B1 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b1_type", 1 }, "Insert EQ 1 B1 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b2_freq", 1 }, "Insert EQ 1 B2 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b2_gain", 1 }, "Insert EQ 1 B2 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b2_q", 1 }, "Insert EQ 1 B2 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b2_type", 1 }, "Insert EQ 1 B2 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b3_freq", 1 }, "Insert EQ 1 B3 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1200.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b3_gain", 1 }, "Insert EQ 1 B3 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b3_q", 1 }, "Insert EQ 1 B3 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.4f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b3_type", 1 }, "Insert EQ 1 B3 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b4_freq", 1 }, "Insert EQ 1 B4 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            8000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b4_gain", 1 }, "Insert EQ 1 B4 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b4_q", 1 }, "Insert EQ 1 B4 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b4_type", 1 }, "Insert EQ 1 B4 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b5_freq", 1 }, "Insert EQ 1 B5 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            18000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b5_gain", 1 }, "Insert EQ 1 B5 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b5_q", 1 }, "Insert EQ 1 B5 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b5_type", 1 }, "Insert EQ 1 B5 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b6_freq", 1 }, "Insert EQ 1 B6 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b6_gain", 1 }, "Insert EQ 1 B6 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b6_q", 1 }, "Insert EQ 1 B6 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b6_type", 1 }, "Insert EQ 1 B6 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b7_freq", 1 }, "Insert EQ 1 B7 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b7_gain", 1 }, "Insert EQ 1 B7 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b7_q", 1 }, "Insert EQ 1 B7 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b7_type", 1 }, "Insert EQ 1 B7 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b8_freq", 1 }, "Insert EQ 1 B8 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b8_gain", 1 }, "Insert EQ 1 B8 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b8_q", 1 }, "Insert EQ 1 B8 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b8_type", 1 }, "Insert EQ 1 B8 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b9_freq", 1 }, "Insert EQ 1 B9 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b9_gain", 1 }, "Insert EQ 1 B9 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b9_q", 1 }, "Insert EQ 1 B9 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b9_type", 1 }, "Insert EQ 1 B9 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b10_freq", 1 }, "Insert EQ 1 B10 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b10_gain", 1 }, "Insert EQ 1 B10 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b10_q", 1 }, "Insert EQ 1 B10 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b10_type", 1 }, "Insert EQ 1 B10 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b11_freq", 1 }, "Insert EQ 1 B11 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b11_gain", 1 }, "Insert EQ 1 B11 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b11_q", 1 }, "Insert EQ 1 B11 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b11_type", 1 }, "Insert EQ 1 B11 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b12_freq", 1 }, "Insert EQ 1 B12 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b12_gain", 1 }, "Insert EQ 1 B12 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_b12_q", 1 }, "Insert EQ 1 B12 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq1_b12_type", 1 }, "Insert EQ 1 B12 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_mix", 1 }, "Insert EQ 1 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq1_out_gain", 1 }, "Insert EQ 1 Out Gain",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b1_freq", 1 }, "Insert EQ 2 B1 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            30.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b1_gain", 1 }, "Insert EQ 2 B1 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b1_q", 1 }, "Insert EQ 2 B1 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b1_type", 1 }, "Insert EQ 2 B1 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b2_freq", 1 }, "Insert EQ 2 B2 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b2_gain", 1 }, "Insert EQ 2 B2 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b2_q", 1 }, "Insert EQ 2 B2 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b2_type", 1 }, "Insert EQ 2 B2 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b3_freq", 1 }, "Insert EQ 2 B3 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1200.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b3_gain", 1 }, "Insert EQ 2 B3 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b3_q", 1 }, "Insert EQ 2 B3 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.4f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b3_type", 1 }, "Insert EQ 2 B3 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b4_freq", 1 }, "Insert EQ 2 B4 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            8000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b4_gain", 1 }, "Insert EQ 2 B4 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b4_q", 1 }, "Insert EQ 2 B4 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b4_type", 1 }, "Insert EQ 2 B4 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b5_freq", 1 }, "Insert EQ 2 B5 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            18000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b5_gain", 1 }, "Insert EQ 2 B5 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b5_q", 1 }, "Insert EQ 2 B5 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            0.71f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b5_type", 1 }, "Insert EQ 2 B5 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b6_freq", 1 }, "Insert EQ 2 B6 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b6_gain", 1 }, "Insert EQ 2 B6 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b6_q", 1 }, "Insert EQ 2 B6 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b6_type", 1 }, "Insert EQ 2 B6 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b7_freq", 1 }, "Insert EQ 2 B7 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b7_gain", 1 }, "Insert EQ 2 B7 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b7_q", 1 }, "Insert EQ 2 B7 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b7_type", 1 }, "Insert EQ 2 B7 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b8_freq", 1 }, "Insert EQ 2 B8 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b8_gain", 1 }, "Insert EQ 2 B8 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b8_q", 1 }, "Insert EQ 2 B8 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b8_type", 1 }, "Insert EQ 2 B8 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b9_freq", 1 }, "Insert EQ 2 B9 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b9_gain", 1 }, "Insert EQ 2 B9 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b9_q", 1 }, "Insert EQ 2 B9 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b9_type", 1 }, "Insert EQ 2 B9 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b10_freq", 1 }, "Insert EQ 2 B10 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b10_gain", 1 }, "Insert EQ 2 B10 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b10_q", 1 }, "Insert EQ 2 B10 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b10_type", 1 }, "Insert EQ 2 B10 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b11_freq", 1 }, "Insert EQ 2 B11 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b11_gain", 1 }, "Insert EQ 2 B11 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b11_q", 1 }, "Insert EQ 2 B11 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b11_type", 1 }, "Insert EQ 2 B11 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b12_freq", 1 }, "Insert EQ 2 B12 Freq",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
+            1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b12_gain", 1 }, "Insert EQ 2 B12 Gain",
+            juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_b12_q", 1 }, "Insert EQ 2 B12 Q",
+            juce::NormalisableRange<float> (0.1f, 18.0f, 0.01f),
+            1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_eq2_b12_type", 1 }, "Insert EQ 2 B12 Type",
+            juce::StringArray {"BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH"}, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_mix", 1 }, "Insert EQ 2 Mix",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+            100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_eq2_out_gain", 1 }, "Insert EQ 2 Out Gain",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+    }
+
 } // namespace
 
 //==============================================================================
@@ -1722,6 +2487,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout FirstAudioProcessor::createP
     addTransientControls (layout);
     addModelMixControls (layout);
     addEffectsRackControls (layout);
+    addCoreMixControls (layout);
+    addInsertEffectControls (layout);
+    addInsertEqControls (layout);
 
     return layout;
 }

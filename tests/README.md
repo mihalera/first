@@ -23,7 +23,8 @@ tests/layout/render.sh    # the state badge on the PIXELS: the real editor paint
                           # juce::Image at three window widths (needs -DJ37_BUILD_TESTS=ON)
 tests/tooltip/run.sh      # the tooltip dwell, at exact millisecond boundaries
 tests/state/run.sh        # session state round trip, and older state files
-tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter
+tests/eq/run.sh           # ParametricEq 5-12 band DSP response, flat bypass, high-Q stability, and ChainModel/MixNode checks
+tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (317 total)
 tests/transport/run.sh    # the transport rig, frame by frame
 tests/pitch/run.sh        # the pitch tracker, the corrector stage, and BOTH of its engines
 tests/phase/run.sh        # the three-band output anti-phase guard, band by band
@@ -66,6 +67,7 @@ bash tests/presets/check_ranges.sh               # every preset value against it
 python3 tests/theme/check_theme_wiring.py        # theme re-inking coverage
 python3 tests/translations/check_translations.py # the shipped translation tables
 python3 tests/parameters/check_parameters.py     # the table and the code that reads it
+python3 tests/parameters/check_containers.py     # the 10-container partition of all 102 controlSpecs knobs
 python3 tests/parameters/check_tabs.py           # the page table: every knob on one page, the four families, SETUP last
 python3 tests/parameters/check_mix_wiring.py     # MIX page and MACHINE page, against the parameters and the core's weights
 python3 tests/shaders/check_shaders.py           # the GLSL and the uniforms it is fed

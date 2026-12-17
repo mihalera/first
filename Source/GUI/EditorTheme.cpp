@@ -57,6 +57,9 @@ void FirstAudioProcessorEditor::applyTheme() {
     // deck's does: it reads the palette live at paint time, so the lists and the
     // pill switches recolour on the same frame as everything else.
     inlineLookAndFeel.setTheme(themeChoice);
+    if (mixBoxRackOverlay != nullptr)
+        mixBoxRackOverlay->setDarkTheme(darkTheme);
+
     inputMeter.setDarkTheme(darkTheme);
     outputMeter.setDarkTheme(darkTheme);
     // The deck's OSC ring takes the same flag and reads its palette live, so a
@@ -358,6 +361,8 @@ void FirstAudioProcessorEditor::applyTheme() {
     styleWorkflowButton(undoButton, false);
     styleWorkflowButton(redoButton, false);
     styleWorkflowButton(savePresetButton, false);
+    styleWorkflowButton(rackStudioButton, false);
+    styleWorkflowButton(presetBrowserButton, false);
     styleWorkflowButton(deletePresetButton, false);
     styleWorkflowButton(phoneActionsButton, false);
     // polarityButton and autoGainButton are drawn by J37LookAndFeel::drawToggleButton

@@ -68,6 +68,9 @@ void FirstAudioProcessor::replaceParameterState (const juce::ValueTree& newState
     if (! newState.isValid())
         return;
 
+    if (newState.getChildWithName (mibox::chainRootId).isValid())
+        restoreChainStateFromTree (newState);
+
     // replaceState pushes every parameter change to the host and the editor, so the
     // UI, the DAW automation display and the engine all agree after a swap.
     parameters.replaceState (newState.createCopy());
@@ -89,11 +92,24 @@ void FirstAudioProcessor::applyStateWithUndo (const juce::ValueTree& targetState
     if (! targetState.isValid())
         return;
 
-    const auto stateBefore = parameters.copyState().createCopy();
-    const auto stateAfter = juce::ValueTree (targetState).createCopy();
+    auto stateBefore = parameters.copyState().createCopy();
+    attachChainStateToTree (stateBefore);
+    auto stateAfter = juce::ValueTree (targetState).createCopy();
+    if (! stateAfter.getChildWithName (mibox::chainRootId).isValid())
+        attachChainStateToTree (stateAfter);
 
     undoManager.beginNewTransaction (transactionName);
     undoManager.perform (new StateSwapAction (*this, stateBefore, stateAfter));
+}
+
+void FirstAudioProcessor::applyChainStateWithUndo (const mibox::ChainState& next,
+                                                   const juce::String& actionName)
+{
+    auto stateAfter = parameters.copyState().createCopy();
+    if (auto existing = stateAfter.getChildWithName (mibox::chainRootId); existing.isValid())
+        stateAfter.removeChild (existing, nullptr);
+    stateAfter.addChild (mibox::chainStateToTree (next), -1, nullptr);
+    applyStateWithUndo (stateAfter, actionName);
 }
 
 //==============================================================================
@@ -435,6 +451,10 @@ void FirstAudioProcessor::applyFactoryPreset (int index)
         }
     }
 
+    if (auto existing = target.getChildWithName (mibox::chainRootId); existing.isValid())
+        target.removeChild (existing, nullptr);
+    target.addChild (mibox::chainStateToTree (mibox::ChainState {}), -1, nullptr);
+
     applyStateWithUndo (target, "Preset: " + getPresetNames()[clampedIndex]);
     lastPresetIndex.store (clampedIndex, std::memory_order_relaxed);
     markPresetClean (getPresetNames()[clampedIndex]);
@@ -562,6 +582,7 @@ bool FirstAudioProcessor::saveUserPreset (const juce::String& name)
     // captureState stamps the saved-state format marker, so a preset this build
     // writes never has to be migrated again.
     auto state = captureState (parameters);
+    attachChainStateToTree (state);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     if (xml == nullptr)
         return false;

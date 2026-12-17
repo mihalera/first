@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Approved V3 architectural & UI design baseline (ready for milestone breakdown / implementation) |
+| **Status** | Implemented (`Stage 0`, `P1–P11`: `317` APVTS params, `nonlinStateFormat = 7`, `mibox_core` alias, V4 Rack/EQ/Browser UI; `MiBoX Synth` voices deferred per §13b) |
 | **Scope** | `Source/` refactor into `mibox_core`, 2-tier Rack UI, `PRE`/`MID`/`POST` insert zones (`P6–P10`), free chain (`P11`), and zero-cost `Synth` hooks (`§13b`) |
 | **Explicitly Out of Scope** | Changing host plugin IDs (`Manu`/`Zy59`/`com.mcsmes.mibox`), splitting `TAPE` before `P12`, active synth voices/mod-matrix UI in Release 1, binary distribution |
 | **Grounded Baseline** | `155` registered parameters (`ParameterTable.cpp`), `102` `controlSpecs`, `35` factory presets (`144` set / `16` excluded), `470` UI strings (`100 %` `uk.txt`), `124` theme widgets, `nonlinStateFormat = 5` |

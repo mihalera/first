@@ -21,8 +21,9 @@ host block (session rate)
   +-- oversampler up (x2 / x4 / x8, or OFF)
   |     |
   |     +-- processTapeEngine()
-  |           per sample:  processOneSample()        <- stages 1..24 below
-  |           per block:   processPostMachineStages() <- stages 25..27 below
+  |           PRE zone:    InsertRackEngine::processPre()   <- before stage 1
+  |           per sample:  processOneSample()               <- stages 1..21 + MID zone + stages 22..35 (with P6c Core MIX & P11 free order)
+  |           per block:   processPostMachineStages()       <- AUTOTUNE / IR / SPACE / VINYL + POST zone + PostEffectsSafetyLimiter
   |     |
   |     +-- oversampler down
   |

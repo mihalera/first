@@ -150,5 +150,15 @@
   "fx_spectral": 1.0,
   "fx_speed": 1.0,
   "fx_stutter": 0.0,
-  "comp_upward": 1.0
+  "comp_upward": 1.0,
+  "core_input_mix": 100.0,
+  "core_tape_mix": 100.0,
+  "core_saturation_mix": 100.0,
+  "core_delay_mix": 100.0,
+  "core_dynamics_mix": 100.0,
+  "core_rack_mix": 100.0,
+  "core_autotune_mix": 100.0,
+  "core_space_mix": 100.0,
+  "core_vinyl_mix": 100.0,
+  "core_output_mix": 100.0
 }

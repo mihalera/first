@@ -287,6 +287,7 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 // reason as the tracker above.
 #include "DSP/CorrectorStage.h"
 #include "DSP/AutoTuneInputDelay.h"
+#include "Graph/ChainStateCodec.h"
 #include "Graph/InsertRackEngine.h"
 
 // The transport rig: one capstan, three keys and a power cut. Moved out of this
@@ -526,6 +527,13 @@ public:
         j37dsp::TapeTransportFrame transport {};
         float glueShare = 1.0f;
         float linkNow = 1.0f;
+        float coreInputMix = 1.0f;
+        float coreTapeMix = 1.0f;
+        float coreSaturationMix = 1.0f;
+        float coreDelayMix = 1.0f;
+        float coreDynamicsMix = 1.0f;
+        float coreRackMix = 1.0f;
+        float coreOutputMix = 1.0f;
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -722,12 +730,45 @@ public:
     void setChainState (const mibox::ChainState& next)
     {
         insertRackEngine.setChainState (next);
+        updateAtomicCoreOrder (next.order);
         publishReportedLatency();
     }
+
+    void applyChainStateWithUndo (const mibox::ChainState& next, const juce::String& actionName);
 
     const mibox::ChainState& getChainState() const noexcept
     {
         return insertRackEngine.getChainState();
+    }
+
+    bool isCustomCoreOrder() const noexcept
+    {
+        return customCoreOrderActive.load (std::memory_order_acquire);
+    }
+
+    void resetCoreOrder()
+    {
+        auto next = insertRackEngine.getChainState();
+        next.order.clear();
+        setChainState (next);
+    }
+
+    juce::String getChainCompatibilityWarning() const { return chainCompatibilityWarning; }
+
+    void attachChainStateToTree (juce::ValueTree& tree) const
+    {
+        if (auto existing = tree.getChildWithName (mibox::chainRootId); existing.isValid())
+            tree.removeChild (existing, nullptr);
+        tree.addChild (mibox::chainStateToTree (insertRackEngine.getChainState()), -1, nullptr);
+    }
+
+    void restoreChainStateFromTree (const juce::ValueTree& tree)
+    {
+        const auto decoded = mibox::chainStateFromTree (tree);
+        chainCompatibilityWarning = decoded.skippedUnknownOrFutureSlot
+            ? "Some slots from a newer MiBoX build were skipped."
+            : juce::String {};
+        setChainState (decoded.state);
     }
 
     /** True when the live state has drifted from the loaded (factory or user) preset. */
@@ -1640,6 +1681,16 @@ private:
     std::atomic<float>* fxStutterParam = nullptr;
     std::atomic<float>* fxSpeedParam = nullptr;
     std::atomic<float>* compUpwardParam = nullptr;
+    std::atomic<float>* coreInputMixParam = nullptr;
+    std::atomic<float>* coreTapeMixParam = nullptr;
+    std::atomic<float>* coreSaturationMixParam = nullptr;
+    std::atomic<float>* coreDelayMixParam = nullptr;
+    std::atomic<float>* coreDynamicsMixParam = nullptr;
+    std::atomic<float>* coreRackMixParam = nullptr;
+    std::atomic<float>* coreAutotuneMixParam = nullptr;
+    std::atomic<float>* coreSpaceMixParam = nullptr;
+    std::atomic<float>* coreVinylMixParam = nullptr;
+    std::atomic<float>* coreOutputMixParam = nullptr;
     // The two glue compressors' own switch, read once per block and turned into
     // a smoothed SHARE so switching them out is a fade of the squeeze rather
     // than a step in the level. See the note on addMonitorControls.
@@ -2038,6 +2089,80 @@ private:
     // Mix Box modular insert engine (PRE / MID / POST zones). Empty by default
     // so existing sessions remain bit-exact pass-through at zero CPU cost.
     mibox::InsertRackEngine insertRackEngine;
+    juce::String chainCompatibilityWarning;
+
+    // P6c: 10 per-container outer dry/wet smoothers (20 ms ramp, bit-exact at 100%).
+    juce::LinearSmoothedValue<float> coreInputMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreTapeMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreSaturationMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreDelayMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreDynamicsMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreRackMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreAutotuneMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreSpaceMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreVinylMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreOutputMixSmoothed { 1.0f };
+    juce::AudioBuffer<float> coreAutotuneDryRing;
+    int coreAutotuneDryWritePos = 0;
+
+    // P11: lock-free atomic core order snapshot for custom free-chain routing.
+    std::array<std::atomic<int>, mibox::coreKindCount> coreOrderKinds {};
+    std::atomic<bool> customCoreOrderActive { false };
+
+    void updateAtomicCoreOrder (const std::vector<mibox::ChainEntry>& order) noexcept
+    {
+        if (order.empty() || ! mibox::isValidCoreOrder (order))
+        {
+            for (std::size_t i = 0; i < mibox::coreKindCount; ++i)
+                coreOrderKinds[i].store (static_cast<int> (i), std::memory_order_relaxed);
+            customCoreOrderActive.store (false, std::memory_order_release);
+            return;
+        }
+
+        // Default audio order: input(0), tape(1), saturation(2), delay(3), dynamics(6),
+        // rack(7), autotune(8), output(9), space(4), vinyl(5) — or canonical 0..9 UI order.
+        std::size_t slot = 0;
+        bool differsFromDefault = false;
+        constexpr std::array<int, mibox::coreKindCount> canonicalAudioOrder {
+            0, 1, 2, 3, 6, 7, 8, 9, 4, 5
+        };
+        for (const auto& entry : order)
+        {
+            if (mibox::isCoreKind (entry.kind) && slot < mibox::coreKindCount)
+            {
+                const int k = static_cast<int> (entry.kind);
+                coreOrderKinds[slot].store (k, std::memory_order_relaxed);
+                if (k != canonicalAudioOrder[slot])
+                    differsFromDefault = true;
+                ++slot;
+            }
+        }
+        customCoreOrderActive.store (differsFromDefault, std::memory_order_release);
+    }
+
+    void resetCoreMixSmoothers (double engineRate, bool preserveCurrent) noexcept
+    {
+        auto resetOne = [engineRate, preserveCurrent] (juce::LinearSmoothedValue<float>& s,
+                                                       const std::atomic<float>* p) noexcept
+        {
+            const float current = preserveCurrent
+                                      ? s.getCurrentValue()
+                                      : (p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
+                                                      : 1.0f);
+            s.reset (engineRate > 0.0 ? engineRate : 48000.0, 0.02);
+            s.setCurrentAndTargetValue (current);
+        };
+        resetOne (coreInputMixSmoothed, coreInputMixParam);
+        resetOne (coreTapeMixSmoothed, coreTapeMixParam);
+        resetOne (coreSaturationMixSmoothed, coreSaturationMixParam);
+        resetOne (coreDelayMixSmoothed, coreDelayMixParam);
+        resetOne (coreDynamicsMixSmoothed, coreDynamicsMixParam);
+        resetOne (coreRackMixSmoothed, coreRackMixParam);
+        resetOne (coreAutotuneMixSmoothed, coreAutotuneMixParam);
+        resetOne (coreSpaceMixSmoothed, coreSpaceMixParam);
+        resetOne (coreVinylMixSmoothed, coreVinylMixParam);
+        resetOne (coreOutputMixSmoothed, coreOutputMixParam);
+    }
 
     // K-weighted loudness, run on the plugin output and on the reference point so the
     // panel can show both ends of the chain on the same scale.
@@ -2648,3 +2773,9 @@ private:
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FirstAudioProcessor)
 };
+
+namespace mibox
+{
+    using MixBoxProcessor = ::FirstAudioProcessor;
+    using EngineBlockContext = ::FirstAudioProcessor::TapeBlockState;
+}
