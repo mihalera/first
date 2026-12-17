@@ -54,6 +54,8 @@ struct FirstAudioProcessor : public juce::AudioProcessor
 
     void getStateInformation (juce::MemoryBlock& destData);
     void setStateInformation (const void* data, int sizeInBytes);
+    void attachChainStateToTree (juce::ValueTree&) const {}
+    void restoreChainStateFromTree (const juce::ValueTree&) {}
 };
 
 #include "extracted_members.inc"
