@@ -7562,9 +7562,9 @@
     "semantic_hash": ""
   },
   "docs/idea-refresh-plan.md": {
-    "mtime": 1797522849.9698365,
-    "seen": 1797522862.2908998,
-    "ast_hash": "3a43eba8999c037aafda47ecb158a974",
+    "mtime": 1797528952.3216863,
+    "seen": 1797528966.9056885,
+    "ast_hash": "b9cb994dbc0426f4a21e3200afca42f5",
     "semantic_hash": ""
   },
   ".agents/skills/accessibility-engineering/scripts/audit-a11y.sh": {

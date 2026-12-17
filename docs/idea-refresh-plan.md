@@ -1,5 +1,15 @@
 # Mix Box modular architecture and interface redesign
 
+**Design plan for evolving MiBoX from a single-purpose tape simulator into a modular 20+ FX Mix Box with clean extension seams for a future Serum 2-style instrument target.**
+
+| Field | Value |
+| --- | --- |
+| **Status** | Approved V3 architectural & UI design baseline (ready for milestone breakdown / implementation) |
+| **Scope** | `Source/` refactor into `mibox_core`, 2-tier Rack UI, `PRE`/`MID`/`POST` insert zones (`P6–P10`), free chain (`P11`), and zero-cost `Synth` hooks (`§13b`) |
+| **Explicitly Out of Scope** | Changing host plugin IDs (`Manu`/`Zy59`/`com.mcsmes.mibox`), splitting `TAPE` before `P12`, active synth voices/mod-matrix UI in Release 1, binary distribution |
+| **Grounded Baseline** | `155` registered parameters (`ParameterTable.cpp`), `102` `controlSpecs`, `35` factory presets (`144` set / `16` excluded), `470` UI strings (`100 %` `uk.txt`), `124` theme widgets, `nonlinStateFormat = 5` |
+| **Related Docs** | [architecture.md](architecture.md), [signal-path.md](signal-path.md), [tests/README.md](../tests/README.md), [release-checklist.md](release-checklist.md) |
+
 A plan to evolve **MiBoX** from a single-purpose tape simulator (`FirstAudioProcessor`,
 `TapeBlockState`, `processTapeEngine`) into a modular **20+ FX Mix Box** where the
 tape engine is one slot module among many rather than the root of the system —
@@ -7,9 +17,9 @@ and with clean extension hooks reserved for a future Serum 2-style instrument/sy
 layer without breaking FX-track host workflows.
 
 This plan ships in clean releases:
-- **Prerequisite (`Baseline`)**: Fix pre-existing `j37_reference_render` and `j37_processor_boundary_tests` failures so the audio baseline is green before touching structure.
+- **Prerequisite (`Baseline`)**: Fix pre-existing `j37_reference_render` and `j37_processor_boundary_tests` failures in `build-tests/` so the audio baseline is green before touching structure.
 - **Stage 0 (`Foundation Overhaul`)**: Review and refactor the 4 core architectural pillars (DSP graph contract, scalable IDs/presets/state, 2-tier rack UI shell, and de-taping internal naming while keeping host ABI/IDs immutable).
-- **Release 1A (`P0–P5`, `P8–P9`)**: UI shell, 10 core containers (demoting `TapeScene` into the `TAPE` container), and preset browser with **zero parameter or DSP changes** (stays on state format 5 and `155` parameters).
+- **Release 1A (`P0–P5`, `P8–P9`)**: UI shell, 10 core containers (demoting `TapeScene` into `02 · TAPE`), and preset browser with tags/search and **zero parameter or DSP changes** (stays on state format 5 and `155` parameters).
 - **Release 1B (`P6`, `P6b`, `P6c`, `P7`, `P10`)**: Three insert zones (`PRE`, `MID`, `POST`), `ParametricEq`, 20+ FX slot compatibility, and per-container `MIX` (`317` parameters, state format 6).
 - **Release 2 (`P11`)**: Free chain order of atomic core blocks (`ChainNode`, state format 7).
 - **Future Extension (Deferred — Design Hooks Only Now)**: Serum 2-style Sound Source / Synth target sharing `mibox_core` (`ModulationRouter`, `ProcessContext` with MIDI/Audio, dual CMake target vs hybrid analysis).
@@ -21,11 +31,11 @@ This plan ships in clean releases:
 | **DSP Topology** | Monolithic `processTapeEngine` + `processOneSample` + `processPostMachineStages`; 26 fixed rack stages | Slot-based `ChainGraph` (`PRE`/`MID`/`POST` zones now, atomic `ChainNode`s in P11); shared oversampling envelope & active-node PDC | `SlotKind::Generator` / `ISoundSource` slots at head of graph; `ProcessContext` carries `MidiBufferView` + `AudioBuffer` + modulation spans |
 | **Tape Role** | Root abstraction (`TapeBlockState`, `FirstAudioProcessor`, deck dominates 30-36% of UI) | One `TapeModule` (`TapeNode`) in the rack; metallic 3D deck lives inside `TAPE`; Master strip keeps compact transport controls | `TAPE` becomes one colour/saturation processor downstream of synth voices or live audio |
 | **Parameters & State** | Flat `155`-param `ParameterTable.cpp` + `102` `controlSpecs`; `nonlinStateFormat = 5` | Prefix-scoped slot parameter blocks (`ins_<type><idx>_*`, `core_*_mix`, `317` params); JSON/ValueTree chain serialization (`v6`/`v7`) | Pre-reserved `MacroBank` (4-8 macros) & `ModulationRouter` parameter/route offsets without breaking `v5/v6` presets |
-| **UI Architecture** | 4 families × 23 hidden tabs; 105+ knobs hidden at once | 2-tier Rack: compact overview (Chain List + Ribbon cards) + expanded active Slot Editor + fixed Master & I/O | Generator rack/oscillator slot cards reuse the exact 2-tier card + expanded canvas pattern |
+| **UI Architecture** | 4 families × 23 hidden tabs; 105+ knobs hidden at once | 2-tier Rack: unified scrollable `Rack Strip` (+ single pinned `+` + `☰ ALL` grid) + expanded active Slot Editor + fixed Master & I/O | Generator rack/oscillator slot cards reuse the exact 2-tier card + expanded canvas pattern |
 | **Targets & Buses** | Single `first` target (`IS_SYNTH=FALSE`, `NEEDS_MIDI_INPUT=TRUE`, `VST3_CATEGORIES Fx Instrument`, `CLAP audio-effect`) | Same `Zy59`/`com.mcsmes.mibox` FX identity preserved; core extracted to static `mibox_core` library | Add second `MiBoX Synth` CMake target (`IS_SYNTH=TRUE`, new IDs, optional sidechain in) over `mibox_core` for Cubase/CLAP |
 | **Code Naming** | Internal `J37*` / `j37*`, `FirstAudioProcessor`, `TapeBlockState` across all layers | Host IDs stay immutable; internal code moves to `mibox::*`, `MixBoxProcessor`, `EngineBlockContext`, `DeckScene` | Clean multi-product naming (`mibox_core` shared between FX and Synth targets) |
 
-Visual prototypes live in `docs/mockups/` (`01-standard.html` and `02-free-chain.html`).
+Early dual-bar HTML explorations (`01-standard.html` and `02-free-chain.html`) live in `docs/mockups/`; they are **superseded** by the V3 single-row `Rack Strip` + pinned `[+]` + `[☰ ALL]` layout in `§3.2` (with `3D / DECK` removed).
 
 References:
 
@@ -119,6 +129,33 @@ more".
 +---------------------------------------------------------------+
 ```
 
+```mermaid
+flowchart LR
+    In["Host Audio + MIDI"] --> OvsUp["Oversampler Up (1x-8x)"]
+    OvsUp --> PRE["PRE Zone (Inserts)"]
+    PRE --> CoreIn["01 INPUT (stages 1-5)"]
+    CoreIn --> Tape["02-04 TAPE / SAT / DELAY (6-21 + AutoGain)"]
+    Tape --> MID["MID Zone (Inserts)"]
+    MID --> MidCore["OUT EQ (22) -> NEURAL (23) -> TR (24) -> RACK (24.5) -> TUNE (25) -> COMP (26) -> BLEED/WIDTH/OUT (27-30)"]
+    MidCore --> Prot["Safety Limiter + SoftClip + Polarity + LoFi + Bypass/Delta (31-35)"]
+    Prot --> Tail["IR (36) -> SPACE (37) -> VINYL (38)"]
+    Tail --> POST["POST Zone (Inserts)"]
+    POST --> PostLim["PostEffectsSafetyLimiter"]
+    PostLim --> OvsDn["Oversampler Down"]
+    OvsDn --> Out["Host Out"]
+```
+
+> **Why & What - Three Fixed Zones Before Free Chain**
+>
+> **What:** Release 1B keeps the 10 calibrated core containers anchored and adds three reorderable insert zones (`PRE`, `MID`, `POST`), deferring full core reordering to Release 2 (`P11`).
+>
+> **Why:** Every existing preset (`35` factory presets) assumes MiBoX's calibrated stage order; making every core block reorderable on day one requires splitting interleaved DSP stages (`processTapeEngine` + `processPostMachineStages`) and invalidates sound identity before inserts even ship. Does *not* solve reordering `TAPE` relative to `SPACE` in Release 1B (`P11` solves that via atomic `ChainNode` boundaries).
+>
+> **Alternatives considered:**
+> - *Ship full free-chain ordering in Release 1:* cleaner conceptually, but couples UI redesign with high-risk DSP engine decomposition and doubles time-to-ship.
+>
+> **Fallback:** `PRE`/`MID`/`POST` already covers 90 % of mixing workflows (pre-saturation EQ, mid character delay, post-vinyl polish) cleanly behind `nonlinStateFormat = 6`.
+
 ### 3.1 Why the machine stays fixed
 
 A preset is a list of values for a known order of stages. The order is part of
@@ -148,6 +185,17 @@ fusing non-adjacent stages) so the default order stays **bit-exact** against
 stages 1-38. The protection tail (`Limiter + SoftClipper + Polarity`) and
 `Bypass/Delta` wrapper stay fixed last. An old preset gets the default order and
 sounds identical.
+
+> **Why & What - Unified Rack Strip + One Pinned `+` vs. Double Navigation Bars**
+>
+> **What:** Merge `CHAIN` and `RIBBON` into one scrollable 84 px `Rack Strip` with **one permanently docked `[+]` button** and **`[☰ ALL]`** expand overlay on the far right edge.
+>
+> **Why:** Two stacked navigation bars waste ~168 px of vertical height, while multiple inline `+ PRE` / `+ MID` / `+ POST` buttons add visual clutter and disappear during horizontal scroll. Does *not* eliminate drag-and-drop placement: users add via the single pinned `+` and drag cards freely within or across `PRE` / `MID` / `POST`.
+>
+> **Alternatives considered:**
+> - *Per-zone `+` seams inside the scrollable ribbon:* quick zone targeting, but creates noisy gaps between cards and forces users to scroll horizontally to add modules.
+>
+> **Fallback:** Keyboard focus + `[☰ ALL]` grid drawer always shows every zone boundary explicitly for long 20+ module chains.
 
 ### 3.2 The chain has two tiers (merged strip + on-demand full list)
 
@@ -251,11 +299,11 @@ Coverage for `controlSpecs`: `12+7+18+7+6+10+6+26+10 = 102`. The ten module
 `core_*_mix` parameters arrive in P6c outside `controlSpecs` and do not change this count.
 
 **UI display order vs. DSP audio order (important distinction):**
-In the UI chain/ribbon (matching `docs/mockups/01-standard.html`, whose prototype
-chips are numbered `01..11` skipping `02`), containers display in conceptual order:
+In the Rack Strip (building conceptually on the module sequence tested in `docs/mockups/01-standard.html`),
+containers display in intuitive mixing order:
 `INPUT → TAPE → SATURATION → DELAY → SPACE → VINYL → DYNAMICS → RACK → AUTOTUNE → OUTPUT`.
-In **real audio execution** ([signal-path.md](signal-path.md)), stages run as:
-`INPUT (1-5) → TAPE/SAT/DELAY (6-21) → OUT EQ (22) → NEURAL (23) → TRANSIENT (24) → RACK (24.5) → AUTOTUNE (25) → COMP (26) → BLEED/WIDTH/ANTI-PHASE/OUTPUT TRIM (27-30) → PROTECTION (31-35) → IR (36) → SPACE (37) → VINYL (38)`.
+In **real audio execution** ([signal-path.md](signal-path.md) & `Source/ProcessorSignalPath.cpp`), stages run as:
+`INPUT (1-5) → TAPE/SAT/DELAY (6-21) → OUT EQ (22) → NEURAL (23) → TRANSIENT (24) → RACK (24.5) → AUTOTUNE (25) → COMP (26) → BLEED/WIDTH/ANTI-PHASE/OUTPUT TRIM (27-30) → PROTECTION (31-35) → IR (36) → SPACE (37) → VINYL (38) → PostEffectsSafetyLimiter`.
 Each container header prints its true audio stage number(s) from [signal-path.md](signal-path.md),
 so UI grouping never misleads the user about audio order. Note that in Release 1 (`P0–P10`)
 the fixed audio order is preserved **bit-for-bit**, while P11 makes the atomic
@@ -481,9 +529,27 @@ This is the price of the "+". It is written down so it is not discovered late.
 - **Zero-reset off-thread graph swap:** Node instances are pre-allocated in a
   keyed pool (`(ModuleKind, instance)`), so rebuilding `ChainGraph` on the message
   thread only rewires active pointers without clearing unrelated Delay/Reverb/Neural
-  tails; old graphs retire onto a message-thread cleanup queue (never destroyed under
-  `pendingLock` or on the audio thread), and an active topology change crossfades over
-  one block via a pre-allocated `fadeScratch` buffer.
+  tails; old graphs retire onto a lock-free retirement slot/queue for message-thread
+  cleanup (never destroyed under locks or on the audio thread), and an active topology
+  change crossfades over one block via a pre-allocated `fadeScratch` buffer.
+
+```mermaid
+sequenceDiagram
+    participant UI as Message Thread
+    participant Pool as Persistent NodePool
+    participant Swap as readyToSwap + retireSlot
+    participant Audio as Audio Thread (processBlock)
+
+    UI->>Pool: Look up keyed nodes (ModuleKind, instance)
+    UI->>Swap: Reclaim retired ChainGraph off audio thread
+    UI->>Swap: Build next ChainGraph (non-owning ptrs) & store release
+    Audio->>Swap: exchange(nullptr, acquire) at block boundary
+    alt New graph present
+        Audio->>Audio: Run old & new 1 block, crossfade via fadeScratch
+        Audio->>Swap: Publish retired old graph pointer
+    end
+    Audio->>Audio: Update active-only PDC via publishReportedLatency()
+```
 - Latency is the sum of **active (non-bypassed)** nodes; it is reported to the host
   and updated when the chain or bypass state changes.
 - P11 reuses the same `ChainNode` interface across the **atomic** core blocks
@@ -508,9 +574,33 @@ history and one latency report.
 
 ---
 
-## 7. Layout
+## 7. Multi-form-factor architecture & Layout
 
-### 7.1 Standard, 1180 x 760
+Desktop plug-in windows and handheld touchscreens (`JUCE_ANDROID` / `JUCE_IOS` Standalone)
+cannot share one shrunk desktop layout: shrinking a 52 px header + 84 px strip +
+canvas + 56 px master onto a `390 x 844` portrait or `800 x 360` landscape phone
+leaves unusable touch targets and clips the canvas. Instead, `EditorLayout` resolves one
+explicit `UiFormFactor` from platform + viewport dimensions (preserving
+`Source/GUI/PhoneLayout.h`'s `phoneLayoutRenderOverride` seam so desktop render
+harnesses still test phone geometry headlessly):
+
+| Form Factor | Breakpoint / Trigger | Primary Navigation | Module Canvas | I/O & Master |
+| --- | --- | --- | --- | --- |
+| **`desktopLarge`** | Desktop, `w >= 1440`, `h >= 1000` | `Rack Strip` (10–12 cards + pinned `+` + `☰ ALL`) | 88 px gauges, wide visuals | `220 px` I/O panel, `56 px` Master |
+| **`desktopStandard`** | Desktop, `w >= 1100`, `h >= 720` | `Rack Strip` (`84 px`, pinned `+` + `☰ ALL`) | Standard gauges (`56–72 px`) | `196 px` I/O panel, `56 px` Master |
+| **`desktopCompact`** | Desktop floor down to `780 x 664` | `Rack Strip` (`74 px`, 3+ cards + pinned `+` + `☰ ALL`) | Compact `56 px` cells | `40 px` rail + `LEVELS` overlay, `52 px` Master |
+| **`phoneLandscape`** | Handheld (or override), `w > h`, `h <= 720`, `w <= 1440` (e.g. `800 x 360`, `915 x 412`) | **Two-Column Split:** Left scrollable chain rail (`180–220 px`) + pinned `+ ADD` footer | Right `flex` canvas (paged touch grid / EQ) | Slim `40 px` top mini-bar; `44 px` bottom Master; `I/O` overlay sheet |
+| **`phonePortrait`** | Handheld (or override), `w <= 600` (or `w <= 800`, `h > w`) (e.g. `390 x 844`) | **Master–Detail Drill-Down:** Full-screen vertical chain (`56–64 px` rows) + sticky `+ ADD` bar above Master | Pushes full-screen **Module Sheet** with `← Back`, sub-view pills & 2-col `48 px+` touch grid | `48 px` top bar (+ safe-area); `56 px` bottom Master + mini peak pill (tap for full `I/O` sheet) |
+
+```mermaid
+flowchart TD
+    VP["Viewport (w, h, platform, safeArea, renderOverride)"] --> Resolve{"Resolve UiFormFactor"}
+    Resolve -->|"Desktop >= 780x664"| Desk["Desktop Shell: Top Bar + Rack Strip (+ / ALL) + Canvas + I/O + Master"]
+    Resolve -->|"Handheld Landscape (h <= 720)"| Land["Split Shell: Left Chain Rail (+ footer) | Right Mini-Bar + Canvas + Slim Master"]
+    Resolve -->|"Handheld Portrait (w <= 800)"| Port["Master-Detail Shell: Screen A Chain List (+ dock) -> Screen B Module Sheet"]
+```
+
+### 7.1 Standard desktop, 1180 x 760
 
 | Band | Height |
 | --- | ---: |
@@ -524,22 +614,32 @@ The `☰ ALL` toggle expands a full multi-row / vertical chain drawer over the
 canvas when managing long chains, instead of keeping two stacked navigation bars
 permanently open.
 
-### 7.2 Floor, 780 x 664
+### 7.2 Compact desktop floor, 780 x 664
 
 - Top bar 46, merged Rack Strip 74 (3 visible cards + pinned `+` + `☰ ALL`), canvas flex, master 52.
 - I/O panel becomes a 40 px rail with a LEVELS key; it opens as an overlay.
 - Gauges go to the compact 56 px cell.
 
-### 7.3 Large, 1440 x 1000 and above
+### 7.3 Large desktop, 1440 x 1000 and above
 
 - I/O panel 220 px; merged Rack Strip shows 10-12 cards without scrolling; `☰ ALL` opens a full two-column chain overview.
 - Gauge cells 88 px.
 
-### 7.4 Phone
+### 7.4 Smartphones & Tablets (`phonePortrait` / `phoneLandscape`)
 
-- Top bar 48, list as the full screen (rows 56 px), ribbon hidden.
-- A module opens as a full-screen sheet; back returns to the list.
-- Master fixed at the bottom; touch targets 44 px.
+Mobile UX is designed **touch-first and thumb-reachable**, not as a scaled-down desktop window:
+
+- **Safe Areas & Touch Floor:** Respect OS notch/navigation-bar `SafeAreaInsets`; every tappable control meets a **44–48 px** minimum hit target (`>= 32 px` invisible hit radius on Parametric EQ frequency nodes).
+- **Smartphone Portrait (`phonePortrait`):**
+  - **Screen A (Rack Overview):** Full-screen vertical signal chain (`PRE` / `CORE` / `MID` / `POST`) with `56–64 px` rows, inline bypass toggle, `MIX` readout, left drag-grip (or long-press) reorder that never fights vertical scroll, and a pinned `+ ADD MODULE` bar right in the thumb zone above `MASTER`.
+  - **Screen B (Module Editor Sheet):** Tapping a row pushes a full-screen editor (`← Back` + `MIX` + `RESET` + scrollable sub-view pills) with a responsive **2-column touch control grid** (plus compact ~135 px metallic 3D `DeckScene` in `02 · TAPE` with battery/FPS throttle).
+  - **Overlay Sheets:** Preset browser (categories + tag chips + search + `USER`/`RND`), `ENGINE`, `SETTINGS`, and full `I/O` meters each open as full-screen sheets rather than clipped popovers.
+- **Smartphone Landscape (`phoneLandscape`, `360–430 px` height):**
+  - Horizontal `Rack Strip` is hidden in favor of a **Left Chain Rail (`180–220 px`)** with pinned `+ ADD`, paired beside the active **Module Canvas**, slim `40 px` top actions, and `44 px` bottom Master strip.
+- **Native Adaptation & Split-View:** Drive layout strictly from window size-classes (`UiFormFactor`), never device-model checks; tablet split-screen / multi-window narrows cleanly into `phonePortrait`/`phoneLandscape`, and mobile uses bottom sheets + edge/predictive back instead of desktop popovers.
+- **Zero Hover / Wheel Dependencies on Touch:**
+  - Replace desktop `Shift`-fine & mouse-wheel `Q` with **slow-drag / double-tap numeric entry**, explicit selected-band EQ controls (`FREQ`, `GAIN`, `Q`, `TYPE`, `+ BAND`, `REMOVE`) docked below the graph, and an optional `?` hint bar instead of hover tooltips.
+  - Lock gesture axes (`touch-slop` threshold) so vertical rotary dragging does not accidentally scroll the outer module sheet.
 
 ---
 
@@ -547,7 +647,7 @@ permanently open.
 
 | Task | Today | After |
 | --- | --- | --- |
-| Change the reverb | Guess FX, find REVERB | Click SPACE in the list or ribbon |
+| Change the reverb | Guess FX, find REVERB | Click SPACE in Rack Strip or `☰ ALL` |
 | Add a second EQ before the tape | Impossible inside the plugin | Click pinned `+`, pick EQ, drag before `INPUT` (`PRE`) |
 | Reorder two inserts | Impossible | Drag across/within zones in the Rack Strip or `☰ ALL` |
 | Compare tape drive and valve share | Two pages | SATURATION, CORE view |
@@ -561,38 +661,66 @@ permanently open.
 
 ## 9. Controls, type and colour
 
-### 9.1 Gauge
+### 9.1 Gauge & Touch Controls
 
 - 270 degree ring, flat disc, pointer, caption above, value below.
-- 56 px standard, 44 px compact, 72 px hero.
-- Drag, Shift-fine, wheel, double-click reset, arrow keys.
+- 56 px standard, 44 px compact, 72 px hero; minimum `48 px` hit box on touch devices.
+- Desktop: drag, Shift-fine, wheel, double-click reset, arrow keys, hover tooltip.
+- Touch (`phonePortrait` / `phoneLandscape`): vertical drag with gesture-lock against outer scroll, slow-drag precision / double-tap numeric keypad, tap-`?` hint bar (no hover or mouse-wheel reliance).
 - Focus ring 2 px at 2 px offset.
 
-### 9.2 Typography
+### 9.2 Typography & i18n Budget
 
-- One family (Inter); Georgia leaves the wordmark.
-- Values in a mono stack in a fixed-width box.
-- 9 micro, 10 caption, 13 value, 15 title, 28 wordmark.
+- **Single sans family (`Inter`)** across labels, buttons, captions, and controls; `Georgia` stays exclusively on the `MiBoX` wordmark (`operate` restraint).
+- **Tabular monospace numbers** (`font-variant-numeric: tabular-nums` / fixed-width value box) so live gain, frequency, and meter readouts never jitter while turning a knob.
+- **Type scale & mobile legibility floor:**
+  - Desktop: `9 px` passive metadata badges only (`stage #`, `IN PATH`), `10 px` micro-captions, `13 px` numeric values & body labels, `15 px` module titles, `28 px` wordmark.
+  - Handheld (`phonePortrait` / `phoneLandscape`): minimum readable floor is **`11 px` (`11 pt/sp`)** for captions and **`14–16 px`** for primary labels & numeric readouts; avoid Ultralight/Thin weights at small sizes.
+- **Ukrainian (`uk.txt`) `+30–40 %` expansion budget:** buttons, pill tabs, and sub-view chips grow horizontally from label width + padding (with graceful single-line ellipsis + accessible full caption where bounded) — never hard-coded pixel widths tuned only for English.
 
-### 9.3 Colour
+### 9.3 Colour & Contrast (WCAG 2.2 AA across all 6 themes)
 
-- The nine principle colours stay the accent system for SATURATION and MIX.
+- The nine principle colours remain the saturation accent system (`SATURATION` and `MIX`).
 - Container accents: INPUT amber, TAPE brass, SATURATION orange, DELAY teal,
   SPACE blue, VINYL rose, DYNAMICS olive, RACK burnt orange, AUTOTUNE violet,
   OUTPUT neutral.
-- Insert cards use their type's colour and a dashed left edge, so an insert is
-  never confused with a core container.
-- State is never colour alone: `IN PATH` / `OUT` is written.
+- **Restrained accent discipline (`Operate` mode):** full-saturation accents highlight active selection, primary CTAs, and `IN PATH` state indicators only. Inactive or `OUT` (bypassed) cards drop to desaturated neutral ink — never rainbow button chrome everywhere.
+- **Contrast floors across all 6 themes (`IVORY`, `CHARCOAL`, `METAL`, `DARK METAL`, `WHITE MONSTER`, `USER`):**
+  - Body text & numeric values: **`>= 4.5:1`** (aim **`>= 7:1`** on small dark-surface gauge readouts).
+  - Interactive borders, active gauge arcs, focus rings, EQ nodes, and dashed insert edges: **`>= 3.0:1`**.
+- Insert cards use their type's accent colour + dashed edge, distinct from solid core cards.
+- State is never colour alone: `IN PATH` / `OUT` text + icon contrast always pair with colour.
 
-### 9.4 Surfaces (clean modern framing, preserving signature 3D tape deck)
+### 9.4 Surfaces, Elevation, Spacing & Concentric Radii
 
-- Flat matte obsidian/slate cards (`1 px` hairline border, `8 px` radius, subtle depth).
+- **Spacing rhythm (`4 px` base):** strict `4 / 8 / 12 / 16 / 20 / 24 px` grid across margins, card gaps, and gauge cells.
+- **Surface elevation layers (four neutral steps, no random shadows):**
+  - `Surface-0`: window/shell canvas.
+  - `Surface-1`: Rack Strip container & inactive module cards (`1 px` hairline border).
+  - `Surface-2`: active Module Canvas, selected Rack card, and `I/O` meters.
+  - `Surface-3`: elevated overlays (`☰ ALL`, `ENGINE`, Preset Browser, `SETTINGS`, mobile bottom sheets).
+- **Concentric corner radii:** `10 px` outer module canvas → `8 px` inner cards/panels → `6 px` pills/chips/buttons so nested corners never pinch visually.
 - **Retire legacy chassis clutter:** no corner chassis screws/rivets, no thick
   industrial plate frames around every sub-panel, and no clunky text plates like
   `SPINDOWN` / `PLAY / AT SPEED`.
 - **Keep the metallic 3D tape deck:** `DeckScene` stays rendered in clean dark
-  metal inside `02 · TAPE` inside a sleek flat card border; custom
+  metal inside `02 · TAPE` inside a clean flat card border; custom
   textures/palettes remain editable via `USER THEME`.
+
+### 9.5 Component States, Empty & Error UX
+
+Every interactive control (gauge, pill, Rack card, preset row, button) specifies all states upfront:
+- **Interactive states:** `Default`, `Hover` (desktop cursor tint), `Focus-visible` (`2 px` high-contrast ring at `2 px` offset), `Active / Dragging`, `Bypassed / OUT` (muted contrast + `OUT` tag), `Disabled` (explicit muted state with tooltip/hint explaining why, e.g. missing `foleys_gui_magic` or unavailable GPU backend), and `Error`.
+- **Teaching empty states:**
+  - Empty `PRE`/`MID`/`POST` zone or empty search (`0` matching presets): inline message + one-click action (`Reset search / filters` or `Add first insert (+)`), never a blank box.
+  - Empty `MODELS` / `IR` slot: dropzone card with direct `"Load .nam / .wav..."` action and drag-over border highlight.
+- **Loading & non-blocking errors:** `.nam` / `.wav` / user-preset parsing shows subtle inline loading state without freezing UI or audio; invalid files show a dismissible inline status banner (`"Cannot load file: <reason>"`) instead of intrusive modal error popups.
+
+### 9.6 Motion & Micro-interactions
+
+- **Fast, state-driven transitions (`150–200 ms`, ease-out):** drawer reveals (`☰ ALL`, `ENGINE`), active card switches, and mobile sheet navigation animate swiftly; **zero orchestrated startup/open choreography** (editor opens instantly ready for DAW workflow).
+- **Physics-grounded feedback:** `DeckScene` reel speed strictly tracks `TransportRig` speed & wow/flutter physics; meters follow true RMS/peak-hold ballistics.
+- **Reduced Motion parity:** respect OS / preference reduced motion by snapping UI transitions to `0 ms` and freezing purely decorative dust particles (`DeckDust`) while keeping audio meters and transport status live.
 
 ---
 
@@ -622,8 +750,8 @@ a single tape simulator:
    - **Shared Oversampling, PDC & CPU Budget:** Keep one shared `Oversampler` boundary
      (`1x–8x`) enclosing the active `ChainGraph` so rate changes stay unified; compute
      active-only PDC latency (`sum(!node->bypass ? latency : 0)`); enforce a worst-case
-     8x CPU budget gate in `tests/processor_profile.cpp` (e.g., 20+ active FX slots /
-     24-band EQ at 384-768 kHz engine rate).
+     8x CPU budget benchmark in `j37_process_block_profile` (`tests/processor_profile.cpp`,
+     e.g., 20+ active FX slots / 24-band EQ at 384-768 kHz engine rate).
 2. **Parameters, Serialization & Preset Versioning:**
    - Move from flat single-machine `ParameterTable.cpp` indexing (`155` flat IDs +
      `102` `controlSpecs`) to prefix-grouped slot blocks (`ins_<type><instance>_<param>`,
@@ -634,10 +762,12 @@ a single tape simulator:
      and `check_presets.py` / `check_dirty_tracking.py` verification.
 3. **UI Architecture (Single-Instrument Deck → Two-Tier Rack):**
    - Replace the 4-family × 23-page tab bar and permanent 30-36% 3D deck with:
-     - **Tier 1 (Overview Strip):** Always-visible *Chain List* + *Ribbon* cards showing
-       active stage order, state (`IN PATH`/`BYPASSED`), module `MIX`, quick bypass/reorder/`+`.
+     - **Tier 1 (Unified Rack Strip + `☰ ALL`):** Always-visible scrollable horizontal
+       `Rack Strip` showing module order, state (`IN PATH`/`OUT`), module `MIX`, quick
+       bypass/drag-reorder, one pinned `+` button on the far right, and `☰ ALL` drawer.
      - **Tier 2 (Expanded Slot Editor):** Dedicated canvas displaying only the selected
-       module's gauges, curve graphs (`ParametricEq`), selectors, or `DeckScene` inside `TAPE`.
+       module's gauges, curve graphs (`ParametricEq`), selectors, or the metallic 3D
+       `DeckScene` inside `02 · TAPE`.
    - Enforce 100 % `uk.txt` localization (`check_translations.py`) and widget palette parity
      (`check_theme_wiring.py`).
 4. **Code Structure & De-Taping Cleanup:**
@@ -660,14 +790,17 @@ a single tape simulator:
   current tree has a green bit-exact/tolerance baseline before refactoring UI
   tables or audio graphs.
 
-**Done when:** `ctest --test-dir build --output-on-failure` (including
-`reference_render` and `processor_boundaries`) passes cleanly.
+**Done when:** configuring and running the opt-in test tree
+`cmake -S . -B build-tests -DJ37_BUILD_TESTS=ON && cmake --build build-tests --target j37_reference_render j37_processor_boundary_tests && ctest --test-dir build-tests --output-on-failure`
+passes cleanly.
 
 ### P0 - Spec and baseline (3 days)
 
 - Record the workflows and time them on the current panel.
-- Draw the chain list, ribbon, module canvas, master and I/O at 780 x 664,
-  1180 x 760 and 1440 x 1000 (building on `docs/mockups/`).
+- Specify both desktop shells (`780 x 664`, `1180 x 760`, `1440 x 1000`) and
+  touch form-factor shells (`phonePortrait` `390 x 844`, `phoneLandscape` `800 x 360` /
+  `915 x 412`), unifying `PhoneLayout.h` into `UiFormFactor` (superseding the
+  early `docs/mockups/` explorations).
 - Confirm the 102-control container table (`controlSpecs`) and insert type table.
 
 **Done when:** every control index (`0..101`) has one container, every insert type has a
@@ -687,14 +820,17 @@ are covered once without debug `jassert` failures.
 
 ### P2 - Shell and scalable chain UI (6 days)
 
-- Top bar, chain list, ribbon, minimap, module canvas, master, I/O, status.
+- Top bar, unified `Rack Strip` (horizontal cards + single pinned `+` + `☰ ALL` expand grid),
+  module canvas, fixed master, I/O panel, status readout.
 - Remove the permanent deck band (moving `DeckScene` into `02 · TAPE`, while Master keeps the compact transport buttons).
-- Implement scroll, expand/collapse, list/ribbon toggle and jump field.
-- Rewrite `EditorLayout` and the `place*` bands; keep the 780 x 664 floor.
+- Implement smooth strip scroll, `☰ ALL` full-chain expand/collapse, and instant module jump/search.
+- Rewrite `EditorLayout` and the `place*` bands around `UiFormFactor` (preserving
+  the `780 x 664` desktop floor and `PhoneLayout.h`'s `phoneLayoutRenderOverride`
+  for `phonePortrait` / `phoneLandscape` rendering).
 - Update `tests/header_render.cpp` and the layout harness.
 
-**Done when:** the shell paints at three sizes with no overlap, the list shows
-20 placeholder modules and scrolls, and the ribbon shows the visible window.
+**Done when:** the shell paints at three sizes with no overlap, the `Rack Strip` + `☰ ALL` grid
+handles 20+ placeholder modules smoothly, and `+` stays pinned regardless of scroll position.
 
 ### P3 - Core container views (5 days)
 
@@ -712,12 +848,13 @@ reports 100 % `uk.txt` coverage, and every control is reachable.
 
 ### P4 - Control kit (4 days)
 
-- Gauge, pill, combo, button, value box, focus ring.
+- Gauge, pill, combo, button, value box, focus ring, inline error/empty banner.
+- Enforce full state matrix (`default / hover / focus / active / bypassed / disabled / error`), `4 px` spacing rhythm, concentric radii (`10 / 8 / 6 px`), and `>= 4.5:1` contrast across all 6 themes.
 - Remove the perspective/squash path from the default rotary drawing.
-- Mono value stack; caption hierarchy.
+- Tabular mono value stack; caption hierarchy (`>= 11 px` mobile floor, `+30–40 %` `uk.txt` expansion room).
 - Code: 15.8.
 
-**Done when:** mouse, wheel, keyboard and Shift-fine work on every control type.
+**Done when:** mouse, wheel, keyboard, Shift-fine (desktop) and touch-drag + numeric entry (phone) work on every control type without scroll-gesture conflicts, and every widget passes theme contrast & focus-ring checks.
 
 ### P5 - Meters (2 days)
 
@@ -750,8 +887,9 @@ bypassed, and the state harness proves the migration.
   flat is bypass; module MIX in the node wrapper.
 - Curve: 256 points from the same coefficients; 5-12 nodes; add, remove, retype;
   no allocation in paint.
-- UI: drag nodes; wheel Q; type picker; `+` add; REMOVE BAND for added bands;
-  FLAT; MIX and OUT.
+- UI: drag nodes (32 px touch hit radius on handhelds); wheel Q + docked touch
+  selected-band bar (`FREQ` / `GAIN` / `Q` / `TYPE`); `+` / `+ BAND` add;
+  `REMOVE BAND` for added bands; `FLAT`; `MIX` and `OUT`.
 - Tests: flat bit-exact; response within 0.5 dB; type changes; 12 bands at
   48/96/192 kHz; MIX 0/100; preset round-trip; 5-band minimum.
 - Code: 15.11, 15.12, 15.13 and 15.14.
@@ -797,15 +935,15 @@ preset restores all ten.
 
 **Done when:** every preset action (including filtering by tag and instant search) is one click from the top bar.
 
-### P9 - Tape deck, phone, accessibility, polish (5 days)
+### P9 - Tape deck, phone form factors, accessibility, polish (5 days)
 
-- Metallic 3D `DeckScene` inside `02 · TAPE` + mini-reel icon on the `TAPE` card.
-- Phone list layout.
-- Keyboard order, focus visibility, contrast, UI scale 75-150 %.
-- Empty, loading and error states.
+- Metallic 3D `DeckScene` inside `02 · TAPE` + mini-reel icon on the `TAPE` card (with adaptive compact height & FPS cap on mobile).
+- `phonePortrait` drill-down shell (vertical chain list + full-screen module/preset/I/O sheets + sticky thumb-zone `+ ADD` + safe-area insets) and `phoneLandscape` split-rail shell.
+- Touch gesture isolation (drag-handle/long-press reorder, no wheel/hover dependency).
+- Keyboard order, focus visibility (`2 px` ring), WCAG 2.2 AA contrast (`>= 4.5:1` text, `>= 3.0:1` UI controls across all 6 themes), `Reduced Motion` parity, UI scale 75-150 %.
+- Teaching empty states (`0` preset matches, empty `IR`/`MODELS`), non-blocking inline error banners, async file-load progress.
 
-**Done when:** the layout harness passes at the floor with the longest Ukrainian
-caption, and a keyboard-only pass reaches every container and insert.
+**Done when:** `tests/layout/run.sh` and `tests/layout/render.sh` (via `phoneLayoutRenderOverride`) pass at desktop (`780 x 664`, `1180 x 760`, `1440 x 1000`) and phone (`390 x 844`, `800 x 360`, `915 x 412`) with the longest Ukrainian caption (`+40 %` room, zero clipping), theme contrast passes across light/dark palettes, and both touch and keyboard passes reach every container and insert.
 
 ### P10 - Validation and docs (3 days)
 
@@ -856,13 +994,23 @@ weeks. The full plan is about 7-8 months.
 
 | Axis | Values |
 | --- | --- |
-| Size | 780 x 664, 1180 x 760, 1440 x 1000 |
-| Theme | all six, unchanged |
+| Size | Desktop (`780 x 664`, `1180 x 760`, `1440 x 1000`); Handheld (`390 x 844` portrait, `800 x 360` / `915 x 412` landscape via `phoneLayoutRenderOverride`) |
+| Theme | all six (`IVORY`, `CHARCOAL`, `METAL`, `DARK METAL`, `WHITE MONSTER`, `USER`) |
 | Language | en, uk |
-| Renderer | CPU software, one native scene backend |
+| Renderer | CPU software, Sokol, and native scene backends where compiled |
 | Scale | 75 %, 100 %, 125 %, 150 % |
 | Chain | 10 core, 10 + 3 inserts (one per zone), 10 + 12 inserts |
-| Layout | desktop, phone portrait, phone landscape, list expanded |
+| Layout | `desktopLarge`, `desktopStandard`, `desktopCompact`, `phoneLandscape`, `phonePortrait`, `☰ ALL` expanded |
+
+### 11.1 Milestone-to-check matrix (`tests/README.md` & `mibox-validation`)
+
+| Phase | Required Verification Commands |
+| --- | --- |
+| **Prerequisite** | `cmake -S . -B build-tests -DJ37_BUILD_TESTS=ON && cmake --build build-tests --target j37_reference_render j37_processor_boundary_tests && ctest --test-dir build-tests --output-on-failure` |
+| **Stage 0 & P1** | `python tests/parameters/check_containers.py` (replaces `check_tabs.py`), `python tests/parameters/check_parameters.py`, `python tests/definitions/check_definitions.py`, `python tests/linkline/check_linkline.py` |
+| **P2–P5, P9** | `bash tests/editor/check_editor_juce.sh`, `bash tests/layout/run.sh`, `bash tests/tooltip/run.sh`, `python tests/theme/check_theme_wiring.py`, `python tests/translations/check_translations.py`, `python tests/render_backend/check_render_backend.py` |
+| **P6–P6c, P7–P8** | `bash tests/dsp/run.sh`, `bash tests/dsp/check_headers_juce.sh`, `bash tests/state/run.sh`, `bash tests/eq/run.sh` (new), `python tests/presets/check_presets.py`, `python tests/parameters/check_dirty_tracking.py`, `python tests/parameters/check_mix_wiring.py` |
+| **P10 & Release Gate** | `cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release --parallel` (zero warnings in `Source/**` & `tests/**`), `python tests/dependencies/check_markdown_links.py`, `j37_process_block_profile` (`8x` budget check) |
 
 Checks:
 
@@ -872,17 +1020,22 @@ python tests/parameters/check_parameters.py
 python tests/parameters/check_mix_wiring.py
 python tests/parameters/check_dirty_tracking.py
 python tests/presets/check_presets.py
+bash tests/parameters/run.sh
+bash tests/dsp/run.sh
+bash tests/dsp/check_headers_juce.sh
 bash tests/state/run.sh
 bash tests/eq/run.sh                            # new harness in P6b
 python tests/theme/check_theme_wiring.py
 python tests/translations/check_translations.py # 100 % uk.txt UI coverage
 python tests/shaders/check_shaders.py
+python tests/render_backend/check_render_backend.py
+python tests/linkline/check_linkline.py
 python tests/dependencies/check_markdown_links.py
 bash tests/editor/check_editor_juce.sh
 bash tests/layout/run.sh
-bash tests/layout/render.sh
+bash tests/layout/render.sh                     # requires -DJ37_BUILD_TESTS=ON (build-tests)
 cmake --build build --config Release --parallel
-ctest --test-dir build --output-on-failure      # reference_render + processor_boundaries
+ctest --test-dir build-tests --output-on-failure # reference_render + processor_boundaries + parameter_audio + header_render
 ```
 
 New checks:
@@ -903,7 +1056,8 @@ Manual checks:
 - Set each core MIX to 0% and 100%; confirm the sound and the labels.
 - Load an old preset and confirm the zones are empty.
 - Load a preset with inserts on an older build and confirm the warning.
-- Theme switch with inserts open and the picker open.
+- Theme switch with inserts open and the picker open; verify `>= 4.5:1` text contrast and `>= 3:1` focus/control contrast on both dark (`DARK METAL`) and light (`IVORY` / `WHITE MONSTER`) themes.
+- Empty/error state check: empty preset search (`0 matches`), load invalid `.nam`/`.wav` file (inline banner, audio uninterrupted), and `Reduced Motion` mode (transitions snap cleanly, meters remain live).
 - Native scene on a real GPU and the CPU fallback.
 
 ### Graph EQ (P6b)
@@ -942,23 +1096,22 @@ Manual checks:
 | The user expects to split TAPE into SATURATION and DELAY | Disappointment | P11 moves TAPE as one block; P12 splits it with a tape-engine rewrite |
 | Core reorder changes the sound | Presets no longer match | Default order is bit-exact; the order is stored in the preset; RESET ORDER |
 | Block refactor breaks the machine | Tape regression | Null test the default order against P10 on every run |
-| Parameter table grows too far | UI clutter and host automation | Two instances per type at launch (317 total); append later; the list and search scale |
+| Parameter table grows too far (317 total) | UI clutter and host automation friction | Two instances per type at launch; 12 EQ bands pre-allocated, 5 shown by default; append 3rd/4th instances later; `Rack Strip` + `☰ ALL` + search scale cleanly |
 | New parameters break preset/translation checks | CI fails on `check_presets`, `check_dirty_tracking`, or `check_translations` | Explicitly classify every parameter (preset vs excluded, dirty-watched) and keep `uk.txt` at 100 % in each PR |
 | The drawn EQ curve disagrees with the sound | The user trusts a wrong picture | Curve and DSP use the same biquad coefficients; a response test compares them |
-| High-Q biquads go unstable at low rates | Clicks or NaN | Double coefficients, clamp Q and frequency, test 48/96/192 kHz |
+| High-Q biquads go unstable or click when dragged | Clicks or NaN at high `Q` | Double precision coefficients, clamp `Q` and frequency, smooth coefficient/parameter transitions across block/samples, test 48/96/192 kHz |
 | EQ drag floods the host | GUI stalls | Begin/end gestures; repaint on change; one undo step |
-| 12 bands x 2 EQ instances at 8x oversampling cost CPU | Dropouts at 384-768 kHz engine rate | Flat bands skip; profile 24-band worst case at 8x oversampling in `processor_profile` |
-| Per-module MIX causes zipper noise, phase issues, or latency skew | Stepped automation or comb filtering | Per-sample `LinearSmoothedValue`; delay dry path by active inner latency; zero-bypass at 0 % and 100 % |
+| 12 bands x 2 EQ instances at 8x oversampling cost CPU | Dropouts at 384-768 kHz engine rate | Flat bands skip; profile 24-band worst case at 8x oversampling in `j37_process_block_profile` |
+| Per-module MIX causes zipper noise, phase issues, or latency skew | Stepped automation or comb filtering | Per-sample `LinearSmoothedValue` (including `TapeEngine` sub-mix taps); pump dry latency ring while `lat > 0`; zero-bypass only when `lat == 0` and settled at `100 %` |
 | Core reorder breaks interleaved stages (`DYNAMICS`, `OUTPUT`, `MODELS`) or `AutoGain` | Changed default sound or broken compensation | P11 splits into atomic nodes matching 1-38 on default order and pins `AutoGain` reference rules |
-| Baseline render gates already red before refactoring | Regressions indistinguishable from pre-existing drift | Stabilize `j37_reference_render --check` and `j37_processor_boundary_tests` as Prerequisite before P0 |
+| Baseline render gates already red before refactoring | Regressions indistinguishable from pre-existing drift | Stabilize `j37_reference_render --check` and `j37_processor_boundary_tests` in `build-tests/` as Prerequisite before P0 |
 | Core MIX at 100% changes the calibrated sound | Presets no longer match | 100% is bit-exact against P6b; null test every core container |
 | Two MIX controls on TAPE confuse | Users turn the wrong one | Module MIX in the header; internal controls keep names (TAPE MIX, TR MIX) |
-| The 317-parameter table overwhelms users | UI clutter | 12 bands pre-allocated, five shown; host automation stays stable |
 | The user expects Pro-Q 4 per-band dynamics | Unmet expectation | Per-band dynamics is an explicit non-goal for this pass |
 | State format breaks old sessions | Lost work | Format 6 migration plus a bit-exact state test on every run |
 | Graph swap clicks or resets Reverb/Delay tails | Audio glitch on chain edit | Reuse persistent keyed node instances, crossfade over 1 block, reclaim old graphs off the audio thread |
 | Latency jumps | Host misalignment | Report the sum; update on chain change; keep inserts zero-latency where possible |
-| The chain list becomes another tab bar | Users still hunt | The list is always visible; search is one key; the ribbon shows the working set |
+| The `☰ ALL` chain drawer becomes another tab bar | Users still hunt | Unified `Rack Strip` is always visible; pinned `+` stays docked; search and `☰ ALL` jump directly to any slot |
 | Presets with inserts load on older builds | Silent missing processing | `+` badge, tooltip, status warning |
 | Deck removal weakens identity | Panel feels generic | Sleek metallic 3D deck inside `TAPE` + mini-reel in its card; transport stays in Master |
 | Scope grows into buses and modulation | Endless project | Buses and synth voice rendering stay out of Release 1; only zero-cost `ProcessContext` / `ModulationRouter` seams are laid |
@@ -1020,6 +1173,26 @@ breaking the ability to insert MiBoX on an audio/bus track as an audio effect.
 | **Audio + Synth Hybrid ("Audio In into Mix Box + Synth")** | Both targets run the exact same engine: `MiBoX` FX accepts optional MIDI (for AutoTune/MIDI-triggered modules); `MiBoX Synth` accepts optional Sidechain Audio In into `PRE`/Mix Box rack | Native single-slot audio+MIDI inside Bitwig/Reaper, crippled in Cubase/Logic |
 | **Maintenance & Code Cost** | Near zero duplication: `CMake` links the single static `mibox_core` library into two thin wrappers (`CMake` option/target flags only) | Avoids a second wrapper target, at the cost of permanent DAW compatibility hacks |
 
+> **Why & What - Dual CMake Targets (`MiBoX` FX + `MiBoX Synth`) Over Shared `mibox_core`**
+>
+> **What:** Keep `MiBoX` (`Zy59` / `IS_SYNTH=FALSE` / `NEEDS_MIDI_INPUT=TRUE`) as an FX plug-in, extract DSP + UI into `mibox_core`, and add a second `MiBoX Synth` (`IS_SYNTH=TRUE` + optional Sidechain) CMake target later.
+>
+> **Why:** Cubase and CLAP browsers separate Instrument Tracks from Insert FX tracks; converting `Zy59` into `IS_SYNTH=TRUE` breaks every existing FX session, while leaving one `IS_SYNTH=FALSE` binary forces Cubase users into auxiliary MIDI-track routing. Does *not* prevent FX-side MIDI features (AutoTune / MIDI-triggered FX keep receiving MIDI).
+>
+> **Alternatives considered:**
+> - *Single hybrid `Fx|Instrument` binary (`IS_SYNTH=FALSE` + `NEEDS_MIDI_INPUT=TRUE`):* simpler build, works acceptably in Reaper/Bitwig, fails clean Cubase Instrument Track expectations.
+>
+> **Fallback:** Until `MiBoX Synth` ships, `mibox_core`'s `ProcessContext` already carries optional MIDI & modulation offsets for both targets.
+
+```mermaid
+flowchart TD
+    Core["mibox_core Static Library (ChainGraph, DSP, MixNode, Slots, UI Kit)"]
+    Core --> FX["CMake Target: MiBoX FX (Zy59 / com.mcsmes.mibox / IS_SYNTH=FALSE / NEEDS_MIDI_INPUT=TRUE)"]
+    Core --> Synth["Future CMake Target: MiBoX Synth (New ID / IS_SYNTH=TRUE / Optional Sidechain In)"]
+    FX --> FxTrack["Audio & Bus Insert FX Tracks (VST3 Fx / CLAP audio-effect)"]
+    Synth --> InstTrack["DAW Instrument Tracks: Cubase, Logic, Bitwig (VST3 Instrument / CLAP instrument)"]
+```
+
 **Confirmed architectural decision:** Keep `MiBoX` FX (`Zy59` / `IS_SYNTH=FALSE` / `NEEDS_MIDI_INPUT=TRUE`) as an
 audio effect that already receives MIDI, factor DSP + UI into one static `mibox_core`
 library now (Stage 0), and ship a second `MiBoX Synth` CMake target (`IS_SYNTH=TRUE`,
@@ -1062,7 +1235,7 @@ with an optional disabled-by-default stereo Sidechain input bus) when the synth 
 8. **The deck is no longer permanently glued to 30-36% of every tab**; the sleek metallic 3D deck lives inside `02 · TAPE`, while Master keeps compact transport controls (`Stop` / `Play` / `Start` / `Brake`) without an extra `3D / DECK` drawer.
 9. **Themes do not change in this pass**; they are allowed later with the
    palette and atlas checks updated.
-10. **The 780 x 664 floor stays**; the standard size stays 1060 x 916 for now.
+10. **Multi-form-factor UI (`UiFormFactor`)**: desktop keeps the unified `Rack Strip` (`780 x 664` floor, `1180 x 760` standard); smartphones switch to touch-native architectures (`phonePortrait` master–detail drill-down + sticky `+ ADD` + full-screen module/preset/I/O sheets, `phoneLandscape` split left-chain rail), removing hover/wheel-only assumptions.
 11. **P11 removes the anchors safely**: the interleaved path is exposed as atomic
     `ChainNode` blocks so the default order matches stages 1-38 bit-for-bit,
     and protection (`Limiter + SoftClip + Polarity`) always runs last.
@@ -1248,26 +1421,38 @@ private:
 ```cpp
 // All ChainNode instances live in a pre-allocated pool keyed by (ModuleKind, instance)
 // so changing one zone never resets untouched Reverb/Delay/Neural tails.
-std::unique_ptr<ChainGraph> active, staged, retired;
+std::unique_ptr<ChainGraph> active, staged;
 std::atomic<ChainGraph*> readyToSwap { nullptr };
+std::atomic<ChainGraph*> retiredFromAudio { nullptr };
 
-// Message thread: reclaim retired graphs, build next order list, publish atomically.
+// Message thread: reclaim retired graphs, wait-free update next order list, publish atomically.
 void Processor::requestChain (const ChainState& next)
 {
-    retired.reset();   // freed safely off the audio thread
-    auto nextGraph = buildOrderListFromNodePool (next);
-    staged = std::move (nextGraph);
+    if (auto* done = retiredFromAudio.exchange (nullptr, std::memory_order_acquire))
+        delete done; // reclaimed strictly on the message thread
+
+    // If audio has not consumed the last readyToSwap yet, discard unconsumed staged safely:
+    if (readyToSwap.exchange (nullptr, std::memory_order_acq_rel) != nullptr)
+        staged.reset();
+
+    staged = buildOrderListFromNodePool (next);
     readyToSwap.store (staged.get(), std::memory_order_release);
 }
 
-// Audio thread: wait-free pointer exchange + 1-block crossfade via fadeScratch.
+// Audio thread (processBlock): wait-free pointer exchange + 1-block crossfade via fadeScratch.
 if (auto* next = readyToSwap.exchange (nullptr, std::memory_order_acquire)) {
     crossfadeOneBlockPending = true;
-    // Publish old active pointer to retired slot for message-thread cleanup; never delete here.
+    auto* previous = activeGraphPtr;
+    activeGraphPtr = next;
+    // Publish old graph pointer for message-thread deletion (SPSC ring in production).
+    retiredFromAudio.store (previous, std::memory_order_release);
 }
 ```
 
-### 15.7 Chain list and drag reorder (P7)
+In production, `retiredFromAudio` uses a pre-allocated SPSC lock-free ring (`readerwriterqueue`
+already vendored in `ThirdParty/`) so rapid consecutive edits never drop an uncollected pointer.
+
+### 15.7 Rack Strip / `☰ ALL` list and drag reorder (P7)
 
 ```cpp
 class ChainListModel final : public juce::ListBoxModel
@@ -1451,8 +1636,9 @@ private:
 };
 ```
 
-RBJ cookbook coefficients in double. Only `activeBands` run; HP and LP are
-12 dB per octave. When the five default bands are neutral, no added band is
+RBJ cookbook coefficients in double (with per-sample parameter smoothing or
+1-block coefficient crossfade on drag so high-`Q` sweeps up to `Q = 18` never click).
+Only `activeBands` run; HP and LP are 12 dB per octave. When the five default bands are neutral, no added band is
 active and OUT is 0 dB, `active` is false and the buffer is untouched. That is
 the bit-exact flat path. MIX is applied by the node wrapper, not by this stage.
 The curve shows the bands and OUT, not MIX; MIX is a dry/wet blend and does not
@@ -1525,14 +1711,17 @@ public:
 
     void process (juce::AudioBuffer<float>& buffer) override
     {
-        const int numSamples = buffer.getNumSamples();
+        const int numSamples = juce::jmin (buffer.getNumSamples(), dry.getNumSamples());
         const int numChannels = juce::jmin (dry.getNumChannels(), buffer.getNumChannels());
         const int lat = juce::jlimit (0, maxLatency, inner->latencySamples());
 
         mixSmoothed.setTargetValue (mixTarget.load (std::memory_order_relaxed));
+        // Only bypass dry capture when zero-latency AND settled at 100 % wet.
+        // When lat > 0 (Autotune/IR), dryDelayRing must keep advancing every block
+        // so automating MIX down from 100 % never exposes unprimed zero samples.
         if (lat == 0 && mixSmoothed.getTargetValue() >= 1.0f && ! mixSmoothed.isSmoothing()) {
             inner->process (buffer);
-            return;   // zero-latency 100 % wet without smoothing: bit-exact pass
+            return;
         }
 
         // Capture dry (aligned by inner node latency when lat > 0).
@@ -1592,9 +1781,17 @@ bit-exact; nonzero inner latencies (`Autotune`, `IR`) align the dry leg through
 // OutEq + OutputTrim, or Neural + Ir, their sub-blocks share the container's core_*_mix target).
 node = std::make_unique<MixNode> (std::move (stage), maxNodeLatency);
 
-// TAPE keeps its internal MIX. SATURATION and DELAY blend at their taps.
+// TAPE keeps its internal MIX. SATURATION and DELAY blend at their taps using smoothed ramps.
 class TapeEngine {
 public:
+    void prepareSubMix (double engineSampleRate) noexcept
+    {
+        satMixSmoothed.reset (engineSampleRate, 0.02);
+        dlyMixSmoothed.reset (engineSampleRate, 0.02);
+        satMixSmoothed.setCurrentAndTargetValue (saturationMix.load (std::memory_order_relaxed));
+        dlyMixSmoothed.setCurrentAndTargetValue (delayMix.load (std::memory_order_relaxed));
+    }
+
     void setSubMix (float saturation, float delay) noexcept
     {
         saturationMix.store (saturation, std::memory_order_relaxed);
@@ -1604,23 +1801,21 @@ public:
 private:
     std::atomic<float> saturationMix { 1.0f };
     std::atomic<float> delayMix { 1.0f };
+    juce::LinearSmoothedValue<float> satMixSmoothed;
+    juce::LinearSmoothedValue<float> dlyMixSmoothed;
 };
 ```
 
-Inside `TapeEngine::process`, at the saturation tap and at the delay tap:
+Inside `TapeEngine::process` (once per sample inside the oversampled loop):
 
 ```cpp
-static float blend (float dry, float wet, float m) noexcept
-{
-    if (m >= 1.0f) return wet;
-    if (m <= 0.0f) return dry;
-    return dry * (1.0f - m) + wet * m;
-}
+satMixSmoothed.setTargetValue (saturationMix.load (std::memory_order_relaxed));
+dlyMixSmoothed.setTargetValue (delayMix.load (std::memory_order_relaxed));
 
-const auto sMix = saturationMix.load (std::memory_order_relaxed);
-const auto dMix = delayMix.load (std::memory_order_relaxed);
-out = blend (dry, wet, sMix);   // saturation tap
-out = blend (dry, wet, dMix);   // delay tap
+const auto sMix = satMixSmoothed.getNextValue();
+const auto dMix = dlyMixSmoothed.getNextValue();
+out = drySat * (1.0f - sMix) + wetSat * sMix;   // saturation tap (bit-exact when settled at 1.0)
+out = dryDly * (1.0f - dMix) + wetDly * dMix;   // delay tap (bit-exact when settled at 1.0)
 ```
 
 The core MIX is an outer wrapper. TAPE's own MIX stays a separate control with
