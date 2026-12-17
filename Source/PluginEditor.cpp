@@ -1012,6 +1012,7 @@ FirstAudioProcessorEditor::FirstAudioProcessorEditor (FirstAudioProcessor& p)
     setUpPresetBar();
     addDeckControlsToPanel();
     setUpSceneAndMeters();
+    setUpV4Shell();
     updateLevelsVisibility();
     setUpOpenGlRendering();
     finishConstruction();
@@ -1199,6 +1200,24 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     rackStudioButton.setLookAndFeel (nullptr);
     presetBrowserButton.setLookAndFeel (nullptr);
     deletePresetButton.setLookAndFeel (nullptr);
+    v4EngineButton.setLookAndFeel (nullptr);
+    v4SettingsButton.setLookAndFeel (nullptr);
+    v4DrawerCloseButton.setLookAndFeel (nullptr);
+    v4BackButton.setLookAndFeel (nullptr);
+    v4MoveLeftButton.setLookAndFeel (nullptr);
+    v4MoveRightButton.setLookAndFeel (nullptr);
+    v4BypassInsertButton.setLookAndFeel (nullptr);
+    v4RemoveInsertButton.setLookAndFeel (nullptr);
+    v4ResetModuleButton.setLookAndFeel (nullptr);
+    v4ResetOrderButton.setLookAndFeel (nullptr);
+    v4EqTypeBox.setLookAndFeel (nullptr);
+    v4EqAddBandButton.setLookAndFeel (nullptr);
+    v4EqRemoveBandButton.setLookAndFeel (nullptr);
+    v4EqFlatButton.setLookAndFeel (nullptr);
+    for (auto& b : v4PickerButtons)
+        b.setLookAndFeel (nullptr);
+    for (auto& b : v4SubViewButtons)
+        b.setLookAndFeel (nullptr);
 
     guard.phase ("editor dtor: look-and-feels cleared");
 
@@ -1260,6 +1279,21 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     {
         toggleMixBoxRack();
         return true;
+    }
+    if (key == juce::KeyPress::escapeKey && v4ShellActive)
+    {
+        if (v4ActiveDrawer != 0)
+        {
+            toggleV4Drawer (0);
+            return true;
+        }
+        if (v4PortraitDetailOpen)
+        {
+            v4PortraitDetailOpen = false;
+            resized();
+            repaint();
+            return true;
+        }
     }
     if (commandDown && key.isKeyCode ('Y'))
     {
@@ -1433,6 +1467,12 @@ void FirstAudioProcessorEditor::resized()
     // stretched over a size it was not built for.
     rebuildPanelTextureLayers();
 
+    if (v4ShellActive)
+    {
+        layoutV4Shell();
+        return;
+    }
+
     const auto phoneLayout = j37panel::usesPhoneLayoutOnThisPlatform (getWidth(), getHeight());
     const auto phoneLayoutChanged = phoneLayout != phoneLayoutActive;
     phoneLayoutActive = phoneLayout;
@@ -1449,6 +1489,7 @@ void FirstAudioProcessorEditor::resized()
                                    && mixBoxRackOverlay->isVisible();
     for (int child = 0; child < getNumChildComponents(); ++child)
         getChildComponent (child)->setVisible (! phoneLayout);
+    hideV4OnlyWidgets();
 
     updateLevelsVisibility();
 

@@ -33,6 +33,20 @@ namespace mibox::ui
             setParams (ParametricEqParams::makeDefault());
         }
 
+        void setPaletteColours (juce::Colour bgIn,
+                                juce::Colour gridIn,
+                                juce::Colour zeroLineIn,
+                                juce::Colour accentIn,
+                                juce::Colour nodeStrokeIn)
+        {
+            bgColour = bgIn;
+            gridColour = gridIn;
+            zeroLineColour = zeroLineIn;
+            accentColour = accentIn;
+            nodeStrokeColour = nodeStrokeIn;
+            repaint();
+        }
+
         void setParams (const ParametricEqParams& next)
         {
             params = next;
@@ -122,11 +136,11 @@ namespace mibox::ui
         void paint (juce::Graphics& g) override
         {
             const auto plot = plotBounds();
-            g.setColour (juce::Colour (0xff12161c));
+            g.setColour (bgColour);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
 
             // Grid lines (Hz and dB)
-            g.setColour (juce::Colour (0xff232b36));
+            g.setColour (gridColour);
             constexpr float freqLines[] { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f };
             for (const float hz : freqLines)
             {
@@ -137,7 +151,7 @@ namespace mibox::ui
             for (const float db : dbLines)
             {
                 const float y = dbToY (db, plot);
-                g.setColour (db == 0.0f ? juce::Colour (0xff3a4658) : juce::Colour (0xff232b36));
+                g.setColour (db == 0.0f ? zeroLineColour : gridColour);
                 g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
             }
 
@@ -154,7 +168,7 @@ namespace mibox::ui
                     curvePath.lineTo (x, y);
             }
 
-            g.setColour (juce::Colour (0xff34d399));
+            g.setColour (accentColour);
             g.strokePath (curvePath, juce::PathStrokeType (2.0f));
 
             // Band nodes
@@ -171,13 +185,13 @@ namespace mibox::ui
 
                 if (b == selectedBand)
                 {
-                    g.setColour (juce::Colour (0x4434d399));
+                    g.setColour (accentColour.withAlpha (0.28f));
                     g.fillEllipse (nx - 11.0f, ny - 11.0f, 22.0f, 22.0f);
                 }
 
-                g.setColour (band.enabled ? juce::Colour (0xff34d399) : juce::Colour (0xff64748b));
+                g.setColour (band.enabled ? accentColour : juce::Colour (0xff64748b));
                 g.fillEllipse (nx - 5.5f, ny - 5.5f, 11.0f, 11.0f);
-                g.setColour (juce::Colour (0xff0d1014));
+                g.setColour (nodeStrokeColour);
                 g.drawEllipse (nx - 5.5f, ny - 5.5f, 11.0f, 11.0f, 1.5f);
             }
         }
@@ -278,5 +292,10 @@ namespace mibox::ui
         juce::Path curvePath;
         int selectedBand = 2;
         bool dragging = false;
+        juce::Colour bgColour { 0xff12161c };
+        juce::Colour gridColour { 0xff232b36 };
+        juce::Colour zeroLineColour { 0xff3a4658 };
+        juce::Colour accentColour { 0xff34d399 };
+        juce::Colour nodeStrokeColour { 0xff0d1014 };
     };
 }

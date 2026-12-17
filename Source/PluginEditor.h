@@ -72,6 +72,7 @@ using namespace juce;
 #include "GUI/HelpSheet.h"
 #include "GUI/MixBoxRackOverlay.h"
 #include "GUI/PresetBrowserComponent.h"
+#include "GUI/V4ShellLayout.h"
 
 // The panel's tooltip window. juce::TooltipWindow shows the NEXT control's tip
 // at once while one is on screen; DwellTooltipWindow applies the dwell on every
@@ -298,7 +299,13 @@ class J37LookAndFeel final : public juce::LookAndFeel_V4 {
     std::array<juce::Slider *, principleCount> principleKnobs{};
     float drift = 0.0f; ///< Transport drift, drives the fine wobble in the ticks.
     float animationPhase = 0.0f;
+    bool flatGaugeMode = true; ///< P4: modern flat 270-degree Gauge (no perspective squash).
 };
+
+namespace mibox
+{
+    using MixBoxLookAndFeel = ::J37LookAndFeel;
+}
 
 //==============================================================================
 /**
@@ -569,6 +576,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
         juce::String subtitle;
         bool darkTheme = false;
         bool active = true;
+        bool modernBarStyle = true; ///< P5 (§3.5): modern stereo bar pairs + peak hold + tabular rows.
 
         // The four independent loudness views, in dB. They are kept separately as well
         // as combined so the meter can show the spread between them: that spread is
@@ -890,6 +898,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void setUpPresetBar();
     void addDeckControlsToPanel();
     void setUpSceneAndMeters();
+    void setUpV4Shell();
     void updateLevelsVisibility();
     void setUpOpenGlRendering();
     void setLevelsVisible (bool visible);
@@ -1055,6 +1064,86 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void toggleHelpSheet();
     void togglePresetBrowser();
     void toggleMixBoxRack();
+
+    // =========================================================================
+    //  Mix Box V4 Main UI Shell (P2-P5, P7-P9, P11).
+    // =========================================================================
+    void layoutV4Shell();
+    void hideV4OnlyWidgets();
+    void paintV4Shell (juce::Graphics& g);
+    void syncV4RackFromProcessor();
+    void selectV4RackEntry (int index, bool openPortraitDetail = false);
+    void toggleV4BypassAt (int index);
+    void addV4Insert (mibox::ModuleKind kind);
+    void removeV4SelectedInsert();
+    void moveV4Selected (int delta);
+    void resetV4CoreOrder();
+    void resetV4SelectedModule();
+    void toggleV4Drawer (int drawerKind);
+    void updateV4SelectionWidgets();
+    void loadV4EqFromApvts (int instance);
+    void pushV4EqToApvts (const mibox::ParametricEqParams& next);
+    void syncV4EqDockedControls();
+    void applyV4EqDockedControls();
+    void configureV4InsertSliders (mibox::ModuleKind kind, int instance);
+    juce::String v4SelectedMixParamId() const;
+    float v4ReadApvtsDenorm (const juce::String& id, float fallback) const;
+    void v4SetApvtsDenorm (const juce::String& id, float value);
+    void v4BeginGesture (const juce::String& id);
+    void v4EndGesture (const juce::String& id);
+    void styleV4ShellWidgets (const j37panel::UiPalette& palette);
+    bool v4SelectedIsInsert() const noexcept;
+    bool v4SelectedIsEq() const noexcept;
+    void refreshV4PresetPillCaption();
+
+    struct V4RackItem
+    {
+        mibox::ChainEntry entry;
+        mibox::InsertZone zone = mibox::InsertZone::mid;
+    };
+
+    bool v4ShellActive = true;
+    juce::TextButton v4EngineButton{"ENGINE"};
+    juce::TextButton v4SettingsButton{"SETTINGS"};
+    juce::TextButton v4DrawerCloseButton{"CLOSE"};
+    std::unique_ptr<mibox::ui::RackStripComponent> v4RackStrip;
+    std::array<juce::TextButton, 6> v4PickerButtons;
+    juce::TextButton v4BackButton{"< CHAIN"};
+    std::array<juce::TextButton, j37panel::maxContainerSubViews> v4SubViewButtons;
+    juce::Slider v4ModuleMixSlider;
+    juce::Label v4ModuleMixLabel{{}, "MIX"};
+    juce::TextButton v4MoveLeftButton{"<"};
+    juce::TextButton v4MoveRightButton{">"};
+    juce::TextButton v4BypassInsertButton{"BYPASS"};
+    juce::TextButton v4RemoveInsertButton{"REMOVE"};
+    juce::TextButton v4ResetModuleButton{"RESET"};
+    juce::TextButton v4ResetOrderButton{"RESET ORDER"};
+    std::unique_ptr<mibox::ui::ParametricEqComponent> v4EqView;
+    juce::ComboBox v4EqTypeBox;
+    juce::TextButton v4EqAddBandButton{"+ BAND"};
+    juce::TextButton v4EqRemoveBandButton{"- BAND"};
+    juce::TextButton v4EqFlatButton{"FLAT"};
+    juce::Slider v4EqFreqSlider;
+    juce::Slider v4EqGainSlider;
+    juce::Slider v4EqQSlider;
+    juce::Slider v4EqOutSlider;
+    std::array<juce::Label, 6> v4InsertLabels;
+    std::array<juce::Slider, 6> v4InsertSliders;
+    std::vector<juce::String> v4ActiveInsertParamIds;
+    std::array<juce::Label, 4> v4MasterLabels;
+    std::array<juce::Slider, 4> v4MasterSliders;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
+        v4MasterAttachments;
+    std::vector<V4RackItem> v4RackEntries;
+    int v4SelectedIndex = 1; // 02 · TAPE on open so the 3D metallic deck + tape controls shine immediately
+    std::array<int, j37panel::numContainers> v4SubViewPerContainer{};
+    bool v4PickerOpen = false;
+    bool v4AllExpanded = false;
+    bool v4PortraitDetailOpen = false;
+    int v4ActiveDrawer = 0; // 0 = closed, 1 = ENGINE, 2 = SETTINGS
+    bool v4UpdatingDockedEq = false;
+    mibox::ui::V4ShellBounds v4Bounds{};
+    juce::String v4LastChainSignature;
 
     // Declared FIRST so it is destroyed LAST, after every other member below has
     // gone: the teardown trace then covers the window's children, look-and-feels

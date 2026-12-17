@@ -177,8 +177,8 @@ void FirstAudioProcessorEditor::setUpWindowAndSize() {
     // The preferred size follows the panel's own stop. The FLOOR does not: it is
     // the layout's real minimum, and scaling it would let the 75 % choice open
     // below the width the six deck bands need.
-    const auto preferredEditorWidth = juce::roundToInt (1060.0f * uiScale());
-    const auto preferredEditorHeight = juce::roundToInt (916.0f * uiScale());
+    const auto preferredEditorWidth = juce::roundToInt (1180.0f * uiScale());
+    const auto preferredEditorHeight = juce::roundToInt (760.0f * uiScale());
 
     // The user's own last size wins over the layout's preferred one, but only after
     // the floor and the screen have had their say below: a size remembered on a
@@ -2730,6 +2730,258 @@ void FirstAudioProcessorEditor::finishConstruction() {
     attachInterfaceSounds();
 
     startTimerHz(j37panel::editorTimerHz);
+}
+
+void FirstAudioProcessorEditor::setUpV4Shell() {
+    // 1. Floating drawer toggles in the Top Bar
+    v4EngineButton.setButtonText (xlat ("ENGINE"));
+    v4EngineButton.setClickingTogglesState (true);
+    v4EngineButton.setLookAndFeel (&inlineLookAndFeel);
+    v4EngineButton.onClick = [this] { toggleV4Drawer (1); };
+    setTip (v4EngineButton,
+            "Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, mode, guard, UI sounds).");
+    addAndMakeVisible (v4EngineButton);
+
+    v4SettingsButton.setButtonText (xlat ("SETTINGS"));
+    v4SettingsButton.setClickingTogglesState (true);
+    v4SettingsButton.setLookAndFeel (&inlineLookAndFeel);
+    v4SettingsButton.onClick = [this] { toggleV4Drawer (2); };
+    setTip (v4SettingsButton,
+            "Open interface preferences (theme, custom colours, language, UI scale, parameters sheet, guide).");
+    addAndMakeVisible (v4SettingsButton);
+
+    v4DrawerCloseButton.setButtonText (xlat ("CLOSE"));
+    v4DrawerCloseButton.setLookAndFeel (&inlineLookAndFeel);
+    v4DrawerCloseButton.onClick = [this] { toggleV4Drawer (0); };
+    addChildComponent (v4DrawerCloseButton);
+
+    // 2. Unified Rack Strip (PRE -> Core Containers -> MID -> POST + single pinned '+' + 'ALL')
+    v4RackStrip = std::make_unique<mibox::ui::RackStripComponent> (
+        mibox::ui::RackStripComponent::Callbacks {
+            [this] (int idx) { selectV4RackEntry (idx, true); },
+            [this] (int idx) { toggleV4BypassAt (idx); },
+            [this] {
+                v4PickerOpen = ! v4PickerOpen;
+                resized();
+                repaint();
+            },
+            [this] {
+                v4AllExpanded = ! v4AllExpanded;
+                resized();
+                repaint();
+            },
+            nullptr
+        });
+    addAndMakeVisible (*v4RackStrip);
+
+    // 3. Inline 6-type Insert Picker (toggled by the single pinned '+' button)
+    constexpr const char* pickerNames[6] { "EQ", "COMP", "DRIVE", "FILTER", "DELAY", "SPACE" };
+    constexpr mibox::ModuleKind pickerKinds[6] {
+        mibox::ModuleKind::insertEq,     mibox::ModuleKind::insertComp,
+        mibox::ModuleKind::insertDrive,  mibox::ModuleKind::insertFilter,
+        mibox::ModuleKind::insertDelay,  mibox::ModuleKind::insertSpace
+    };
+    for (std::size_t i = 0; i < 6; ++i)
+    {
+        v4PickerButtons[i].setButtonText (juce::String ("+ ") + pickerNames[i]);
+        v4PickerButtons[i].setLookAndFeel (&inlineLookAndFeel);
+        v4PickerButtons[i].onClick = [this, k = pickerKinds[i]] { addV4Insert (k); };
+        addChildComponent (v4PickerButtons[i]);
+    }
+
+    // 4. Module Canvas header controls
+    v4BackButton.setButtonText (xlat ("< CHAIN"));
+    v4BackButton.setLookAndFeel (&inlineLookAndFeel);
+    v4BackButton.onClick = [this] {
+        v4PortraitDetailOpen = false;
+        resized();
+        repaint();
+    };
+    addChildComponent (v4BackButton);
+
+    for (std::size_t i = 0; i < v4SubViewButtons.size(); ++i)
+    {
+        v4SubViewButtons[i].setLookAndFeel (&inlineLookAndFeel);
+        v4SubViewButtons[i].setClickingTogglesState (true);
+        v4SubViewButtons[i].onClick = [this, sub = static_cast<int> (i)]
+        {
+            if (v4SelectedIndex < 0 || v4SelectedIndex >= static_cast<int> (v4RackEntries.size())
+                || v4SelectedIsInsert())
+                return;
+            const auto kindIdx = static_cast<std::size_t> (
+                v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind);
+            if (kindIdx < v4SubViewPerContainer.size())
+            {
+                v4SubViewPerContainer[kindIdx] = sub;
+                updateV4SelectionWidgets();
+                resized();
+                repaint();
+            }
+        };
+        addChildComponent (v4SubViewButtons[i]);
+    }
+
+    v4ModuleMixLabel.setText (xlat ("MIX"), juce::dontSendNotification);
+    v4ModuleMixLabel.setJustificationType (juce::Justification::centredRight);
+    addChildComponent (v4ModuleMixLabel);
+
+    v4ModuleMixSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    v4ModuleMixSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 20);
+    v4ModuleMixSlider.setRange (0.0, 100.0, 0.1);
+    v4ModuleMixSlider.setValue (100.0, juce::dontSendNotification);
+    v4ModuleMixSlider.setTextValueSuffix (" %");
+    v4ModuleMixSlider.onDragStart = [this] { v4BeginGesture (v4SelectedMixParamId()); };
+    v4ModuleMixSlider.onValueChange = [this] {
+        v4SetApvtsDenorm (v4SelectedMixParamId(), static_cast<float> (v4ModuleMixSlider.getValue()));
+        syncV4RackFromProcessor();
+    };
+    v4ModuleMixSlider.onDragEnd = [this] { v4EndGesture (v4SelectedMixParamId()); };
+    addChildComponent (v4ModuleMixSlider);
+
+    v4MoveLeftButton.setButtonText ("<");
+    v4MoveLeftButton.setLookAndFeel (&inlineLookAndFeel);
+    v4MoveLeftButton.onClick = [this] { moveV4Selected (-1); };
+    setTip (v4MoveLeftButton, "Move selected module earlier in the chain.");
+    addChildComponent (v4MoveLeftButton);
+
+    v4MoveRightButton.setButtonText (">");
+    v4MoveRightButton.setLookAndFeel (&inlineLookAndFeel);
+    v4MoveRightButton.onClick = [this] { moveV4Selected (1); };
+    setTip (v4MoveRightButton, "Move selected module later in the chain.");
+    addChildComponent (v4MoveRightButton);
+
+    v4BypassInsertButton.setButtonText (xlat ("BYPASS"));
+    v4BypassInsertButton.setClickingTogglesState (true);
+    v4BypassInsertButton.setLookAndFeel (&inlineLookAndFeel);
+    v4BypassInsertButton.onClick = [this] { toggleV4BypassAt (v4SelectedIndex); };
+    addChildComponent (v4BypassInsertButton);
+
+    v4RemoveInsertButton.setButtonText (xlat ("REMOVE"));
+    v4RemoveInsertButton.setLookAndFeel (&inlineLookAndFeel);
+    v4RemoveInsertButton.onClick = [this] { removeV4SelectedInsert(); };
+    addChildComponent (v4RemoveInsertButton);
+
+    v4ResetModuleButton.setButtonText (xlat ("RESET"));
+    v4ResetModuleButton.setLookAndFeel (&inlineLookAndFeel);
+    v4ResetModuleButton.onClick = [this] { resetV4SelectedModule(); };
+    setTip (v4ResetModuleButton, "Reset the active module's controls to their default values.");
+    addChildComponent (v4ResetModuleButton);
+
+    v4ResetOrderButton.setButtonText (xlat ("RESET ORDER"));
+    v4ResetOrderButton.setLookAndFeel (&inlineLookAndFeel);
+    v4ResetOrderButton.onClick = [this] { resetV4CoreOrder(); };
+    setTip (v4ResetOrderButton, "Restore the default 10-stage core chain order.");
+    addChildComponent (v4ResetOrderButton);
+
+    // 5. Parametric EQ insert graph + touch-native docked selected-band controls
+    v4EqView = std::make_unique<mibox::ui::ParametricEqComponent>();
+    v4EqView->onParamsChanged = [this] (const mibox::ParametricEqParams& next)
+    {
+        pushV4EqToApvts (next);
+        syncV4EqDockedControls();
+    };
+    addChildComponent (*v4EqView);
+
+    v4EqTypeBox.setLookAndFeel (&inlineLookAndFeel);
+    v4EqTypeBox.addItemList ({ "BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH" }, 1);
+    v4EqTypeBox.onChange = [this] { applyV4EqDockedControls(); };
+    addChildComponent (v4EqTypeBox);
+
+    v4EqAddBandButton.setLookAndFeel (&inlineLookAndFeel);
+    v4EqAddBandButton.onClick = [this] {
+        if (v4EqView != nullptr && v4EqView->addBandAt (1500.0f, 0.0f) >= 0)
+            syncV4EqDockedControls();
+    };
+    addChildComponent (v4EqAddBandButton);
+
+    v4EqRemoveBandButton.setLookAndFeel (&inlineLookAndFeel);
+    v4EqRemoveBandButton.onClick = [this] {
+        if (v4EqView != nullptr && v4EqView->removeBand (v4EqView->getSelectedBand()))
+            syncV4EqDockedControls();
+    };
+    addChildComponent (v4EqRemoveBandButton);
+
+    v4EqFlatButton.setLookAndFeel (&inlineLookAndFeel);
+    v4EqFlatButton.onClick = [this] {
+        if (v4EqView != nullptr)
+            v4EqView->resetFlat();
+    };
+    addChildComponent (v4EqFlatButton);
+
+    const auto initCompactLinear = [] (juce::Slider& s, double lo, double hi, double step,
+                                       const char* suffix)
+    {
+        s.setSliderStyle (juce::Slider::LinearHorizontal);
+        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+        s.setRange (lo, hi, step);
+        s.setTextValueSuffix (suffix);
+    };
+    initCompactLinear (v4EqFreqSlider, 20.0, 20000.0, 1.0, " Hz");
+    v4EqFreqSlider.setSkewFactorFromMidPoint (1000.0);
+    v4EqFreqSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    addChildComponent (v4EqFreqSlider);
+
+    initCompactLinear (v4EqGainSlider, -18.0, 18.0, 0.1, " dB");
+    v4EqGainSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    addChildComponent (v4EqGainSlider);
+
+    initCompactLinear (v4EqQSlider, 0.1, 18.0, 0.01, " Q");
+    v4EqQSlider.setSkewFactorFromMidPoint (1.5);
+    v4EqQSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    addChildComponent (v4EqQSlider);
+
+    initCompactLinear (v4EqOutSlider, -12.0, 12.0, 0.1, " dB");
+    v4EqOutSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    addChildComponent (v4EqOutSlider);
+
+    // 6. Generic 6-slider APVTS inspector for COMP / DRIVE / FILTER / DELAY / SPACE inserts
+    for (std::size_t i = 0; i < v4InsertSliders.size(); ++i)
+    {
+        v4InsertLabels[i].setJustificationType (juce::Justification::centredLeft);
+        v4InsertLabels[i].setFont (j37panel::panelFont (10.5f, juce::Font::bold));
+        addChildComponent (v4InsertLabels[i]);
+
+        v4InsertSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
+        v4InsertSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 22);
+        v4InsertSliders[i].onDragStart = [this, i] {
+            if (i < v4ActiveInsertParamIds.size())
+                v4BeginGesture (v4ActiveInsertParamIds[i]);
+        };
+        v4InsertSliders[i].onValueChange = [this, i] {
+            if (i < v4ActiveInsertParamIds.size())
+                v4SetApvtsDenorm (v4ActiveInsertParamIds[i],
+                                  static_cast<float> (v4InsertSliders[i].getValue()));
+        };
+        v4InsertSliders[i].onDragEnd = [this, i] {
+            if (i < v4ActiveInsertParamIds.size())
+                v4EndGesture (v4ActiveInsertParamIds[i]);
+        };
+        addChildComponent (v4InsertSliders[i]);
+    }
+
+    // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
+    constexpr const char* masterIds[4] { "input", "mix", "output", "width" };
+    constexpr const char* masterNames[4] { "INPUT", "MIX", "OUTPUT", "WIDTH" };
+    constexpr const char* masterSuffixes[4] { " dB", " %", " dB", " %" };
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        v4MasterLabels[i].setText (masterNames[i], juce::dontSendNotification);
+        v4MasterLabels[i].setJustificationType (juce::Justification::centredLeft);
+        v4MasterLabels[i].setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+        addAndMakeVisible (v4MasterLabels[i]);
+
+        v4MasterSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
+        v4MasterSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 52, 20);
+        v4MasterSliders[i].setTextValueSuffix (masterSuffixes[i]);
+        addAndMakeVisible (v4MasterSliders[i]);
+
+        v4MasterAttachments[i]
+            = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+                audioProcessor.parameters, masterIds[i], v4MasterSliders[i]);
+    }
+
+    syncV4RackFromProcessor();
+    refreshV4PresetPillCaption();
 }
 
 void FirstAudioProcessorEditor::createDecorativePhysics() {

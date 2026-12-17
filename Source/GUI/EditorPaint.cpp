@@ -209,6 +209,11 @@ void FirstAudioProcessorEditor::paint(juce::Graphics &g) {
     // after it did", which is the whole question a black screen asks.
     j37diag::noteFirstFrame("editor: first frame painted");
 
+    if (v4ShellActive) {
+        paintV4Shell(g);
+        return;
+    }
+
     const auto &palette = paletteFor(darkTheme);
     // The band this paint actually has to cover. The panel is repainted in bands
     // (see timerCallback) and most of what this function draws never changes, so
@@ -712,35 +717,8 @@ void FirstAudioProcessorEditor::paint(juce::Graphics &g) {
     // (The hairline under the header was drawn above, before this badge, so it
     // cannot be painted across the pill's rounded bottom.)
 
-    // Four countersunk corner screws on each panel card, establishing a consistent
-    // industrial rack hardware aesthetic across HEADER, DECK, CONTROLS and METERS.
-    // getX()/getRight() return int, so the 9.0f insets are added *after* the cast.
-    // Reading the edges into float locals keeps the four screw positions consistent
-    // and avoids mixed int/float conversion warnings.
-    const auto drawPanelScrews = [&g, &palette, &inClip] (juce::Rectangle<int> panelRect) {
-        if (! inClip (panelRect))
-            return;
-
-        const auto px = static_cast<float> (panelRect.getX());
-        const auto pr = static_cast<float> (panelRect.getRight());
-        const auto py = static_cast<float> (panelRect.getY());
-        const auto pb = static_cast<float> (panelRect.getBottom());
-
-        for (const auto point : { juce::Point<float> (px + 9.0f, py + 9.0f),
-                                  juce::Point<float> (pr - 9.0f, py + 9.0f),
-                                  juce::Point<float> (px + 9.0f, pb - 9.0f),
-                                  juce::Point<float> (pr - 9.0f, pb - 9.0f) })
-            drawScrew (g, point.x, point.y, palette);
-    };
-
-    drawPanelScrews (layout.header);
-    drawPanelScrews (layout.deck);
-    drawPanelScrews (layout.controls);
-    if (levelsVisible
-        && ! j37panel::usesPhoneLayoutOnThisPlatform (getWidth(), getHeight()))
-    {
-        drawPanelScrews (layout.meters);
-    }
+    // P4 (§9.4): Corner chassis screws/rivets retired for clean flat elevation surfaces.
+    juce::ignoreUnused (drawScrew);
 
     // The reel, the spokes, the tape ribbon and the orbs are the deck's, and they
     // are the most expensive thing in here: six spokes' worth of cos/sin, a path

@@ -45,7 +45,73 @@ void J37LookAndFeel::drawRotarySlider (juce::Graphics& g,
     const auto bounds = juce::Rectangle<float> (static_cast<float> (x),
                                                  static_cast<float> (y),
                                                  static_cast<float> (width),
-                                                 static_cast<float> (height)).reduced (6.0f);
+                                                 static_cast<float> (height)).reduced (4.0f);
+
+    if (flatGaugeMode)
+    {
+        // P4 (§9.1 & §15.8): Modern flat 270-degree Gauge with zero perspective squash,
+        // clean flat inner disc, rounded track & accent arc, radial pointer, and 2 px focus ring.
+        const auto centre = bounds.getCentre();
+        const float outerR = juce::jmax (8.0f, juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 3.0f);
+        const float strokeW = juce::jlimit (2.6f, 4.4f, outerR * 0.16f);
+        const float innerR = juce::jmax (4.0f, outerR - strokeW - 2.0f);
+        const float angle = juce::jmap (sliderPos, 0.0f, 1.0f, rotaryStartAngle, rotaryEndAngle);
+        const float screenAngle = angle - juce::MathConstants<float>::halfPi;
+
+        auto accent = palette.accent;
+        if (const int principle = principleOf (slider); principle >= 0)
+            accent = principleColour (principle, isDarkTheme());
+
+        const bool hovered = slider.isMouseOverOrDragging();
+        const bool enabled = slider.isEnabled();
+        if (! enabled)
+            accent = palette.secondary.withAlpha (0.45f);
+
+        // Background track arc (270 degrees)
+        juce::Path trackArc;
+        trackArc.addCentredArc (centre.x, centre.y, outerR, outerR, 0.0f,
+                                rotaryStartAngle, rotaryEndAngle, true);
+        g.setColour (palette.border.withAlpha (enabled ? 0.55f : 0.25f));
+        g.strokePath (trackArc, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+
+        // Live value arc
+        if (sliderPos > 0.001f)
+        {
+            juce::Path valueArc;
+            valueArc.addCentredArc (centre.x, centre.y, outerR, outerR, 0.0f,
+                                    rotaryStartAngle, angle, true);
+            g.setColour (hovered ? accent.brighter (0.18f) : accent);
+            g.strokePath (valueArc, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+        }
+
+        // Clean flat inner disc
+        const auto disc = juce::Rectangle<float> (centre.x - innerR, centre.y - innerR,
+                                                  innerR * 2.0f, innerR * 2.0f);
+        g.setColour (hovered ? palette.raised.brighter (0.08f) : palette.raised);
+        g.fillEllipse (disc);
+        g.setColour (palette.border.withAlpha (hovered ? 0.85f : 0.5f));
+        g.drawEllipse (disc, 1.0f);
+
+        // Crisp radial pointer
+        const float ptrStart = innerR * 0.25f;
+        const float ptrEnd = innerR * 0.86f;
+        const float cosA = std::cos (screenAngle);
+        const float sinA = std::sin (screenAngle);
+        g.setColour (enabled ? palette.text : palette.secondary);
+        g.drawLine (centre.x + cosA * ptrStart, centre.y + sinA * ptrStart,
+                    centre.x + cosA * ptrEnd, centre.y + sinA * ptrEnd,
+                    juce::jlimit (1.6f, 2.4f, strokeW * 0.55f));
+
+        // 2 px focus-visible ring at 2 px offset (§9.1 & §9.5)
+        if (slider.hasKeyboardFocus (false))
+        {
+            g.setColour (accent);
+            g.drawEllipse (bounds.expanded (1.0f), 2.0f);
+        }
+        return;
+    }
 
     // Everything a knob is made of lives inside the rectangle the layout gave
     // it, six pixels in. The radius solve below is what keeps the SOLID parts

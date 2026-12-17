@@ -399,6 +399,59 @@ struct J37HeaderRenderProbe
     float shimmer() const { return editor.panelTextureWeights.shimmer; }
     void setShimmer (float value) { editor.panelTextureWeights.shimmer = value; }
 
+    // Mix Box V4 live shell inspection helpers (P2-P5, P7-P9)
+    bool isV4ShellActive() const noexcept { return editor.v4ShellActive; }
+    void setV4ShellActive (bool active)
+    {
+        editor.v4ShellActive = active;
+        editor.resized();
+        editor.repaint();
+    }
+    const mibox::ui::V4ShellBounds& v4Bounds() const noexcept { return editor.v4Bounds; }
+    bool v4RackStripVisible() const noexcept
+    {
+        return editor.v4RackStrip != nullptr && editor.v4RackStrip->isVisible();
+    }
+    bool v4AddButtonVisible() const noexcept
+    {
+        return editor.v4RackStrip != nullptr && editor.v4RackStrip->isAddButtonVisible();
+    }
+    juce::Rectangle<int> v4AddButtonBounds() const noexcept
+    {
+        return editor.v4RackStrip != nullptr ? editor.v4RackStrip->getAddButtonBounds()
+                                             : juce::Rectangle<int>{};
+    }
+    void v4SelectEntry (int idx, bool openDetail = false)
+    {
+        editor.selectV4RackEntry (idx, openDetail);
+    }
+    void v4SetPortraitDetail (bool open)
+    {
+        editor.v4PortraitDetailOpen = open;
+        editor.resized();
+        editor.repaint();
+    }
+    void v4AddEqInsert() { editor.addV4Insert (mibox::ModuleKind::insertEq); }
+    void v4RemoveSelectedInsert() { editor.removeV4SelectedInsert(); }
+    bool v4EqVisible() const noexcept
+    {
+        return editor.v4EqView != nullptr && editor.v4EqView->isVisible()
+               && editor.v4EqTypeBox.isVisible();
+    }
+    bool v4TapeSceneVisible() const noexcept { return editor.tapeScene.isVisible(); }
+    void v4ToggleDrawer (int which) { editor.toggleV4Drawer (which); }
+    int v4ActiveDrawer() const noexcept { return editor.v4ActiveDrawer; }
+    bool v4EngineDrawerWidgetsVisible() const noexcept
+    {
+        return editor.polarityButton.isVisible() && editor.autoGainButton.isVisible()
+               && editor.oversamplingBox.isVisible();
+    }
+    bool v4SettingsDrawerWidgetsVisible() const noexcept
+    {
+        return editor.themeButton.isVisible() && editor.userThemeButton.isVisible()
+               && editor.languageBox.isVisible() && editor.uiScaleBox.isVisible();
+    }
+
     FirstAudioProcessorEditor& editor;
 };
 
@@ -1294,6 +1347,112 @@ int main()
     const auto originalHeight = editor->getHeight();
     const auto originalUserPalette = j37panel::userPalette;
 
+    //==========================================================================
+    //  MIX BOX V4 LIVE MAIN SHELL VERIFICATION (Default launch state: v4ShellActive == true)
+    //  Verifies Desktop Compact / Standard / Large, Phone Portrait (Screen A + B),
+    //  Phone Landscape, Dark & Ivory themes, EN & UK translations, single pinned '+',
+    //  3D metallic Tape Deck strictly inside 02 · TAPE, live EQ insert graph + docked
+    //  touch controls, and floating ENGINE / SETTINGS drawers.
+    //==========================================================================
+    {
+        std::printf ("\nV4 MIX BOX LIVE SHELL\n");
+        expect (probe.isV4ShellActive(), "V4 shell: live editor defaults to V4 Mix Box shell");
+
+        auto rectDisjoint = [] (mibox::ui::RectI a, mibox::ui::RectI b) noexcept
+        {
+            if (a.empty() || b.empty())
+                return true;
+            return a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
+        };
+
+        struct V4Viewport { const char* name; int w; int h; bool handheld; bool portraitDetail; };
+        const V4Viewport viewports[] = {
+            { "desktopCompact",  780,  664, false, false },
+            { "desktopStandard", 1180, 760, false, false },
+            { "desktopLarge",    1440, 1000, false, false },
+            { "phonePortraitA",  390,  844, true,  false },
+            { "phonePortraitB",  390,  844, true,  true  },
+            { "phoneLandscape",  800,  360, true,  false },
+            { "phoneLandscapeW", 915,  412, true,  false }
+        };
+
+        for (const auto& vp : viewports)
+        {
+            j37panel::phoneLayoutRenderOverride = vp.handheld;
+            probe.useTheme (vp.handheld ? j37panel::ThemeChoice::darkMetal
+                                        : j37panel::ThemeChoice::ivory);
+            probe.useLanguage (vp.handheld ? 1 : 0);
+            editor->setSize (vp.w, vp.h);
+            probe.v4SetPortraitDetail (vp.portraitDetail);
+            pumpMessages (60);
+
+            const auto b = probe.v4Bounds();
+            const juce::String tag = juce::String ("V4 ") + vp.name;
+
+            expect (! b.topBar.empty() && ! b.masterStrip.empty(),
+                    tag + ": topBar and masterStrip are non-empty");
+            expect (rectDisjoint (b.topBar, b.rackStrip), tag + ": topBar disjoint from rackStrip");
+            expect (rectDisjoint (b.topBar, b.moduleCanvas), tag + ": topBar disjoint from moduleCanvas");
+            expect (rectDisjoint (b.rackStrip, b.moduleCanvas), tag + ": rackStrip disjoint from moduleCanvas");
+            expect (rectDisjoint (b.moduleCanvas, b.ioPanel), tag + ": moduleCanvas disjoint from ioPanel");
+            expect (rectDisjoint (b.moduleCanvas, b.masterStrip), tag + ": moduleCanvas disjoint from masterStrip");
+
+            if (b.showRackStrip)
+            {
+                expect (probe.v4RackStripVisible(), tag + ": unified Rack Strip visible");
+                expect (probe.v4AddButtonVisible() && ! probe.v4AddButtonBounds().isEmpty(),
+                        tag + ": single pinned '+' button is visible");
+            }
+
+            const auto shot = paint (*editor);
+            const int distinct = Probe::colourCount (shot);
+            std::printf ("      %-16s %dx%d  colours %d\n", vp.name, vp.w, vp.h, distinct);
+            expect (distinct >= 12, tag + ": rendered pixels have multi-tone content");
+        }
+
+        // Desktop standard interactive checks: 02 · TAPE 3D deck exclusivity, EQ insert, drawers
+        j37panel::phoneLayoutRenderOverride = false;
+        probe.useTheme (j37panel::ThemeChoice::darkMetal);
+        probe.useLanguage (0);
+        editor->setSize (1180, 760);
+        probe.v4SelectEntry (1, false); // 02 · TAPE
+        pumpMessages (60);
+        expect (probe.v4TapeSceneVisible(), "V4 shell: 02 · TAPE mounts metallic 3D TapeScene");
+
+        probe.v4SelectEntry (0, false); // 01 · INPUT
+        pumpMessages (40);
+        expect (! probe.v4TapeSceneVisible(),
+                "V4 shell: non-TAPE containers hide 3D TapeScene cleanly");
+
+        probe.v4AddEqInsert();
+        pumpMessages (40);
+        expect (probe.v4EqVisible(), "V4 shell: EQ insert mounts ParametricEqComponent + docked bar");
+        const auto eqShot = paint (*editor);
+        expect (Probe::colourCount (eqShot) >= 16, "V4 shell: EQ insert paints visible response view");
+        probe.v4RemoveSelectedInsert();
+
+        probe.v4ToggleDrawer (1); // ENGINE
+        pumpMessages (30);
+        expect (probe.v4ActiveDrawer() == 1 && probe.v4EngineDrawerWidgetsVisible(),
+                "V4 shell: ENGINE drawer opens with whole-machine switches");
+
+        probe.v4ToggleDrawer (2); // SETTINGS
+        pumpMessages (30);
+        expect (probe.v4ActiveDrawer() == 2 && probe.v4SettingsDrawerWidgetsVisible(),
+                "V4 shell: SETTINGS sheet opens with theme, language, and scale controls");
+
+        probe.v4ToggleDrawer (0); // close
+        pumpMessages (30);
+        expect (probe.v4ActiveDrawer() == 0, "V4 shell: drawer closes cleanly");
+    }
+
+    // Legacy header/deck/machine/phone regression matrix runs with V4 shell temporarily toggled off
+    // so every historical pixel guard stays active alongside the new V4 suite above.
+    probe.setV4ShellActive (false);
+    probe.useTheme (originalTheme);
+    probe.useLanguage (0);
+    pumpMessages (50);
+
     /*  One state of the panel, rendered twice: with the badge, and in the same frame
         with the caption collapsed. Both images come from the same editor, the same size
         and the same texture, so the panel's gradient, grain and material cancel out
@@ -1650,6 +1809,7 @@ int main()
     //  The desk is put back as it was found: the destructor below writes the theme, the
     //  USER palette and the size to machine-wide preferences, so these are returned to
     //  the values this machine had before the run.
+    probe.setV4ShellActive (true);
     probe.useTheme (originalTheme);
     probe.useUserPalette (originalUserPalette);
     editor->setSize (originalWidth, originalHeight);

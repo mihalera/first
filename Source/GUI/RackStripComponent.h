@@ -74,6 +74,36 @@ namespace mibox::ui
             addAndMakeVisible (allButton);
         }
 
+        juce::Rectangle<int> getAddButtonBounds() const noexcept { return addButton.getBounds(); }
+        bool isAddButtonVisible() const noexcept { return addButton.isVisible(); }
+
+        void setPaletteColours (juce::Colour surfaceBgIn,
+                                juce::Colour cardBgIn,
+                                juce::Colour cardSelectedBgIn,
+                                juce::Colour borderIn,
+                                juce::Colour textPrimaryIn,
+                                juce::Colour textMutedIn,
+                                juce::Colour buttonBgIn)
+        {
+            surfaceBg = surfaceBgIn;
+            cardBg = cardBgIn;
+            cardSelectedBg = cardSelectedBgIn;
+            borderCol = borderIn;
+            textPrimary = textPrimaryIn;
+            textMuted = textMutedIn;
+
+            for (auto* btn : { &addButton, &allButton })
+            {
+                btn->setColour (juce::TextButton::buttonColourId, buttonBgIn);
+                btn->setColour (juce::TextButton::buttonOnColourId, borderIn);
+                btn->setColour (juce::TextButton::textColourOffId, textPrimaryIn);
+                btn->setColour (juce::TextButton::textColourOnId, textPrimaryIn);
+            }
+            for (auto& w : cardWidgets)
+                w->repaint();
+            repaint();
+        }
+
         void setCards (std::vector<RackCardModel> nextCards, int selectedIndexIn = 0)
         {
             cards = std::move (nextCards);
@@ -97,10 +127,10 @@ namespace mibox::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.setColour (juce::Colour (0xff12161c));
-            g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
-            g.setColour (juce::Colour (0xff242c38));
-            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 8.0f, 1.0f);
+            g.setColour (surfaceBg);
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+            g.setColour (borderCol);
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.0f, 1.0f);
         }
 
         void resized() override
@@ -183,15 +213,14 @@ namespace mibox::ui
             void paint (juce::Graphics& g) override
             {
                 auto r = getLocalBounds().toFloat().reduced (1.0f);
-                const auto bg = selected ? juce::Colour (0xff1c252b)
-                                         : juce::Colour (0xff171b22);
+                const auto bg = selected ? owner.cardSelectedBg : owner.cardBg;
                 g.setColour (bg);
                 g.fillRoundedRectangle (r, 8.0f);
 
                 const auto border = selected
                                         ? model.accent
                                         : (model.isInsert ? model.accent.withAlpha (0.55f)
-                                                          : juce::Colour (0xff2b3442));
+                                                          : owner.borderCol);
                 g.setColour (border);
                 if (model.isInsert)
                 {
@@ -208,31 +237,30 @@ namespace mibox::ui
                 }
 
                 // State dot
-                const auto dotCol = model.bypassed ? juce::Colour (0xff586272) : model.accent;
+                const auto dotCol = model.bypassed ? owner.textMuted.withAlpha (0.65f) : model.accent;
                 g.setColour (dotCol);
                 g.fillEllipse (r.getRight() - 14.0f, r.getY() + 8.0f, 6.0f, 6.0f);
 
                 // Badge & title
-                g.setColour (juce::Colour (0xff8c99ad));
+                g.setColour (owner.textMuted);
                 g.setFont (juce::Font (juce::FontOptions (9.5f)));
                 g.drawText (model.badge, 8, 6, getWidth() - 26, 12,
                             juce::Justification::centredLeft, true);
 
-                g.setColour (model.bypassed ? juce::Colour (0xff7b8596)
-                                            : juce::Colour (0xffe8eef6));
+                g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary);
                 g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
                 g.drawText (model.title, 8, 19, getWidth() - 16, 18,
                             juce::Justification::centredLeft, true);
 
                 // Footer: IN PATH / OUT + MIX %
-                g.setColour (model.bypassed ? juce::Colour (0xff6e7787)
-                                            : model.accent.withAlpha (0.9f));
+                g.setColour (model.bypassed ? owner.textMuted
+                                            : model.accent.withAlpha (0.95f));
                 g.setFont (juce::Font (juce::FontOptions (9.5f, juce::Font::bold)));
                 g.drawText (model.bypassed ? "OUT" : "IN PATH",
                             8, getHeight() - 19, getWidth() / 2, 13,
                             juce::Justification::centredLeft, true);
 
-                g.setColour (juce::Colour (0xffcbd5e1));
+                g.setColour (owner.textPrimary.withAlpha (0.85f));
                 g.setFont (juce::Font (juce::FontOptions (10.5f)));
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
                             getWidth() / 2, getHeight() - 19, getWidth() / 2 - 8, 13,
@@ -281,5 +309,11 @@ namespace mibox::ui
         std::vector<std::unique_ptr<CardButton>> cardWidgets;
         juce::TextButton addButton;
         juce::TextButton allButton;
+        juce::Colour surfaceBg { 0xff12161c };
+        juce::Colour cardBg { 0xff171b22 };
+        juce::Colour cardSelectedBg { 0xff1c252b };
+        juce::Colour borderCol { 0xff2b3442 };
+        juce::Colour textPrimary { 0xffe8eef6 };
+        juce::Colour textMuted { 0xff8c99ad };
     };
 }

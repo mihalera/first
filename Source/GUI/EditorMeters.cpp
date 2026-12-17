@@ -308,6 +308,93 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
         g.drawText (subtitle, subtitleBand, juce::Justification::centred, false);
     }
 
+    if (modernBarStyle)
+    {
+        // P5 (§3.5): Modern vertical stereo bar-pair meter with smooth RMS fill,
+        // crisp peak-hold tick line, clip latch indicator, and aligned tabular rows.
+        constexpr int modernRows = 3;
+        const auto mRowH = juce::jlimit (12, 18, juce::roundToInt (13.0f * textScale));
+        const float mReadoutH = static_cast<float> (modernRows * mRowH);
+        const float mBarH = juce::jmax (24.0f, bodyBottom - bodyTop - mReadoutH - 6.0f);
+        const auto barRegion = juce::Rectangle<float> (bounds.getX() + 6.0f, bodyTop + 2.0f,
+                                                       bounds.getWidth() - 12.0f, mBarH);
+        const float barGap = 4.0f;
+        const float barW = juce::jlimit (6.0f, 18.0f, (barRegion.getWidth() - barGap - 16.0f) * 0.5f);
+        const float pairW = barW * 2.0f + barGap;
+        const float leftX = barRegion.getCentreX() - pairW * 0.5f;
+
+        auto dbToNorm = [] (float db) noexcept
+        {
+            return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f);
+        };
+
+        const float rmsNorm = dbToNorm (displayedRms);
+        const float peakNorm = dbToNorm (peakHoldDb);
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const float bx = leftX + static_cast<float> (ch) * (barW + barGap);
+            const auto track = juce::Rectangle<float> (bx, barRegion.getY(), barW, barRegion.getHeight());
+            g.setColour (palette.background.withAlpha (0.8f));
+            g.fillRoundedRectangle (track, 3.0f);
+
+            if (rmsNorm > 0.002f)
+            {
+                const float fillH = track.getHeight() * rmsNorm;
+                const auto fillRect = juce::Rectangle<float> (
+                    track.getX(), track.getBottom() - fillH, track.getWidth(), fillH);
+                juce::ColourGradient grad (
+                    palette.accent, track.getX(), track.getBottom(),
+                    juce::Colour (0xfff59e0b), track.getX(),
+                    track.getY() + track.getHeight() * 0.16f, false);
+                grad.addColour (0.94, juce::Colour (0xffef4444));
+                g.setGradientFill (grad);
+                g.fillRoundedRectangle (fillRect, 2.5f);
+            }
+
+            if (peakNorm > 0.01f)
+            {
+                const float py = track.getBottom() - track.getHeight() * peakNorm;
+                g.setColour (clipping ? juce::Colour (0xffef4444) : palette.text);
+                g.fillRect (track.getX(), py - 1.0f, track.getWidth(), 2.0f);
+            }
+
+            if (clipping)
+            {
+                g.setColour (juce::Colour (0xffef4444));
+                g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 4.0f, 2.0f);
+            }
+
+            g.setColour (palette.border.withAlpha (0.45f));
+            g.drawRoundedRectangle (track, 3.0f, 0.75f);
+        }
+
+        // Crisp aligned tabular monospace readout rows: PEAK / RMS / LUFS
+        const float mRowsTop = barRegion.getBottom() + 4.0f;
+        const int insetX = juce::jmax (6, juce::roundToInt (static_cast<float> (getWidth()) * 0.06f));
+        const auto lblFont = j37panel::panelFont (9.0f * textScale, juce::Font::bold);
+        const auto valFont = juce::Font (juce::FontOptions (
+            juce::Font::getDefaultMonospacedFontName(), 9.0f * textScale, juce::Font::bold));
+
+        auto drawRow = [&] (int r, const char* lbl, float dbVal, juce::Colour valCol)
+        {
+            const int ry = juce::roundToInt (mRowsTop) + r * mRowH;
+            const auto rowRect = juce::Rectangle<int> (insetX, ry, getWidth() - insetX * 2, mRowH);
+            g.setColour (palette.secondary);
+            g.setFont (lblFont);
+            g.drawFittedText (lbl, rowRect.withWidth (rowRect.getWidth() / 2),
+                              juce::Justification::centredLeft, 1);
+            g.setColour (valCol);
+            g.setFont (valFont);
+            g.drawFittedText (formatDb (dbVal), rowRect, juce::Justification::centredRight, 1);
+        };
+
+        drawRow (0, "PEAK", peakHoldDb, clipping ? juce::Colour (0xffef4444) : palette.accent);
+        drawRow (1, "RMS",  displayedRms, palette.text);
+        drawRow (2, "LUFS", displayedLufs, palette.accent);
+        return;
+    }
+
     const auto centreX = face.getCentreX();
     //  The dial is a half circle sitting on the lower edge of the face area, and its
     //  WIDTH is what makes it a dial. The vertical term is only a guard, not a second

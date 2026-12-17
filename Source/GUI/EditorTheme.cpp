@@ -423,6 +423,7 @@ void FirstAudioProcessorEditor::applyTheme() {
     // The mode button's colours read the palette (see refreshModeButtonCaption),
     // so a theme switch must re-run it - the caption is unchanged, the ink is not.
     refreshModeButtonCaption();
+    styleV4ShellWidgets(palette);
 
     // The sheet's stylesheet carries the palette it was built with, so a theme
     // switch rebuilds it rather than leaving the old colours under the new
@@ -442,6 +443,82 @@ void FirstAudioProcessorEditor::applyTheme() {
     }
 
     repaint();
+}
+
+void FirstAudioProcessorEditor::styleV4ShellWidgets(const j37panel::UiPalette &palette) {
+    const auto styleBtn = [&palette](juce::TextButton &btn) {
+        btn.setColour(juce::TextButton::buttonColourId, palette.raised);
+        btn.setColour(juce::TextButton::buttonOnColourId, palette.accent);
+        btn.setColour(juce::TextButton::textColourOffId, palette.text);
+        btn.setColour(juce::TextButton::textColourOnId, palette.readout);
+    };
+
+    const auto styleLinear = [&palette](juce::Slider &s) {
+        s.setColour(juce::Slider::trackColourId, palette.accent);
+        s.setColour(juce::Slider::backgroundColourId, palette.panel.darker(0.18f));
+        s.setColour(juce::Slider::thumbColourId, palette.text);
+        s.setColour(juce::Slider::textBoxTextColourId, palette.text);
+        s.setColour(juce::Slider::textBoxBackgroundColourId, palette.raised);
+        s.setColour(juce::Slider::textBoxOutlineColourId, palette.knobEdge.withAlpha(0.45f));
+    };
+
+    styleBtn(v4EngineButton);
+    styleBtn(v4SettingsButton);
+    styleBtn(v4DrawerCloseButton);
+    styleBtn(v4BackButton);
+    styleBtn(v4MoveLeftButton);
+    styleBtn(v4MoveRightButton);
+    styleBtn(v4BypassInsertButton);
+    styleBtn(v4RemoveInsertButton);
+    styleBtn(v4ResetModuleButton);
+    styleBtn(v4ResetOrderButton);
+    styleBtn(v4EqAddBandButton);
+    styleBtn(v4EqRemoveBandButton);
+    styleBtn(v4EqFlatButton);
+
+    for (auto &b : v4PickerButtons)
+        styleBtn(b);
+    for (auto &b : v4SubViewButtons)
+        styleBtn(b);
+
+    v4ModuleMixLabel.setColour(juce::Label::textColourId, palette.secondary);
+    styleLinear(v4ModuleMixSlider);
+
+    v4EqTypeBox.setColour(juce::ComboBox::backgroundColourId, palette.raised);
+    v4EqTypeBox.setColour(juce::ComboBox::textColourId, palette.text);
+    v4EqTypeBox.setColour(juce::ComboBox::outlineColourId, palette.knobEdge.withAlpha(0.55f));
+    v4EqTypeBox.setColour(juce::ComboBox::arrowColourId, palette.accent);
+
+    styleLinear(v4EqFreqSlider);
+    styleLinear(v4EqGainSlider);
+    styleLinear(v4EqQSlider);
+    styleLinear(v4EqOutSlider);
+
+    for (auto &lbl : v4InsertLabels)
+        lbl.setColour(juce::Label::textColourId, palette.secondary);
+    for (auto &s : v4InsertSliders)
+        styleLinear(s);
+
+    for (auto &lbl : v4MasterLabels)
+        lbl.setColour(juce::Label::textColourId, palette.secondary);
+    for (auto &s : v4MasterSliders)
+        styleLinear(s);
+
+    if (v4RackStrip != nullptr) {
+        const auto surface = darkTheme ? palette.panel.darker(0.08f) : palette.panel.brighter(0.04f);
+        const auto cardBg = darkTheme ? palette.raised : palette.panel.darker(0.04f);
+        const auto cardSel = darkTheme ? palette.raised.brighter(0.12f) : palette.raised.brighter(0.06f);
+        const auto border = palette.knobEdge.withAlpha(darkTheme ? 0.65f : 0.45f);
+        v4RackStrip->setPaletteColours(surface, cardBg, cardSel, border,
+                                       palette.text, palette.secondary, palette.raised);
+    }
+
+    if (v4EqView != nullptr) {
+        const auto eqBg = darkTheme ? palette.background.darker(0.22f) : palette.panel.darker(0.05f);
+        const auto grid = palette.knobEdge.withAlpha(darkTheme ? 0.35f : 0.25f);
+        const auto zero = palette.secondary.withAlpha(0.55f);
+        v4EqView->setPaletteColours(eqBg, grid, zero, palette.accent, eqBg);
+    }
 }
 
 void FirstAudioProcessorEditor::rememberPanelAppearance() {

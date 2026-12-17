@@ -964,6 +964,26 @@ void FirstAudioProcessorEditor::timerCallback() {
         lastShownUserPreset = userPresetNow;
         lastShownPresetDirty = presetDirtyNow;
         updateWorkflowButtons();
+        if (v4ShellActive)
+            refreshV4PresetPillCaption();
+    }
+
+    if (v4ShellActive && v4RackStrip != nullptr && !popupIsOpen) {
+        const auto st = audioProcessor.getChainState();
+        juce::String sig;
+        auto appendVec = [&](const char* tag, const std::vector<mibox::ChainEntry>& v) {
+            sig << tag;
+            for (const auto& e : v)
+                sig << static_cast<int>(e.kind) << ":" << e.instance << ":" << (e.bypass ? 1 : 0) << ",";
+        };
+        appendVec("P|", st.pre);
+        appendVec("O|", st.order);
+        appendVec("M|", st.mid);
+        appendVec("S|", st.post);
+        if (sig != v4LastChainSignature) {
+            syncV4RackFromProcessor();
+            resized();
+        }
     }
 
     // While the user turns knobs, the live state drifts away from the stored side, so
