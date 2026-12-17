@@ -151,7 +151,7 @@ namespace mibox::ui
             for (const float db : dbLines)
             {
                 const float y = dbToY (db, plot);
-                g.setColour (db == 0.0f ? zeroLineColour : gridColour);
+                g.setColour (db > -0.5f && db < 0.5f ? zeroLineColour : gridColour);
                 g.drawHorizontalLine (juce::roundToInt (y), plot.getX(), plot.getRight());
             }
 

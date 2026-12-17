@@ -44,18 +44,23 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check the token is configured
+        id: token-check
         env:
           TOKEN: ${{ secrets.RENOVATE_TOKEN }}
         run: |
           if [ -z "${TOKEN}" ]; then
-            echo "::error::RENOVATE_TOKEN is not set. Add a personal access token with 'repo' and 'workflow' scopes (classic) or Contents + Pull requests read/write (fine-grained) as the RENOVATE_TOKEN repository secret."
-            exit 1
+            echo "::warning::RENOVATE_TOKEN is not set. Add a personal access token with 'repo' and 'workflow' scopes (classic) or Contents + Pull requests read/write (fine-grained) as the RENOVATE_TOKEN repository secret."
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Checkout
+        if: steps.token-check.outputs.configured == 'true'
         uses: actions/checkout@v7
 
       - name: Renovate
+        if: steps.token-check.outputs.configured == 'true'
         uses: renovatebot/github-action@v48.0.3
         with:
           configurationFile: renovate.json
