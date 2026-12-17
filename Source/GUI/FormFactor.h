@@ -120,10 +120,10 @@ namespace mibox::ui
         {
             case UiFormFactor::desktopLarge:
                 t.topBarHeight = 52;
-                t.rackStripHeight = 84;
+                t.rackStripHeight = 98;
                 t.masterBarHeight = 56;
-                t.ioPanelWidth = 220;
-                t.gaugeSize = 88;
+                t.ioPanelWidth = 224;
+                t.gaugeSize = 84;
                 t.minTouchTarget = 28;
                 t.minCaptionPx = 10.0f;
                 t.minValuePx = 13.0f;
@@ -131,11 +131,11 @@ namespace mibox::ui
                 break;
 
             case UiFormFactor::desktopStandard:
-                t.topBarHeight = 52;
-                t.rackStripHeight = 84;
+                t.topBarHeight = 50;
+                t.rackStripHeight = 96;
                 t.masterBarHeight = 56;
-                t.ioPanelWidth = 196;
-                t.gaugeSize = 56;
+                t.ioPanelWidth = 204;
+                t.gaugeSize = 64;
                 t.minTouchTarget = 28;
                 t.minCaptionPx = 10.0f;
                 t.minValuePx = 13.0f;

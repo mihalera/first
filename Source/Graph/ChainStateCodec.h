@@ -19,6 +19,8 @@ namespace mibox
     inline constexpr const char* zoneMidId = "mid";
     inline constexpr const char* zonePostId = "post";
     inline constexpr const char* orderListId = "order";
+    inline constexpr const char* removedListId = "removed";
+    inline constexpr const char* bypassedListId = "bypassed";
     inline constexpr const char* slotNodeId = "slot";
 
     inline juce::ValueTree entriesToTree (const char* listType,
@@ -44,6 +46,21 @@ namespace mibox
         root.addChild (entriesToTree (zonePostId, state.post), -1, nullptr);
         if (! state.order.empty())
             root.addChild (entriesToTree (orderListId, state.order), -1, nullptr);
+        auto addKindList = [&root] (const char* listType, const std::vector<ModuleKind>& kinds)
+        {
+            if (kinds.empty())
+                return;
+            juce::ValueTree list { listType };
+            for (const auto k : kinds)
+            {
+                juce::ValueTree node { slotNodeId };
+                node.setProperty ("kind", moduleKindName (k), nullptr);
+                list.addChild (node, -1, nullptr);
+            }
+            root.addChild (list, -1, nullptr);
+        };
+        addKindList (removedListId, state.removedCore);
+        addKindList (bypassedListId, state.bypassedCore);
         return root;
     }
 
@@ -106,6 +123,28 @@ namespace mibox
                          maxSupportedInstance, result.skippedUnknownOrFutureSlot);
         decodeEntryList (chainNode.getChildWithName (orderListId), result.state.order,
                          maxSupportedInstance, result.skippedUnknownOrFutureSlot);
+        auto decodeKindList = [&] (const char* listType, std::vector<ModuleKind>& out)
+        {
+            out.clear();
+            const auto list = chainNode.getChildWithName (listType);
+            if (! list.isValid())
+                return;
+            for (int i = 0; i < list.getNumChildren(); ++i)
+            {
+                const auto child = list.getChild (i);
+                if (! child.hasType (slotNodeId))
+                    continue;
+                ModuleKind k = ModuleKind::tape;
+                if (parseModuleKind (child.getProperty ("kind", "").toString().toRawUTF8(), k)
+                    && isCoreKind (k))
+                {
+                    if (std::find (out.begin(), out.end(), k) == out.end())
+                        out.push_back (k);
+                }
+            }
+        };
+        decodeKindList (removedListId, result.state.removedCore);
+        decodeKindList (bypassedListId, result.state.bypassedCore);
         return result;
     }
 }

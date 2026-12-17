@@ -257,8 +257,8 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         s.setColour (juce::Slider::backgroundColourId, palette.panel.darker (0.18f));
         s.setColour (juce::Slider::thumbColourId, palette.text);
         s.setColour (juce::Slider::textBoxTextColourId, palette.text);
-        s.setColour (juce::Slider::textBoxBackgroundColourId, palette.raised);
-        s.setColour (juce::Slider::textBoxOutlineColourId, palette.knobEdge.withAlpha (0.45f));
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     };
 
     styleBtn (v4EngineButton);
@@ -279,6 +279,8 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     for (auto& b : v4PickerZoneButtons)
         styleBtn (b);
     for (auto& b : v4PickerButtons)
+        styleBtn (b);
+    for (auto& b : v4CoreRestoreButtons)
         styleBtn (b);
     for (auto& b : v4SubViewButtons)
         styleBtn (b);
@@ -308,16 +310,22 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     for (auto& lbl : v4MasterLabels)
         lbl.setColour (juce::Label::textColourId, palette.secondary);
     for (auto& s : v4MasterSliders)
+    {
         styleLinear (s);
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    }
 
     if (v4RackStrip != nullptr)
     {
-        const auto surface = darkTheme ? palette.panel.darker (0.08f) : palette.panel.brighter (0.04f);
-        const auto cardBg = darkTheme ? palette.raised : palette.panel.darker (0.04f);
-        const auto cardSel = darkTheme ? palette.raised.brighter (0.12f) : palette.raised.brighter (0.06f);
-        const auto border = palette.knobEdge.withAlpha (darkTheme ? 0.65f : 0.45f);
+        const auto surface = darkTheme ? palette.panel.darker (0.20f) : palette.panel.brighter (0.04f);
+        const auto cardBg = darkTheme ? palette.panel.brighter (0.06f) : palette.panel.darker (0.04f);
+        const auto cardSel = darkTheme ? palette.raised.brighter (0.08f) : palette.raised.brighter (0.06f);
+        const auto border = palette.border.withAlpha (darkTheme ? 0.55f : 0.40f);
         v4RackStrip->setPaletteColours (surface, cardBg, cardSel, border,
-                                        palette.text, palette.secondary, palette.raised);
+                                        palette.text, palette.secondary,
+                                        darkTheme ? palette.panel.brighter (0.08f) : palette.raised);
+        syncV4RackFromProcessor();
     }
 
     if (v4EqView != nullptr)

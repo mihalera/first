@@ -259,6 +259,9 @@ void FirstAudioProcessorEditor::timerCallback()
                                         telemetry.inputCompressorActivity);
         compressorMeterOut.setReduction (telemetry.outputGainReductionDb,
                                          telemetry.outputCompressorActivity);
+        if (! v4Bounds.ioPanel.empty())
+            repaint (v4Bounds.ioPanel.x, v4Bounds.ioPanel.bottom() - 60,
+                     v4Bounds.ioPanel.w, 60);
     }
 
     if (mixBar.isVisible() && ! panelCovered)
@@ -466,6 +469,12 @@ void FirstAudioProcessorEditor::timerCallback()
         appendVec ("O|", st.order);
         appendVec ("M|", st.mid);
         appendVec ("S|", st.post);
+        sig << "R|";
+        for (const auto k : st.removedCore)
+            sig << static_cast<int> (k) << ",";
+        sig << "B|";
+        for (const auto k : st.bypassedCore)
+            sig << static_cast<int> (k) << ",";
         if (sig != v4LastChainSignature)
         {
             syncV4RackFromProcessor();
@@ -489,6 +498,21 @@ void FirstAudioProcessorEditor::timerCallback()
         juce::jlimit (-1.0f, 1.0f, (driftAmount - 0.5f) * 2.0f),
         juce::jlimit (0.0f, 1.0f, smoothedMachineSpeed),
         juce::jlimit (0.0f, 1.0f, audioProcessor.getOutputPeakLevel()));
+
+    {
+        const juce::String trLabel = (transportNow == 0) ? "STOPPED"
+                                     : (spindownNow ? "SPINDOWN" : "PLAYING");
+        const auto spTxt = speedBox.getText().isNotEmpty()
+                               ? speedBox.getText().toUpperCase()
+                               : juce::String ("15 IPS");
+        const auto tpTxt = tapeTypeBox.getText().isNotEmpty()
+                               ? tapeTypeBox.getText().toUpperCase()
+                               : juce::String ("J37");
+        const auto bpmTxt = juce::String (juce::roundToInt (deckBpm)) + " BPM";
+        const auto sep = juce::String::fromUTF8 ("  \xc2\xb7  ");
+        tapeScene.setHudTelemetry (trLabel + sep + spTxt + sep + tpTxt + sep + bpmTxt,
+                                   evenRatio * 100.0f, oddRatio * 100.0f);
+    }
 
     configureTextureWeights (sceneDrive, juce::jlimit (0.0f, 1.0f, std::abs (reduction) / 6.0f));
 

@@ -737,6 +737,14 @@ public:
     {
         insertRackEngine.setChainState (next);
         updateAtomicCoreOrder (next.order);
+        std::uint32_t muted = 0;
+        for (const auto k : next.removedCore)
+            if (mibox::isCoreKind (k))
+                muted |= (1u << static_cast<unsigned> (k));
+        for (const auto k : next.bypassedCore)
+            if (mibox::isCoreKind (k))
+                muted |= (1u << static_cast<unsigned> (k));
+        mutedCoreMask.store (muted, std::memory_order_release);
         publishReportedLatency();
     }
 
@@ -752,10 +760,17 @@ public:
         return customCoreOrderActive.load (std::memory_order_acquire);
     }
 
+    bool hasRemovedCoreModules() const noexcept
+    {
+        return insertRackEngine.getChainState().hasRemovedCore();
+    }
+
     void resetCoreOrder()
     {
         auto next = insertRackEngine.getChainState();
         next.order.clear();
+        next.removedCore.clear();
+        next.bypassedCore.clear();
         setChainState (next);
     }
 
@@ -2114,6 +2129,7 @@ private:
     // P11: lock-free atomic core order snapshot for custom free-chain routing.
     std::array<std::atomic<int>, mibox::coreKindCount> coreOrderKinds {};
     std::atomic<bool> customCoreOrderActive { false };
+    std::atomic<std::uint32_t> mutedCoreMask { 0 };
 
     void updateAtomicCoreOrder (const std::vector<mibox::ChainEntry>& order) noexcept
     {

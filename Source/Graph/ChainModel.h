@@ -74,11 +74,25 @@ namespace mibox
         std::vector<ChainEntry> mid;   // Format 6: between stages 21 and 22
         std::vector<ChainEntry> post;  // Format 6: after stage 38 (vinyl), before post safety limiter
         std::vector<ChainEntry> order; // Format 7 (P11): full atomic chain order
+        std::vector<ModuleKind> removedCore;  // Core containers removed from the rack (dry pass-through)
+        std::vector<ModuleKind> bypassedCore; // Core containers kept in rack but bypassed (dry pass-through)
 
         bool hasInserts() const noexcept
         {
             return ! pre.empty() || ! mid.empty() || ! post.empty();
         }
+
+        bool isCoreRemoved (ModuleKind kind) const noexcept
+        {
+            return std::find (removedCore.begin(), removedCore.end(), kind) != removedCore.end();
+        }
+
+        bool isCoreBypassed (ModuleKind kind) const noexcept
+        {
+            return std::find (bypassedCore.begin(), bypassedCore.end(), kind) != bypassedCore.end();
+        }
+
+        bool hasRemovedCore() const noexcept { return ! removedCore.empty(); }
     };
 
     constexpr bool isCoreKind (ModuleKind kind) noexcept

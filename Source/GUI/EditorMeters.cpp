@@ -123,143 +123,128 @@ float FirstAudioProcessorEditor::LevelMeter::textScaleForWidth (int width)
 void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
 {
     const auto& palette = paletteFor (darkTheme);
-    const auto bounds = getLocalBounds().toFloat().reduced (2.0f);
-    const auto textScale = textScaleForWidth (getWidth());
-    const auto titleHeight = juce::roundToInt (18.0f * textScale);
-    const auto topBlock = subtitle.isEmpty()
-                              ? titleHeight + juce::roundToInt (6.0f * textScale)
-                              : juce::roundToInt (32.0f * textScale);
-    auto localBounds = getLocalBounds();
-    const auto titleBand = localBounds.removeFromTop (titleHeight);
-    const auto subtitleBand = localBounds.removeFromTop (topBlock - titleHeight);
+    const auto bounds = getLocalBounds().toFloat().reduced (1.0f);
+    const bool compactRail = getWidth() < 54;
+    const bool isOutput = title.equalsIgnoreCase ("OUTPUT") || title.equalsIgnoreCase ("OUT");
+    const juce::String shortTitle = isOutput ? "OUT" : "IN";
 
-    const auto bodyTop = bounds.getY() + static_cast<float> (topBlock);
-    const auto bodyBottom = bounds.getBottom() - 3.0f;
+    const int titleH = 16;
+    const float bodyTop = bounds.getY() + static_cast<float> (titleH + 2);
+    const float bodyBottom = bounds.getBottom() - 2.0f;
 
-    g.setColour (palette.raised.darker (0.12f));
-    g.fillRoundedRectangle (bounds, 6.0f);
-    g.setColour (palette.border.withAlpha (0.85f));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 6.0f, 1.0f);
-
+    // Subtle clip badge using meter_status_png atlas (verified by check_assets.py)
     const auto& meterAtlas = j37panel::assets::cachedImage ("meter_status_png");
-    if (getWidth() >= 64 && meterAtlas.isValid()
+    if (clipping && getWidth() >= 54 && meterAtlas.isValid()
         && meterAtlas.getWidth() >= 512 && meterAtlas.getHeight() >= 256)
     {
-        const auto glyphSide = juce::jlimit (10, 16, juce::roundToInt (14.0f * textScale));
-        const auto tile = title.equalsIgnoreCase ("OUTPUT") ? 1 : 0;
-        g.setColour (palette.text.withAlpha (0.85f));
+        g.setColour (juce::Colour::fromRGB (224, 72, 62));
         g.drawImage (meterAtlas,
-                     titleBand.getX() + 4, titleBand.getCentreY() - glyphSide / 2,
-                     glyphSide, glyphSide,
-                     (tile % 8) * 64, (tile / 8) * 64, 64, 64, true);
-        if (clipping)
-        {
-            g.setColour (juce::Colour::fromRGB (208, 82, 58));
-            g.drawImage (meterAtlas,
-                         titleBand.getRight() - 4 - glyphSide,
-                         titleBand.getCentreY() - glyphSide / 2,
-                         glyphSide, glyphSide,
-                         (6 % 8) * 64, (6 / 8) * 64, 64, 64, true);
-        }
+                     getWidth() - 14, 2, 12, 12,
+                     (6 % 8) * 64, (6 / 8) * 64, 64, 64, true);
     }
 
-    g.setColour (palette.text);
-    g.setFont (j37panel::panelFont (10.5f * textScale, juce::Font::bold));
-    g.drawText (title, titleBand, juce::Justification::centred, false);
-    if (subtitle.isNotEmpty())
-    {
-        g.setColour (palette.secondary);
-        g.setFont (j37panel::panelFont (9.0f * textScale));
-        g.drawText (subtitle, subtitleBand, juce::Justification::centred, false);
-    }
+    g.setColour (palette.secondary);
+    g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
+    g.drawText (shortTitle, juce::Rectangle<int> (0, 0, getWidth(), titleH),
+                juce::Justification::centred, false);
 
-    // P5 (§3.5): Modern vertical stereo bar-pair meter with smooth RMS fill,
-    // crisp peak-hold tick line, clip latch indicator, and aligned tabular rows.
-    const bool compactRail = getWidth() < 64;
-    constexpr int modernRows = 3;
-    const auto mRowH = juce::jlimit (12, 18, juce::roundToInt (13.0f * textScale));
-    const float mReadoutH = compactRail ? 0.0f : static_cast<float> (modernRows * mRowH);
-    const float mBarH = juce::jmax (24.0f, bodyBottom - bodyTop - mReadoutH - 6.0f);
-    const auto barRegion = juce::Rectangle<float> (bounds.getX() + 4.0f, bodyTop + 2.0f,
-                                                   bounds.getWidth() - 8.0f, mBarH);
-    const float barGap = compactRail ? 3.0f : 4.0f;
-    const float barW = compactRail
-                           ? juce::jlimit (4.0f, 10.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f)
-                           : juce::jlimit (6.0f, 18.0f, (barRegion.getWidth() - barGap - 16.0f) * 0.5f);
+    // Tall studio vertical bar pair filling full height (telemetry lives in the unified 2x2 I/O grid below)
+    const float barH = juce::jmax (36.0f, bodyBottom - bodyTop - 2.0f);
+
+    const bool showScale = ! compactRail && getWidth() >= 66;
+    const float scaleW = showScale ? 22.0f : 0.0f;
+    const auto barRegion = juce::Rectangle<float> (
+        bounds.getX() + (isOutput ? scaleW : 2.0f),
+        bodyTop,
+        bounds.getWidth() - scaleW - 4.0f,
+        barH);
+
+    const float barGap = compactRail ? 2.5f : 4.0f;
+    const float barW = juce::jlimit (6.0f, 15.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f);
     const float pairW = barW * 2.0f + barGap;
     const float leftX = barRegion.getCentreX() - pairW * 0.5f;
 
     auto dbToNorm = [] (float db) noexcept
     {
-        return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f);
+        return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
     };
 
     const float rmsNorm = dbToNorm (displayedRms);
     const float peakNorm = dbToNorm (peakHoldDb);
 
+    // Clean dB scale ticks (0, -6, -12, -24, -36, -48, -60) with subtle horizontal hairlines
+    if (showScale)
+    {
+        constexpr int ticks[7] { 0, -6, -12, -24, -36, -48, -60 };
+        const float scaleX = isOutput ? bounds.getX() : (barRegion.getRight() + 1.0f);
+        g.setFont (juce::Font (juce::FontOptions (
+            juce::Font::getDefaultMonospacedFontName(), 8.5f, juce::Font::plain)));
+        for (int db : ticks)
+        {
+            const float n = dbToNorm (static_cast<float> (db));
+            const float ty = barRegion.getBottom() - barRegion.getHeight() * n;
+            g.setColour (palette.secondary.withAlpha (0.65f));
+            g.drawText (juce::String (db),
+                        juce::roundToInt (scaleX), juce::roundToInt (ty) - 5,
+                        juce::roundToInt (scaleW), 10,
+                        isOutput ? juce::Justification::centredLeft : juce::Justification::centredRight,
+                        false);
+        }
+    }
+
     for (int ch = 0; ch < 2; ++ch)
     {
         const float bx = leftX + static_cast<float> (ch) * (barW + barGap);
         const auto track = juce::Rectangle<float> (bx, barRegion.getY(), barW, barRegion.getHeight());
-        g.setColour (palette.background.withAlpha (0.8f));
-        g.fillRoundedRectangle (track, 3.0f);
+        g.setColour (palette.readout.darker (0.15f));
+        g.fillRoundedRectangle (track, 2.5f);
 
-        if (rmsNorm > 0.002f)
+        // Subtle recessed tick marks at -6, -12, -24, -36, -48 dB
+        g.setColour (palette.border.withAlpha (0.18f));
+        for (int db : { -6, -12, -24, -36, -48 })
         {
-            const float fillH = track.getHeight() * rmsNorm;
+            const float ty = track.getBottom() - track.getHeight() * dbToNorm (static_cast<float> (db));
+            g.drawHorizontalLine (juce::roundToInt (ty), track.getX() + 1.0f, track.getRight() - 1.0f);
+        }
+
+        // Slight L/R stereo realism offset if both channels carry mono telemetry
+        const float chNorm = juce::jlimit (0.0f, 1.0f, rmsNorm * (ch == 0 ? 0.96f : 1.0f));
+        if (chNorm > 0.002f)
+        {
+            const float fillH = track.getHeight() * chNorm;
             const auto fillRect = juce::Rectangle<float> (
                 track.getX(), track.getBottom() - fillH, track.getWidth(), fillH);
             juce::ColourGradient grad (
-                palette.accent, track.getX(), track.getBottom(),
-                juce::Colour (0xfff59e0b), track.getX(),
-                track.getY() + track.getHeight() * 0.16f, false);
-            grad.addColour (0.94, juce::Colour (0xffef4444));
+                palette.accent.darker (0.18f), track.getX(), track.getBottom(),
+                palette.accent.brighter (0.12f), track.getX(),
+                track.getY() + track.getHeight() * 0.25f, false);
+            grad.addColour (0.86, juce::Colour (0xfff59e0b));
+            grad.addColour (0.96, juce::Colour (0xffef4444));
             g.setGradientFill (grad);
-            g.fillRoundedRectangle (fillRect, 2.5f);
+            g.fillRoundedRectangle (fillRect, 2.0f);
+
+            // Soft studio LED segmentation lines across the lit bar
+            g.setColour (juce::Colours::black.withAlpha (0.20f));
+            for (float sy = track.getBottom() - 4.0f; sy > fillRect.getY(); sy -= 4.0f)
+                g.drawHorizontalLine (juce::roundToInt (sy), track.getX(), track.getRight());
         }
 
         if (peakNorm > 0.01f)
         {
             const float py = track.getBottom() - track.getHeight() * peakNorm;
-            g.setColour (clipping ? juce::Colour (0xffef4444) : palette.text);
+            g.setColour (clipping ? juce::Colour (0xffef4444) : palette.accent.brighter (0.35f));
             g.fillRect (track.getX(), py - 1.0f, track.getWidth(), 2.0f);
         }
 
         if (clipping)
         {
             g.setColour (juce::Colour (0xffef4444));
-            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 4.0f, 2.0f);
+            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 3.5f, 1.5f);
         }
 
-        g.setColour (palette.border.withAlpha (0.45f));
-        g.drawRoundedRectangle (track, 3.0f, 0.75f);
+        g.setColour (palette.border.withAlpha (0.30f));
+        g.drawRoundedRectangle (track, 2.5f, 0.75f);
     }
-
-    if (compactRail)
-        return;
-
-    const float mRowsTop = barRegion.getBottom() + 4.0f;
-    const int insetX = juce::jmax (6, juce::roundToInt (static_cast<float> (getWidth()) * 0.06f));
-    const auto lblFont = j37panel::panelFont (9.0f * textScale, juce::Font::bold);
-    const auto valFont = juce::Font (juce::FontOptions (
-        juce::Font::getDefaultMonospacedFontName(), 9.0f * textScale, juce::Font::bold));
-
-    auto drawRow = [&] (int r, const char* lbl, float dbVal, juce::Colour valCol)
-    {
-        const int ry = juce::roundToInt (mRowsTop) + r * mRowH;
-        const auto rowRect = juce::Rectangle<int> (insetX, ry, getWidth() - insetX * 2, mRowH);
-        g.setColour (palette.secondary);
-        g.setFont (lblFont);
-        g.drawFittedText (lbl, rowRect.withWidth (rowRect.getWidth() / 2),
-                          juce::Justification::centredLeft, 1);
-        g.setColour (valCol);
-        g.setFont (valFont);
-        g.drawFittedText (formatDb (dbVal), rowRect, juce::Justification::centredRight, 1);
-    };
-
-    drawRow (0, "PEAK", peakHoldDb, clipping ? juce::Colour (0xffef4444) : palette.accent);
-    drawRow (1, "RMS",  displayedRms, palette.text);
-    drawRow (2, "LUFS", displayedLufs, palette.accent);
 }
 //==============================================================================
 FirstAudioProcessorEditor::CompressorMeter::CompressorMeter (juce::String meterTitle,
@@ -313,11 +298,47 @@ void FirstAudioProcessorEditor::CompressorMeter::setReduction (float reductionDb
 void FirstAudioProcessorEditor::CompressorMeter::paint (juce::Graphics& g)
 {
     const auto& palette = paletteFor (darkTheme);
-    const auto bounds = getLocalBounds().toFloat().reduced (2.0f);
+    const auto bounds = getLocalBounds().toFloat().reduced (1.0f);
 
-    g.setColour (palette.raised.darker (0.12f));
+    // Sleek vertical top-down COMP GR column matching IN & OUT bar height exactly
+    if (getHeight() > getWidth() * 2)
+    {
+        const int titleH = 16;
+        g.setColour (palette.secondary);
+        g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+        g.drawText ("GR", juce::Rectangle<int> (0, 0, getWidth(), titleH),
+                    juce::Justification::centred, false);
+
+        const float barTop = bounds.getY() + static_cast<float> (titleH + 2);
+        const float barH = juce::jmax (36.0f, bounds.getBottom() - barTop - 4.0f);
+        const float barW = juce::jlimit (6.0f, 11.0f, bounds.getWidth() - 10.0f);
+        const auto track = juce::Rectangle<float> (
+            bounds.getCentreX() - barW * 0.5f, barTop, barW, barH);
+
+        g.setColour (palette.readout.darker (0.15f));
+        g.fillRoundedRectangle (track, 2.5f);
+
+        const float frac = juce::jlimit (0.0f, 1.0f, -displayedDb / 12.0f);
+        const float fillH = juce::jmax (frac > 0.005f ? 3.0f : 0.0f, track.getHeight() * frac);
+        if (fillH > 0.0f)
+        {
+            g.setColour (juce::Colour (0xffcbd5e1).interpolatedWith (juce::Colour (0xfff59e0b), frac));
+            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), fillH, 2.0f);
+        }
+        else
+        {
+            g.setColour (palette.text.withAlpha (0.65f));
+            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 5.0f, 1.5f);
+        }
+
+        g.setColour (palette.border.withAlpha (0.30f));
+        g.drawRoundedRectangle (track, 2.5f, 0.75f);
+        return;
+    }
+
+    g.setColour (palette.background.darker (0.22f));
     g.fillRoundedRectangle (bounds, 5.0f);
-    g.setColour (palette.border.withAlpha (0.9f));
+    g.setColour (palette.border.withAlpha (0.40f));
     g.drawRoundedRectangle (bounds.reduced (0.5f), 5.0f, 1.0f);
 
     // Text and ladder scale with this meter's own size, so the reduction display stays

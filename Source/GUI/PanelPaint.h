@@ -218,21 +218,21 @@ inline const UiPalette charcoalPalette{
 //  aluminium lettering plates, a signal-green indicator lamp, and a pale
 //  gauge face set into the dark panel.
 inline const UiPalette metalPalette{
-    juce::Colour::fromRGB(16, 17, 19),    // background - graphite chassis
-    juce::Colour::fromRGB(37, 39, 43),    // panel - brushed dark steel
-    juce::Colour::fromRGB(58, 62, 68),    // raised - machined plate
-    juce::Colour::fromRGB(105, 112, 121), // border - bright machined edge
-    juce::Colour::fromRGB(64, 224, 148),  // accent - signal green, the panel's one saturated voice
-    juce::Colour::fromRGB(232, 236, 240), // text - etched white
-    juce::Colour::fromRGB(148, 156, 164), // secondary - engraved grey
-    juce::Colour::fromRGB(46, 49, 54),    // knobFace
-    juce::Colour::fromRGB(96, 102, 110),  // knobHighlight - the knurl's sheen
-    juce::Colour::fromRGB(196, 202, 210), // knobEdge - bright machined ring
-    juce::Colour::fromRGB(12, 13, 15),    // readout - dead black window
-    juce::Colour::fromRGB(214, 220, 226), // gaugeFace - the pale ballistic window
-    juce::Colour::fromRGB(24, 26, 29),    // gaugeInk
-    juce::Colour::fromRGB(255, 120, 60),  // needle - hot orange, distinct from the green
-    juce::Colour::fromRGB(110, 220, 160)  // status - the same green family, dimmer
+    juce::Colour::fromRGB(11, 15, 20),    // background - deep studio obsidian slate
+    juce::Colour::fromRGB(20, 26, 35),    // panel - cool anodized dark slate
+    juce::Colour::fromRGB(30, 39, 51),    // raised - machined studio card
+    juce::Colour::fromRGB(64, 79, 98),    // border - crisp hairline slate edge
+    juce::Colour::fromRGB(52, 211, 153),  // accent - studio emerald green
+    juce::Colour::fromRGB(236, 242, 248), // text - crisp studio white
+    juce::Colour::fromRGB(142, 158, 178), // secondary - cool slate label (WCAG AA >= 6.4:1)
+    juce::Colour::fromRGB(26, 33, 44),    // knobFace
+    juce::Colour::fromRGB(54, 66, 82),    // knobHighlight - satin sheen
+    juce::Colour::fromRGB(168, 184, 202), // knobEdge - machined rim
+    juce::Colour::fromRGB(13, 18, 24),    // readout - recessed dark well
+    juce::Colour::fromRGB(214, 222, 232), // gaugeFace
+    juce::Colour::fromRGB(22, 26, 32),    // gaugeInk
+    juce::Colour::fromRGB(245, 158, 11),  // needle - studio amber
+    juce::Colour::fromRGB(52, 211, 153)   // status - studio emerald
 };
 
 // A new dark theme, distinct from both the warm charcoal console and the

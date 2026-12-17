@@ -45,6 +45,9 @@ struct MixBoxRenderProbe
     }
     void addInsert (mibox::ModuleKind kind) { editor.addV4Insert (kind); }
     void removeSelectedInsert() { editor.removeV4SelectedInsert(); }
+    void removeModuleAt (int idx) { editor.removeV4ModuleAt (idx); }
+    void restoreCoreModule (mibox::ModuleKind kind) { editor.restoreV4CoreModule (kind); }
+    void toggleBypassAt (int idx) { editor.toggleV4BypassAt (idx); }
     void reorder (int from, int to) { editor.reorderV4Card (from, to); }
     void resetOrder() { editor.resetV4CoreOrder(); }
     void toggleDrawer (int kind) { editor.toggleV4Drawer (kind); }
@@ -93,6 +96,31 @@ struct MixBoxRenderProbe
         return editor.v4RackStrip != nullptr && editor.v4RackStrip->handleCardKeyPress (key);
     }
     void refreshStatus() { editor.refreshStatusLabel (false); }
+    void seedLiveDemoMeters()
+    {
+        editor.inputMeter.setActive (true);
+        editor.outputMeter.setActive (true);
+        editor.compressorMeterOut.setActive (true);
+        for (int i = 0; i < 40; ++i)
+        {
+            // Force fresh first-frame 1/60 s step so ballistic smoothers converge quickly
+            editor.inputMeter.setActive (false);
+            editor.inputMeter.setActive (true);
+            editor.inputMeter.setLoudness (-4.2f, -15.4f, -16.1f, -14.0f, -14.5f, false);
+
+            editor.outputMeter.setActive (false);
+            editor.outputMeter.setActive (true);
+            editor.outputMeter.setLoudness (-1.4f, -12.8f, -14.1f, -11.5f, -12.0f, false);
+
+            editor.compressorMeterOut.setActive (false);
+            editor.compressorMeterOut.setActive (true);
+            editor.compressorMeterOut.setReduction (-1.8f, 0.65f);
+        }
+        editor.tapeScene.setAudioState (0.72f, 0.55f, 0.25f, 0.05f, 1.0f, 0.78f);
+        editor.tapeScene.setHudTelemetry (
+            juce::String::fromUTF8 ("PLAYING  \xc2\xb7  15 IPS  \xc2\xb7  J37  \xc2\xb7  120 BPM"),
+            1.8f, 0.4f);
+    }
     juce::String statusLabelText() const { return editor.statusLabel.getText(); }
     bool isPresetBrowserVisible() const
     {
@@ -279,8 +307,15 @@ int main()
         }
     }
 
-    // 3. Dark Metal / EN standard desktop evidence + all 10 core containers & sub-views
+    // 3. Studio Metal & Dark Metal desktop evidence + all 10 core containers & sub-views
     probe.useLanguage (0);
+    probe.useTheme (j37panel::ThemeChoice::metal);
+    editor->setSize (1180, 760);
+    probe.selectEntry (1); // 02 · TAPE
+    saveEvidence (evidenceDir, "v4-desktopStandard-metal-tape.png", renderComponent (*editor));
+    probe.seedLiveDemoMeters();
+    saveEvidence (evidenceDir, "v4-desktopStandard-metal-live.png", renderComponent (*editor));
+
     probe.useTheme (j37panel::ThemeChoice::darkMetal);
     editor->setSize (1180, 760);
     probe.selectEntry (1); // 02 · TAPE
@@ -322,6 +357,18 @@ int main()
     // Clean up insert before drawer checks
     probe.selectEntry (probe.rackEntryCount() - 1);
     probe.removeSelectedInsert();
+    probe.selectEntry (1); // back to 02 · TAPE
+
+    // 4b. Universal module removal & restore on core containers (e.g. VINYL)
+    const int baseCount = probe.rackEntryCount();
+    probe.removeModuleAt (5); // remove 06 · VINYL
+    expect (probe.rackEntryCount() == baseCount - 1,
+            "removing a core container shrinks the active rack strip");
+    expect (processor.hasRemovedCoreModules(),
+            "processor records removed core module in ChainState");
+    probe.restoreCoreModule (mibox::ModuleKind::vinyl);
+    expect (probe.rackEntryCount() == baseCount && ! processor.hasRemovedCoreModules(),
+            "restoring removed core container returns it to the rack strip");
     probe.selectEntry (1); // back to 02 · TAPE
 
     // 5. ALL grid expansion, keyboard navigation & searchable insert picker

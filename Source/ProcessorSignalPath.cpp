@@ -1589,21 +1589,24 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                              EngineBlockContext& state, int numSamples,
                                              const BlockContext& blockContext)
 {
-    auto loadCoreMix = [] (const std::atomic<float>* p) noexcept -> float
+    const auto mutedCore = mutedCoreMask.load (std::memory_order_acquire);
+    auto loadCoreMix = [mutedCore] (const std::atomic<float>* p, mibox::ModuleKind kind) noexcept -> float
     {
+        if ((mutedCore & (1u << static_cast<unsigned> (kind))) != 0u)
+            return 0.0f;
         return p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
                             : 1.0f;
     };
-    coreInputMixSmoothed.setTargetValue (loadCoreMix (coreInputMixParam));
-    coreTapeMixSmoothed.setTargetValue (loadCoreMix (coreTapeMixParam));
-    coreSaturationMixSmoothed.setTargetValue (loadCoreMix (coreSaturationMixParam));
-    coreDelayMixSmoothed.setTargetValue (loadCoreMix (coreDelayMixParam));
-    coreDynamicsMixSmoothed.setTargetValue (loadCoreMix (coreDynamicsMixParam));
-    coreRackMixSmoothed.setTargetValue (loadCoreMix (coreRackMixParam));
-    coreAutotuneMixSmoothed.setTargetValue (loadCoreMix (coreAutotuneMixParam));
-    coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam));
-    coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam));
-    coreOutputMixSmoothed.setTargetValue (loadCoreMix (coreOutputMixParam));
+    coreInputMixSmoothed.setTargetValue (loadCoreMix (coreInputMixParam, mibox::ModuleKind::input));
+    coreTapeMixSmoothed.setTargetValue (loadCoreMix (coreTapeMixParam, mibox::ModuleKind::tape));
+    coreSaturationMixSmoothed.setTargetValue (loadCoreMix (coreSaturationMixParam, mibox::ModuleKind::saturation));
+    coreDelayMixSmoothed.setTargetValue (loadCoreMix (coreDelayMixParam, mibox::ModuleKind::delay));
+    coreDynamicsMixSmoothed.setTargetValue (loadCoreMix (coreDynamicsMixParam, mibox::ModuleKind::dynamics));
+    coreRackMixSmoothed.setTargetValue (loadCoreMix (coreRackMixParam, mibox::ModuleKind::rack));
+    coreAutotuneMixSmoothed.setTargetValue (loadCoreMix (coreAutotuneMixParam, mibox::ModuleKind::autotune));
+    coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam, mibox::ModuleKind::space));
+    coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam, mibox::ModuleKind::vinyl));
+    coreOutputMixSmoothed.setTargetValue (loadCoreMix (coreOutputMixParam, mibox::ModuleKind::output));
 
     if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
     {

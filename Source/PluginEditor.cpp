@@ -583,8 +583,19 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4EqFlatButton.setLookAndFeel (nullptr);
     for (auto& b : v4PickerButtons)
         b.setLookAndFeel (nullptr);
+    for (auto& b : v4CoreRestoreButtons)
+        b.setLookAndFeel (nullptr);
     for (auto& b : v4SubViewButtons)
         b.setLookAndFeel (nullptr);
+    v4ModuleMixSlider.setLookAndFeel (nullptr);
+    v4EqFreqSlider.setLookAndFeel (nullptr);
+    v4EqGainSlider.setLookAndFeel (nullptr);
+    v4EqQSlider.setLookAndFeel (nullptr);
+    v4EqOutSlider.setLookAndFeel (nullptr);
+    for (auto& s : v4InsertSliders)
+        s.setLookAndFeel (nullptr);
+    for (auto& s : v4MasterSliders)
+        s.setLookAndFeel (nullptr);
 
     guard.phase ("editor dtor: look-and-feels cleared");
 

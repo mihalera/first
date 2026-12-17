@@ -82,10 +82,14 @@ class MixBoxLookAndFeel final : public juce::LookAndFeel_V4
 
     void drawRotarySlider (juce::Graphics&, int, int, int, int, float, float, float,
                            juce::Slider&) override;
+    void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
     void drawComboBox (juce::Graphics&, int width, int height, bool isButtonDown,
                        int buttonX, int buttonY, int buttonW, int buttonH,
                        juce::ComboBox&) override;
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&,
+                               bool, bool) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
@@ -192,6 +196,10 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
                           float vuDbIn, float combinedDbIn, bool clipping);
         void setDarkTheme (bool shouldUseDarkTheme) noexcept { darkTheme = shouldUseDarkTheme; }
         void setActive (bool shouldBeActive);
+        float getPeakHoldDb() const noexcept { return peakHoldDb; }
+        float getDisplayedRms() const noexcept { return displayedRms; }
+        float getDisplayedLufs() const noexcept { return displayedLufs; }
+        bool isClipping() const noexcept { return clipping; }
         static float textScaleForWidth (int width);
         void paint (juce::Graphics&) override;
 
@@ -224,6 +232,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
         void setDarkTheme (bool shouldUseDarkTheme) noexcept { darkTheme = shouldUseDarkTheme; }
         void setActive (bool shouldBeActive);
         void setReduction (float reductionDb, float activity);
+        float getDisplayedDb() const noexcept { return displayedDb; }
         void paint (juce::Graphics&) override;
 
       private:
@@ -470,6 +479,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void selectV4RackEntry (int index, bool openPortraitDetail = false);
     void toggleV4BypassAt (int index);
     void addV4Insert (mibox::ModuleKind kind);
+    void removeV4ModuleAt (int index);
+    void restoreV4CoreModule (mibox::ModuleKind kind);
     void removeV4SelectedInsert();
     void moveV4Selected (int delta);
     void reorderV4Card (int fromIdx, int toIdx);
@@ -543,6 +554,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::array<juce::TextButton, 3> v4PickerZoneButtons;
     mibox::InsertZone v4PickerTargetZone = mibox::InsertZone::post;
     std::array<juce::TextButton, 6> v4PickerButtons;
+    std::array<juce::TextButton, j37panel::numContainers> v4CoreRestoreButtons;
     juce::TextButton v4BackButton{ "< CHAIN" };
     std::array<juce::TextButton, j37panel::maxContainerSubViews> v4SubViewButtons;
     juce::Slider v4ModuleMixSlider;

@@ -528,7 +528,6 @@ void TapeScene::paint(juce::Graphics &g) {
         return;
 
     const auto background = juce::Colour(backgroundColour.load(std::memory_order_relaxed));
-    const auto body = juce::Colour(bodyColour.load(std::memory_order_relaxed));
     const auto highlight = juce::Colour(highlightColour.load(std::memory_order_relaxed));
     const auto tape = juce::Colour(tapeColour.load(std::memory_order_relaxed));
     const auto speed = transportSpeed.load(std::memory_order_relaxed);
@@ -536,85 +535,454 @@ void TapeScene::paint(juce::Graphics &g) {
     const auto peak = outputPeak.load(std::memory_order_relaxed);
     const auto flutter = std::abs(wowFlutter.load(std::memory_order_relaxed));
 
-    // CPU paint runs on JUCE's message thread. Do not read supplyAngle here:
-    // that value belongs to the OpenGL thread. A wall-clock phase gives the CPU
-    // backend the same visible motion without introducing a cross-thread race.
     const auto angle =
-        static_cast<float>(juce::Time::getMillisecondCounterHiRes() * 0.0026 * speed);
+        static_cast<float>(juce::Time::getMillisecondCounterHiRes() * 0.0022 * speed);
 
-    g.fillAll(background);
+    // 1. Deep satin studio deck bed with soft overhead spotlight + edge vignette
+    const auto deckBounds = juce::Rectangle<float>(0.0f, 0.0f, width, height);
+    const bool isLightBg = background.getPerceivedBrightness() > 0.55f;
+    const auto deckCenter = isLightBg ? background.darker(0.08f) : juce::Colour(0xff181e26);
+    const auto deckEdge = isLightBg ? background.darker(0.24f) : juce::Colour(0xff0b0f14);
 
-    const auto centre = juce::Point<float>(width * 0.5f, height * 0.50f);
-    const auto reelRadius = juce::jmin(width, height) * 0.25f;
-    const auto hubRadius = reelRadius * 0.28f;
-    const auto alpha = 0.22f + 0.68f * juce::jlimit(0.0f, 1.0f, speed);
+    juce::ColourGradient stageGrad(deckCenter, width * 0.5f, height * 0.30f,
+                                   deckEdge, width * 0.5f, height * 1.15f, true);
+    g.setGradientFill(stageGrad);
+    g.fillRoundedRectangle(deckBounds, 8.0f);
 
-    g.setColour(body.withAlpha(0.90f));
-    g.fillEllipse(centre.x - reelRadius, centre.y - reelRadius, reelRadius * 2.0f,
-                  reelRadius * 2.0f);
-    g.setColour(highlight.withAlpha(0.24f + 0.24f * level));
-    g.drawEllipse(centre.x - reelRadius, centre.y - reelRadius, reelRadius * 2.0f,
-                  reelRadius * 2.0f, 1.4f);
-    g.setColour(tape.withAlpha(0.65f));
-    g.fillEllipse(centre.x - reelRadius * (0.62f - 0.10f * level),
-                  centre.y - reelRadius * (0.62f - 0.10f * level),
-                  reelRadius * (1.24f - 0.20f * level), reelRadius * (1.24f - 0.20f * level));
+    // Subtle metallic desk horizon sheen below the headblock
+    juce::ColourGradient tableGlow(juce::Colours::white.withAlpha(isLightBg ? 0.12f : 0.035f),
+                                   width * 0.5f, height * 0.56f,
+                                   juce::Colours::transparentBlack,
+                                   width * 0.5f, height * 0.98f, true);
+    g.setGradientFill(tableGlow);
+    g.fillRoundedRectangle(deckBounds, 8.0f);
 
-    const auto drawSpokes = [&](juce::Point<float> reelCentre, float radius, float hub,
-                                float rotation, float thickness) {
-        for (int spoke = 0; spoke < 6; ++spoke) {
-            const auto spokeAngle =
-                rotation + static_cast<float>(spoke) * juce::MathConstants<float>::twoPi / 6.0f;
-            const auto inner =
-                reelCentre + juce::Point<float>(std::cos(spokeAngle), std::sin(spokeAngle)) * hub;
-            const auto outer =
-                reelCentre +
-                juce::Point<float>(std::cos(spokeAngle), std::sin(spokeAngle)) * radius * 0.88f;
-            g.setColour(highlight.withAlpha(alpha));
-            g.drawLine(inner.x, inner.y, outer.x, outer.y, thickness);
+    // Geometry for photorealistic angled 3D-perspective twin-reel studio deck
+    const bool showHud = height >= 112.0f && width >= 340.0f;
+    const float hudReserve = showHud ? 26.0f : 4.0f;
+    const float stageH = height - hudReserve;
+
+    const float rx = juce::jmin(width * 0.215f, stageH * 0.72f);
+    const float ry = rx * 0.48f; // 28-deg studio tabletop perspective foreshortening
+    const float deckY = stageH * 0.45f;
+    const float leftX = width * 0.5f - rx * 1.16f;
+    const float rightX = width * 0.5f + rx * 1.16f;
+    const float flangeGap = juce::jmax(5.0f, ry * 0.23f);
+
+    const auto drawAnisotropicReel = [&](float cx, float cy, float rot, float tapeFill) {
+        // 1) Multi-layer soft ambient occlusion contact shadow on the studio deck
+        for (int sh = 0; sh < 3; ++sh) {
+            const float spread = 1.04f + static_cast<float>(sh) * 0.06f;
+            const float dropY = flangeGap * (1.25f + static_cast<float>(sh) * 0.35f);
+            g.setColour(juce::Colours::black.withAlpha(0.32f - static_cast<float>(sh) * 0.08f));
+            g.fillEllipse(cx - rx * spread, cy - ry * (spread * 0.86f) + dropY,
+                          rx * 2.0f * spread, ry * 2.0f * (spread * 0.86f));
         }
+
+        // 2) Bottom machined aluminum flange + 3D front rim thickness band
+        {
+            juce::Path botRim;
+            constexpr int arcSteps = 32;
+            for (int s = 0; s <= arcSteps; ++s) {
+                const float a = juce::MathConstants<float>::pi * (static_cast<float>(s) / static_cast<float>(arcSteps));
+                const float px = cx + std::cos(a) * rx;
+                const float py = cy + std::sin(a) * ry + flangeGap;
+                if (s == 0) botRim.startNewSubPath(px, py);
+                else botRim.lineTo(px, py);
+            }
+            for (int s = arcSteps; s >= 0; --s) {
+                const float a = juce::MathConstants<float>::pi * (static_cast<float>(s) / static_cast<float>(arcSteps));
+                const float px = cx + std::cos(a) * rx;
+                const float py = cy + std::sin(a) * ry + flangeGap + 3.2f;
+                botRim.lineTo(px, py);
+            }
+            botRim.closeSubPath();
+
+            juce::ColourGradient rimGrad(juce::Colour(0xff2b313a), cx - rx, cy + flangeGap,
+                                         juce::Colour(0xff232830), cx + rx, cy + flangeGap, false);
+            rimGrad.addColour(0.24, juce::Colour(0xff9aa4b2));
+            rimGrad.addColour(0.48, juce::Colour(0xff46505e));
+            rimGrad.addColour(0.74, juce::Colour(0xffadb8c6));
+            g.setGradientFill(rimGrad);
+            g.fillPath(botRim);
+        }
+
+        // 3) Dark brown wound magnetic tape pack sandwiched between lower & upper flanges
+        const float tapeRx = rx * juce::jlimit(0.50f, 0.88f, tapeFill);
+        const float tapeRy = ry * juce::jlimit(0.50f, 0.88f, tapeFill);
+        const auto packCol = tape.interpolatedWith(juce::Colour(0xff342217), 0.72f);
+        {
+            juce::Path packSide;
+            constexpr int arcSteps = 28;
+            for (int s = 0; s <= arcSteps; ++s) {
+                const float a = juce::MathConstants<float>::pi * (static_cast<float>(s) / static_cast<float>(arcSteps));
+                const float px = cx + std::cos(a) * tapeRx;
+                const float py = cy + std::sin(a) * tapeRy;
+                if (s == 0) packSide.startNewSubPath(px, py);
+                else packSide.lineTo(px, py);
+            }
+            for (int s = arcSteps; s >= 0; --s) {
+                const float a = juce::MathConstants<float>::pi * (static_cast<float>(s) / static_cast<float>(arcSteps));
+                const float px = cx + std::cos(a) * tapeRx;
+                const float py = cy + std::sin(a) * tapeRy + flangeGap;
+                packSide.lineTo(px, py);
+            }
+            packSide.closeSubPath();
+            g.setColour(packCol.darker(0.32f));
+            g.fillPath(packSide);
+        }
+
+        // 4) Top flange 3D front bevelled thickness edge (~3 px bright silver-grey rim)
+        {
+            juce::Path topEdge;
+            constexpr int arcSteps = 32;
+            for (int s = 0; s <= arcSteps; ++s) {
+                const float a = juce::MathConstants<float>::pi * (static_cast<float>(s) / static_cast<float>(arcSteps));
+                const float px = cx + std::cos(a) * rx;
+                const float py = cy + std::sin(a) * ry;
+                if (s == 0) topEdge.startNewSubPath(px, py);
+                else topEdge.lineTo(px, py);
+            }
+            for (int s = arcSteps; s >= 0; --s) {
+                const float a = juce::MathConstants<float>::pi * (static_cast<float>(s) / static_cast<float>(arcSteps));
+                const float px = cx + std::cos(a) * rx;
+                const float py = cy + std::sin(a) * ry + 2.8f;
+                topEdge.lineTo(px, py);
+            }
+            topEdge.closeSubPath();
+            juce::ColourGradient edgeGrad(juce::Colour(0xff38404b), cx - rx, cy,
+                                          juce::Colour(0xff2d343e), cx + rx, cy, false);
+            edgeGrad.addColour(0.28, juce::Colour(0xffc9d3df));
+            edgeGrad.addColour(0.55, juce::Colour(0xff677281));
+            edgeGrad.addColour(0.80, juce::Colour(0xffd7e0ea));
+            g.setGradientFill(edgeGrad);
+            g.fillPath(topEdge);
+        }
+
+        // 5) Anisotropic brushed-aluminum conic butterfly sheen (36 radial wedges!)
+        {
+            juce::Graphics::ScopedSaveState clipState(g);
+            juce::Path reelDisc;
+            reelDisc.addEllipse(cx - rx, cy - ry, rx * 2.0f, ry * 2.0f);
+            g.reduceClipRegion(reelDisc);
+
+            constexpr int wedges = 144;
+            constexpr float lightPhase = -0.62f; // Overhead studio softbox angle
+            for (int w = 0; w < wedges; ++w) {
+                const float a0 = static_cast<float>(w) * (juce::MathConstants<float>::twoPi / static_cast<float>(wedges));
+                const float a1 = static_cast<float>(w + 1) * (juce::MathConstants<float>::twoPi / static_cast<float>(wedges)) + 0.008f;
+                const float midA = 0.5f * (a0 + a1);
+
+                // Two-lobe anisotropic brushed metal specular + soft directional top fill
+                const float butterfly = 0.5f + 0.5f * std::cos(2.0f * (midA - lightPhase));
+                const float topFill = 0.5f - 0.5f * std::sin(midA);
+                const float lum = juce::jlimit(0.24f, 0.88f,
+                                               0.28f + 0.44f * std::pow(butterfly, 1.35f) + 0.14f * topFill);
+                const auto shade = juce::Colour::fromFloatRGBA(lum * 0.94f, lum * 0.97f, lum, 1.0f);
+
+                juce::Path wedge;
+                wedge.startNewSubPath(cx, cy);
+                wedge.lineTo(cx + std::cos(a0) * (rx * 1.06f), cy + std::sin(a0) * (ry * 1.06f));
+                wedge.lineTo(cx + std::cos(a1) * (rx * 1.06f), cy + std::sin(a1) * (ry * 1.06f));
+                wedge.closeSubPath();
+                g.setColour(shade);
+                g.fillPath(wedge);
+            }
+
+            // Ultra-fine concentric CNC brushed-lathe micro-grooves
+            for (int ring = 1; ring <= 14; ++ring) {
+                const float frac = 0.34f + static_cast<float>(ring) * 0.044f;
+                g.setColour((ring % 2 == 0 ? juce::Colours::white : juce::Colours::black)
+                                .withAlpha(ring % 2 == 0 ? 0.06f : 0.08f));
+                g.drawEllipse(cx - rx * frac, cy - ry * frac,
+                              rx * 2.0f * frac, ry * 2.0f * frac, 0.65f);
+            }
+        }
+
+        // 6) Three precision NAB cutout windows with bevelled metallic rims & visible wound tape
+        for (int k = 0; k < 3; ++k) {
+            const float a0 = rot + static_cast<float>(k) * (juce::MathConstants<float>::twoPi / 3.0f);
+            const float a1 = a0 + 0.62f;
+            const float innerFrac = 0.42f;
+            const float outerFrac = 0.81f;
+
+            juce::Path slot;
+            constexpr int steps = 10;
+            for (int s = 0; s <= steps; ++s) {
+                const float a = a0 + (a1 - a0) * (static_cast<float>(s) / static_cast<float>(steps));
+                const float px = cx + std::cos(a) * rx * outerFrac;
+                const float py = cy + std::sin(a) * ry * outerFrac;
+                if (s == 0) slot.startNewSubPath(px, py);
+                else slot.lineTo(px, py);
+            }
+            for (int s = steps; s >= 0; --s) {
+                const float a = a0 + (a1 - a0) * (static_cast<float>(s) / static_cast<float>(steps));
+                const float px = cx + std::cos(a) * rx * innerFrac;
+                const float py = cy + std::sin(a) * ry * innerFrac;
+                slot.lineTo(px, py);
+            }
+            slot.closeSubPath();
+
+            // Inside cutout: deep shadow bed + wound dark brown magnetic tape layers
+            {
+                juce::Graphics::ScopedSaveState slotClip(g);
+                g.reduceClipRegion(slot);
+                g.setColour(juce::Colour(0xff101419));
+                g.fillPath(slot);
+                g.setColour(packCol.darker(0.10f));
+                g.fillEllipse(cx - tapeRx, cy - tapeRy + 2.0f, tapeRx * 2.0f, tapeRy * 2.0f);
+                // Subtle concentric tape wind rings inside cutout
+                for (int tr = 1; tr <= 4; ++tr) {
+                    const float tf = 0.48f + static_cast<float>(tr) * 0.08f;
+                    g.setColour(juce::Colour(0xff5a3d28).withAlpha(0.28f));
+                    g.drawEllipse(cx - rx * tf, cy - ry * tf + 2.0f,
+                                  rx * 2.0f * tf, ry * 2.0f * tf, 0.8f);
+                }
+                // Inner cutout wall cast shadow
+                g.setColour(juce::Colours::black.withAlpha(0.55f));
+                g.strokePath(slot, juce::PathStrokeType(2.4f));
+            }
+
+            // Crisp metallic catch-light along cutout edge
+            g.setColour(juce::Colours::white.withAlpha(0.32f));
+            g.strokePath(slot, juce::PathStrokeType(0.85f));
+        }
+
+        // 7) Outer machined specular chamfer rim
+        g.setColour(juce::Colours::white.withAlpha(0.52f));
+        g.drawEllipse(cx - rx + 0.5f, cy - ry + 0.5f, rx * 2.0f - 1.0f, ry * 2.0f - 1.0f, 1.0f);
+
+        // 8) Sculpted NAB clamp collar + 3 precision screws + machined chrome spindle
+        const float hubRx = rx * 0.29f;
+        const float hubRy = ry * 0.29f;
+        g.setColour(juce::Colours::black.withAlpha(0.50f));
+        g.fillEllipse(cx - hubRx * 1.14f, cy - hubRy * 1.14f + 1.5f,
+                      hubRx * 2.28f, hubRy * 2.28f);
+
+        juce::ColourGradient hubGrad(juce::Colour(0xffc0cad6), cx - hubRx, cy - hubRy,
+                                     juce::Colour(0xff38404b), cx + hubRx, cy + hubRy, false);
+        hubGrad.addColour(0.5, juce::Colour(0xff7d8896));
+        g.setGradientFill(hubGrad);
+        g.fillEllipse(cx - hubRx, cy - hubRy, hubRx * 2.0f, hubRy * 2.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.40f));
+        g.drawEllipse(cx - hubRx, cy - hubRy, hubRx * 2.0f, hubRy * 2.0f, 0.85f);
+
+        // 3 tiny rotating clamp screws
+        for (int sc = 0; sc < 3; ++sc) {
+            const float sa = rot + 0.35f + static_cast<float>(sc) * (juce::MathConstants<float>::twoPi / 3.0f);
+            const float sx = cx + std::cos(sa) * hubRx * 0.68f;
+            const float sy = cy + std::sin(sa) * hubRy * 0.68f;
+            g.setColour(juce::Colour(0xff1e242c));
+            g.fillEllipse(sx - 1.6f, sy - 1.2f, 3.2f, 2.4f);
+        }
+
+        // Recessed spindle socket + vertical chrome spindle post
+        g.setColour(juce::Colour(0xff141920));
+        g.fillEllipse(cx - hubRx * 0.38f, cy - hubRy * 0.38f, hubRx * 0.76f, hubRy * 0.76f);
+
+        const float postW = juce::jmax(4.5f, rx * 0.082f);
+        const float postH = juce::jmax(9.0f, ry * 0.34f);
+        juce::ColourGradient postGrad(juce::Colour(0xff424b57), cx - postW * 0.5f, cy,
+                                      juce::Colour(0xffedf2f7), cx - postW * 0.05f, cy, false);
+        postGrad.addColour(0.88, juce::Colour(0xff38404c));
+        g.setGradientFill(postGrad);
+        g.fillRoundedRectangle(cx - postW * 0.5f, cy - postH, postW, postH, 1.8f);
+        g.setColour(juce::Colour(0xffdfe6ef));
+        g.fillEllipse(cx - postW * 0.5f, cy - postH - postW * 0.22f, postW, postW * 0.45f);
     };
-    drawSpokes(centre, reelRadius, hubRadius, angle, 1.5f);
 
-    g.setColour(highlight.withAlpha(0.35f + 0.35f * peak));
-    g.fillEllipse(centre.x - hubRadius, centre.y - hubRadius, hubRadius * 2.0f, hubRadius * 2.0f);
-    g.setColour(background.withAlpha(0.90f));
-    g.fillEllipse(centre.x - hubRadius * 0.42f, centre.y - hubRadius * 0.42f, hubRadius * 0.84f,
-                  hubRadius * 0.84f);
+    // Draw both horizontal studio reels
+    drawAnisotropicReel(leftX, deckY, angle, 0.78f - 0.05f * level);
+    drawAnisotropicReel(rightX, deckY, angle * 1.03f + 0.85f, 0.70f + 0.05f * level);
 
-    // The flat fallback shows both reels, the head and the moving tape route,
-    // retaining the transport's key landmarks when GPU rendering is unavailable.
-    const auto lowerCentre = juce::Point<float>(width * 0.5f, height * 0.82f);
-    const auto lowerRadius = juce::jmin(width, height) * 0.16f;
-    g.setColour(body.withAlpha(0.90f));
-    g.fillEllipse(lowerCentre.x - lowerRadius, lowerCentre.y - lowerRadius, lowerRadius * 2.0f,
-                  lowerRadius * 2.0f);
-    g.setColour(highlight.withAlpha(0.24f + 0.24f * level));
-    g.drawEllipse(lowerCentre.x - lowerRadius, lowerCentre.y - lowerRadius, lowerRadius * 2.0f,
-                  lowerRadius * 2.0f, 1.4f);
-    g.setColour(tape.withAlpha(0.65f));
-    g.fillEllipse(lowerCentre.x - lowerRadius * (0.62f - 0.10f * level),
-                  lowerCentre.y - lowerRadius * (0.62f - 0.10f * level),
-                  lowerRadius * (1.24f - 0.20f * level), lowerRadius * (1.24f - 0.20f * level));
+    // 2. Magnetic tape ribbon, 4 machined chrome guide rollers & bevelled 3D headblock
+    const float rollerY = deckY + ry * 0.90f;
+    const float headY = deckY + ry * 0.64f;
+    const float headW = juce::jmax(52.0f, rx * 0.88f);
+    const float headH = juce::jmax(22.0f, ry * 0.52f);
+    const float outerRollDx = rx * 0.96f;
+    const float innerRollDx = headW * 0.5f + rx * 0.16f;
+    const float jitterY = flutter * 1.4f;
 
-    drawSpokes(lowerCentre, lowerRadius, lowerRadius * 0.28f, -angle, 1.5f);
+    // Dark magnetic tape ribbon with subtle top metallic sheen
+    juce::Path ribbon;
+    ribbon.startNewSubPath(leftX - rx * 0.72f, deckY + ry * 0.56f);
+    ribbon.lineTo(width * 0.5f - outerRollDx, rollerY + jitterY);
+    ribbon.lineTo(width * 0.5f - innerRollDx, headY + headH * 0.54f);
+    ribbon.lineTo(width * 0.5f + innerRollDx, headY + headH * 0.54f);
+    ribbon.lineTo(width * 0.5f + outerRollDx, rollerY - jitterY);
+    ribbon.lineTo(rightX + rx * 0.72f, deckY + ry * 0.56f);
 
-    const auto headCentre = juce::Point<float>(width * 0.5f, height * 0.64f);
-    const auto headWidth = juce::jmax(4.0f, width * 0.16f);
-    const auto headHeight = juce::jmax(3.0f, height * 0.06f);
-    g.setColour(highlight.withAlpha(0.80f));
-    g.fillRoundedRectangle(headCentre.x - headWidth * 0.5f, headCentre.y - headHeight * 0.5f,
-                           headWidth, headHeight, headHeight * 0.25f);
+    g.setColour(juce::Colours::black.withAlpha(0.65f));
+    g.strokePath(ribbon, juce::PathStrokeType(juce::jmax(5.5f, headH * 0.28f),
+                                              juce::PathStrokeType::curved,
+                                              juce::PathStrokeType::rounded));
+    g.setColour(tape.interpolatedWith(juce::Colour(0xff4c3322), 0.65f));
+    g.strokePath(ribbon, juce::PathStrokeType(juce::jmax(3.6f, headH * 0.19f),
+                                              juce::PathStrokeType::curved,
+                                              juce::PathStrokeType::rounded));
+    g.setColour(juce::Colour(0xff8a654a).withAlpha(0.35f));
+    g.strokePath(ribbon, juce::PathStrokeType(1.0f));
 
-    juce::Path tapePath;
-    tapePath.startNewSubPath(centre.x - reelRadius * 0.72f, centre.y + reelRadius * 0.62f);
-    tapePath.quadraticTo(centre.x - reelRadius * 0.18f, height * (0.40f + flutter * 0.015f),
-                         headCentre.x - headWidth * 0.5f, headCentre.y);
-    tapePath.lineTo(headCentre.x + headWidth * 0.5f, headCentre.y);
-    tapePath.quadraticTo(centre.x + reelRadius * 0.20f, height * (0.69f + flutter * 0.015f),
-                         lowerCentre.x + lowerRadius * 0.72f, lowerCentre.y - lowerRadius * 0.55f);
-    g.setColour(tape.brighter(0.25f).withAlpha(0.85f));
-    g.strokePath(tapePath, juce::PathStrokeType(juce::jmax(1.0f, width * 0.018f)));
+    // Machined chrome cylindrical tension & guide rollers
+    const auto drawChromeRoller = [&](float gx, float gy) {
+        const float rw = juce::jmax(9.0f, rx * 0.135f);
+        const float rh = juce::jmax(15.0f, ry * 0.38f);
+        // Contact shadow
+        g.setColour(juce::Colours::black.withAlpha(0.55f));
+        g.fillEllipse(gx - rw * 0.75f, gy + rh * 0.28f, rw * 1.50f, rw * 0.68f);
+        // Metallic cylinder body
+        juce::ColourGradient rg(juce::Colour(0xff3c4450), gx - rw * 0.5f, gy,
+                                juce::Colour(0xffedf3fa), gx - rw * 0.10f, gy, false);
+        rg.addColour(0.62, juce::Colour(0xff6b7685));
+        rg.addColour(0.92, juce::Colour(0xff343c46));
+        g.setGradientFill(rg);
+        g.fillRoundedRectangle(gx - rw * 0.5f, gy - rh * 0.58f, rw, rh, 2.2f);
+        // Polished top cap + recessed center axle
+        juce::ColourGradient capG(juce::Colour(0xffe2e8f0), gx - rw * 0.4f, gy - rh * 0.58f,
+                                  juce::Colour(0xff6c7685), gx + rw * 0.4f, gy - rh * 0.58f, false);
+        g.setGradientFill(capG);
+        g.fillEllipse(gx - rw * 0.5f, gy - rh * 0.58f - rw * 0.22f, rw, rw * 0.46f);
+        g.setColour(juce::Colour(0xff232931));
+        g.fillEllipse(gx - rw * 0.18f, gy - rh * 0.58f - rw * 0.08f, rw * 0.36f, rw * 0.18f);
+    };
+    drawChromeRoller(width * 0.5f - outerRollDx, rollerY);
+    drawChromeRoller(width * 0.5f - innerRollDx, headY + headH * 0.42f);
+    drawChromeRoller(width * 0.5f + innerRollDx, headY + headH * 0.42f);
+    drawChromeRoller(width * 0.5f + outerRollDx, rollerY);
+
+    // 3D Sculpted brushed-steel central headblock bridge (perspective top cap + front housing)
+    {
+        const auto headRect = juce::Rectangle<float>(
+            width * 0.5f - headW * 0.5f, headY - headH * 0.26f, headW, headH);
+        // Soft ground shadow under headblock
+        g.setColour(juce::Colours::black.withAlpha(0.62f));
+        g.fillRoundedRectangle(headRect.translated(0.0f, 4.5f).expanded(3.0f, 1.0f), 5.0f);
+
+        // Angled top bevelled metal deck plate
+        const float topH = headH * 0.40f;
+        juce::Path topPlate;
+        topPlate.startNewSubPath(headRect.getX() + 5.0f, headRect.getY());
+        topPlate.lineTo(headRect.getRight() - 5.0f, headRect.getY());
+        topPlate.lineTo(headRect.getRight(), headRect.getY() + topH);
+        topPlate.lineTo(headRect.getX(), headRect.getY() + topH);
+        topPlate.closeSubPath();
+        juce::ColourGradient topGrad(juce::Colour(0xffdce3ec), headRect.getX(), headRect.getY(),
+                                     juce::Colour(0xff9aa5b5), headRect.getRight(), headRect.getY() + topH, false);
+        g.setGradientFill(topGrad);
+        g.fillPath(topPlate);
+
+        // Vertical machined front face
+        const auto frontFace = headRect.withTrimmedTop(topH - 1.0f);
+        juce::ColourGradient frontGrad(juce::Colour(0xff8e99a8), frontFace.getX(), frontFace.getY(),
+                                       juce::Colour(0xff3d4653), frontFace.getX(), frontFace.getBottom(), false);
+        g.setGradientFill(frontGrad);
+        g.fillRoundedRectangle(frontFace, 3.0f);
+
+        // Crisp specular ridge where top plane meets front plane
+        g.setColour(juce::Colours::white.withAlpha(0.65f));
+        g.drawHorizontalLine(juce::roundToInt(headRect.getY() + topH),
+                             headRect.getX() + 1.0f, headRect.getRight() - 1.0f);
+
+        // Dark magnetic head recess + 3 glossy steel pole pieces
+        const auto aperture = frontFace.reduced(6.0f, 2.5f);
+        g.setColour(juce::Colour(0xff0f1318));
+        g.fillRoundedRectangle(aperture, 2.0f);
+        const float poleW = aperture.getWidth() * 0.21f;
+        for (int hIdx = -1; hIdx <= 1; ++hIdx) {
+            const float hx = aperture.getCentreX() + static_cast<float>(hIdx) * (poleW * 1.38f);
+            juce::ColourGradient pg(juce::Colour(0xff485260), hx - poleW * 0.5f, aperture.getY(),
+                                    juce::Colour(0xffe0e7f0), hx, aperture.getY(), false);
+            pg.addColour(0.95, juce::Colour(0xff424b57));
+            g.setGradientFill(pg);
+            g.fillRoundedRectangle(hx - poleW * 0.45f, aperture.getY() + 1.5f,
+                                   poleW * 0.90f, aperture.getHeight() - 3.0f, 1.5f);
+        }
+
+        // Precision micro-screws on top corners
+        g.setColour(juce::Colour(0xff2a313b));
+        g.fillEllipse(headRect.getX() + 7.5f, headRect.getY() + 2.8f, 3.0f, 2.4f);
+        g.fillEllipse(headRect.getRight() - 10.5f, headRect.getY() + 2.8f, 3.0f, 2.4f);
+        g.setColour(juce::Colours::white.withAlpha(0.28f));
+        g.drawRoundedRectangle(headRect.reduced(0.5f), 4.0f, 0.85f);
+    }
+
+    // 3. Integrated Studio HUD Strip inside bottom of the deck (matching V4 preview!)
+    if (showHud) {
+        const float pillH = 20.0f;
+        const float pillY = height - pillH - 6.0f;
+        const auto pillBg = isLightBg ? juce::Colour(0xd9e8edf3) : juce::Colour(0xd40c1016);
+        const auto pillBorder = highlight.withAlpha(isLightBg ? 0.30f : 0.20f);
+        const auto textPrimary = isLightBg ? juce::Colour(0xff1e242c) : juce::Colour(0xffcbd5e1);
+        const auto textMuted = isLightBg ? juce::Colour(0xff4b5563) : juce::Colour(0xff7f8ea3);
+
+        // Left pill: PLAYING · 15 IPS · J37 · 120 BPM
+        const float leftPillW = juce::jmin(width * 0.48f, 260.0f);
+        const auto leftPill = juce::Rectangle<float>(10.0f, pillY, leftPillW, pillH);
+        g.setColour(pillBg);
+        g.fillRoundedRectangle(leftPill, 4.5f);
+        g.setColour(pillBorder);
+        g.drawRoundedRectangle(leftPill, 4.5f, 0.8f);
+        g.setColour(textPrimary);
+        g.setFont(juce::Font(juce::FontOptions(
+            juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::bold)));
+        g.drawText(hudTransportSummary, leftPill.reduced(8.0f, 0.0f).toNearestInt(),
+                   juce::Justification::centredLeft, true);
+
+        // Right pill: EVEN 0.0% [====|====] ODD 0.0%
+        const float rightPillW = juce::jmin(width * 0.44f, 248.0f);
+        const auto rightPill = juce::Rectangle<float>(width - rightPillW - 10.0f, pillY, rightPillW, pillH);
+        g.setColour(pillBg);
+        g.fillRoundedRectangle(rightPill, 4.5f);
+        g.setColour(pillBorder);
+        g.drawRoundedRectangle(rightPill, 4.5f, 0.8f);
+
+        const auto mono = juce::Font(juce::FontOptions(
+            juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::bold));
+        g.setFont(mono);
+
+        const float evenLabelW = 68.0f;
+        const float oddLabelW = 64.0f;
+        const auto evenRect = rightPill.withWidth(evenLabelW).withTrimmedLeft(7.0f);
+        const auto oddRect = rightPill.withTrimmedLeft(rightPillW - oddLabelW).withTrimmedRight(7.0f);
+
+        g.setColour(highlight);
+        g.drawText("EVEN " + juce::String(hudEvenPercent, 1) + "%",
+                   evenRect.toNearestInt(), juce::Justification::centredLeft, false);
+
+        g.setColour(juce::Colour(0xfff59e0b));
+        g.drawText("ODD " + juce::String(hudOddPercent, 1) + "%",
+                   oddRect.toNearestInt(), juce::Justification::centredRight, false);
+
+        // Split harmonic balance meter bar between EVEN and ODD
+        const float barX = rightPill.getX() + evenLabelW + 4.0f;
+        const float barW = juce::jmax(20.0f, rightPillW - evenLabelW - oddLabelW - 8.0f);
+        const auto barTrack = juce::Rectangle<float>(barX, pillY + 7.5f, barW, 5.0f);
+        g.setColour(textMuted.withAlpha(0.28f));
+        g.fillRoundedRectangle(barTrack, 2.5f);
+
+        const float midX = barTrack.getCentreX();
+        const float halfW = barTrack.getWidth() * 0.5f;
+        const float evenNorm = juce::jlimit(0.0f, 1.0f, hudEvenPercent / 12.0f);
+        const float oddNorm = juce::jlimit(0.0f, 1.0f, hudOddPercent / 12.0f);
+
+        if (evenNorm > 0.01f) {
+            const float ew = juce::jmax(3.0f, halfW * evenNorm);
+            g.setColour(highlight);
+            g.fillRoundedRectangle(midX - ew, barTrack.getY(), ew, barTrack.getHeight(), 2.0f);
+        }
+        if (oddNorm > 0.01f) {
+            const float ow = juce::jmax(3.0f, halfW * oddNorm);
+            g.setColour(juce::Colour(0xfff59e0b));
+            g.fillRoundedRectangle(midX, barTrack.getY(), ow, barTrack.getHeight(), 2.0f);
+        }
+        g.setColour(textPrimary.withAlpha(0.75f));
+        g.fillRect(midX - 0.75f, barTrack.getY() - 1.5f, 1.5f, barTrack.getHeight() + 3.0f);
+    }
+
+    // Clean recessed frame hairline
+    g.setColour(highlight.withAlpha(0.14f + 0.08f * peak));
+    g.drawRoundedRectangle(deckBounds.reduced(0.5f), 8.0f, 1.0f);
 }
 
 void TapeScene::resized() {

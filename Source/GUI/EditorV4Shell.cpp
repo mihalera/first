@@ -84,6 +84,12 @@ namespace
         appendVec ("O|", st.order);
         appendVec ("M|", st.mid);
         appendVec ("S|", st.post);
+        sig << "R|";
+        for (const auto k : st.removedCore)
+            sig << static_cast<int> (k) << ",";
+        sig << "B|";
+        for (const auto k : st.bypassedCore)
+            sig << static_cast<int> (k) << ",";
         return sig;
     }
 
@@ -98,16 +104,18 @@ namespace
         int cols = count;
         if (compact)
             cols = juce::jmin (count, area.getWidth() < 420 ? 3 : 4);
-        else if (count > 6)
+        else if (count <= 7 && area.getWidth() >= 540)
+            cols = count; // Single studio horizontal row (matches V4 preview)
+        else if (count > 7)
             cols = (count + 1) / 2;
-        else if (count > 4 && area.getHeight() >= 210)
+        else if (count > 4 && area.getWidth() < 540)
             cols = (count + 1) / 2;
         cols = juce::jmax (1, cols);
         const int rows = (count + cols - 1) / cols;
 
         const int cellW = juce::jmax (1, area.getWidth() / cols);
         const int cellH = juce::jmax (1, area.getHeight() / rows);
-        const int labelH = compact ? 15 : 16;
+        const int labelH = compact ? 15 : 17;
 
         for (int i = 0; i < count; ++i)
         {
@@ -120,7 +128,12 @@ namespace
                 area.getX() + rowOffsetX + c * cellW,
                 area.getY() + r * cellH,
                 cellW,
-                cellH).reduced (4, 3);
+                cellH).reduced (4, 2);
+
+            // Center vertically inside generous cells so single-row knobs sit balanced
+            const int maxKnobBlockH = compact ? 92 : 108;
+            if (cell.getHeight() > maxKnobBlockH)
+                cell = cell.withSizeKeepingCentre (cell.getWidth(), maxKnobBlockH);
 
             auto* lbl = items[static_cast<std::size_t> (i)].first;
             auto* sld = items[static_cast<std::size_t> (i)].second;
@@ -134,9 +147,9 @@ namespace
             }
             if (sld != nullptr)
             {
-                const int boxH = compact ? 16 : 18;
+                const int boxH = compact ? 16 : 19;
                 sld->setTextBoxStyle (juce::Slider::TextBoxBelow, false,
-                                      juce::jlimit (46, 92, cell.getWidth() - 6), boxH);
+                                      juce::jlimit (46, 86, cell.getWidth() - 4), boxH);
                 sld->setBounds (cell);
                 sld->setVisible (true);
             }
@@ -233,6 +246,20 @@ void FirstAudioProcessorEditor::refreshV4PresetPillCaption()
                                    ? xlat ("FACTORY STATE")
                                    : (dirty ? current + " *" : current);
     presetBrowserButton.setButtonText (label);
+
+    juce::String tagStr;
+    const int factoryIdx = audioProcessor.getLastPresetIndex();
+    if (factoryIdx >= 0 && factoryIdx < FirstAudioProcessor::numFactoryPresets())
+    {
+        const auto meta = FirstAudioProcessor::getFactoryPresetMeta (factoryIdx);
+        if (! meta.tags.isEmpty())
+            tagStr = meta.tags.joinIntoString ("|");
+        else if (meta.category.isNotEmpty())
+            tagStr = meta.category;
+    }
+    if (tagStr.isEmpty())
+        tagStr = "Analog|Tape";
+    presetBrowserButton.getProperties().set ("mibox_tags", tagStr);
 }
 
 void FirstAudioProcessorEditor::syncV4RackFromProcessor()
@@ -250,14 +277,19 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
     if (mibox::isValidCoreOrder (st.order))
     {
         for (const auto& e : st.order)
-            if (mibox::isCoreKind (e.kind))
-                v4RackEntries.push_back ({ e, mibox::InsertZone::mid });
+            if (mibox::isCoreKind (e.kind) && ! st.isCoreRemoved (e.kind))
+                v4RackEntries.push_back (
+                    { { e.kind, 0, st.isCoreBypassed (e.kind) }, mibox::InsertZone::mid });
     }
     else
     {
         for (std::size_t c = 0; c < j37panel::numContainers; ++c)
-            v4RackEntries.push_back ({ { static_cast<mibox::ModuleKind> (c), 0, false },
-                                       mibox::InsertZone::mid });
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (c);
+            if (! st.isCoreRemoved (kind))
+                v4RackEntries.push_back (
+                    { { kind, 0, st.isCoreBypassed (kind) }, mibox::InsertZone::mid });
+        }
     }
 
     for (const auto& e : st.mid)
@@ -268,8 +300,9 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
 
     std::vector<mibox::ui::RackCardModel> cards;
     cards.reserve (v4RackEntries.size());
-    for (const auto& item : v4RackEntries)
+    for (std::size_t i = 0; i < v4RackEntries.size(); ++i)
     {
+        const auto& item = v4RackEntries[i];
         mibox::ui::RackCardModel card {};
         card.kind = item.entry.kind;
         card.instance = item.entry.instance;
@@ -282,8 +315,10 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
             card.badge = (item.zone == mibox::InsertZone::pre)
                              ? "PRE"
                              : (item.zone == mibox::InsertZone::mid ? "MID" : "POST");
-            card.title = juce::String (mibox::moduleKindName (card.kind)).toUpperCase()
-                         + " " + juce::String (card.instance);
+            const auto rawName = juce::String (mibox::moduleKindName (card.kind))
+                                     .fromFirstOccurrenceOf ("ins_", false, true)
+                                     .toUpperCase();
+            card.title = rawName + " " + juce::String (card.instance);
             card.accent = juce::Colour (0xff38bdf8);
             card.mixPercent = v4ReadApvtsDenorm (
                 mixParamIdForModule (card.kind, card.instance), 100.0f);
@@ -292,9 +327,12 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
         {
             const auto idx = static_cast<std::size_t> (card.kind);
             const auto& spec = j37panel::containerSpecs[idx];
-            card.badge = spec.stageBadge;
+            const int slotNum = static_cast<int> (idx) + 1;
+            card.badge = (slotNum < 10 ? "0" : "") + juce::String (slotNum);
             card.title = xlat (spec.name);
-            card.accent = accentForContainer (spec.accent);
+            card.accent = (card.kind == mibox::ModuleKind::tape)
+                              ? j37panel::paletteFor (darkTheme).accent
+                              : accentForContainer (spec.accent);
             card.mixPercent = v4ReadApvtsDenorm (mixParamIdForModule (card.kind, 0), 100.0f);
 
             // RACK card shows live active-stage count (§8: "RACK card shows the active count")
@@ -317,10 +355,13 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
         cards.push_back (std::move (card));
     }
 
-    v4SelectedIndex = juce::jlimit (
-        0, juce::jmax (0, static_cast<int> (v4RackEntries.size()) - 1), v4SelectedIndex);
-    v4RackStrip->setCards (std::move (cards), v4SelectedIndex);
-    v4ResetOrderButton.setEnabled (audioProcessor.isCustomCoreOrder());
+    v4SelectedIndex = v4RackEntries.empty()
+                          ? -1
+                          : juce::jlimit (0, static_cast<int> (v4RackEntries.size()) - 1,
+                                          v4SelectedIndex);
+    v4RackStrip->setCards (std::move (cards), juce::jmax (0, v4SelectedIndex));
+    v4ResetOrderButton.setEnabled (audioProcessor.isCustomCoreOrder()
+                                   || audioProcessor.hasRemovedCoreModules());
     updateV4SelectionWidgets();
 }
 
@@ -350,20 +391,31 @@ void FirstAudioProcessorEditor::toggleV4BypassAt (int index)
     if (index < 0 || index >= static_cast<int> (v4RackEntries.size()))
         return;
     const auto target = v4RackEntries[static_cast<std::size_t> (index)];
-    if (! mibox::isInsertKind (target.entry.kind))
-        return;
-
     auto st = audioProcessor.getChainState();
-    auto flipIn = [&] (std::vector<mibox::ChainEntry>& v)
+
+    if (mibox::isInsertKind (target.entry.kind))
     {
-        for (auto& e : v)
-            if (e.kind == target.entry.kind && e.instance == target.entry.instance)
-                e.bypass = ! e.bypass;
-    };
-    flipIn (st.pre);
-    flipIn (st.mid);
-    flipIn (st.post);
-    audioProcessor.applyChainStateWithUndo (st, "Bypass Insert");
+        auto flipIn = [&] (std::vector<mibox::ChainEntry>& v)
+        {
+            for (auto& e : v)
+                if (e.kind == target.entry.kind && e.instance == target.entry.instance)
+                    e.bypass = ! e.bypass;
+        };
+        flipIn (st.pre);
+        flipIn (st.mid);
+        flipIn (st.post);
+        audioProcessor.applyChainStateWithUndo (st, "Bypass Insert");
+    }
+    else
+    {
+        auto it = std::find (st.bypassedCore.begin(), st.bypassedCore.end(), target.entry.kind);
+        if (it != st.bypassedCore.end())
+            st.bypassedCore.erase (it);
+        else
+            st.bypassedCore.push_back (target.entry.kind);
+        audioProcessor.applyChainStateWithUndo (
+            st, "Bypass " + juce::String (mibox::moduleKindName (target.entry.kind)).toUpperCase());
+    }
     syncV4RackFromProcessor();
     resized();
     repaint();
@@ -415,27 +467,74 @@ void FirstAudioProcessorEditor::addV4Insert (mibox::ModuleKind kind)
     selectV4RackEntry (insertedIdx, true);
 }
 
-void FirstAudioProcessorEditor::removeV4SelectedInsert()
+void FirstAudioProcessorEditor::removeV4ModuleAt (int index)
 {
-    if (! v4SelectedIsInsert())
+    if (index < 0 || index >= static_cast<int> (v4RackEntries.size()))
         return;
 
-    const auto target = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+    const auto target = v4RackEntries[static_cast<std::size_t> (index)].entry;
     auto st = audioProcessor.getChainState();
-    auto eraseFrom = [&] (std::vector<mibox::ChainEntry>& v)
+
+    if (mibox::isInsertKind (target.kind))
     {
-        v.erase (std::remove_if (v.begin(), v.end(), [&] (const mibox::ChainEntry& e) {
-                     return e.kind == target.kind && e.instance == target.instance;
-                 }),
-                 v.end());
-    };
-    eraseFrom (st.pre);
-    eraseFrom (st.mid);
-    eraseFrom (st.post);
-    audioProcessor.applyChainStateWithUndo (st, "Remove Insert");
+        auto eraseFrom = [&] (std::vector<mibox::ChainEntry>& v)
+        {
+            v.erase (std::remove_if (v.begin(), v.end(), [&] (const mibox::ChainEntry& e) {
+                         return e.kind == target.kind && e.instance == target.instance;
+                     }),
+                     v.end());
+        };
+        eraseFrom (st.pre);
+        eraseFrom (st.mid);
+        eraseFrom (st.post);
+        audioProcessor.applyChainStateWithUndo (st, "Remove Insert");
+    }
+    else
+    {
+        if (! st.isCoreRemoved (target.kind))
+            st.removedCore.push_back (target.kind);
+        audioProcessor.applyChainStateWithUndo (
+            st, "Remove " + juce::String (mibox::moduleKindName (target.kind)).toUpperCase());
+    }
+
     syncV4RackFromProcessor();
     resized();
     repaint();
+}
+
+void FirstAudioProcessorEditor::restoreV4CoreModule (mibox::ModuleKind kind)
+{
+    if (! mibox::isCoreKind (kind))
+        return;
+
+    auto st = audioProcessor.getChainState();
+    st.removedCore.erase (
+        std::remove (st.removedCore.begin(), st.removedCore.end(), kind),
+        st.removedCore.end());
+    st.bypassedCore.erase (
+        std::remove (st.bypassedCore.begin(), st.bypassedCore.end(), kind),
+        st.bypassedCore.end());
+
+    v4PickerOpen = false;
+    audioProcessor.applyChainStateWithUndo (
+        st, "Restore " + juce::String (mibox::moduleKindName (kind)).toUpperCase());
+    syncV4RackFromProcessor();
+
+    for (int i = 0; i < static_cast<int> (v4RackEntries.size()); ++i)
+    {
+        if (v4RackEntries[static_cast<std::size_t> (i)].entry.kind == kind)
+        {
+            selectV4RackEntry (i, true);
+            return;
+        }
+    }
+    resized();
+    repaint();
+}
+
+void FirstAudioProcessorEditor::removeV4SelectedInsert()
+{
+    removeV4ModuleAt (v4SelectedIndex);
 }
 
 void FirstAudioProcessorEditor::moveV4Selected (int delta)
@@ -599,6 +698,8 @@ void FirstAudioProcessorEditor::resetV4CoreOrder()
 {
     auto st = audioProcessor.getChainState();
     st.order.clear();
+    st.removedCore.clear();
+    st.bypassedCore.clear();
     audioProcessor.applyChainStateWithUndo (st, "Reset Chain Order");
     syncV4RackFromProcessor();
     resized();
@@ -841,12 +942,21 @@ void FirstAudioProcessorEditor::updateV4SelectionWidgets()
     v4ModuleMixSlider.setValue (
         v4ReadApvtsDenorm (v4SelectedMixParamId(), 100.0f), juce::dontSendNotification);
 
+    const bool hasSelection = v4SelectedIndex >= 0
+                              && v4SelectedIndex < static_cast<int> (v4RackEntries.size());
     const bool isIns = v4SelectedIsInsert();
     const bool isEq = v4SelectedIsEq();
 
-    v4BypassInsertButton.setEnabled (isIns);
-    v4RemoveInsertButton.setEnabled (isIns);
-    v4ResetOrderButton.setEnabled (audioProcessor.isCustomCoreOrder());
+    v4BypassInsertButton.setEnabled (hasSelection);
+    v4RemoveInsertButton.setEnabled (hasSelection);
+    v4ResetOrderButton.setEnabled (audioProcessor.isCustomCoreOrder()
+                                   || audioProcessor.hasRemovedCoreModules());
+
+    if (hasSelection)
+    {
+        const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+        v4BypassInsertButton.setToggleState (entry.bypass, juce::dontSendNotification);
+    }
 
     if (isIns)
     {
@@ -916,18 +1026,18 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     const bool isCompactDesktop = ff == mibox::ui::UiFormFactor::desktopCompact;
 
     // -------------------------------------------------------------------------
-    //  1. TOP BAR (52 px standard / 46 px compact / 48 px portrait / 40 px landscape)
+    //  1. TOP BAR (50 px standard / 46 px compact / 48 px portrait / 40 px landscape)
     // -------------------------------------------------------------------------
     auto top = toJuceRect (v4Bounds.topBar).reduced (10, 6);
-    const int btnH = juce::jlimit (24, 34, top.getHeight());
+    const int btnH = juce::jlimit (24, 32, top.getHeight());
     const int btnY = top.getY() + (top.getHeight() - btnH) / 2;
 
-    const int wordmarkW = isPhonePortrait ? 64 : (isCompactDesktop ? 82 : 96);
-    titleLabel.setFont (juce::Font (juce::FontOptions (
-        "Georgia, Times New Roman, Times, serif",
-        uiFontSize (isPhonePortrait ? 18.0f : 23.0f), juce::Font::bold)));
+    const int wordmarkW = isPhonePortrait ? 62 : (isCompactDesktop ? 76 : 86);
+    titleLabel.setFont (j37panel::panelFont (
+        uiFontSize (isPhonePortrait ? 17.0f : 20.0f), juce::Font::bold));
     titleLabel.setJustificationType (juce::Justification::centredLeft);
-    titleLabel.setBounds (top.getX(), top.getY(), wordmarkW, top.getHeight());
+    // Offset 10 px right to leave space for the vertical accent brand bar painted in paintV4Shell()
+    titleLabel.setBounds (top.getX() + 10, top.getY(), wordmarkW, top.getHeight());
     titleLabel.setVisible (true);
 
     // Right-aligned utilities & monitors
@@ -940,31 +1050,31 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         rx -= (isPhonePortrait ? 3 : 5);
     };
 
-    placeTopRight (v4SettingsButton, isPhonePortrait ? 48 : (isCompactDesktop ? 66 : 76));
-    placeTopRight (v4EngineButton, isPhonePortrait ? 46 : (isCompactDesktop ? 58 : 70));
+    placeTopRight (v4SettingsButton, isPhonePortrait ? 34 : 34); // Vector gear icon
+    placeTopRight (v4EngineButton, isPhonePortrait ? 48 : (isCompactDesktop ? 56 : 64));
+    placeTopRight (bypassButton, isPhonePortrait ? 56 : (isCompactDesktop ? 62 : 70));
+    if (! isPhonePortrait)
+        placeTopRight (deltaButton, isCompactDesktop ? 54 : 62);
     if (isTouch || isCompactDesktop)
         placeTopRight (v4IoSheetButton, isPhonePortrait ? 32 : 42);
     if (! isTouch && ! isCompactDesktop)
-        placeTopRight (levelsButton, 70);
-    placeTopRight (bypassButton, isPhonePortrait ? 52 : (isCompactDesktop ? 58 : 66));
-    if (! isPhonePortrait)
-        placeTopRight (deltaButton, isCompactDesktop ? 54 : 64);
+        placeTopRight (levelsButton, 68);
 
-    // Center-right workflow cluster (desktop & landscape)
+    // Center workflow cluster (desktop & landscape): A/B, COPY B, Undo/Redo icons, RND
     if (! isPhonePortrait)
     {
-        rx -= 3;
+        rx -= 6;
         placeTopRight (randomButton, isCompactDesktop ? 36 : 42);
-        placeTopRight (redoButton, isCompactDesktop ? 42 : 48);
-        placeTopRight (undoButton, isCompactDesktop ? 42 : 48);
+        placeTopRight (redoButton, 30);
+        placeTopRight (undoButton, 30);
         if (! isCompactDesktop && ! isPhoneLandscape)
-            placeTopRight (copyBButton, 62);
-        placeTopRight (compareButton, isCompactDesktop ? 50 : 56);
+            placeTopRight (copyBButton, 58);
+        placeTopRight (compareButton, isCompactDesktop ? 48 : 54);
     }
 
     // Preset Browser pill fills remaining center-left space between wordmark and buttons
-    const int pillX = top.getX() + wordmarkW + 6;
-    const int pillW = juce::jmax (24, rx - pillX - 4);
+    const int pillX = top.getX() + wordmarkW + 18;
+    const int pillW = juce::jmax (24, rx - pillX - 6);
     refreshV4PresetPillCaption();
     presetBrowserButton.setBounds (pillX, btnY, pillW, btnH);
     presetBrowserButton.setVisible (pillW >= 28);
@@ -1015,27 +1125,40 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             }
         }
 
-        std::vector<int> visibleIdx;
+        std::vector<juce::TextButton*> visibleButtons;
+        // Include any removed core modules first so the user can restore ANY module from '+'
+        const auto liveChain = audioProcessor.getChainState();
+        for (std::size_t c = 0; c < j37panel::numContainers; ++c)
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (c);
+            if (! liveChain.isCoreRemoved (kind))
+                continue;
+            v4CoreRestoreButtons[c].setButtonText (
+                juce::String ("+ ") + xlat (j37panel::containerSpecs[c].name));
+            if (query.isEmpty()
+                || v4CoreRestoreButtons[c].getButtonText().toLowerCase().contains (query))
+                visibleButtons.push_back (&v4CoreRestoreButtons[c]);
+        }
         for (int i = 0; i < 6; ++i)
         {
             const auto txt = v4PickerButtons[static_cast<std::size_t> (i)].getButtonText().toLowerCase();
             if (query.isEmpty() || txt.contains (query))
-                visibleIdx.push_back (i);
+                visibleButtons.push_back (&v4PickerButtons[static_cast<std::size_t> (i)]);
         }
 
-        const int nShow = juce::jmax (1, static_cast<int> (visibleIdx.size()));
-        const int cols = isPhonePortrait ? juce::jmin (3, nShow) : nShow;
+        const int nShow = juce::jmax (1, static_cast<int> (visibleButtons.size()));
+        const int cols = isPhonePortrait ? juce::jmin (3, nShow) : juce::jmin (8, nShow);
         const int rows = (nShow + cols - 1) / cols;
         const int gap = 5;
         const int cw = juce::jmax (1, (pb.getWidth() - gap * (cols - 1)) / cols);
         const int ch = juce::jmax (1, (pb.getHeight() - gap * (rows - 1)) / rows);
-        for (int k = 0; k < static_cast<int> (visibleIdx.size()); ++k)
+        for (int k = 0; k < static_cast<int> (visibleButtons.size()); ++k)
         {
             const int r = k / cols;
             const int c = k % cols;
-            auto& btn = v4PickerButtons[static_cast<std::size_t> (visibleIdx[static_cast<std::size_t> (k)])];
-            btn.setBounds (pb.getX() + c * (cw + gap), pb.getY() + r * (ch + gap), cw, ch);
-            btn.setVisible (true);
+            auto* btn = visibleButtons[static_cast<std::size_t> (k)];
+            btn->setBounds (pb.getX() + c * (cw + gap), pb.getY() + r * (ch + gap), cw, ch);
+            btn->setVisible (true);
         }
     }
 
@@ -1056,10 +1179,10 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             hx += 80;
         }
 
-        // Reserve space on the left for painted stage badge + module title
-        hx += isPhonePortrait ? 110 : (isCompactDesktop ? 130 : 175);
+        // Reserve space on the left for painted "SIGNAL PATH / 02 · TAPE" + "IN PATH" pill
+        hx += isPhonePortrait ? 116 : (isCompactDesktop ? 148 : 228);
 
-        // Right-aligned header actions: RESET/REMOVE, BYPASS, RESET ORDER, <, >, MIX %
+        // Right-aligned header actions: REMOVE (all modules!), RESET, BYPASS, RESET ORDER, <, >, MIX %
         int hrx = hdr.getRight();
         const auto placeHdrRight = [&] (juce::Component& c, int w)
         {
@@ -1069,30 +1192,36 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             hrx -= 4;
         };
 
+        const bool hasSelection = v4SelectedIndex >= 0
+                                  && v4SelectedIndex < static_cast<int> (v4RackEntries.size());
         const bool isIns = v4SelectedIsInsert();
-        if (isIns)
+        if (hasSelection)
         {
-            placeHdrRight (v4RemoveInsertButton, 62);
-            placeHdrRight (v4BypassInsertButton, 60);
-        }
-        else
-        {
-            placeHdrRight (v4ResetModuleButton, 54);
+            placeHdrRight (v4RemoveInsertButton, 58);
+            placeHdrRight (v4ResetModuleButton, 50);
+            if (! isPhonePortrait)
+                placeHdrRight (v4BypassInsertButton, 56);
         }
 
-        if (audioProcessor.isCustomCoreOrder() && ! isPhonePortrait)
+        if ((audioProcessor.isCustomCoreOrder() || audioProcessor.hasRemovedCoreModules())
+            && ! isPhonePortrait)
+        {
             placeHdrRight (v4ResetOrderButton, 86);
+        }
 
-        placeHdrRight (v4MoveRightButton, 26);
-        placeHdrRight (v4MoveLeftButton, 26);
-
-        const int mixSliderW = isPhonePortrait ? 96 : (isCompactDesktop ? 104 : 124);
-        if (hrx - mixSliderW - 30 > hx)
+        if (hasSelection)
         {
-            placeHdrRight (v4ModuleMixSlider, mixSliderW);
-            v4ModuleMixLabel.setBounds (hrx - 28, hBtnY, 28, hBtnH);
-            v4ModuleMixLabel.setVisible (true);
-            hrx -= 32;
+            placeHdrRight (v4MoveRightButton, 24);
+            placeHdrRight (v4MoveLeftButton, 24);
+
+            const int mixSliderW = isPhonePortrait ? 88 : (isCompactDesktop ? 96 : 114);
+            if (hrx - mixSliderW - 36 > hx)
+            {
+                placeHdrRight (v4ModuleMixSlider, mixSliderW);
+                v4ModuleMixLabel.setBounds (hrx - 34, hBtnY, 34, hBtnH);
+                v4ModuleMixLabel.setVisible (true);
+                hrx -= 38;
+            }
         }
 
         // Sub-view pills (never nested; at most 4 flat pills from containerSpecs)
@@ -1254,30 +1383,52 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 }
                 else if (! isTouch)
                 {
-                    const int sceneH = juce::jlimit (84, 152, (body.getHeight() * 34) / 100);
-                    auto sceneRow = body.removeFromTop (sceneH);
+                    // Studio hero layout matching V4 preview:
+                    // 1) Full-width anisotropic metallic twin-reel TapeScene (~52% height) with built-in HUD
+                    // 2) Clean compact selector strip (TAPE / SPEED / INSTRUMENT)
+                    // 3) Single horizontal row of 7 sculpted rotary knobs below
+                    const int sceneH = juce::jlimit (136, 246, (body.getHeight() * 52) / 100);
+                    auto sceneBox = body.removeFromTop (sceneH);
                     body.removeFromTop (6);
-
-                    auto rightInfo = sceneRow.removeFromRight (juce::jmin (220, sceneRow.getWidth() / 3));
-                    sceneRow.removeFromRight (8);
-                    tapeScene.setBounds (sceneRow);
+                    tapeScene.setBounds (sceneBox);
                     tapeScene.setVisible (true);
 
-                    auto selTop = rightInfo.removeFromTop (44);
-                    placeLabeledRow (selTop, { { &tapeTypeLabel, &tapeTypeBox },
-                                               { &speedLabel, &speedBox } });
-                    rightInfo.removeFromTop (6);
-                    auto selMid = rightInfo.removeFromTop (44);
-                    placeLabeledRow (selMid, { { &instrumentLabel, &instrumentBox } });
-                    rightInfo.removeFromTop (4);
-                    if (rightInfo.getHeight() >= 18)
+                    // Keep initial HUD summary fresh even before the first timer tick
                     {
-                        auto telemRow = rightInfo.removeFromTop (18);
-                        bpmReadout.setBounds (telemRow.removeFromLeft (telemRow.getWidth() / 2));
-                        bpmReadout.setVisible (true);
-                        harmonicsReadout.setBounds (telemRow);
-                        harmonicsReadout.setVisible (true);
+                        const auto tr = currentTransportState() == 0 ? "STOPPED" : "PLAYING";
+                        const auto spTxt = speedBox.getText().isNotEmpty()
+                                               ? speedBox.getText().toUpperCase()
+                                               : juce::String ("15 IPS");
+                        const auto tpTxt = tapeTypeBox.getText().isNotEmpty()
+                                               ? tapeTypeBox.getText().toUpperCase()
+                                               : juce::String ("J37");
+                        const auto bpmTxt
+                            = juce::String (juce::roundToInt (audioProcessor.getDeckTempoBpm())) + " BPM";
+                        const auto telem = audioProcessor.getTelemetry();
+                        const auto sep = juce::String::fromUTF8 ("  \xc2\xb7  ");
+                        tapeScene.setHudTelemetry (
+                            juce::String (tr) + sep + spTxt + sep + tpTxt + sep + bpmTxt,
+                            telem.evenHarmonicRatio * 100.0f, telem.oddHarmonicRatio * 100.0f);
                     }
+
+                    auto metaStrip = body.removeFromTop (28);
+                    body.removeFromTop (6);
+
+                    const int comboH = 24;
+                    const int comboY = metaStrip.getY() + (metaStrip.getHeight() - comboH) / 2;
+                    const int tapeW = isCompactDesktop ? 90 : 112;
+                    const int speedW = isCompactDesktop ? 78 : 92;
+                    const int instW = isCompactDesktop ? 114 : 146;
+                    int mx = metaStrip.getX();
+                    tapeTypeBox.setBounds (mx, comboY, tapeW, comboH);
+                    tapeTypeBox.setVisible (true);
+                    mx += tapeW + 6;
+                    speedBox.setBounds (mx, comboY, speedW, comboH);
+                    speedBox.setVisible (true);
+                    mx += speedW + 6;
+                    instrumentBox.setBounds (mx, comboY, instW, comboH);
+                    instrumentBox.setVisible (true);
+
                     placeRotaryGrid (body, knobItems, isCompactDesktop);
                 }
                 else
@@ -1458,48 +1609,56 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         }
         else
         {
-            io.removeFromTop (20); // I/O header painted by paintV4Shell()
-            const int grH = juce::jlimit (64, 96, io.getHeight() / 4);
-            auto grArea = io.removeFromBottom (grH);
-            io.removeFromBottom (8);
-
-            const int meterW = (io.getWidth() - 6) / 2;
-            inputMeter.setBounds (io.removeFromLeft (meterW));
-            io.removeFromLeft (6);
+            // Unified 3-column Studio I/O Meter layout (matching V4 preview):
+            //   IN (left stereo bars + scale) | COMP GR (center top-down bar) | OUT (right stereo bars + scale)
+            //   Bottom 56 px reserved for the crisp 2x2 PEAK / RMS / LUFS / GR telemetry grid painted in paintV4Shell().
+            io.removeFromTop (36);
+            io.removeFromBottom (58);
+            const int grW = juce::jlimit (22, 32, io.getWidth() / 6);
+            const int sideW = juce::jmax (1, (io.getWidth() - grW - 4) / 2);
+            inputMeter.setBounds (io.removeFromLeft (sideW));
+            io.removeFromLeft (2);
+            compressorMeterOut.setBounds (io.removeFromLeft (grW));
+            io.removeFromLeft (2);
             outputMeter.setBounds (io);
 
-            compressorMeterOut.setBounds (grArea);
-
             inputMeter.setVisible (true);
-            outputMeter.setVisible (true);
             compressorMeterOut.setVisible (true);
+            outputMeter.setVisible (true);
         }
     }
 
     // -------------------------------------------------------------------------
-    //  5. FIXED MASTER STRIP (Always-Visible INPUT / MIX / OUTPUT / WIDTH + Transport)
+    //  5. FIXED MASTER STRIP (4 Crisp 38x38 Rotary Mini-Knobs + Vector Transport + Status Pill)
     // -------------------------------------------------------------------------
     if (! v4Bounds.masterStrip.empty())
     {
-        auto master = toJuceRect (v4Bounds.masterStrip).reduced (10, 6);
+        auto master = toJuceRect (v4Bounds.masterStrip).reduced (10, 5);
         const int mH = master.getHeight();
-        const int tBtnH = juce::jlimit (24, 34, mH);
+        const int tBtnH = juce::jlimit (24, 32, mH);
         const int tBtnY = master.getY() + (mH - tBtnH) / 2;
 
-        // Right-aligned transport cluster (STOP / PLAY / START / SPINDOWN)
+        // Right-aligned vector transport cluster (■ / ▶ / |◀ / SPINDOWN + painted ● PLAY pill)
         if (! isPhonePortrait)
         {
-            const int tW = isPhoneLandscape ? 46 : 54;
-            const int brakeW = isPhoneLandscape ? 54 : 68;
-            auto transportBox = master.removeFromRight (tW * 3 + brakeW + 12);
-            master.removeFromRight (10);
+            const int statusPillW = isPhoneLandscape ? 0 : 72;
+            if (statusPillW > 0)
+            {
+                master.removeFromRight (statusPillW);
+                master.removeFromRight (8);
+            }
 
-            transportStopButton.setBounds (transportBox.removeFromLeft (tW).withY (tBtnY).withHeight (tBtnH));
+            const int iconW = isPhoneLandscape ? 30 : 34;
+            const int spinW = isPhoneLandscape ? 66 : 82;
+            auto transportBox = master.removeFromRight (iconW * 3 + spinW + 14);
+            master.removeFromRight (14);
+
+            transportStopButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
             transportBox.removeFromLeft (4);
-            transportPlayButton.setBounds (transportBox.removeFromLeft (tW).withY (tBtnY).withHeight (tBtnH));
+            transportPlayButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
             transportBox.removeFromLeft (4);
-            transportStartButton.setBounds (transportBox.removeFromLeft (tW).withY (tBtnY).withHeight (tBtnH));
-            transportBox.removeFromLeft (4);
+            transportStartButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
+            transportBox.removeFromLeft (6);
             spindownButton.setBounds (transportBox.withY (tBtnY).withHeight (tBtnH));
 
             transportStopButton.setVisible (true);
@@ -1508,26 +1667,38 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             spindownButton.setVisible (true);
         }
 
-        // Four always-visible Master Controls
-        const int gap = isPhonePortrait ? 5 : 8;
-        const int slotW = juce::jmax (1, (master.getWidth() - gap * 3) / 4);
+        // Four always-visible Master Controls:
+        // Desktop/landscape: crisp 38x38 NoTextBox rotary mini-knob + stacked label & painted readout right beside it
+        const int gap = isPhonePortrait ? 5 : 14;
+        const int maxBlockW = isPhonePortrait ? master.getWidth() : juce::jmin (master.getWidth(), 480);
+        const int slotW = juce::jmax (1, (maxBlockW - gap * 3) / 4);
         for (int i = 0; i < 4; ++i)
         {
             const auto idx = static_cast<std::size_t> (i);
             auto cell = juce::Rectangle<int> (
                 master.getX() + i * (slotW + gap), master.getY(), slotW, mH);
-            v4MasterLabels[idx].setBounds (cell.removeFromTop (14));
+
             if (isPhonePortrait)
             {
+                v4MasterLabels[idx].setJustificationType (juce::Justification::centredLeft);
+                v4MasterLabels[idx].setBounds (cell.removeFromTop (14));
                 v4MasterSliders[idx].setSliderStyle (juce::Slider::LinearBar);
                 v4MasterSliders[idx].setTextBoxStyle (juce::Slider::TextBoxRight, false, 44, 18);
+                v4MasterSliders[idx].setBounds (cell);
             }
             else
             {
-                v4MasterSliders[idx].setSliderStyle (juce::Slider::LinearHorizontal);
-                v4MasterSliders[idx].setTextBoxStyle (juce::Slider::TextBoxRight, false, 50, 20);
+                const int knobSide = juce::jlimit (32, 40, mH);
+                const int knobY = cell.getY() + (mH - knobSide) / 2;
+                v4MasterSliders[idx].setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+                v4MasterSliders[idx].setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                v4MasterSliders[idx].setBounds (cell.getX(), knobY, knobSide, knobSide);
+
+                const int textX = cell.getX() + knobSide + 6;
+                const int textW = juce::jmax (38, cell.getRight() - textX);
+                v4MasterLabels[idx].setJustificationType (juce::Justification::centredLeft);
+                v4MasterLabels[idx].setBounds (textX, cell.getY() + 3, textW, 14);
             }
-            v4MasterSliders[idx].setBounds (cell);
             v4MasterLabels[idx].setVisible (true);
             v4MasterSliders[idx].setVisible (true);
         }
@@ -1539,22 +1710,27 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     if (v4ActiveDrawer != 0 && ! v4Bounds.drawerOverlay.empty())
     {
         const auto& pal = j37panel::paletteFor (darkTheme);
+        auto drawerRect = toJuceRect (v4Bounds.drawerOverlay);
+        // Tight auto-fit drawer height for SETTINGS so there is no awkward dead bottom space
+        if (v4ActiveDrawer == 2 && ! isTouch)
+            drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 224));
+
         if (v4DrawerBackdrop != nullptr)
         {
-            v4DrawerBackdrop->fillColour = darkTheme ? pal.raised.darker (0.08f)
+            v4DrawerBackdrop->fillColour = darkTheme ? pal.panel.brighter (0.04f)
                                                      : pal.panel.brighter (0.08f);
-            v4DrawerBackdrop->borderColour = pal.accent.withAlpha (0.72f);
+            v4DrawerBackdrop->borderColour = pal.accent.withAlpha (0.65f);
             v4DrawerBackdrop->titleColour = pal.accent;
             v4DrawerBackdrop->titleText = (v4ActiveDrawer == 1)
                                               ? xlat ("ENGINE")
                                               : (v4ActiveDrawer == 2 ? xlat ("SETTINGS")
                                                                      : xlat ("LEVELS"));
-            v4DrawerBackdrop->setBounds (toJuceRect (v4Bounds.drawerOverlay));
+            v4DrawerBackdrop->setBounds (drawerRect);
             v4DrawerBackdrop->setVisible (true);
             v4DrawerBackdrop->toFront (false);
         }
 
-        auto dr = toJuceRect (v4Bounds.drawerOverlay).reduced (14, 12);
+        auto dr = drawerRect.reduced (14, 12);
         auto hdrRow = dr.removeFromTop (28);
         v4DrawerCloseButton.setBounds (hdrRow.removeFromRight (64));
         v4DrawerCloseButton.setVisible (true);
@@ -1725,13 +1901,13 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
     j37diag::noteFirstFrame ("editor: first frame painted");
 
     const auto& palette = j37panel::paletteFor (darkTheme);
-    const auto surface0 = darkTheme ? palette.background.darker (0.28f)
+    const auto surface0 = darkTheme ? palette.background.darker (0.38f)
                                     : palette.background.darker (0.06f);
-    const auto surface1 = darkTheme ? palette.panel.darker (0.08f)
+    const auto surface1 = darkTheme ? palette.panel.darker (0.20f)
                                     : palette.panel.brighter (0.04f);
-    const auto surface2 = darkTheme ? palette.raised
+    const auto surface2 = darkTheme ? palette.panel.brighter (0.04f)
                                     : palette.raised.brighter (0.03f);
-    const auto borderCol = palette.knobEdge.withAlpha (darkTheme ? 0.55f : 0.40f);
+    const auto borderCol = palette.border.withAlpha (darkTheme ? 0.36f : 0.34f);
 
     g.fillAll (surface0);
 
@@ -1742,84 +1918,221 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
         auto rf = toJuceRect (rect).toFloat();
         g.setColour (fill);
         g.fillRoundedRectangle (rf, radius);
+        if (darkTheme)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.04f));
+            g.drawHorizontalLine (juce::roundToInt (rf.getY() + 1.0f),
+                                  rf.getX() + radius, rf.getRight() - radius);
+        }
         g.setColour (borderCol);
         g.drawRoundedRectangle (rf.reduced (0.5f), radius, 1.0f);
     };
 
-    // 1. Top Bar surface
+    // 1. Top Bar surface + vertical studio brand bar beside MiBoX wordmark
     drawSurfaceCard (v4Bounds.topBar, surface1, 10.0f);
+    if (! v4Bounds.topBar.empty())
+    {
+        const float barX = static_cast<float> (v4Bounds.topBar.x + 12);
+        const float barY = static_cast<float> (v4Bounds.topBar.y + 12);
+        const float barH = static_cast<float> (juce::jmax (16, v4Bounds.topBar.h - 24));
+        g.setColour (palette.accent);
+        g.fillRoundedRectangle (barX, barY, 3.0f, barH, 1.5f);
+    }
 
-    // 2. Inline Insert Picker bar when open
+    // 2. Inline Module Picker bar when open
     if (v4PickerOpen && ! v4Bounds.pickerBar.empty())
         drawSurfaceCard (v4Bounds.pickerBar, surface2, 8.0f);
 
-    // 3. Module Canvas surface + painted stage badge & module title in header
+    // 3. Module Canvas surface + Studio breadcrumb header ("SIGNAL PATH / 02 · TAPE" + "IN PATH")
     if (v4Bounds.showModuleCanvas && ! v4Bounds.moduleCanvas.empty())
     {
         drawSurfaceCard (v4Bounds.moduleCanvas, surface1, 10.0f);
 
         auto hdr = toJuceRect (v4Bounds.canvasHeader);
-        g.setColour (borderCol.withAlpha (0.45f));
+        g.setColour (borderCol.withAlpha (0.65f));
         g.drawHorizontalLine (hdr.getBottom() + 2,
                               static_cast<float> (v4Bounds.moduleCanvas.x + 10),
                               static_cast<float> (v4Bounds.moduleCanvas.right() - 10));
 
-        if (v4SelectedIndex >= 0 && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+        if (v4RackEntries.empty())
+        {
+            g.setColour (palette.secondary);
+            g.setFont (j37panel::panelFont (13.0f, juce::Font::bold));
+            g.drawText ("No active modules in chain — click '+' to add or restore a module.",
+                        toJuceRect (v4Bounds.canvasBody), juce::Justification::centred, true);
+        }
+        else if (v4SelectedIndex >= 0 && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
         {
             const auto& item = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)];
             const bool isIns = mibox::isInsertKind (item.entry.kind);
-            juce::String badge;
             juce::String title;
             juce::Colour accent = palette.accent;
 
             if (isIns)
             {
-                badge = (item.zone == mibox::InsertZone::pre)
-                            ? "PRE"
-                            : (item.zone == mibox::InsertZone::mid ? "MID" : "POST");
-                title = juce::String (mibox::moduleKindName (item.entry.kind)).toUpperCase()
-                        + " " + juce::String (item.entry.instance);
+                const auto rawName = juce::String (mibox::moduleKindName (item.entry.kind))
+                                         .fromFirstOccurrenceOf ("ins_", false, true)
+                                         .toUpperCase();
+                title = rawName + " " + juce::String (item.entry.instance);
                 accent = juce::Colour (0xff38bdf8);
             }
             else
             {
-                const auto& spec = j37panel::containerSpecs[static_cast<std::size_t> (item.entry.kind)];
-                badge = spec.stageBadge;
-                title = xlat (spec.name);
-                accent = accentForContainer (spec.accent);
+                const auto kindIdx = static_cast<std::size_t> (item.entry.kind);
+                const auto& spec = j37panel::containerSpecs[kindIdx];
+                const int slotNum = static_cast<int> (kindIdx) + 1;
+                title = (slotNum < 10 ? "0" : "") + juce::String (slotNum)
+                        + "  " + xlat (spec.name);
+                accent = (item.entry.kind == mibox::ModuleKind::tape)
+                             ? palette.accent
+                             : accentForContainer (spec.accent);
             }
 
-            int tx = hdr.getX() + (v4Bounds.formFactor == mibox::ui::UiFormFactor::phonePortrait ? 80 : 0);
-            auto badgeRect = juce::Rectangle<float> (
-                static_cast<float> (tx), static_cast<float> (hdr.getY() + 7), 46.0f, 20.0f);
-            g.setColour (accent.withAlpha (0.18f));
-            g.fillRoundedRectangle (badgeRect, 5.0f);
-            g.setColour (accent);
-            g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
-            g.drawText (badge, badgeRect.toNearestInt(), juce::Justification::centred, true);
+            int tx = hdr.getX() + (v4Bounds.formFactor == mibox::ui::UiFormFactor::phonePortrait ? 80 : 2);
+            if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait)
+            {
+                const auto crumbFont = j37panel::panelFont (10.5f, juce::Font::bold);
+                const int crumbW = juce::roundToInt (
+                    juce::GlyphArrangement::getStringWidth (crumbFont, "SIGNAL PATH /")) + 8;
+                g.setColour (palette.secondary.withAlpha (0.78f));
+                g.setFont (crumbFont);
+                g.drawText ("SIGNAL PATH /", tx, hdr.getY(), crumbW, hdr.getHeight(),
+                            juce::Justification::centredLeft, false);
+                tx += crumbW;
+            }
 
+            const auto titleFont = j37panel::panelFont (12.5f, juce::Font::bold);
+            const int titleW = juce::jmin (
+                128, juce::roundToInt (juce::GlyphArrangement::getStringWidth (titleFont, title)) + 10);
             g.setColour (palette.text);
-            g.setFont (j37panel::panelFont (13.0f, juce::Font::bold));
-            g.drawText (title, tx + 54, hdr.getY(), 140, hdr.getHeight(),
+            g.setFont (titleFont);
+            g.drawText (title, tx, hdr.getY(), titleW, hdr.getHeight(),
                         juce::Justification::centredLeft, true);
+
+            // Crisp "IN PATH" / "OUT" status pill snugly beside module title
+            if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait)
+            {
+                const bool bypassed = item.entry.bypass;
+                const auto pillRect = juce::Rectangle<float> (
+                    static_cast<float> (tx + titleW + 4), static_cast<float> (hdr.getCentreY() - 8),
+                    48.0f, 16.0f);
+                g.setColour (bypassed ? palette.raised : accent.withAlpha (0.20f));
+                g.fillRoundedRectangle (pillRect, 4.0f);
+                g.setColour (bypassed ? palette.secondary : accent.brighter (0.12f));
+                g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+                g.drawText (bypassed ? "OUT" : "IN PATH", pillRect.toNearestInt(),
+                            juce::Justification::centred, false);
+            }
         }
     }
 
-    // 4. I/O Panel surface + heading
+    // 4. Unified Studio I/O Panel surface + "I/O" / divider / "LEVELS" + Crisp 2x2 Telemetry Grid
     if (v4Bounds.showIoPanel && ! v4Bounds.ioPanel.empty())
     {
         drawSurfaceCard (v4Bounds.ioPanel, surface1, 10.0f);
         if (! v4Bounds.ioIsCompactRail)
         {
-            g.setColour (palette.secondary);
-            g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
-            g.drawText (xlat ("LEVELS"),
-                        v4Bounds.ioPanel.x + 10, v4Bounds.ioPanel.y + 6,
-                        v4Bounds.ioPanel.w - 20, 16,
-                        juce::Justification::centredLeft, true);
+            const int ix = v4Bounds.ioPanel.x + 12;
+            const int iy = v4Bounds.ioPanel.y + 8;
+            const int iw = v4Bounds.ioPanel.w - 24;
+            g.setColour (palette.text);
+            g.setFont (j37panel::panelFont (11.5f, juce::Font::bold));
+            g.drawText ("I/O", ix, iy, iw, 16, juce::Justification::centredLeft, false);
+
+            g.setColour (borderCol.withAlpha (0.65f));
+            g.drawHorizontalLine (iy + 19, static_cast<float> (ix), static_cast<float> (ix + iw));
+
+            g.setColour (palette.secondary.withAlpha (0.85f));
+            g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+            g.drawText (xlat ("LEVELS"), ix, iy + 22, iw, 13,
+                        juce::Justification::centredLeft, false);
+
+            // Clean 2x2 studio telemetry grid at bottom of I/O panel (PEAK | RMS / LUFS | GR)
+            const auto gridArea = juce::Rectangle<int> (
+                v4Bounds.ioPanel.x + 8, v4Bounds.ioPanel.bottom() - 56,
+                v4Bounds.ioPanel.w - 16, 48);
+            const int cellGap = 4;
+            const int cw = (gridArea.getWidth() - cellGap) / 2;
+            const int ch = (gridArea.getHeight() - cellGap) / 2;
+
+            auto fmtDb = [] (float db) -> juce::String
+            {
+                return db <= -69.5f ? "-inf" : juce::String (db, 1);
+            };
+            const auto drawCell = [&] (int col, int row, const char* lbl,
+                                       const juce::String& val, juce::Colour valCol)
+            {
+                const auto cr = juce::Rectangle<float> (
+                    static_cast<float> (gridArea.getX() + col * (cw + cellGap)),
+                    static_cast<float> (gridArea.getY() + row * (ch + cellGap)),
+                    static_cast<float> (cw), static_cast<float> (ch));
+                g.setColour (palette.readout.darker (0.12f));
+                g.fillRoundedRectangle (cr, 4.0f);
+                g.setColour (borderCol.withAlpha (0.55f));
+                g.drawRoundedRectangle (cr.reduced (0.5f), 4.0f, 0.75f);
+
+                const auto inner = cr.toNearestInt().reduced (5, 0);
+                g.setColour (palette.secondary.withAlpha (0.85f));
+                g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+                g.drawText (lbl, inner.withWidth (32), juce::Justification::centredLeft, false);
+
+                g.setColour (valCol);
+                g.setFont (juce::Font (juce::FontOptions (
+                    juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::bold)));
+                g.drawText (val, inner, juce::Justification::centredRight, false);
+            };
+
+            drawCell (0, 0, "PEAK", fmtDb (outputMeter.getPeakHoldDb()),
+                      outputMeter.isClipping() ? juce::Colour (0xffef4444) : palette.text);
+            drawCell (1, 0, "RMS", fmtDb (outputMeter.getDisplayedRms()), palette.text);
+            drawCell (0, 1, "LUFS", fmtDb (outputMeter.getDisplayedLufs()), palette.accent);
+            drawCell (1, 1, "GR", juce::String (compressorMeterOut.getDisplayedDb(), 1),
+                      compressorMeterOut.getDisplayedDb() < -0.1f ? juce::Colour (0xfff59e0b)
+                                                                  : palette.secondary.brighter (0.25f));
         }
     }
 
-    // 5. Fixed Master Strip surface
+    // 5. Fixed Master Strip surface + Crisp Painted Mini-Knob Value Readouts + Live Status Pill
     drawSurfaceCard (v4Bounds.masterStrip, surface1, 10.0f);
+    if (! v4Bounds.masterStrip.empty()
+        && v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait)
+    {
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            if (! v4MasterSliders[i].isVisible())
+                continue;
+            const auto lblB = v4MasterLabels[i].getBounds();
+            const auto valRect = juce::Rectangle<int> (
+                lblB.getX(), lblB.getBottom() + 1, juce::jmax (54, lblB.getWidth()), 18);
+            g.setColour (palette.text);
+            g.setFont (juce::Font (juce::FontOptions (
+                juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::bold)));
+            g.drawText (v4MasterSliders[i].getTextFromValue (v4MasterSliders[i].getValue()),
+                        valRect, juce::Justification::centredLeft, false);
+        }
+
+        // Far-right studio live transport status pill (● PLAY / ● STOP / warning)
+        if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phoneLandscape)
+        {
+            const auto pillRect = juce::Rectangle<float> (
+                static_cast<float> (v4Bounds.masterStrip.right() - 82),
+                static_cast<float> (v4Bounds.masterStrip.y + (v4Bounds.masterStrip.h - 28) / 2),
+                72.0f, 28.0f);
+            const bool running = currentTransportState() != 0;
+            const auto pillCol = running ? palette.accent : palette.secondary;
+            g.setColour (running ? palette.raised.interpolatedWith (palette.accent, 0.16f)
+                                 : palette.readout);
+            g.fillRoundedRectangle (pillRect, 6.0f);
+            g.setColour (pillCol.withAlpha (running ? 0.65f : 0.35f));
+            g.drawRoundedRectangle (pillRect.reduced (0.5f), 6.0f, 1.0f);
+
+            g.setColour (pillCol);
+            g.fillEllipse (pillRect.getX() + 10.0f, pillRect.getCentreY() - 3.0f, 6.0f, 6.0f);
+            g.setColour (running ? palette.text : palette.secondary);
+            g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+            g.drawText (running ? "PLAY" : "STOP",
+                        pillRect.withTrimmedLeft (20.0f).toNearestInt(),
+                        juce::Justification::centredLeft, false);
+        }
+    }
 }

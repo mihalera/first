@@ -98,6 +98,16 @@ public:
                         float transportSpeed,
                         float outputPeak) noexcept;
 
+    /** Message-thread HUD telemetry rendered cleanly along the bottom of the deck. */
+    void setHudTelemetry (juce::String transportSummaryIn,
+                          float evenPercentIn,
+                          float oddPercentIn)
+    {
+        hudTransportSummary = std::move (transportSummaryIn);
+        hudEvenPercent = evenPercentIn;
+        hudOddPercent = oddPercentIn;
+    }
+
     /** Values for the decorative controls in scene-placement order, normalised
         to 0..1. Missing values retain their neutral position. */
     void setControlValues (const float* values, int count) noexcept;
@@ -334,6 +344,9 @@ private:
     //==========================================================================
     bool sceneEnabled = false;
     int attachAttemptsLeft = 0;
+    juce::String hudTransportSummary { juce::String::fromUTF8 ("READY  \xc2\xb7  15 IPS  \xc2\xb7  J37  \xc2\xb7  120 BPM") };
+    float hudEvenPercent = 0.0f;
+    float hudOddPercent = 0.0f;
 
     //==========================================================================
     //  GL thread only. Nothing else may touch these.

@@ -2420,12 +2420,20 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addAndMakeVisible (v4EngineButton);
 
     v4SettingsButton.setButtonText (xlat ("SETTINGS"));
+    v4SettingsButton.setComponentID ("mibox.btn.settings");
     v4SettingsButton.setClickingTogglesState (true);
     v4SettingsButton.setLookAndFeel (&inlineLookAndFeel);
     v4SettingsButton.onClick = [this] { toggleV4Drawer (2); };
     setTip (v4SettingsButton,
             "Open interface preferences (theme, custom colours, language, UI scale, parameters sheet, guide).");
     addAndMakeVisible (v4SettingsButton);
+
+    presetBrowserButton.setComponentID ("mibox.btn.preset_pill");
+    undoButton.setComponentID ("mibox.btn.undo");
+    redoButton.setComponentID ("mibox.btn.redo");
+    transportStopButton.setComponentID ("mibox.btn.stop");
+    transportPlayButton.setComponentID ("mibox.btn.play");
+    transportStartButton.setComponentID ("mibox.btn.start");
 
     v4IoSheetButton.setButtonText ("I/O");
     v4IoSheetButton.setClickingTogglesState (true);
@@ -2458,7 +2466,8 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
                 resized();
                 repaint();
             },
-            [this] (int fromIdx, int toIdx) { reorderV4Card (fromIdx, toIdx); }
+            [this] (int fromIdx, int toIdx) { reorderV4Card (fromIdx, toIdx); },
+            [this] (int idx) { removeV4ModuleAt (idx); }
         });
     addAndMakeVisible (*v4RackStrip);
 
@@ -2497,6 +2506,15 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4PickerButtons[i].onClick = [this, k = pickerKinds[i]] { addV4Insert (k); };
         addChildComponent (v4PickerButtons[i]);
     }
+    for (std::size_t c = 0; c < j37panel::numContainers; ++c)
+    {
+        const auto kind = static_cast<mibox::ModuleKind> (c);
+        v4CoreRestoreButtons[c].setButtonText (
+            juce::String ("+ ") + xlat (j37panel::containerSpecs[c].name));
+        v4CoreRestoreButtons[c].setLookAndFeel (&inlineLookAndFeel);
+        v4CoreRestoreButtons[c].onClick = [this, kind] { restoreV4CoreModule (kind); };
+        addChildComponent (v4CoreRestoreButtons[c]);
+    }
 
     // 4. Module Canvas header controls
     v4BackButton.setButtonText (xlat ("< CHAIN"));
@@ -2534,6 +2552,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4ModuleMixLabel.setJustificationType (juce::Justification::centredRight);
     addChildComponent (v4ModuleMixLabel);
 
+    v4ModuleMixSlider.setLookAndFeel (&customLookAndFeel);
     v4ModuleMixSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     v4ModuleMixSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 20);
     v4ModuleMixSlider.setRange (0.0, 100.0, 0.1);
@@ -2637,9 +2656,10 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     };
     addChildComponent (v4EqFlatButton);
 
-    const auto initCompactLinear = [] (juce::Slider& s, double lo, double hi, double step,
-                                       const char* suffix)
+    const auto initCompactLinear = [this] (juce::Slider& s, double lo, double hi, double step,
+                                           const char* suffix)
     {
+        s.setLookAndFeel (&customLookAndFeel);
         s.setSliderStyle (juce::Slider::LinearHorizontal);
         s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
         s.setRange (lo, hi, step);
@@ -2670,6 +2690,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4InsertLabels[i].setFont (j37panel::panelFont (10.5f, juce::Font::bold));
         addChildComponent (v4InsertLabels[i]);
 
+        v4InsertSliders[i].setLookAndFeel (&customLookAndFeel);
         v4InsertSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
         v4InsertSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 22);
         v4InsertSliders[i].onDragStart = [this, i] {
@@ -2698,6 +2719,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4MasterLabels[i].setFont (j37panel::panelFont (9.5f, juce::Font::bold));
         addAndMakeVisible (v4MasterLabels[i]);
 
+        v4MasterSliders[i].setLookAndFeel (&customLookAndFeel);
         v4MasterSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
         v4MasterSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 52, 20);
         addAndMakeVisible (v4MasterSliders[i]);
@@ -2705,6 +2727,12 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4MasterAttachments[i]
             = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
                 audioProcessor.parameters, masterIds[i], v4MasterSliders[i]);
+        v4MasterSliders[i].onValueChange = [this]
+        {
+            if (! v4Bounds.masterStrip.empty())
+                repaint (v4Bounds.masterStrip.x, v4Bounds.masterStrip.y,
+                         v4Bounds.masterStrip.w, v4Bounds.masterStrip.h);
+        };
 
         if (i == 0 || i == 2)
         {

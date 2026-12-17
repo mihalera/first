@@ -1,18 +1,18 @@
 // =============================================================================
 //  Mix Box V4 Unified Rack Strip + Single Pinned '+' + 'ALL' (P2, P7, §7).
 //
-//  Implements:
+//  Studio-grade module cards:
+//    * Clean 01..10 slot index (or insert label), glowing status LED (click to
+//      bypass ANY module), subtle top-right 'x' button (click to remove ANY
+//      module), centered custom vector glyph for all 16 module kinds, accent
+//      tint wash + 'IN PATH' badge on the active card, and tabular MIX %.
 //    * Desktop: single scrollable horizontal card strip + ONE permanently
-//      pinned '+' button and 'ALL' button docked on the right edge (never
-//      scrolled out of sight; zero intermediate '+' buttons between cards).
-//    * Desktop 'ALL' expand mode: crisp multi-row wrap grid showing all active
-//      core and insert modules at once without horizontal scrolling.
+//      pinned '+' button and 'ALL' button docked on the right edge.
+//    * Desktop 'ALL' expand mode: crisp multi-row wrap grid.
 //    * Phone Portrait / Landscape: vertical touch-friendly list rows (>= 48 px
-//      targets) with pinned thumb-zone '+ ADD' footer.
-//    * Real pointer drag-and-drop reorder within and across PRE / MID / POST
-//      zones (and P11 core blocks) with visual drop indicator & touch-safe grip.
-//    * Vector card glyphs: drag-grip dots, twin-reel icon on TAPE, mini bell
-//      curve on EQ inserts, and active-stage count badge on RACK.
+//      targets) with pinned thumb-zone '+ ADD MODULE' footer.
+//    * Real pointer drag-and-drop reorder, arrow-key navigation, 'B' bypass,
+//      'Delete'/'Backspace' remove, and 2 px WCAG 2.2 AA focus rings.
 // =============================================================================
 #pragma once
 
@@ -22,7 +22,9 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <cmath>
 #include <functional>
+#include <limits>
 #include <vector>
 
 namespace mibox::ui
@@ -41,6 +43,261 @@ namespace mibox::ui
         juce::String statusNote; // optional e.g. "3 ON" for RACK active stage count
     };
 
+    namespace detail
+    {
+        inline void drawModuleGlyph (juce::Graphics& g,
+                                     ModuleKind kind,
+                                     juce::Rectangle<float> box,
+                                     juce::Colour accent,
+                                     juce::Colour neutral,
+                                     bool active,
+                                     bool bypassed)
+        {
+            const auto col = bypassed ? neutral.withAlpha (0.35f)
+                                      : (active ? accent.brighter (0.12f)
+                                                : neutral.withAlpha (0.72f));
+            const auto accentSoft = bypassed ? neutral.withAlpha (0.20f)
+                                             : accent.withAlpha (active ? 0.92f : 0.65f);
+            const float cx = box.getCentreX();
+            const float cy = box.getCentreY();
+            const float w = box.getWidth();
+            const float h = box.getHeight();
+
+            switch (kind)
+            {
+                case ModuleKind::input:
+                {
+                    // Symmetric studio waveform bars
+                    constexpr float heights[9] { 0.25f, 0.55f, 0.85f, 0.45f, 1.0f, 0.60f, 0.82f, 0.42f, 0.22f };
+                    const float spacing = juce::jmin (4.2f, w / 10.5f);
+                    const float startX = cx - spacing * 4.0f;
+                    g.setColour (col);
+                    for (int i = 0; i < 9; ++i)
+                    {
+                        const float bh = h * 0.82f * heights[i];
+                        g.fillRoundedRectangle (startX + static_cast<float> (i) * spacing - 1.0f,
+                                                cy - bh * 0.5f, 2.0f, bh, 1.0f);
+                    }
+                    break;
+                }
+                case ModuleKind::tape:
+                {
+                    // Twin brushed tape reels + lower tape bridge
+                    const float r = juce::jmin (h * 0.42f, w * 0.21f);
+                    const float dx = r * 1.28f;
+                    const float ry = cy - 1.5f;
+                    for (float side : { -1.0f, 1.0f })
+                    {
+                        const float rx = cx + side * dx;
+                        g.setColour (col.withAlpha (bypassed ? 0.28f : 0.88f));
+                        g.fillEllipse (rx - r, ry - r, r * 2.0f, r * 2.0f);
+                        // Three NAB cutout windows
+                        g.setColour (juce::Colour (0xff12171e).withAlpha (0.78f));
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            const float a = static_cast<float> (k) * 2.0944f - 0.52f;
+                            const float wx = rx + std::cos (a) * r * 0.56f;
+                            const float wy = ry + std::sin (a) * r * 0.56f;
+                            g.fillEllipse (wx - r * 0.22f, wy - r * 0.22f, r * 0.44f, r * 0.44f);
+                        }
+                        g.fillEllipse (rx - r * 0.22f, ry - r * 0.22f, r * 0.44f, r * 0.44f);
+                        g.setColour (accentSoft);
+                        g.drawEllipse (rx - r, ry - r, r * 2.0f, r * 2.0f, 1.15f);
+                    }
+                    g.setColour (col);
+                    g.drawLine (cx - dx, ry + r + 1.5f, cx + dx, ry + r + 1.5f, 1.6f);
+                    g.fillRoundedRectangle (cx - 4.0f, ry + r - 1.0f, 8.0f, 4.0f, 1.5f);
+                    break;
+                }
+                case ModuleKind::saturation:
+                case ModuleKind::insertDrive:
+                {
+                    // Zero axis + clipped S-curve sine transfer
+                    g.setColour (neutral.withAlpha (0.25f));
+                    g.drawHorizontalLine (juce::roundToInt (cy), cx - w * 0.38f, cx + w * 0.38f);
+                    juce::Path wave;
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float amp = h * 0.38f;
+                    for (int i = 0; i <= 24; ++i)
+                    {
+                        const float t = static_cast<float> (i) / 24.0f;
+                        const float px = x0 + t * span;
+                        const float s = std::tanh (std::sin (t * juce::MathConstants<float>::twoPi) * 1.9f);
+                        const float py = cy - s * amp;
+                        if (i == 0) wave.startNewSubPath (px, py);
+                        else wave.lineTo (px, py);
+                    }
+                    g.setColour (col);
+                    g.strokePath (wave, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::delay:
+                case ModuleKind::insertDelay:
+                {
+                    // Concentric echo arcs + trailing tap dots
+                    const float ax = cx - w * 0.14f;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const float r = 4.0f + static_cast<float> (k) * 4.5f;
+                        juce::Path arc;
+                        arc.addCentredArc (ax, cy, r, r, 0.0f, 2.35f, 3.93f, true);
+                        g.setColour (col.withAlpha (0.90f - static_cast<float> (k) * 0.22f));
+                        g.strokePath (arc, juce::PathStrokeType (1.45f, juce::PathStrokeType::curved,
+                                                                 juce::PathStrokeType::rounded));
+                    }
+                    for (int d = 0; d < 3; ++d)
+                    {
+                        const float dr = 2.6f - static_cast<float> (d) * 0.45f;
+                        const float dx = cx + 2.0f + static_cast<float> (d) * 6.0f;
+                        g.setColour (accentSoft.withAlpha (0.92f - static_cast<float> (d) * 0.24f));
+                        g.fillEllipse (dx - dr, cy - dr, dr * 2.0f, dr * 2.0f);
+                    }
+                    break;
+                }
+                case ModuleKind::space:
+                case ModuleKind::insertSpace:
+                {
+                    // 3D acoustic chamber wireframe
+                    const float ow = juce::jmin (w * 0.56f, 34.0f);
+                    const float oh = juce::jmin (h * 0.72f, 20.0f);
+                    const auto outer = juce::Rectangle<float> (cx - ow * 0.5f, cy - oh * 0.5f, ow, oh);
+                    const auto inner = outer.reduced (ow * 0.24f, oh * 0.24f);
+                    g.setColour (accentSoft.withAlpha (0.20f));
+                    g.fillRect (inner);
+                    g.setColour (col);
+                    g.drawRoundedRectangle (outer, 2.0f, 1.3f);
+                    g.drawRect (inner, 1.0f);
+                    g.drawLine (outer.getX(), outer.getY(), inner.getX(), inner.getY(), 1.0f);
+                    g.drawLine (outer.getRight(), outer.getY(), inner.getRight(), inner.getY(), 1.0f);
+                    g.drawLine (outer.getX(), outer.getBottom(), inner.getX(), inner.getBottom(), 1.0f);
+                    g.drawLine (outer.getRight(), outer.getBottom(), inner.getRight(), inner.getBottom(), 1.0f);
+                    break;
+                }
+                case ModuleKind::vinyl:
+                {
+                    // Vinyl disc grooves + center spindle label
+                    const float r = juce::jmin (h * 0.44f, 12.0f);
+                    g.setColour (col.withAlpha (0.22f));
+                    g.fillEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f);
+                    g.setColour (col);
+                    g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.35f);
+                    g.setColour (col.withAlpha (0.55f));
+                    g.drawEllipse (cx - r * 0.68f, cy - r * 0.68f, r * 1.36f, r * 1.36f, 0.9f);
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx - r * 0.30f, cy - r * 0.30f, r * 0.60f, r * 0.60f);
+                    g.setColour (juce::Colour (0xff12171e));
+                    g.fillEllipse (cx - 1.4f, cy - 1.4f, 2.8f, 2.8f);
+                    break;
+                }
+                case ModuleKind::dynamics:
+                case ModuleKind::insertComp:
+                {
+                    // Compression knee transfer graph
+                    const float sz = juce::jmin (w * 0.56f, h * 0.78f);
+                    const auto boxR = juce::Rectangle<float> (cx - sz * 0.5f, cy - sz * 0.5f, sz, sz);
+                    g.setColour (neutral.withAlpha (0.24f));
+                    g.drawLine (boxR.getX(), boxR.getBottom(), boxR.getRight(), boxR.getY(), 0.9f);
+                    juce::Path knee;
+                    knee.startNewSubPath (boxR.getX(), boxR.getBottom());
+                    knee.lineTo (boxR.getX() + sz * 0.48f, boxR.getY() + sz * 0.48f);
+                    knee.quadraticTo (boxR.getX() + sz * 0.62f, boxR.getY() + sz * 0.34f,
+                                      boxR.getRight(), boxR.getY() + sz * 0.28f);
+                    g.setColour (col);
+                    g.strokePath (knee, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    g.fillEllipse (boxR.getX() + sz * 0.48f - 2.2f, boxR.getY() + sz * 0.48f - 2.2f, 4.4f, 4.4f);
+                    break;
+                }
+                case ModuleKind::rack:
+                {
+                    // Three vertical fader tracks with handles
+                    const float fh = juce::jmin (h * 0.78f, 20.0f);
+                    constexpr float pos[3] { 0.28f, 0.68f, 0.42f };
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        const float fx = cx + static_cast<float> (i - 1) * 9.5f;
+                        g.setColour (neutral.withAlpha (0.35f));
+                        g.drawLine (fx, cy - fh * 0.5f, fx, cy + fh * 0.5f, 1.5f);
+                        const float hy = cy - fh * 0.5f + fh * pos[i];
+                        g.setColour (i == 1 ? accentSoft : col);
+                        g.fillRoundedRectangle (fx - 3.2f, hy - 2.0f, 6.4f, 4.0f, 1.5f);
+                    }
+                    break;
+                }
+                case ModuleKind::autotune:
+                {
+                    // Stepped pitch-quantization guide + target note dot
+                    const float sw = juce::jmin (w * 0.62f, 36.0f);
+                    const float sh = juce::jmin (h * 0.65f, 16.0f);
+                    juce::Path step;
+                    step.startNewSubPath (cx - sw * 0.5f, cy + sh * 0.35f);
+                    step.lineTo (cx - sw * 0.16f, cy + sh * 0.35f);
+                    step.lineTo (cx - sw * 0.16f, cy - sh * 0.35f);
+                    step.lineTo (cx + sw * 0.22f, cy - sh * 0.35f);
+                    step.lineTo (cx + sw * 0.22f, cy + sh * 0.05f);
+                    step.lineTo (cx + sw * 0.5f, cy + sh * 0.05f);
+                    g.setColour (col);
+                    g.strokePath (step, juce::PathStrokeType (1.5f));
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx - sw * 0.16f - 2.3f, cy - sh * 0.35f - 2.3f, 4.6f, 4.6f);
+                    break;
+                }
+                case ModuleKind::output:
+                {
+                    // Stereo limiter output columns + ceiling line
+                    const float ow = 26.0f;
+                    const float oh = juce::jmin (h * 0.78f, 20.0f);
+                    g.setColour (accentSoft.withAlpha (0.6f));
+                    g.drawHorizontalLine (juce::roundToInt (cy - oh * 0.45f), cx - ow * 0.55f, cx + ow * 0.55f);
+                    g.setColour (col);
+                    g.fillRoundedRectangle (cx - 7.5f, cy - oh * 0.25f, 5.5f, oh * 0.72f, 1.5f);
+                    g.fillRoundedRectangle (cx + 2.0f, cy - oh * 0.36f, 5.5f, oh * 0.83f, 1.5f);
+                    break;
+                }
+                case ModuleKind::insertEq:
+                {
+                    // Multi-band EQ curve with subtle under-fill
+                    const float ew = juce::jmin (w * 0.74f, 76.0f);
+                    const float x0 = cx - ew * 0.5f;
+                    g.setColour (neutral.withAlpha (0.22f));
+                    g.drawHorizontalLine (juce::roundToInt (cy + 2.0f), x0, x0 + ew);
+                    juce::Path curve;
+                    curve.startNewSubPath (x0, cy + 5.0f);
+                    curve.cubicTo (x0 + ew * 0.18f, cy - 5.0f, x0 + ew * 0.34f, cy - 4.0f, x0 + ew * 0.48f, cy + 1.0f);
+                    curve.cubicTo (x0 + ew * 0.64f, cy + 5.0f, x0 + ew * 0.76f, cy - 8.0f, x0 + ew, cy - 3.0f);
+                    juce::Path fill (curve);
+                    fill.lineTo (x0 + ew, cy + 9.0f);
+                    fill.lineTo (x0, cy + 9.0f);
+                    fill.closeSubPath();
+                    g.setColour (accentSoft.withAlpha (0.16f));
+                    g.fillPath (fill);
+                    g.setColour (accentSoft);
+                    g.strokePath (curve, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                               juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::insertFilter:
+                {
+                    // Resonant low-pass filter sweep
+                    const float fw = juce::jmin (w * 0.68f, 44.0f);
+                    const float x0 = cx - fw * 0.5f;
+                    juce::Path fp;
+                    fp.startNewSubPath (x0, cy);
+                    fp.lineTo (x0 + fw * 0.48f, cy);
+                    fp.cubicTo (x0 + fw * 0.58f, cy - 10.0f, x0 + fw * 0.68f, cy - 9.0f, x0 + fw * 0.76f, cy + 2.0f);
+                    fp.lineTo (x0 + fw, cy + 9.0f);
+                    g.setColour (accentSoft);
+                    g.strokePath (fp, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                            juce::PathStrokeType::rounded));
+                    break;
+                }
+            }
+        }
+    }
+
     class RackStripComponent final : public juce::Component
     {
     public:
@@ -51,6 +308,7 @@ namespace mibox::ui
             std::function<void()> onClickAdd;
             std::function<void()> onToggleAllDrawer;
             std::function<void (int, int)> onReorderCard;
+            std::function<void (int)> onRemoveCard;
         };
 
         explicit RackStripComponent (Callbacks callbacksIn = {})
@@ -58,11 +316,11 @@ namespace mibox::ui
         {
             viewport.setViewedComponent (&cardCanvas, false);
             viewport.setScrollBarsShown (false, true);
-            viewport.setScrollBarThickness (6);
+            viewport.setScrollBarThickness (5);
             addAndMakeVisible (viewport);
 
             addButton.setButtonText ("+");
-            addButton.setTooltip ("Add an insert module (drag into PRE, MID, or POST)");
+            addButton.setTooltip ("Add a module (inserts or removed core modules)");
             addButton.onClick = [this]
             {
                 if (callbacks.onClickAdd)
@@ -178,10 +436,11 @@ namespace mibox::ui
 
         void paint (juce::Graphics& g) override
         {
+            const auto rf = getLocalBounds().toFloat();
             g.setColour (surfaceBg);
-            g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
-            g.setColour (borderCol);
-            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.0f, 1.0f);
+            g.fillRoundedRectangle (rf, 10.0f);
+            g.setColour (borderCol.withAlpha (0.55f));
+            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.0f);
         }
 
         void resized() override
@@ -201,7 +460,7 @@ namespace mibox::ui
                 area.removeFromBottom (6);
                 viewport.setBounds (area);
 
-                const int rowH = 56;
+                const int rowH = 58;
                 const int gap = 6;
                 const int contentH = juce::jmax (
                     area.getHeight(),
@@ -216,25 +475,24 @@ namespace mibox::ui
             }
             else if (expandedAll)
             {
-                // Desktop expanded multi-row ALL grid (Serum 2 style overview)
                 viewport.setScrollBarsShown (true, false);
                 addButton.setButtonText ("+");
                 allButton.setVisible (true);
 
-                auto dock = area.removeFromRight (54);
+                auto dock = area.removeFromRight (52);
                 area.removeFromRight (6);
-                const int btnH = juce::jmin (36, (dock.getHeight() - 4) / 2);
+                const int btnH = juce::jmin (38, (dock.getHeight() - 6) / 2);
                 addButton.setBounds (dock.removeFromTop (btnH));
-                dock.removeFromTop (4);
+                dock.removeFromTop (6);
                 allButton.setBounds (dock.removeFromTop (btnH));
 
                 viewport.setBounds (area);
 
-                const int gap = 6;
-                const int minCardW = 114;
+                const int gap = 8;
+                const int minCardW = 124;
                 const int cols = juce::jmax (1, (area.getWidth() + gap) / (minCardW + gap));
-                const int cardW = juce::jmax (88, (area.getWidth() - (cols - 1) * gap) / cols);
-                const int cardH = 62;
+                const int cardW = juce::jmax (96, (area.getWidth() - (cols - 1) * gap) / cols);
+                const int cardH = 76;
                 const int count = static_cast<int> (cardWidgets.size());
                 const int rows = (count + cols - 1) / cols;
                 const int contentH = juce::jmax (area.getHeight(), rows * (cardH + gap));
@@ -254,23 +512,23 @@ namespace mibox::ui
                 addButton.setButtonText ("+");
                 allButton.setVisible (true);
 
-                // Permanently pinned right dock: single '+' stacked with 'ALL'
-                auto dock = area.removeFromRight (54);
+                // Permanently pinned right dock: '+' stacked above 'ALL'
+                auto dock = area.removeFromRight (52);
                 area.removeFromRight (6);
-                const int halfH = (dock.getHeight() - 4) / 2;
+                const int halfH = (dock.getHeight() - 6) / 2;
                 addButton.setBounds (dock.removeFromTop (halfH));
-                dock.removeFromTop (4);
+                dock.removeFromTop (6);
                 allButton.setBounds (dock);
 
                 viewport.setBounds (area);
 
-                const int cardW = 116;
+                const int cardW = 128;
                 const int gap = 8;
                 const int contentW = juce::jmax (
                     area.getWidth(),
                     static_cast<int> (cards.size()) * (cardW + gap));
-                const int scrollReserve = contentW > area.getWidth() ? 8 : 0;
-                const int cardH = juce::jmax (44, area.getHeight() - scrollReserve);
+                const int scrollReserve = contentW > area.getWidth() ? 6 : 0;
+                const int cardH = juce::jmax (54, area.getHeight() - scrollReserve);
                 cardCanvas.setSize (contentW, cardH);
                 int x = 0;
                 for (auto& w : cardWidgets)
@@ -318,7 +576,7 @@ namespace mibox::ui
 
                 const auto targetBounds
                     = owner.cardWidgets[static_cast<std::size_t> (owner.dragTargetIndex)]->getBounds();
-                g.setColour (juce::Colour (0xff38bdf8));
+                g.setColour (juce::Colour (0xff34d399));
                 if (owner.getHeight() > owner.getWidth())
                 {
                     const int y = owner.dragTargetIndex < owner.dragSourceIndex
@@ -332,12 +590,12 @@ namespace mibox::ui
                 else
                 {
                     const int x = owner.dragTargetIndex < owner.dragSourceIndex
-                                      ? targetBounds.getX() - 3
+                                      ? targetBounds.getX() - 4
                                       : targetBounds.getRight() + 1;
                     g.fillRoundedRectangle (static_cast<float> (x),
-                                            static_cast<float> (targetBounds.getY() + 3),
+                                            static_cast<float> (targetBounds.getY() + 4),
                                             3.0f,
-                                            static_cast<float> (targetBounds.getHeight() - 6),
+                                            static_cast<float> (targetBounds.getHeight() - 8),
                                             1.5f);
                 }
             }
@@ -361,25 +619,61 @@ namespace mibox::ui
                 repaint();
             }
 
+            void mouseEnter (const juce::MouseEvent&) override
+            {
+                hovered = true;
+                repaint();
+            }
+
+            void mouseExit (const juce::MouseEvent&) override
+            {
+                hovered = false;
+                repaint();
+            }
+
             void paint (juce::Graphics& g) override
             {
                 auto r = getLocalBounds().toFloat().reduced (1.0f);
                 const bool isDragged = owner.dragSourceIndex == index;
-                const auto bg = selected ? owner.cardSelectedBg : owner.cardBg;
-                g.setColour (isDragged ? bg.brighter (0.14f) : bg);
+                const bool isCompactRow = getHeight() < 64;
+
+                // Card surface fill with subtle top-to-bottom depth & active accent wash
+                const auto baseBg = selected ? owner.cardSelectedBg : owner.cardBg;
+                if (selected && ! model.bypassed)
+                {
+                    juce::ColourGradient grad (
+                        baseBg.interpolatedWith (model.accent, 0.16f), r.getX(), r.getY(),
+                        baseBg.interpolatedWith (model.accent, 0.05f), r.getX(), r.getBottom(), false);
+                    g.setGradientFill (grad);
+                }
+                else
+                {
+                    const auto topCol = isDragged ? baseBg.brighter (0.14f)
+                                                  : (hovered ? baseBg.brighter (0.05f) : baseBg);
+                    juce::ColourGradient grad (
+                        topCol.brighter (0.03f), r.getX(), r.getY(),
+                        topCol.darker (0.05f), r.getX(), r.getBottom(), false);
+                    g.setGradientFill (grad);
+                }
                 g.fillRoundedRectangle (r, 8.0f);
 
+                // Subtle top specular hairline
+                g.setColour (juce::Colours::white.withAlpha (selected ? 0.09f : 0.04f));
+                g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
+                                      r.getX() + 7.0f, r.getRight() - 7.0f);
+
+                // Card border (dashed for inserts, solid accent for selected)
                 const auto border = selected
-                                        ? model.accent
-                                        : (model.isInsert ? model.accent.withAlpha (0.55f)
-                                                          : owner.borderCol);
+                                        ? model.accent.withAlpha (0.95f)
+                                        : (model.isInsert ? model.accent.withAlpha (0.60f)
+                                                          : owner.borderCol.withAlpha (hovered ? 0.80f : 0.50f));
                 g.setColour (border);
                 if (model.isInsert)
                 {
-                    const float dashes[2] { 4.0f, 3.0f };
+                    const float dashes[2] { 4.5f, 3.0f };
                     juce::Path p;
                     p.addRoundedRectangle (r, 8.0f);
-                    juce::PathStrokeType stroke (selected ? 1.6f : 1.0f);
+                    juce::PathStrokeType stroke (selected ? 1.6f : 1.1f);
                     stroke.createDashedStroke (p, p, dashes, 2);
                     g.fillPath (p);
                 }
@@ -395,69 +689,86 @@ namespace mibox::ui
                     g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 2.0f);
                 }
 
-                // Subtle 6-dot drag grip on left edge
-                g.setColour (owner.textMuted.withAlpha (0.45f));
-                const float gx = r.getX() + 5.0f;
-                const float gy = r.getCentreY() - 6.0f;
-                for (int row = 0; row < 3; ++row)
-                    for (int col = 0; col < 2; ++col)
-                        g.fillEllipse (gx + static_cast<float> (col) * 3.5f,
-                                       gy + static_cast<float> (row) * 4.5f, 1.8f, 1.8f);
-
-                // State dot
-                const auto dotCol = model.bypassed ? owner.textMuted.withAlpha (0.65f) : model.accent;
-                g.setColour (dotCol);
-                g.fillEllipse (r.getRight() - 13.0f, r.getY() + 7.0f, 6.0f, 6.0f);
-
-                // Subtle mini icon on TAPE (twin reels) or EQ insert (bell curve)
-                if (model.kind == ModuleKind::tape)
+                // Top-right glowing status dot (click toggles bypass on ANY module)
+                const float dotCx = r.getRight() - 10.5f;
+                const float dotCy = r.getY() + 10.5f;
+                if (! model.bypassed)
                 {
-                    g.setColour (model.accent.withAlpha (0.75f));
-                    const float ry = r.getY() + 8.0f;
-                    const float rx = r.getRight() - 32.0f;
-                    g.drawEllipse (rx, ry, 7.0f, 7.0f, 1.1f);
-                    g.drawEllipse (rx + 9.0f, ry, 7.0f, 7.0f, 1.1f);
-                    g.drawLine (rx + 3.5f, ry + 7.5f, rx + 12.5f, ry + 7.5f, 1.0f);
+                    g.setColour (model.accent.withAlpha (0.28f));
+                    g.fillEllipse (dotCx - 5.5f, dotCy - 5.5f, 11.0f, 11.0f);
                 }
-                else if (model.kind == ModuleKind::insertEq)
+                g.setColour (model.bypassed ? owner.textMuted.withAlpha (0.45f) : model.accent);
+                g.fillEllipse (dotCx - 3.2f, dotCy - 3.2f, 6.4f, 6.4f);
+
+                // Subtle 'x' remove icon (visible on hover or selected card, left of status dot)
+                if (hovered || selected)
                 {
-                    juce::Path miniCurve;
-                    const float cx = r.getRight() - 34.0f;
-                    const float cy = r.getY() + 13.0f;
-                    miniCurve.startNewSubPath (cx, cy);
-                    miniCurve.cubicTo (cx + 5.0f, cy, cx + 6.0f, cy - 6.0f, cx + 10.0f, cy - 6.0f);
-                    miniCurve.cubicTo (cx + 14.0f, cy - 6.0f, cx + 15.0f, cy, cx + 19.0f, cy);
-                    g.setColour (model.accent.withAlpha (0.85f));
-                    g.strokePath (miniCurve, juce::PathStrokeType (1.2f));
+                    const float xCx = r.getRight() - 25.0f;
+                    const float xCy = r.getY() + 10.5f;
+                    g.setColour (owner.textMuted.withAlpha (hovered ? 0.90f : 0.50f));
+                    g.drawLine (xCx - 2.6f, xCy - 2.6f, xCx + 2.6f, xCy + 2.6f, 1.3f);
+                    g.drawLine (xCx + 2.6f, xCy - 2.6f, xCx - 2.6f, xCy + 2.6f, 1.3f);
                 }
 
-                // Badge & title (offset clear of 6-dot grip)
-                const int textLeft = 14;
-                g.setColour (owner.textMuted);
-                g.setFont (juce::Font (juce::FontOptions (9.0f)));
-                g.drawText (model.badge, textLeft, 5, getWidth() - 48, 12,
+                const int textLeft = 9;
+
+                // Top-left slot number (01..10 or PRE/MID/POST) + bold module title
+                g.setColour (owner.textMuted.withAlpha (0.85f));
+                g.setFont (juce::Font (juce::FontOptions (9.0f, juce::Font::bold)));
+                g.drawText (model.badge, textLeft, 4, getWidth() - 42, 11,
                             juce::Justification::centredLeft, true);
 
                 g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary);
-                g.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
-                g.drawText (model.title, textLeft, 18, getWidth() - textLeft - 8, 17,
+                g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
+                g.drawText (model.title, textLeft, 15, getWidth() - textLeft - 24, 15,
                             juce::Justification::centredLeft, true);
 
-                // Footer: IN PATH / OUT (or active-stage count on RACK) + MIX %
-                const juce::String footerLeft
-                    = model.bypassed ? "OUT"
-                                     : (model.statusNote.isNotEmpty() ? model.statusNote : "IN PATH");
-                g.setColour (model.bypassed ? owner.textMuted
-                                            : model.accent.withAlpha (0.95f));
-                g.setFont (juce::Font (juce::FontOptions (9.0f, juce::Font::bold)));
-                g.drawText (footerLeft,
-                            textLeft, getHeight() - 18, getWidth() / 2, 13,
-                            juce::Justification::centredLeft, true);
+                // Hero centered vector module glyph (on standard/expanded cards)
+                if (! isCompactRow)
+                {
+                    const auto glyphBox = juce::Rectangle<float> (
+                        r.getX() + 12.0f,
+                        r.getY() + 29.0f,
+                        r.getWidth() - 24.0f,
+                        juce::jmax (14.0f, r.getHeight() - 50.0f));
+                    detail::drawModuleGlyph (g, model.kind, glyphBox, model.accent,
+                                             owner.textMuted, selected, model.bypassed);
+                }
 
-                g.setColour (owner.textPrimary.withAlpha (0.85f));
-                g.setFont (juce::Font (juce::FontOptions (10.0f)));
+                // Bottom row: active 'IN PATH' pill (or 'MIX' / 'OUT' / '3 ON') + Mix %
+                const int footY = getHeight() - 18;
+                if (model.bypassed)
+                {
+                    g.setColour (owner.textMuted.withAlpha (0.75f));
+                    g.setFont (juce::Font (juce::FontOptions (8.5f, juce::Font::bold)));
+                    g.drawText ("OUT", textLeft, footY, 44, 13,
+                                juce::Justification::centredLeft, true);
+                }
+                else if (selected || model.statusNote.isNotEmpty())
+                {
+                    const juce::String pillTxt
+                        = model.statusNote.isNotEmpty() ? model.statusNote : "IN PATH";
+                    const auto pillRect = juce::Rectangle<float> (
+                        static_cast<float> (textLeft), static_cast<float> (footY + 1), 44.0f, 12.0f);
+                    g.setColour (model.accent.withAlpha (0.22f));
+                    g.fillRoundedRectangle (pillRect, 3.0f);
+                    g.setColour (model.accent.brighter (0.15f));
+                    g.setFont (juce::Font (juce::FontOptions (8.0f, juce::Font::bold)));
+                    g.drawText (pillTxt, pillRect.toNearestInt(), juce::Justification::centred, true);
+                }
+                else
+                {
+                    g.setColour (owner.textMuted.withAlpha (0.72f));
+                    g.setFont (juce::Font (juce::FontOptions (8.5f)));
+                    g.drawText ("MIX", textLeft, footY, 36, 13,
+                                juce::Justification::centredLeft, true);
+                }
+
+                g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.90f));
+                g.setFont (juce::Font (juce::FontOptions (
+                    juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::bold)));
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
-                            getWidth() / 2, getHeight() - 18, getWidth() / 2 - 8, 13,
+                            getWidth() / 2, footY, getWidth() / 2 - 8, 13,
                             juce::Justification::centredRight, true);
             }
 
@@ -465,8 +776,6 @@ namespace mibox::ui
             {
                 dragStarted = false;
                 const auto ff = resolveFormFactor (owner.getWidth(), owner.getHeight());
-                // On touch vertical lists, only initiate reorder from the left grip zone
-                // so vertical scrolling over the card body never fights drag-reorder.
                 canDragReorder = ! isTouchFormFactor (ff) || e.x <= 32;
             }
 
@@ -516,11 +825,19 @@ namespace mibox::ui
                     return;
                 }
 
-                // Inline bypass dot click on insert cards (top-right 22x22 hit target)
-                if (model.isInsert && e.x >= getWidth() - 22 && e.y <= 22)
+                // Inline status dot click (top-right) toggles bypass on ANY module
+                if (e.x >= getWidth() - 18 && e.y <= 22)
                 {
                     if (owner.callbacks.onToggleBypass)
                         owner.callbacks.onToggleBypass (index);
+                    return;
+                }
+
+                // Inline 'x' click (left of status dot) removes ANY module
+                if ((hovered || selected) && e.x >= getWidth() - 34 && e.x < getWidth() - 18 && e.y <= 22)
+                {
+                    if (owner.callbacks.onRemoveCard)
+                        owner.callbacks.onRemoveCard (index);
                     return;
                 }
 
@@ -550,10 +867,16 @@ namespace mibox::ui
                     owner.focusAndSelectCard (index);
                     return true;
                 }
-                if (model.isInsert && (key.isKeyCode ('B') || key.isKeyCode ('b')))
+                if (key.isKeyCode ('B') || key.isKeyCode ('b'))
                 {
                     if (owner.callbacks.onToggleBypass)
                         owner.callbacks.onToggleBypass (index);
+                    return true;
+                }
+                if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+                {
+                    if (owner.callbacks.onRemoveCard)
+                        owner.callbacks.onRemoveCard (index);
                     return true;
                 }
                 return false;
@@ -564,6 +887,7 @@ namespace mibox::ui
             RackCardModel model;
             RackStripComponent& owner;
             bool selected = false;
+            bool hovered = false;
             bool dragStarted = false;
             bool canDragReorder = true;
         };
@@ -593,10 +917,10 @@ namespace mibox::ui
         std::vector<std::unique_ptr<CardButton>> cardWidgets;
         juce::TextButton addButton;
         juce::TextButton allButton;
-        juce::Colour surfaceBg { 0xff12161c };
-        juce::Colour cardBg { 0xff171b22 };
-        juce::Colour cardSelectedBg { 0xff1c252b };
-        juce::Colour borderCol { 0xff2b3442 };
+        juce::Colour surfaceBg { 0xff0f1318 };
+        juce::Colour cardBg { 0xff161c24 };
+        juce::Colour cardSelectedBg { 0xff1a242b };
+        juce::Colour borderCol { 0xff27313f };
         juce::Colour textPrimary { 0xffe8eef6 };
         juce::Colour textMuted { 0xff8c99ad };
     };
