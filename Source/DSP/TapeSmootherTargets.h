@@ -29,6 +29,16 @@ namespace j37targets
     rather than a zero from a missing read. */
 struct Handles
 {
+    std::atomic<float>* tapeSource = nullptr;
+    std::atomic<float>* valveSource = nullptr;
+    std::atomic<float>* pentodeSource = nullptr;
+    std::atomic<float>* triodeSource = nullptr;
+    std::atomic<float>* transistorSource = nullptr;
+    std::atomic<float>* foldSource = nullptr;
+    std::atomic<float>* glassSource = nullptr;
+    std::atomic<float>* transformerSource = nullptr;
+    std::atomic<float>* digitalSource = nullptr;
+
     std::atomic<float>* sag = nullptr;
     std::atomic<float>* presence = nullptr;
     std::atomic<float>* cabinet = nullptr;
@@ -73,6 +83,16 @@ struct Handles
 /** The block's targets, in the shape the smoothers take them. */
 struct Targets
 {
+    float tapeSource = 1.0f;
+    float valveSource = 0.0f;
+    float pentodeSource = 0.0f;
+    float triodeSource = 0.0f;
+    float transistorSource = 0.0f;
+    float foldSource = 0.0f;
+    float glassSource = 0.0f;
+    float transformerSource = 0.0f;
+    float digitalSource = 0.0f;
+
     float sag = 0.0f;
     float presence = 0.5f;
     float cabinet = 0.0f;
@@ -138,6 +158,16 @@ inline Targets readSmootherTargets (const Handles& handles) noexcept
     {
         return handle != nullptr ? handle->load() : fallback;
     };
+
+    targets.tapeSource = juce::jlimit (0.0f, 1.0f, load (handles.tapeSource, 1.0f));
+    targets.valveSource = juce::jlimit (0.0f, 1.0f, load (handles.valveSource, 0.0f));
+    targets.pentodeSource = juce::jlimit (0.0f, 1.0f, load (handles.pentodeSource, 0.0f));
+    targets.triodeSource = juce::jlimit (0.0f, 1.0f, load (handles.triodeSource, 0.0f));
+    targets.transistorSource = juce::jlimit (0.0f, 1.0f, load (handles.transistorSource, 0.0f));
+    targets.foldSource = juce::jlimit (0.0f, 1.0f, load (handles.foldSource, 0.0f));
+    targets.glassSource = juce::jlimit (0.0f, 1.0f, load (handles.glassSource, 0.0f));
+    targets.transformerSource = juce::jlimit (0.0f, 1.0f, load (handles.transformerSource, 0.0f));
+    targets.digitalSource = juce::jlimit (0.0f, 1.0f, load (handles.digitalSource, 0.0f));
 
     targets.sag = juce::jlimit (0.0f, 1.0f, load (handles.sag, 0.0f));
     targets.presence = juce::jlimit (0.0f, 1.0f, load (handles.presence, 0.5f));

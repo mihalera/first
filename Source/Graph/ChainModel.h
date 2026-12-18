@@ -59,7 +59,12 @@ namespace mibox
         insertDrive = 21,
         insertFilter = 22,
         insertDelay = 23,
-        insertSpace = 24
+        insertSpace = 24,
+
+        // Retained source-level compatibility name for older code that still
+        // addresses the legacy monolithic saturation core. New chain entries
+        // use satValve and the dedicated modular kinds above.
+        saturation = satValve
     };
 
     inline constexpr std::size_t baseCoreKindCount = 9;
