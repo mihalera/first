@@ -831,24 +831,24 @@ void TapeScene::paint(juce::Graphics &g) {
     const float jitterY = flutter * 1.4f;
 
     // Dark magnetic tape ribbon with subtle top metallic sheen
-    juce::Path ribbon;
-    ribbon.startNewSubPath(leftX - rx * 0.72f, deckY + ry * 0.56f);
-    ribbon.lineTo(width * 0.5f - outerRollDx, rollerY + jitterY);
-    ribbon.lineTo(width * 0.5f - innerRollDx, headY + headH * 0.54f);
-    ribbon.lineTo(width * 0.5f + innerRollDx, headY + headH * 0.54f);
-    ribbon.lineTo(width * 0.5f + outerRollDx, rollerY - jitterY);
-    ribbon.lineTo(rightX + rx * 0.72f, deckY + ry * 0.56f);
+    juce::Path tapeRibbonPath;
+    tapeRibbonPath.startNewSubPath(leftX - rx * 0.72f, deckY + ry * 0.56f);
+    tapeRibbonPath.lineTo(width * 0.5f - outerRollDx, rollerY + jitterY);
+    tapeRibbonPath.lineTo(width * 0.5f - innerRollDx, headY + headH * 0.54f);
+    tapeRibbonPath.lineTo(width * 0.5f + innerRollDx, headY + headH * 0.54f);
+    tapeRibbonPath.lineTo(width * 0.5f + outerRollDx, rollerY - jitterY);
+    tapeRibbonPath.lineTo(rightX + rx * 0.72f, deckY + ry * 0.56f);
 
     g.setColour(juce::Colours::black.withAlpha(0.65f));
-    g.strokePath(ribbon, juce::PathStrokeType(juce::jmax(5.5f, headH * 0.28f),
+    g.strokePath(tapeRibbonPath, juce::PathStrokeType(juce::jmax(5.5f, headH * 0.28f),
                                               juce::PathStrokeType::curved,
                                               juce::PathStrokeType::rounded));
     g.setColour(tape.interpolatedWith(juce::Colour(0xff4c3322), 0.65f));
-    g.strokePath(ribbon, juce::PathStrokeType(juce::jmax(3.6f, headH * 0.19f),
+    g.strokePath(tapeRibbonPath, juce::PathStrokeType(juce::jmax(3.6f, headH * 0.19f),
                                               juce::PathStrokeType::curved,
                                               juce::PathStrokeType::rounded));
     g.setColour(juce::Colour(0xff8a654a).withAlpha(0.35f));
-    g.strokePath(ribbon, juce::PathStrokeType(1.0f));
+    g.strokePath(tapeRibbonPath, juce::PathStrokeType(1.0f));
 
     // Machined chrome cylindrical tension & guide rollers
     const auto drawChromeRoller = [&](float gx, float gy) {

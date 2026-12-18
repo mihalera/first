@@ -132,6 +132,15 @@ j37_build() {
     printf '%s' "${dir}"
 }
 
+# j37_compile <output> [compiler arguments...] - compile one harness binary
+# through the shared warning-gate compiler and standard harness flags.
+j37_compile() {
+    local output="${1}"
+    shift
+    "${CXX}" "${J37_CXX_STD}" -O2 "${J37_WARNINGS[@]}" "${sanitize_flags[@]}" \
+        "$@" -o "${output}"
+}
+
 # ==============================================================================
 #  The warnings gate.
 #
