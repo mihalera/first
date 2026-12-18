@@ -72,13 +72,13 @@ namespace
             auto textArea = bounds.withTrimmedLeft (22.0f);
             if (bounds.getWidth() >= 150.0f)
             {
-                const auto tagR = textArea.removeFromRight (42.0f).reduced (0.0f, 4.0f);
-                g.setColour (palette.raised.withAlpha (0.90f));
+                const auto tagR = textArea.removeFromRight (40.0f).reduced (0.0f, 5.0f);
+                g.setColour (juce::Colours::white.withAlpha (0.06f));
                 g.fillRoundedRectangle (tagR, 4.0f);
-                g.setColour (palette.border.withAlpha (0.45f));
-                g.drawRoundedRectangle (tagR, 4.0f, 0.8f);
-                g.setColour (palette.secondary);
-                g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+                auto userFont = j37panel::panelFont (9.0f, juce::Font::bold);
+                userFont.setExtraKerningFactor (0.08f);
+                g.setColour (palette.secondary.withAlpha (0.85f));
+                g.setFont (userFont);
                 g.drawText ("USER", tagR, juce::Justification::centred, false);
                 textArea.removeFromRight (6.0f);
             }
@@ -87,19 +87,19 @@ namespace
                                                   juce::jmax (40.0f, textArea.getWidth()));
             const float titleW = juce::jmin (
                 textArea.getWidth(),
-                juce::GlyphArrangement::getStringWidth (titleFont, text) + 6.0f);
+                juce::GlyphArrangement::getStringWidth (titleFont, text) + 8.0f);
             g.setColour (palette.text);
             g.setFont (titleFont);
             g.drawText (text, textArea.withWidth (titleW), juce::Justification::centredLeft, true);
 
-            // Subtle tag chips right beside the preset name (matching V4 preview!)
+            // Quiet borderless tag chips right beside the preset name (zero box-in-box borders)
             const auto tagsProp = button.getProperties().getWithDefault ("mibox_tags", "").toString();
             if (tagsProp.isNotEmpty() && textArea.getWidth() - titleW > 56.0f)
             {
                 auto chips = juce::StringArray::fromTokens (tagsProp, "|", "");
                 chips.removeEmptyStrings();
                 float chipX = textArea.getX() + titleW + 6.0f;
-                const auto chipFont = j37panel::panelFont (9.0f, juce::Font::bold);
+                const auto chipFont = j37panel::panelFont (9.5f, juce::Font::plain);
                 g.setFont (chipFont);
                 for (int i = 0; i < juce::jmin (2, chips.size()); ++i)
                 {
@@ -107,12 +107,10 @@ namespace
                     const float cw = juce::GlyphArrangement::getStringWidth (chipFont, chipText) + 12.0f;
                     if (chipX + cw > textArea.getRight() - 4.0f)
                         break;
-                    const auto cr = juce::Rectangle<float> (chipX, cy - 8.5f, cw, 17.0f);
-                    g.setColour (palette.raised.withAlpha (0.88f));
+                    const auto cr = juce::Rectangle<float> (chipX, cy - 8.0f, cw, 16.0f);
+                    g.setColour (juce::Colours::white.withAlpha (0.055f));
                     g.fillRoundedRectangle (cr, 4.0f);
-                    g.setColour (palette.border.withAlpha (0.35f));
-                    g.drawRoundedRectangle (cr, 4.0f, 0.75f);
-                    g.setColour (palette.secondary.brighter (0.12f));
+                    g.setColour (palette.secondary.brighter (0.14f));
                     g.drawText (chipText, cr.toNearestInt(), juce::Justification::centred, false);
                     chipX += cw + 5.0f;
                 }
@@ -190,6 +188,142 @@ namespace
             return true;
         }
 
+        if (cid == "mibox.btn.spindown")
+        {
+            // Sleek dark obsidian hardware key matching the PLAY OLED lens:
+            // clean centered tracked SPINDOWN + subtle machined bottom status bar (glows amber when held)
+            const bool held = button.isDown() || button.getToggleState();
+            const auto barCol = held ? juce::Colour (0xfff59e0b) : palette.secondary.withAlpha (0.42f);
+            const auto full = button.getLocalBounds().toFloat();
+
+            // Subtle machined horizontal indicator bar near bottom edge
+            const float barW = held ? full.getWidth() * 0.56f : 22.0f;
+            if (held)
+            {
+                g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.28f));
+                g.fillRoundedRectangle (cx - barW * 0.5f - 2.0f, full.getBottom() - 6.0f,
+                                        barW + 4.0f, 4.0f, 2.0f);
+            }
+            g.setColour (barCol);
+            g.fillRoundedRectangle (cx - barW * 0.5f, full.getBottom() - 4.8f, barW, 2.0f, 1.0f);
+
+            auto font = j37panel::panelFont (10.0f, juce::Font::bold);
+            font.setExtraKerningFactor (0.10f);
+            g.setColour (held ? juce::Colour (0xfffef3c7) : palette.text.withAlpha (0.86f));
+            g.setFont (font);
+            g.drawText ("SPINDOWN",
+                        full.withTrimmedBottom (4.0f).toNearestInt(),
+                        juce::Justification::centred, false);
+            return true;
+        }
+
+        if (cid == "mibox.btn.ab_toggle")
+        {
+            // Dual-segment recessed hardware [ A | B ] illuminated selector switch
+            const int activeSlot = static_cast<int> (button.getProperties().getWithDefault ("mibox_ab_slot", 0));
+            const auto full = button.getLocalBounds().toFloat().reduced (2.5f);
+            const float halfW = full.getWidth() * 0.5f;
+            const auto segA = full.withWidth (halfW);
+            const auto segB = full.withTrimmedLeft (halfW);
+            const auto activeSeg = (activeSlot == 0) ? segA : segB;
+
+            // Elevated machined cap on active segment + crisp glowing accent bottom bar
+            juce::ColourGradient capGrad (
+                palette.raised.brighter (0.16f), activeSeg.getX(), activeSeg.getY(),
+                palette.panel.darker (0.12f), activeSeg.getX(), activeSeg.getBottom(), false);
+            g.setGradientFill (capGrad);
+            g.fillRoundedRectangle (activeSeg, 4.5f);
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
+            g.drawRoundedRectangle (activeSeg.reduced (0.4f), 4.5f, 0.75f);
+
+            // Signature accent indicator line at bottom of active slot
+            g.setColour (palette.accent);
+            g.fillRoundedRectangle (activeSeg.getX() + 5.0f, activeSeg.getBottom() - 2.2f,
+                                    activeSeg.getWidth() - 10.0f, 1.8f, 0.9f);
+
+            auto abFont = j37panel::panelFont (10.5f, juce::Font::bold);
+            g.setFont (abFont);
+            g.setColour (activeSlot == 0 ? palette.text : palette.secondary.withAlpha (0.65f));
+            g.drawText ("A", segA.toNearestInt(), juce::Justification::centred, false);
+            g.setColour (activeSlot == 1 ? palette.text : palette.secondary.withAlpha (0.65f));
+            g.drawText ("B", segB.toNearestInt(), juce::Justification::centred, false);
+            return true;
+        }
+
+        if (cid == "mibox.btn.copy_ab")
+        {
+            // Pixel-centered self-explanatory studio transfer control: "COPY -> B" / "COPY -> A"
+            const int activeSlot = static_cast<int> (button.getProperties().getWithDefault ("mibox_ab_slot", 0));
+            const bool dirty = static_cast<bool> (button.getProperties().getWithDefault ("mibox_ab_dirty", false));
+            const auto col = dirty ? palette.text.withAlpha (0.94f) : ink.withAlpha (0.86f);
+            auto font = j37panel::panelFont (9.5f, juce::Font::bold);
+            font.setExtraKerningFactor (0.05f);
+            g.setFont (font);
+
+            const juce::String copyWord = "COPY";
+            const juce::String dstChar = (activeSlot == 0) ? "B" : "A";
+            const float copyW = juce::GlyphArrangement::getStringWidth (font, copyWord);
+            const float dstW = juce::GlyphArrangement::getStringWidth (font, dstChar);
+            const float arrowW = 8.0f;
+            const float gap = 4.0f;
+            const float totalW = copyW + gap + arrowW + gap + dstW;
+            const float startX = button.getLocalBounds().toFloat().getCentreX() - totalW * 0.5f;
+            const float textTop = button.getLocalBounds().toFloat().getY();
+            const float textH = button.getLocalBounds().toFloat().getHeight();
+
+            g.setColour (col);
+            g.drawText (copyWord,
+                        juce::Rectangle<float> (startX - 1.0f, textTop, copyW + 2.0f, textH).toNearestInt(),
+                        juce::Justification::centred, false);
+
+            const float arrowX = startX + copyW + gap;
+            g.setColour (dirty ? palette.accent : col.withAlpha (0.72f));
+            g.drawLine (arrowX, cy, arrowX + arrowW - 1.0f, cy, 1.25f);
+            g.drawLine (arrowX + arrowW - 3.6f, cy - 2.3f, arrowX + arrowW - 0.8f, cy, 1.25f);
+            g.drawLine (arrowX + arrowW - 3.6f, cy + 2.3f, arrowX + arrowW - 0.8f, cy, 1.25f);
+
+            const float dstX = arrowX + arrowW + gap;
+            g.setColour (dirty ? palette.accent.brighter (0.15f) : col);
+            g.drawText (dstChar,
+                        juce::Rectangle<float> (dstX - 1.0f, textTop, dstW + 2.0f, textH).toNearestInt(),
+                        juce::Justification::centred, false);
+            return true;
+        }
+
+        if (cid == "mibox.btn.random")
+        {
+            const auto& diceArt = j37panel::assets::cachedImage ("dice_icon_png");
+            const float side = juce::jlimit (17.0f, 21.0f,
+                                             juce::jmin (bounds.getWidth(), bounds.getHeight()) - 1.0f);
+            const auto dest = juce::Rectangle<float> (
+                cx - side * 0.5f, cy - side * 0.5f, side, side);
+            if (diceArt.isValid() && diceArt.getWidth() >= 32 && diceArt.getHeight() >= 32)
+            {
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.setColour (ink);
+                g.drawImage (diceArt, dest, juce::RectanglePlacement::centred, true);
+            }
+            else
+            {
+                // Crisp vector 5-pip studio die fallback when PNG is absent
+                const auto die = dest.reduced (1.5f);
+                g.setColour (ink);
+                g.drawRoundedRectangle (die, 3.0f, 1.4f);
+                const float r = 1.4f;
+                const float dx = die.getWidth() * 0.25f;
+                const float dy = die.getHeight() * 0.25f;
+                for (auto pt : { juce::Point<float> (cx - dx, cy - dy),
+                                 juce::Point<float> (cx + dx, cy - dy),
+                                 juce::Point<float> (cx, cy),
+                                 juce::Point<float> (cx - dx, cy + dy),
+                                 juce::Point<float> (cx + dx, cy + dy) })
+                {
+                    g.fillEllipse (pt.x - r, pt.y - r, r * 2.0f, r * 2.0f);
+                }
+            }
+            return true;
+        }
+
         return false;
     }
 }
@@ -211,11 +345,11 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
                                                  static_cast<float> (height)).reduced (1.5f);
 
     const auto centre = bounds.getCentre();
-    const float availR = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 2.0f;
-    const float outerR = juce::jlimit (8.0f, 28.0f, availR);
-    const bool isMini = outerR < 17.5f;
-    const float strokeW = isMini ? 2.6f : juce::jlimit (3.0f, 3.6f, outerR * 0.135f);
-    const float innerR = juce::jmax (5.0f, outerR - strokeW - (isMini ? 1.8f : 2.8f));
+    const float minDim = static_cast<float> (juce::jmin (width, height));
+    const bool isMini = minDim < 40.0f;
+    const float outerR = juce::jlimit (8.0f, 30.0f, minDim * 0.5f - (isMini ? 2.8f : 6.0f));
+    const float strokeW = isMini ? 2.5f : juce::jlimit (2.8f, 3.4f, outerR * 0.12f);
+    const float innerR = juce::jmax (5.0f, outerR - strokeW - (isMini ? 1.8f : 2.6f));
     const float angle = juce::jmap (sliderPos, 0.0f, 1.0f, rotaryStartAngle, rotaryEndAngle);
     const float screenAngle = angle - juce::MathConstants<float>::halfPi;
 
@@ -228,15 +362,38 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
     if (! enabled)
         accent = palette.secondary.withAlpha (0.45f);
 
-    // 270-degree recessed background track arc
+    // Precision 11-step radial calibration micro-dots around full hardware knobs
+    // (crisp circular dots always stay razor-sharp at 100% DPI unlike diagonal sub-pixel hairlines)
+    if (! isMini)
+    {
+        constexpr int tickCount = 11;
+        for (int t = 0; t < tickCount; ++t)
+        {
+            const float frac = static_cast<float> (t) / static_cast<float> (tickCount - 1);
+            const float ta = juce::jmap (frac, 0.0f, 1.0f, rotaryStartAngle, rotaryEndAngle)
+                             - juce::MathConstants<float>::halfPi;
+            const bool major = (t == 0 || t == 5 || t == 10);
+            const float dotDist = outerR + strokeW * 0.5f + 3.0f;
+            const float dotR = major ? 1.25f : 0.85f;
+            const bool lit = frac <= sliderPos + 0.01f && sliderPos > 0.005f;
+            g.setColour (lit ? accent.withAlpha (enabled ? 0.82f : 0.25f)
+                             : palette.secondary.withAlpha (major ? 0.45f : 0.22f));
+            g.fillEllipse (centre.x + std::cos (ta) * dotDist - dotR,
+                           centre.y + std::sin (ta) * dotDist - dotR,
+                           dotR * 2.0f, dotR * 2.0f);
+        }
+    }
+
+    // 270-degree clean recessed track arc (crisp, restrained, legible even at 0.000)
     juce::Path trackArc;
     trackArc.addCentredArc (centre.x, centre.y, outerR, outerR, 0.0f,
                             rotaryStartAngle, rotaryEndAngle, true);
-    g.setColour (palette.border.withAlpha (enabled ? 0.36f : 0.18f));
+    g.setColour (isDarkTheme() ? juce::Colours::white.withAlpha (enabled ? 0.11f : 0.05f)
+                               : palette.border.withAlpha (enabled ? 0.45f : 0.20f));
     g.strokePath (trackArc, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved,
                                                   juce::PathStrokeType::rounded));
 
-    // Glowing active value arc
+    // Surgical precision value arc
     if (sliderPos > 0.001f)
     {
         juce::Path valueArc;
@@ -244,54 +401,175 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
                                 rotaryStartAngle, angle, true);
         if (enabled)
         {
-            g.setColour (accent.withAlpha (hovered ? 0.32f : (isMini ? 0.22f : 0.24f)));
-            g.strokePath (valueArc, juce::PathStrokeType (strokeW + (isMini ? 2.4f : 4.0f),
+            g.setColour (accent.withAlpha (hovered ? 0.20f : 0.11f));
+            g.strokePath (valueArc, juce::PathStrokeType (strokeW + (isMini ? 1.5f : 2.4f),
                                                           juce::PathStrokeType::curved,
                                                           juce::PathStrokeType::rounded));
         }
-        g.setColour (hovered ? accent.brighter (0.16f) : accent);
+        g.setColour (hovered ? accent.brighter (0.14f) : accent);
         g.strokePath (valueArc, juce::PathStrokeType (strokeW, juce::PathStrokeType::curved,
                                                       juce::PathStrokeType::rounded));
     }
 
-    // Soft cast shadow well beneath sculpted satin-metal cap
-    const auto disc = juce::Rectangle<float> (centre.x - innerR, centre.y - innerR,
-                                              innerR * 2.0f, innerR * 2.0f);
-    g.setColour (juce::Colours::black.withAlpha (isDarkTheme() ? 0.56f : 0.18f));
-    g.fillEllipse (disc.translated (0.0f, isMini ? 1.2f : 2.4f));
+    // =========================================================================
+    //  Arturia-Style 3D Hardware Potentiometers (ALL knobs: full & mini!)
+    //  Front-elevated studio console perspective:
+    //    * Wide tapered base skirt stays centered cleanly inside the 270° LED ring.
+    //    * Raised top cap lifts slightly upward (-Y) with subtle natural horizontal
+    //      camera parallax toward the screen centre (so the top cap ALWAYS stays
+    //      inside the wider dark base skirt — never colliding with the LED arc!).
+    //    * Deep downward ambient-occlusion contact shadow + dark machined fluted
+    //      cylinder body + overhead studio key light + photorealistic brushed cap.
+    // =========================================================================
+    float nx = 0.0f;
+    if (auto* topComp = slider.getTopLevelComponent())
+    {
+        const auto ed = topComp->getLocalBounds().toFloat();
+        if (ed.getWidth() > 10.0f)
+        {
+            const auto posInEd = topComp->getLocalPoint (&slider, centre.toInt()).toFloat();
+            nx = juce::jlimit (-1.0f, 1.0f, (posInEd.x - ed.getCentreX()) / (ed.getWidth() * 0.50f));
+        }
+    }
 
-    // Sculpted satin-graphite cap (rich smooth depth without noisy double rings)
-    const auto capTop = isDarkTheme()
-                            ? (hovered ? palette.raised.brighter (0.14f) : palette.raised.brighter (0.04f))
-                            : (hovered ? palette.knobHighlight.brighter (0.06f) : palette.knobHighlight);
-    const auto capBot = isDarkTheme()
-                            ? palette.background.darker (0.28f)
-                            : palette.knobFace.darker (0.12f);
-    juce::ColourGradient capGrad (capTop, disc.getCentreX(), disc.getY(),
-                                  capBot, disc.getCentreX(), disc.getBottom(), false);
-    g.setGradientFill (capGrad);
-    g.fillEllipse (disc);
+    const float baseR = innerR * 0.99f;
+    const float topR  = innerR * (isMini ? 0.80f : 0.82f);
+    // Keep top cap strictly inside base skirt (max shift < baseR - topR) for true tapered frustum geometry!
+    const float shiftX = nx * (isMini ? 1.0f : 2.1f);
+    const float shiftY = -(isMini ? 1.3f : 2.3f); // Front-elevated Arturia perspective: lower skirt visible below cap!
+    const auto baseCentre = centre;
+    const auto topCentre = juce::Point<float> (centre.x + shiftX, centre.y + shiftY);
 
-    // Subtle top specular highlight crescent only (studio overhead rim light)
-    juce::Path topRim;
-    topRim.addCentredArc (centre.x, centre.y, innerR - 0.5f, innerR - 0.5f, 0.0f,
-                          -1.15f, 1.15f, true);
-    g.setColour (juce::Colours::white.withAlpha (isDarkTheme() ? 0.18f : 0.42f));
-    g.strokePath (topRim, juce::PathStrokeType (1.0f));
+    const auto baseDisc = juce::Rectangle<float> (baseCentre.x - baseR, baseCentre.y - baseR,
+                                                  baseR * 2.0f, baseR * 2.0f);
+    const auto topDisc = juce::Rectangle<float> (topCentre.x - topR, topCentre.y - topR,
+                                                 topR * 2.0f, topR * 2.0f);
 
-    g.setColour (palette.border.withAlpha (hovered ? 0.55f : 0.30f));
-    g.drawEllipse (disc, 0.85f);
+    // 1. Deep multi-layer Arturia ambient occlusion shadow cast downward onto the chassis
+    for (int sh = 2; sh >= 0; --sh)
+    {
+        const float expand = static_cast<float> (sh) * 1.4f + 0.6f;
+        const float dropY = (isMini ? 1.8f : 3.2f) + static_cast<float> (sh) * (isMini ? 1.1f : 1.8f);
+        const float dropX = -shiftX * 0.35f;
+        g.setColour (juce::Colours::black.withAlpha ((isDarkTheme() ? 0.52f : 0.16f) / static_cast<float> (sh + 1)));
+        g.fillEllipse (baseDisc.expanded (expand).translated (dropX, dropY));
+    }
 
-    // Crisp luminous indicator tick from mid-radius to rim
-    const float ptrStart = innerR * (isMini ? 0.30f : 0.42f);
-    const float ptrEnd = innerR * 0.88f;
+    // Recessed dark mounting bezel flush with panel
+    if (isDarkTheme())
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.72f));
+        g.fillEllipse (baseDisc.expanded (isMini ? 0.8f : 1.3f));
+    }
+
+    // 2. Cohesive DARK machined gunmetal tapered cylinder skirt (darker than top rim — never a bright grey saucer!)
+    const int slices = isMini ? 6 : 10;
+    const auto wallDark = isDarkTheme() ? juce::Colour (0xff090b0f) : palette.knobFace.darker (0.34f);
+    const auto wallMid  = isDarkTheme() ? juce::Colour (0xff1a1f28) : palette.knobFace.darker (0.10f);
+    const auto wallLit  = isDarkTheme() ? juce::Colour (0xff323946) : palette.knobHighlight.darker (0.06f);
+
+    // Overhead studio light wraps cleanly across the tapered skirt (brightest at upper-inward bevel)
+    const float litDirX = -nx * 0.45f - 0.15f;
+    const float litDirY = -0.88f;
+
+    for (int s = 0; s < slices; ++s)
+    {
+        const float t = static_cast<float> (s) / static_cast<float> (slices);
+        const float sr = juce::jmap (t, baseR, topR);
+        const float sx = baseCentre.x + shiftX * t;
+        const float sy = baseCentre.y + shiftY * t;
+        const auto sRect = juce::Rectangle<float> (sx - sr, sy - sr, sr * 2.0f, sr * 2.0f);
+
+        const float elev = 0.78f + 0.22f * t;
+        juce::ColourGradient wallGrad (
+            wallLit.withMultipliedBrightness (elev), sx + litDirX * sr, sy + litDirY * sr,
+            wallDark.withMultipliedBrightness (elev), sx - litDirX * sr, sy - litDirY * sr, false);
+        wallGrad.addColour (0.45, wallMid.withMultipliedBrightness (elev));
+        g.setGradientFill (wallGrad);
+        g.fillEllipse (sRect);
+    }
+
+    // Precision machined knurl flutes along the visible lower/side tapered skirt (Arturia tactile grip!)
+    if (isDarkTheme())
+    {
+        const int ribCount = isMini ? 18 : 28;
+        for (int r = 0; r < ribCount; ++r)
+        {
+            const float ra = static_cast<float> (r) * (juce::MathConstants<float>::twoPi / static_cast<float> (ribCount));
+            const float cosR = std::cos (ra);
+            const float sinR = std::sin (ra);
+            // Visible lower-front & inward flank of the tapered skirt
+            if (sinR > -0.15f)
+            {
+                const float sheen = (r % 2 == 0) ? 0.11f : 0.04f;
+                const float fade = juce::jlimit (0.0f, 1.0f, (sinR + 0.25f) * 0.85f);
+                g.setColour (juce::Colours::white.withAlpha (sheen * fade));
+                g.drawLine (baseCentre.x + cosR * baseR, baseCentre.y + sinR * baseR,
+                            topCentre.x + cosR * topR, topCentre.y + sinR * topR, 0.75f);
+            }
+        }
+        // Subtle dark base rim grounding the knob onto the chassis
+        g.setColour (juce::Colours::white.withAlpha (0.07f));
+        g.drawEllipse (baseDisc.reduced (0.3f), 0.75f);
+    }
+
+    // 3. Photorealistic machined 3D aluminum top face on EVERY knob (full & Master Strip mini-knobs!)
+    const auto& knobArt = j37panel::assets::cachedImage ("studio_knob_hero_png");
+    if (knobArt.isValid() && knobArt.getWidth() >= 64 && knobArt.getHeight() >= 64)
+    {
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.setOpacity (enabled ? (hovered ? 1.0f : 0.98f) : 0.52f);
+        g.drawImage (knobArt, topDisc.expanded (isMini ? 0.5f : 0.8f), juce::RectanglePlacement::centred, false);
+        g.setOpacity (1.0f);
+
+        // Crisp overhead Arturia chamfer catchlight along top edge of the raised cap
+        juce::Path capCatchlight;
+        capCatchlight.addCentredArc (topCentre.x, topCentre.y, topR - 0.5f, topR - 0.5f, 0.0f,
+                                     -1.15f, 1.15f, true);
+        g.setColour (juce::Colours::white.withAlpha (isDarkTheme() ? 0.24f : 0.45f));
+        g.strokePath (capCatchlight, juce::PathStrokeType (0.9f));
+
+        if (hovered && enabled)
+        {
+            juce::ColourGradient hoverSheen (
+                accent.withAlpha (0.16f), topDisc.getCentreX(), topDisc.getY(),
+                juce::Colours::transparentBlack, topDisc.getCentreX(), topDisc.getBottom(), false);
+            g.setGradientFill (hoverSheen);
+            g.fillEllipse (topDisc);
+        }
+    }
+    else
+    {
+        juce::ColourGradient capGrad (wallLit, topDisc.getX(), topDisc.getY(),
+                                      wallDark, topDisc.getRight(), topDisc.getBottom(), false);
+        g.setGradientFill (capGrad);
+        g.fillEllipse (topDisc);
+        g.setColour (juce::Colours::white.withAlpha (0.16f));
+        g.drawEllipse (topDisc, 0.85f);
+    }
+
+    // 4. Tactile physical white/accent indicator bar milled into the raised 3D top face
+    const float ptrStart = topR * (isMini ? 0.22f : 0.28f);
+    const float ptrEnd = topR * (isMini ? 0.82f : 0.80f);
     const float cosA = std::cos (screenAngle);
     const float sinA = std::sin (screenAngle);
     juce::Path ptr;
-    ptr.startNewSubPath (centre.x + cosA * ptrStart, centre.y + sinA * ptrStart);
-    ptr.lineTo (centre.x + cosA * ptrEnd, centre.y + sinA * ptrEnd);
-    g.setColour (enabled ? palette.text.brighter (0.12f) : palette.secondary);
-    g.strokePath (ptr, juce::PathStrokeType (isMini ? 1.6f : 2.1f,
+    ptr.startNewSubPath (topCentre.x + cosA * ptrStart, topCentre.y + sinA * ptrStart);
+    ptr.lineTo (topCentre.x + cosA * ptrEnd, topCentre.y + sinA * ptrEnd);
+    g.setColour (juce::Colours::black.withAlpha (0.78f));
+    g.strokePath (ptr, juce::PathStrokeType (isMini ? 2.6f : 3.4f,
+                                             juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+    if (enabled)
+    {
+        g.setColour (accent.withAlpha (isMini ? 0.24f : 0.28f));
+        g.strokePath (ptr, juce::PathStrokeType (isMini ? 2.2f : 2.9f,
+                                                 juce::PathStrokeType::curved,
+                                                 juce::PathStrokeType::rounded));
+    }
+    g.setColour (enabled ? (hovered ? accent.brighter (0.30f) : juce::Colours::white.withAlpha (0.96f))
+                         : palette.secondary);
+    g.strokePath (ptr, juce::PathStrokeType (isMini ? 1.5f : 2.0f,
                                              juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 
@@ -299,7 +577,7 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
     if (slider.hasKeyboardFocus (false))
     {
         g.setColour (accent);
-        g.drawEllipse (disc.expanded (strokeW + 2.5f), 2.0f);
+        g.drawEllipse (baseDisc.expanded (strokeW + 2.5f), 2.0f);
     }
 }
 
@@ -314,7 +592,63 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
     {
         const auto r = juce::Rectangle<float> (
             static_cast<float> (x), static_cast<float> (y),
-            static_cast<float> (width), static_cast<float> (height)).reduced (1.0f);
+            static_cast<float> (width), static_cast<float> (height)).reduced (0.5f);
+
+        if (slider.getComponentID() == "mibox.slider.module_mix")
+        {
+            // Unified recessed dark hardware wet/dry bar capsule matching header ComboBoxes
+            const bool hovered = slider.isMouseOverOrDragging();
+            g.setColour (isDarkTheme() ? juce::Colour (0xc4080b10) : palette.readout);
+            g.fillRoundedRectangle (r, 6.0f);
+
+            const float fillW = juce::jlimit (0.0f, r.getWidth() - 2.0f, sliderPos - r.getX());
+            if (fillW > 1.5f)
+            {
+                juce::Graphics::ScopedSaveState clipState (g);
+                juce::Path clipP;
+                clipP.addRoundedRectangle (r.reduced (1.0f), 5.0f);
+                g.reduceClipRegion (clipP);
+
+                const auto fillR = juce::Rectangle<float> (r.getX() + 1.0f, r.getY() + 1.0f,
+                                                           fillW, r.getHeight() - 2.0f);
+                juce::ColourGradient barGrad (
+                    palette.accent.withAlpha (0.09f), fillR.getX(), 0.0f,
+                    palette.accent.withAlpha (hovered ? 0.34f : 0.25f), fillR.getRight(), 0.0f, false);
+                g.setGradientFill (barGrad);
+                g.fillRect (fillR);
+
+                // Crisp glowing vertical cursor edge marking exact wet/dry balance
+                g.setColour (palette.accent.withAlpha (0.95f));
+                g.fillRect (fillR.getRight() - 2.0f, fillR.getY() + 2.0f, 2.0f, fillR.getHeight() - 4.0f);
+            }
+
+            // Inner recessed top shadow + sleek border matching J37/15 ips/Master Bus boxes
+            g.setColour (juce::Colours::black.withAlpha (isDarkTheme() ? 0.35f : 0.08f));
+            g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f), r.getX() + 5.0f, r.getRight() - 5.0f);
+            g.setColour (hovered ? palette.accent.withAlpha (0.58f)
+                                 : (isDarkTheme() ? juce::Colours::white.withAlpha (0.10f)
+                                                  : palette.border.withAlpha (0.30f)));
+            g.drawRoundedRectangle (r, 6.0f, 0.85f);
+
+            // Tracked "MIX" on left, clean tabular percentage on right
+            auto lblFont = j37panel::panelFont (9.5f, juce::Font::bold);
+            lblFont.setExtraKerningFactor (0.09f);
+            g.setColour (palette.secondary.withAlpha (0.85f));
+            g.setFont (lblFont);
+            g.drawText ("MIX", r.reduced (8.0f, 0.0f).withWidth (30.0f).toNearestInt(),
+                        juce::Justification::centredLeft, false);
+
+            const double val = slider.getValue();
+            const juce::String valStr = (std::abs (val - std::round (val)) < 0.05)
+                                            ? (juce::String (juce::roundToInt (val)) + "%")
+                                            : (juce::String (val, 1) + "%");
+            g.setColour (palette.text.withAlpha (0.95f));
+            g.setFont (j37panel::panelFont (11.0f, juce::Font::bold));
+            g.drawText (valStr, r.reduced (8.0f, 0.0f).toNearestInt(),
+                        juce::Justification::centredRight, false);
+            return;
+        }
+
         g.setColour (palette.readout);
         g.fillRoundedRectangle (r, 4.0f);
         const float fillW = juce::jlimit (0.0f, r.getWidth(), sliderPos - r.getX());
@@ -329,32 +663,32 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
     }
 
     const float cy = static_cast<float> (y) + static_cast<float> (height) * 0.5f;
-    const float trackH = 4.0f;
-    const float left = static_cast<float> (x) + 6.0f;
-    const float right = static_cast<float> (x + width) - 6.0f;
+    const float trackH = 3.0f;
+    const float left = static_cast<float> (x) + 5.0f;
+    const float right = static_cast<float> (x + width) - 5.0f;
     const float clampedPos = juce::jlimit (left, right, sliderPos);
 
-    g.setColour (palette.border.withAlpha (0.42f));
+    g.setColour (isDarkTheme() ? juce::Colours::white.withAlpha (0.12f)
+                               : palette.border.withAlpha (0.40f));
     g.fillRoundedRectangle (left, cy - trackH * 0.5f, juce::jmax (1.0f, right - left),
                             trackH, trackH * 0.5f);
 
     if (clampedPos > left + 1.0f)
     {
-        g.setColour (palette.accent.withAlpha (0.24f));
-        g.fillRoundedRectangle (left, cy - trackH * 0.85f, clampedPos - left,
-                                trackH * 1.7f, trackH * 0.85f);
         g.setColour (palette.accent);
         g.fillRoundedRectangle (left, cy - trackH * 0.5f, clampedPos - left,
                                 trackH, trackH * 0.5f);
     }
 
-    const float thumbR = slider.isMouseOverOrDragging() ? 6.2f : 5.2f;
+    // Sleek vertical machined hardware fader cap (replaces clunky HTML ball thumb!)
+    const float capW = slider.isMouseOverOrDragging() ? 5.0f : 4.2f;
+    const float capH = slider.isMouseOverOrDragging() ? 13.5f : 12.0f;
+    const auto capRect = juce::Rectangle<float> (
+        clampedPos - capW * 0.5f, cy - capH * 0.5f, capW, capH);
     g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillEllipse (clampedPos - thumbR, cy - thumbR + 1.0f, thumbR * 2.0f, thumbR * 2.0f);
-    g.setColour (palette.text);
-    g.fillEllipse (clampedPos - thumbR, cy - thumbR, thumbR * 2.0f, thumbR * 2.0f);
-    g.setColour (palette.accent.withAlpha (0.85f));
-    g.drawEllipse (clampedPos - thumbR, cy - thumbR, thumbR * 2.0f, thumbR * 2.0f, 1.0f);
+    g.fillRoundedRectangle (capRect.translated (0.0f, 1.0f), 2.0f);
+    g.setColour (palette.text.withAlpha (0.95f));
+    g.fillRoundedRectangle (capRect, 2.0f);
 }
 
 void MixBoxLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button,
@@ -366,42 +700,54 @@ void MixBoxLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
     const bool isOn = button.getToggleState();
     const bool enabled = button.isEnabled();
 
-    auto fill = isOn ? palette.raised.interpolatedWith (palette.accent, 0.24f)
-                     : palette.raised;
-    if (! enabled)
-        fill = fill.interpolatedWith (palette.panel, 0.55f);
-    else if (shouldDrawButtonAsDown)
-        fill = fill.darker (0.14f);
-    else if (shouldDrawButtonAsHighlighted)
-        fill = fill.brighter (0.08f);
-
-    g.setColour (fill);
-    g.fillRoundedRectangle (bounds, 6.0f);
-
-    const auto borderCol = isOn ? palette.accent.withAlpha (0.85f)
-                                : palette.border.withAlpha (shouldDrawButtonAsHighlighted ? 0.85f : 0.55f);
-    g.setColour (enabled ? borderCol : borderCol.withMultipliedAlpha (0.5f));
-    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.25f : 1.0f);
-
-    // Subtle status LED dot on the left
-    const float dotR = 3.0f;
-    const float dotX = bounds.getX() + 9.0f;
-    const float dotY = bounds.getCentreY();
-    if (isOn)
+    const bool isSubtleToggle = button.getButtonText().equalsIgnoreCase ("LEVELS");
+    // Quiet ghost toggle when OFF (zero noisy wireframe box!); clean recessed tint when ON/hovered
+    if (isOn || shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)
     {
-        g.setColour (palette.accent.withAlpha (0.24f));
-        g.fillEllipse (dotX - dotR * 1.9f, dotY - dotR * 1.9f, dotR * 3.8f, dotR * 3.8f);
-    }
-    g.setColour (isOn ? palette.accent : palette.secondary.withAlpha (0.45f));
-    g.fillEllipse (dotX - dotR, dotY - dotR, dotR * 2.0f, dotR * 2.0f);
+        auto fill = isOn ? (isSubtleToggle ? juce::Colours::white.withAlpha (isDarkTheme() ? 0.08f : 0.14f)
+                                           : palette.accent.withAlpha (0.18f))
+                         : juce::Colours::white.withAlpha (isDarkTheme() ? 0.06f : 0.10f);
+        if (! enabled)
+            fill = fill.withMultipliedAlpha (0.45f);
+        else if (shouldDrawButtonAsDown)
+            fill = fill.withMultipliedAlpha (1.25f);
 
-    const auto textArea = bounds.withTrimmedLeft (15.0f).withTrimmedRight (5.0f);
+        g.setColour (fill);
+        g.fillRoundedRectangle (bounds, 6.0f);
+
+        const auto borderCol = isOn ? (isSubtleToggle ? juce::Colours::white.withAlpha (0.12f)
+                                                      : palette.accent.withAlpha (0.72f))
+                                    : juce::Colours::white.withAlpha (0.10f);
+        g.setColour (enabled ? borderCol : borderCol.withMultipliedAlpha (0.45f));
+        g.drawRoundedRectangle (bounds, 6.0f, (isOn && ! isSubtleToggle) ? 1.1f : 0.85f);
+    }
+
+    // Show glowing LED dot ONLY when toggled ON (keeps inactive Top Bar pills calm and uncluttered)
+    const bool showDot = isOn;
+    if (showDot)
+    {
+        const float dotR = 2.6f;
+        const float dotX = bounds.getX() + 9.0f;
+        const float dotY = bounds.getCentreY();
+        if (! isSubtleToggle)
+        {
+            g.setColour (palette.accent.withAlpha (0.20f));
+            g.fillEllipse (dotX - dotR * 1.8f, dotY - dotR * 1.8f, dotR * 3.6f, dotR * 3.6f);
+        }
+        g.setColour (isSubtleToggle ? palette.accent.withAlpha (0.78f) : palette.accent);
+        g.fillEllipse (dotX - dotR, dotY - dotR, dotR * 2.0f, dotR * 2.0f);
+    }
+
+    const auto textArea = showDot ? bounds.withTrimmedLeft (15.0f).withTrimmedRight (5.0f)
+                                  : bounds.reduced (5.0f, 0.0f);
     const auto caption = button.getButtonText().toUpperCase();
-    g.setColour (isOn ? palette.text : palette.secondary);
+    g.setColour (isOn ? palette.text : palette.secondary.withAlpha (0.85f));
     if (! enabled)
         g.setOpacity (0.45f);
-    g.setFont (shrinkingFont (caption, juce::jlimit (9.0f, 11.5f, bounds.getHeight() * 0.42f),
-                              juce::Font::bold, textArea.getWidth()));
+    auto font = shrinkingFont (caption, juce::jlimit (9.5f, 10.6f, bounds.getHeight() * 0.39f),
+                               juce::Font::bold, textArea.getWidth());
+    font.setExtraKerningFactor (0.07f);
+    g.setFont (font);
     g.drawText (caption, textArea, juce::Justification::centred, true);
 
     if (button.hasKeyboardFocus (false))
@@ -413,7 +759,7 @@ void MixBoxLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
 
 juce::Font MixBoxLookAndFeel::getComboBoxFont (juce::ComboBox& box)
 {
-    const auto height = juce::jlimit (10.0f, 15.0f, static_cast<float> (box.getHeight()) * 0.52f);
+    const auto height = juce::jlimit (10.5f, 12.2f, static_cast<float> (box.getHeight()) * 0.48f);
     return j37panel::panelFont (height);
 }
 
@@ -425,7 +771,7 @@ juce::Font MixBoxLookAndFeel::getPopupMenuFont()
 void MixBoxLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
     const auto inset = comboTextInset (box.getHeight(), panelHeight);
-    const auto swatchInset = box.getComponentID() == "mibox.tape_stock" ? 23 : 0;
+    const auto swatchInset = box.getComponentID() == "mibox.tape_stock" ? 11 : 0;
     const auto glyphInset = modelGlyphTileFor (box) >= 0 ? 22 : 0;
     const auto textWidth = juce::jmax (0, box.getWidth() - 30 - swatchInset - glyphInset);
     label.setBounds (inset + swatchInset + glyphInset, 1, textWidth, box.getHeight() - 2);
@@ -443,11 +789,15 @@ void MixBoxLookAndFeel::drawComboBox (juce::Graphics& g,
                                                  static_cast<float> (width),
                                                  static_cast<float> (height)).reduced (0.5f);
 
-    g.setColour (isButtonDown ? palette.readout.brighter (0.08f) : palette.readout);
+    g.setColour (isButtonDown ? palette.readout.brighter (0.08f)
+                              : palette.readout.withAlpha (isDarkTheme() ? 0.68f : 0.90f));
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    g.setColour (palette.border.withAlpha (box.hasKeyboardFocus (false) ? 0.85f : 0.28f));
-    g.drawRoundedRectangle (bounds, 6.0f, 0.9f);
+    g.setColour (box.hasKeyboardFocus (false)
+                     ? palette.accent.withAlpha (0.85f)
+                     : (isDarkTheme() ? juce::Colours::white.withAlpha (0.10f)
+                                      : palette.border.withAlpha (0.28f)));
+    g.drawRoundedRectangle (bounds, 6.0f, 0.85f);
 
     const auto caretCentre = juce::Point<float> (bounds.getRight() - 9.0f, bounds.getCentreY());
     g.setColour (palette.secondary.brighter (0.15f));
@@ -463,12 +813,12 @@ void MixBoxLookAndFeel::drawComboBox (juce::Graphics& g,
         if (juce::isPositiveAndBelow (tile, 13) && atlas.isValid()
             && atlas.getWidth() >= 1014 && atlas.getHeight() >= 128)
         {
-            const auto left = juce::jlimit (2, 8, height / 6);
-            const auto top = juce::jmax (2, height / 8);
-            const auto swatchWidth = juce::jmin (18, juce::jmax (10, height / 2));
-            const auto swatchHeight = juce::jmax (1, height - top * 2);
-            g.drawImage (atlas, left, top, swatchWidth, swatchHeight,
-                         tile * 78, 0, 78, 128, true);
+            // Sleek 4 px rounded vertical studio stock stripe (sampled from the atlas tile)
+            const auto sampleCol = atlas.getPixelAt (tile * 78 + 39, 64);
+            const auto barR = juce::Rectangle<float> (
+                6.0f, 5.0f, 3.5f, juce::jmax (8.0f, static_cast<float> (height) - 10.0f));
+            g.setColour (sampleCol.getAlpha() > 20 ? sampleCol : palette.accent);
+            g.fillRoundedRectangle (barR, 1.75f);
         }
     }
 
@@ -500,13 +850,20 @@ void MixBoxLookAndFeel::drawLabel (juce::Graphics& g, juce::Label& label)
                                         juce::Font::plain,
                                         static_cast<float> (label.getWidth()));
 
-    // Unified crisp sans family for both labels and numeric readouts (impeccable/operate.md)
-    g.setFont (isSliderValue
-                   ? j37panel::panelFont (
-                         juce::jlimit (12.0f, 14.0f,
-                                       static_cast<float> (label.getHeight()) * 0.78f),
-                         juce::Font::plain)
-                   : face);
+    // Unified crisp sans family: subtle wide tracking on uppercase parameter captions,
+    // calm refined 11.5-12 px numeric readouts (never larger or louder than module titles!)
+    if (isSliderValue)
+    {
+        g.setFont (j37panel::panelFont (
+            juce::jlimit (11.0f, 12.2f, static_cast<float> (label.getHeight()) * 0.68f),
+            juce::Font::plain));
+    }
+    else
+    {
+        if (dynamic_cast<juce::ComboBox*> (label.getParentComponent()) == nullptr)
+            face.setExtraKerningFactor (0.07f);
+        g.setFont (face);
+    }
 
     auto area = label.getLocalBounds().toFloat();
 
@@ -587,38 +944,77 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     const bool isOn = button.getToggleState();
     const auto cid = button.getComponentID();
 
-    // Ghost borderless icon controls (transport & settings gear) stay calm until hovered/active
-    const bool isGhostIcon = (cid == "mibox.btn.stop" || cid == "mibox.btn.play"
-                              || cid == "mibox.btn.start" || cid == "mibox.btn.settings");
-    if (isGhostIcon && ! isOn && ! shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown)
+    // Custom sculpted hardware button housings
+    if (cid == "mibox.btn.ab_toggle")
+    {
+        g.setColour (isDarkTheme() ? juce::Colour (0xc4080b10) : palette.readout);
+        g.fillRoundedRectangle (bounds, 6.0f);
+        g.setColour (juce::Colours::white.withAlpha (isDarkTheme() ? 0.09f : 0.22f));
+        g.drawRoundedRectangle (bounds, 6.0f, 0.85f);
+        return;
+    }
+
+    if (cid == "mibox.btn.spindown")
+    {
+        // Sleek dark obsidian recessed hardware key matching the PLAY OLED lens right beside it
+        const bool held = shouldDrawButtonAsDown || isOn;
+        g.setColour (held ? juce::Colour (0xd82b1808)
+                          : (isDarkTheme() ? juce::Colour (0xd4080b10) : palette.readout.darker (0.06f)));
+        g.fillRoundedRectangle (bounds, 6.0f);
+
+        g.setColour (juce::Colours::black.withAlpha (isDarkTheme() ? 0.40f : 0.08f));
+        g.drawHorizontalLine (juce::roundToInt (bounds.getY() + 1.0f),
+                              bounds.getX() + 5.0f, bounds.getRight() - 5.0f);
+        g.setColour (held ? juce::Colour (0xfff59e0b).withAlpha (0.80f)
+                          : juce::Colours::white.withAlpha (shouldDrawButtonAsHighlighted ? 0.16f : 0.09f));
+        g.drawRoundedRectangle (bounds, 6.0f, held ? 1.1f : 0.85f);
+        return;
+    }
+
+    if (cid == "mibox.btn.copy_ab")
+    {
+        // Matching subtle recessed hardware capsule right beside [ A | B ]
+        g.setColour (shouldDrawButtonAsHighlighted
+                         ? juce::Colours::white.withAlpha (isDarkTheme() ? 0.09f : 0.12f)
+                         : (isDarkTheme() ? juce::Colour (0x98080b10) : palette.readout.withAlpha (0.85f)));
+        g.fillRoundedRectangle (bounds, 6.0f);
+        g.setColour (juce::Colours::white.withAlpha (shouldDrawButtonAsHighlighted ? 0.15f : 0.08f));
+        g.drawRoundedRectangle (bounds, 6.0f, 0.85f);
+        return;
+    }
+
+    // Quiet borderless ghost toolbar & transport buttons (deletes redundant wireframe boxes!)
+    const bool isGhostToolbar = (cid == "mibox.btn.stop" || cid == "mibox.btn.play"
+                                 || cid == "mibox.btn.start" || cid == "mibox.btn.settings"
+                                 || cid == "mibox.btn.undo" || cid == "mibox.btn.redo"
+                                 || cid == "mibox.btn.random");
+    if (isGhostToolbar && ! isOn && ! shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown)
         return;
 
-    auto face = isOn ? palette.raised.interpolatedWith (palette.accent, 0.18f)
-                     : (cid == "mibox.btn.preset_pill"
-                            ? palette.readout
-                            : palette.readout.interpolatedWith (palette.raised, 0.34f));
+    // Preset pill gets a sleek recessed dark capsule; other idle buttons stay whisper-quiet
+    const bool isPresetPill = (cid == "mibox.btn.preset_pill");
+    auto face = isOn ? palette.accent.withAlpha (0.18f)
+                     : (isPresetPill ? palette.readout.withAlpha (isDarkTheme() ? 0.65f : 0.90f)
+                                     : juce::Colours::white.withAlpha (isDarkTheme() ? 0.045f : 0.08f));
     if (! enabled)
-        face = face.interpolatedWith (palette.panel, 0.55f);
+        face = face.withMultipliedAlpha (0.45f);
     else if (shouldDrawButtonAsDown)
-        face = face.darker (0.15f);
+        face = face.brighter (0.08f);
     else if (shouldDrawButtonAsHighlighted)
-        face = face.brighter (0.10f);
+        face = isDarkTheme() ? juce::Colours::white.withAlpha (0.09f) : face.darker (0.05f);
 
     g.setColour (face);
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    if (isDarkTheme() && enabled && ! isGhostIcon)
-    {
-        g.setColour (juce::Colours::white.withAlpha (isOn ? 0.08f : 0.035f));
-        g.drawHorizontalLine (juce::roundToInt (bounds.getY() + 1.0f),
-                              bounds.getX() + 5.0f, bounds.getRight() - 5.0f);
-    }
-
-    const auto borderInk = isOn ? palette.accent.withAlpha (0.85f)
-                                : palette.border.withAlpha (button.hasKeyboardFocus (false) ? 0.85f
-                                                            : (shouldDrawButtonAsHighlighted ? 0.45f : 0.24f));
+    const auto borderInk = isOn ? palette.accent.withAlpha (0.75f)
+                                : (button.hasKeyboardFocus (false)
+                                       ? palette.accent.withAlpha (0.85f)
+                                       : (isPresetPill
+                                              ? juce::Colours::white.withAlpha (isDarkTheme() ? 0.10f : 0.22f)
+                                              : juce::Colours::white.withAlpha (
+                                                    shouldDrawButtonAsHighlighted ? 0.14f : 0.06f)));
     g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.40f));
-    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.25f : 0.9f);
+    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.15f : 0.85f);
 }
 
 void MixBoxLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button,
@@ -641,7 +1037,9 @@ void MixBoxLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& but
     if (! drawStudioButtonIcon (g, button, palette, colour))
     {
         g.setColour (colour);
-        g.setFont (shrinkingFont (text, 11.0f, juce::Font::bold, bounds.getWidth()));
+        auto font = shrinkingFont (text, 10.5f, juce::Font::bold, bounds.getWidth());
+        font.setExtraKerningFactor (0.06f);
+        g.setFont (font);
         g.drawText (text, bounds, juce::Justification::centred, true);
     }
 

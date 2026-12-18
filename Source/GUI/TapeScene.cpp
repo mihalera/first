@@ -13,6 +13,7 @@
 
 #include "RenderBackend.h"
 #include "GUI/PanelAssets.h"
+#include "GUI/PanelPaint.h"
 #include "SceneLayout.h"
 #include "SceneModelFormat.h"
 #include "SceneModelSlots.h"
@@ -539,31 +540,37 @@ void TapeScene::paint(juce::Graphics &g) {
     const auto angle =
         static_cast<float>(juce::Time::getMillisecondCounterHiRes() * 0.0022 * speed);
 
-    // 1. Deep satin studio deck bed with soft overhead spotlight + edge vignette
+    // 1. Seamless integrated stage: NO hard rectangular inner TV-frame box around the reels!
+    //    When the transparent-matte studio hero PNG is active, the brushed-aluminum reels rest
+    //    directly on the smoked-glass Module Canvas with only a soft grounded floor shadow.
     const auto deckBounds = juce::Rectangle<float>(0.0f, 0.0f, width, height);
     const bool isLightBg = background.getPerceivedBrightness() > 0.55f;
-    const auto deckCenter = isLightBg ? background.darker(0.08f) : juce::Colour(0xff131922);
-    const auto deckEdge = isLightBg ? background.darker(0.24f) : juce::Colour(0xff0b0f15);
-
-    juce::ColourGradient stageGrad(deckCenter, width * 0.5f, height * 0.34f,
-                                   deckEdge, width * 0.5f, height * 1.15f, true);
-    g.setGradientFill(stageGrad);
-    g.fillRoundedRectangle(deckBounds, 8.0f);
+    const auto deckBed = isLightBg ? background.darker(0.14f) : juce::Colour(0xff0c1017);
 
     const bool showHud = height >= 112.0f && width >= 340.0f;
-    const float hudReserve = showHud ? 30.0f : 4.0f;
+    const float hudReserve = showHud ? 28.0f : 4.0f;
     const float stageH = height - hudReserve;
 
     // Photorealistic brushed-aluminum twin-reel hero render (falls back to 144-wedge procedural deck if absent)
     const auto& heroArt = j37panel::assets::cachedImage("deck_studio_hero_png");
-    if (heroArt.isValid() && heroArt.getWidth() >= 256 && heroArt.getHeight() >= 128) {
-        const auto artBox = juce::Rectangle<float>(6.0f, 2.0f, width - 12.0f, juce::jmax(32.0f, stageH + 4.0f));
+    const bool drewHeroArt = heroArt.isValid() && heroArt.getWidth() >= 256 && heroArt.getHeight() >= 128;
+    if (drewHeroArt) {
+        // Soft grounded elliptical floor shadow directly beneath the twin reels & headblock
+        juce::ColourGradient floorShadow(
+            juce::Colours::black.withAlpha(isLightBg ? 0.14f : 0.36f),
+            width * 0.5f, stageH * 0.56f,
+            juce::Colours::transparentBlack,
+            width * 0.5f, stageH * 1.05f, true);
+        g.setGradientFill(floorShadow);
+        g.fillEllipse(width * 0.10f, stageH * 0.06f, width * 0.80f, stageH * 0.92f);
+
+        const auto artBox = juce::Rectangle<float>(2.0f, 0.0f, width - 4.0f, juce::jmax(32.0f, stageH + 6.0f));
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.drawImage(heroArt, artBox, juce::RectanglePlacement::centred, false);
 
-        // Subtle live drive & transport light pulse over the metallic deck
+        // Subtle live drive light pool over the metallic deck
         if (level > 0.03f) {
-            juce::ColourGradient liveGlow(highlight.withAlpha(0.06f * level),
+            juce::ColourGradient liveGlow(highlight.withAlpha(0.05f * level),
                                           width * 0.5f, stageH * 0.45f,
                                           juce::Colours::transparentBlack,
                                           width * 0.5f, stageH * 1.05f, true);
@@ -571,6 +578,8 @@ void TapeScene::paint(juce::Graphics &g) {
             g.fillRoundedRectangle(deckBounds, 8.0f);
         }
     } else {
+        g.setColour(deckBed.withAlpha(isLightBg ? 0.92f : 0.84f));
+        g.fillRoundedRectangle(deckBounds, 8.0f);
         // Subtle metallic desk horizon sheen below the headblock
         juce::ColourGradient tableGlow(juce::Colours::white.withAlpha(isLightBg ? 0.12f : 0.035f),
                                        width * 0.5f, height * 0.56f,
@@ -925,41 +934,42 @@ void TapeScene::paint(juce::Graphics &g) {
     }
     } // end procedural fallback
 
-    // 3. Integrated Studio HUD Strip inside bottom of the deck (crisp >=10.5 px sans, zero Courier!)
+    // 3. Integrated Studio HUD Strip inside bottom of the deck (quiet translucent capsules, tracked sans)
     if (showHud) {
         const float pillH = 22.0f;
-        const float pillY = height - pillH - 6.0f;
-        const auto pillBg = isLightBg ? juce::Colour(0xdbe8edf3) : juce::Colour(0xcc0b0f15);
-        const auto pillBorder = juce::Colours::white.withAlpha(isLightBg ? 0.18f : 0.09f);
+        const float pillY = height - pillH - 4.0f;
+        const auto pillBg = isLightBg ? juce::Colour(0xcce8edf3) : juce::Colour(0x70070a0f);
+        const auto pillBorder = juce::Colours::white.withAlpha(isLightBg ? 0.16f : 0.06f);
         const auto textPrimary = isLightBg ? juce::Colour(0xff1e242c) : juce::Colour(0xffcfd8e3);
         const auto textMuted = isLightBg ? juce::Colour(0xff4b5563) : juce::Colour(0xff7f8ea3);
-        const auto hudFont = juce::Font(juce::FontOptions(
-            "Inter, Segoe UI, Helvetica Neue, Arial, sans-serif", 10.5f, juce::Font::bold));
+        auto hudFont = j37panel::panelFont(10.5f, juce::Font::bold);
+        hudFont.setExtraKerningFactor(0.06f);
 
-        // Left pill: PLAYING · 15 IPS · J37 · 120 BPM
-        const float leftPillW = juce::jmin(width * 0.48f, 252.0f);
-        const auto leftPill = juce::Rectangle<float>(10.0f, pillY, leftPillW, pillH);
+        // Left pill: snugly fits "PLAYING · 15 IPS · J37 · 120 BPM" with zero empty trailing space
+        const float measuredLeftW = juce::GlyphArrangement::getStringWidth(hudFont, hudTransportSummary) + 24.0f;
+        const float leftPillW = juce::jlimit(96.0f, juce::jmin(width * 0.46f, 260.0f), measuredLeftW);
+        const auto leftPill = juce::Rectangle<float>(8.0f, pillY, leftPillW, pillH);
         g.setColour(pillBg);
         g.fillRoundedRectangle(leftPill, 5.0f);
         g.setColour(pillBorder);
-        g.drawRoundedRectangle(leftPill, 5.0f, 0.8f);
-        g.setColour(textPrimary);
+        g.drawRoundedRectangle(leftPill, 5.0f, 0.75f);
+        g.setColour(textPrimary.withAlpha(0.90f));
         g.setFont(hudFont);
-        g.drawText(hudTransportSummary, leftPill.reduced(9.0f, 0.0f).toNearestInt(),
-                   juce::Justification::centredLeft, true);
+        g.drawText(hudTransportSummary, leftPill.reduced(10.0f, 0.0f).toNearestInt(),
+                   juce::Justification::centred, true);
 
         // Right pill: EVEN 1.8% [====|====] ODD 0.4%
         const float rightPillW = juce::jmin(width * 0.44f, 250.0f);
-        const auto rightPill = juce::Rectangle<float>(width - rightPillW - 10.0f, pillY, rightPillW, pillH);
+        const auto rightPill = juce::Rectangle<float>(width - rightPillW - 8.0f, pillY, rightPillW, pillH);
         g.setColour(pillBg);
         g.fillRoundedRectangle(rightPill, 5.0f);
         g.setColour(pillBorder);
-        g.drawRoundedRectangle(rightPill, 5.0f, 0.8f);
+        g.drawRoundedRectangle(rightPill, 5.0f, 0.75f);
 
         g.setFont(hudFont);
 
-        const float evenLabelW = 68.0f;
-        const float oddLabelW = 64.0f;
+        const float evenLabelW = 72.0f;
+        const float oddLabelW = 68.0f;
         const auto evenRect = rightPill.withWidth(evenLabelW).withTrimmedLeft(8.0f);
         const auto oddRect = rightPill.withTrimmedLeft(rightPillW - oddLabelW).withTrimmedRight(8.0f);
 
@@ -974,9 +984,9 @@ void TapeScene::paint(juce::Graphics &g) {
         // Split harmonic balance meter bar between EVEN and ODD
         const float barX = rightPill.getX() + evenLabelW + 4.0f;
         const float barW = juce::jmax(20.0f, rightPillW - evenLabelW - oddLabelW - 8.0f);
-        const auto barTrack = juce::Rectangle<float>(barX, pillY + 8.5f, barW, 5.0f);
-        g.setColour(textMuted.withAlpha(0.28f));
-        g.fillRoundedRectangle(barTrack, 2.5f);
+        const auto barTrack = juce::Rectangle<float>(barX, pillY + 8.5f, barW, 4.0f);
+        g.setColour(textMuted.withAlpha(0.24f));
+        g.fillRoundedRectangle(barTrack, 2.0f);
 
         const float midX = barTrack.getCentreX();
         const float halfW = barTrack.getWidth() * 0.5f;
@@ -997,9 +1007,14 @@ void TapeScene::paint(juce::Graphics &g) {
         g.fillRect(midX - 0.75f, barTrack.getY() - 1.5f, 1.5f, barTrack.getHeight() + 3.0f);
     }
 
-    // Subtle recessed deck hairline
-    g.setColour(juce::Colours::white.withAlpha(isLightBg ? 0.14f : 0.06f + 0.04f * peak));
-    g.drawRoundedRectangle(deckBounds.reduced(0.5f), 8.0f, 0.85f);
+    // Subtle bottom hairline separator above the rotary knob deck (no rectangular box around the hero art!)
+    if (! drewHeroArt) {
+        g.setColour(juce::Colours::white.withAlpha(isLightBg ? 0.14f : 0.06f + 0.04f * peak));
+        g.drawRoundedRectangle(deckBounds.reduced(0.5f), 8.0f, 0.85f);
+    } else {
+        g.setColour(juce::Colours::white.withAlpha(isLightBg ? 0.10f : 0.05f + 0.03f * peak));
+        g.drawHorizontalLine(juce::roundToInt(height - 0.5f), 8.0f, width - 8.0f);
+    }
 }
 
 void TapeScene::resized() {

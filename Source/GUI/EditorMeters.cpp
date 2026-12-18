@@ -143,24 +143,30 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
                      (6 % 8) * 64, (6 / 8) * 64, 64, 64, true);
     }
 
-    g.setColour (palette.secondary);
-    g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
-    g.drawText (shortTitle, juce::Rectangle<int> (0, 0, getWidth(), titleH),
-                juce::Justification::centred, false);
-
     // Tall studio vertical bar pair filling full height (telemetry lives in the unified 2x2 I/O grid below)
     const float barH = juce::jmax (36.0f, bodyBottom - bodyTop - 2.0f);
 
-    const bool showScale = ! compactRail && getWidth() >= 66;
-    const float scaleW = showScale ? 24.0f : 0.0f;
+    // Draw full numeric dB scale ONCE (right side of IN) so IN & OUT never duplicate numbers;
+    // OUT draws subtle calibration ticks on its inner left edge instead.
+    const bool showScaleNumbers = ! compactRail && ! isOutput && getWidth() >= 66;
+    const bool showTicksOnly = ! compactRail && isOutput && getWidth() >= 48;
+    const float scaleW = showScaleNumbers ? 24.0f : (showTicksOnly ? 6.0f : 0.0f);
     const auto barRegion = juce::Rectangle<float> (
         bounds.getX() + (isOutput ? scaleW : 2.0f),
         bodyTop,
         bounds.getWidth() - scaleW - 4.0f,
         barH);
 
+    // Center the header label directly above the stereo bar pair (not offset by the scale column)
+    g.setColour (palette.secondary);
+    g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+    g.drawText (shortTitle,
+                juce::Rectangle<int> (juce::roundToInt (barRegion.getX()), 0,
+                                      juce::roundToInt (barRegion.getWidth()), titleH),
+                juce::Justification::centred, false);
+
     const float barGap = compactRail ? 2.5f : 4.0f;
-    const float barW = juce::jlimit (6.0f, 15.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f);
+    const float barW = juce::jlimit (6.0f, 14.0f, (barRegion.getWidth() - barGap - 4.0f) * 0.5f);
     const float pairW = barW * 2.0f + barGap;
     const float leftX = barRegion.getCentreX() - pairW * 0.5f;
 
@@ -172,8 +178,8 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     const float rmsNorm = dbToNorm (displayedRms);
     const float peakNorm = dbToNorm (peakHoldDb);
 
-    // Clean dB scale ticks (0, -6, -12, -24, -36, -48, -60) in crisp >=10 px sans
-    if (showScale)
+    // Clean single dB scale column (0, -6, -12, -24, -36, -48, -60) or subtle OUT tick hairlines
+    if (showScaleNumbers || showTicksOnly)
     {
         constexpr int ticks[7] { 0, -6, -12, -24, -36, -48, -60 };
         const float scaleX = isOutput ? bounds.getX() : (barRegion.getRight() + 1.0f);
@@ -182,12 +188,20 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
         {
             const float n = dbToNorm (static_cast<float> (db));
             const float ty = barRegion.getBottom() - barRegion.getHeight() * n;
-            g.setColour (palette.secondary.withAlpha (0.72f));
-            g.drawText (juce::String (db),
-                        juce::roundToInt (scaleX), juce::roundToInt (ty) - 6,
-                        juce::roundToInt (scaleW), 12,
-                        isOutput ? juce::Justification::centredLeft : juce::Justification::centredRight,
-                        false);
+            if (showScaleNumbers)
+            {
+                g.setColour (palette.secondary.withAlpha (0.72f));
+                g.drawText (juce::String (db),
+                            juce::roundToInt (scaleX), juce::roundToInt (ty) - 6,
+                            juce::roundToInt (scaleW), 12,
+                            juce::Justification::centredRight,
+                            false);
+            }
+            else
+            {
+                g.setColour (palette.secondary.withAlpha (0.36f));
+                g.drawHorizontalLine (juce::roundToInt (ty), scaleX + 1.0f, scaleX + 5.0f);
+            }
         }
     }
 
@@ -195,11 +209,12 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
     {
         const float bx = leftX + static_cast<float> (ch) * (barW + barGap);
         const auto track = juce::Rectangle<float> (bx, barRegion.getY(), barW, barRegion.getHeight());
-        g.setColour (palette.readout.darker (0.18f));
+        g.setColour (darkTheme ? juce::Colours::black.withAlpha (0.36f)
+                               : palette.readout.darker (0.12f));
         g.fillRoundedRectangle (track, 2.5f);
 
         // Subtle recessed tick marks at -6, -12, -24, -36, -48 dB
-        g.setColour (palette.border.withAlpha (0.16f));
+        g.setColour (juce::Colours::white.withAlpha (darkTheme ? 0.07f : 0.16f));
         for (int db : { -6, -12, -24, -36, -48 })
         {
             const float ty = track.getBottom() - track.getHeight() * dbToNorm (static_cast<float> (db));
@@ -212,38 +227,37 @@ void FirstAudioProcessorEditor::LevelMeter::paint (juce::Graphics& g)
             const float fillH = track.getHeight() * chNorm;
             const auto fillRect = juce::Rectangle<float> (
                 track.getX(), track.getBottom() - fillH, track.getWidth(), fillH);
-            // Mastering gradient mapped across full 0..-60 dB track:
-            // calm studio emerald up to -6 dB, warm amber above -4 dB, crimson clip at 0 dB!
+            // Silky mastering gradient across 0..-60 dB: calm studio accent up to -6 dB, amber > -4 dB, crimson clip
             juce::ColourGradient grad (
-                palette.accent.darker (0.34f), track.getX(), track.getBottom(),
+                palette.accent.darker (0.40f), track.getX(), track.getBottom(),
                 juce::Colour (0xffef4444), track.getX(), track.getY(), false);
-            grad.addColour (0.55, palette.accent.darker (0.05f));
-            grad.addColour (0.84, palette.accent.brighter (0.18f));
+            grad.addColour (0.55, palette.accent.darker (0.08f));
+            grad.addColour (0.84, palette.accent.brighter (0.14f));
             grad.addColour (0.93, juce::Colour (0xfff59e0b));
             grad.addColour (0.98, juce::Colour (0xffef4444));
             g.setGradientFill (grad);
             g.fillRoundedRectangle (fillRect, 2.0f);
 
-            // Soft studio LED segmentation lines across the lit bar
-            g.setColour (juce::Colours::black.withAlpha (0.20f));
-            for (float sy = track.getBottom() - 4.0f; sy > fillRect.getY(); sy -= 4.0f)
+            // Ultra-subtle precision micro-grain (no harsh black moire striping)
+            g.setColour (juce::Colours::black.withAlpha (0.08f));
+            for (float sy = track.getBottom() - 3.0f; sy > fillRect.getY(); sy -= 3.0f)
                 g.drawHorizontalLine (juce::roundToInt (sy), track.getX(), track.getRight());
         }
 
         if (peakNorm > 0.01f)
         {
             const float py = track.getBottom() - track.getHeight() * peakNorm;
-            g.setColour (clipping ? juce::Colour (0xffef4444) : palette.accent.brighter (0.35f));
-            g.fillRect (track.getX(), py - 1.0f, track.getWidth(), 2.0f);
+            g.setColour (clipping ? juce::Colour (0xffef4444) : palette.accent.brighter (0.28f).withAlpha (0.85f));
+            g.fillRect (track.getX(), py - 0.75f, track.getWidth(), 1.5f);
         }
 
         if (clipping)
         {
             g.setColour (juce::Colour (0xffef4444));
-            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 3.5f, 1.5f);
+            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 3.0f, 1.5f);
         }
 
-        g.setColour (palette.border.withAlpha (0.22f));
+        g.setColour (darkTheme ? juce::Colours::white.withAlpha (0.07f) : palette.border.withAlpha (0.22f));
         g.drawRoundedRectangle (track, 2.5f, 0.75f);
     }
 }
@@ -301,38 +315,61 @@ void FirstAudioProcessorEditor::CompressorMeter::paint (juce::Graphics& g)
     const auto& palette = paletteFor (darkTheme);
     const auto bounds = getLocalBounds().toFloat().reduced (1.0f);
 
-    // Sleek vertical top-down COMP GR column matching IN & OUT bar height exactly
+    // Precision mastering top-down Gain Reduction meter (warm amber-gold segmented LED bar)
     if (getHeight() > getWidth() * 2)
     {
         const int titleH = 16;
+        auto grTitleFont = j37panel::panelFont (10.0f, juce::Font::bold);
+        grTitleFont.setExtraKerningFactor (0.06f);
         g.setColour (palette.secondary);
-        g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+        g.setFont (grTitleFont);
         g.drawText ("GR", juce::Rectangle<int> (0, 0, getWidth(), titleH),
                     juce::Justification::centred, false);
 
         const float barTop = bounds.getY() + static_cast<float> (titleH + 2);
         const float barH = juce::jmax (36.0f, bounds.getBottom() - barTop - 4.0f);
-        const float barW = juce::jlimit (6.0f, 11.0f, bounds.getWidth() - 10.0f);
+        const float barW = juce::jlimit (7.0f, 9.0f, bounds.getWidth() - 10.0f);
         const auto track = juce::Rectangle<float> (
             bounds.getCentreX() - barW * 0.5f, barTop, barW, barH);
 
-        g.setColour (palette.readout.darker (0.15f));
+        // Recessed hardware LED ladder housing (matching IN / OUT meter depth)
+        g.setColour (darkTheme ? juce::Colours::black.withAlpha (0.48f)
+                               : palette.readout.darker (0.14f));
         g.fillRoundedRectangle (track, 2.5f);
 
+        // Discrete hardware LED cell ladder (unlit recessed dark cells down the full column,
+        // lighting cleanly top-down in crisp studio coral-red segments like SSL / FabFilter Pro-C 2!)
+        const float cellStep = 4.5f;
+        const float cellH = 2.8f;
+        const float innerX = track.getX() + 1.5f;
+        const float innerW = juce::jmax (2.0f, track.getWidth() - 3.0f);
         const float frac = juce::jlimit (0.0f, 1.0f, -displayedDb / 12.0f);
-        const float fillH = juce::jmax (frac > 0.005f ? 3.0f : 0.0f, track.getHeight() * frac);
-        if (fillH > 0.0f)
+        const float litBottomY = track.getY() + 2.0f + (track.getHeight() - 4.0f) * frac;
+        const auto grBaseCol = juce::Colour (0xffe05d52); // refined studio coral-crimson (universal GR ink)
+        const auto grHotCol  = juce::Colour (0xffef4444);
+
+        for (float cy = track.getY() + 2.0f; cy + cellH <= track.getBottom() - 2.0f; cy += cellStep)
         {
-            g.setColour (juce::Colour (0xffcbd5e1).interpolatedWith (juce::Colour (0xfff59e0b), frac));
-            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), fillH, 2.0f);
-        }
-        else
-        {
-            g.setColour (palette.text.withAlpha (0.65f));
-            g.fillRoundedRectangle (track.getX(), track.getY(), track.getWidth(), 5.0f, 1.5f);
+            const float cellNorm = (cy - track.getY()) / juce::jmax (1.0f, track.getHeight());
+            const bool isLit = (frac > 0.005f) && (cy < litBottomY);
+            if (isLit)
+            {
+                const auto segCol = grBaseCol.interpolatedWith (grHotCol, juce::jlimit (0.0f, 1.0f, cellNorm * 1.4f));
+                g.setColour (segCol.withAlpha (0.26f));
+                g.fillRoundedRectangle (innerX - 0.6f, cy - 0.4f, innerW + 1.2f, cellH + 0.8f, 1.2f);
+                g.setColour (segCol);
+                g.fillRoundedRectangle (innerX, cy, innerW, cellH, 1.0f);
+            }
+            else
+            {
+                // Unlit dark hardware LED glass cell so the full ladder reads as a real meter bridge
+                g.setColour (darkTheme ? juce::Colours::white.withAlpha (0.045f)
+                                       : palette.border.withAlpha (0.18f));
+                g.fillRoundedRectangle (innerX, cy, innerW, cellH, 1.0f);
+            }
         }
 
-        g.setColour (palette.border.withAlpha (0.30f));
+        g.setColour (darkTheme ? juce::Colours::white.withAlpha (0.08f) : palette.border.withAlpha (0.24f));
         g.drawRoundedRectangle (track, 2.5f, 0.75f);
         return;
     }

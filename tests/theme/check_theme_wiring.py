@@ -291,11 +291,11 @@ def main() -> int:
         )
         return 1
 
-    if "Inter, Segoe UI, Helvetica Neue, Arial, sans-serif" not in paint_kit:
+    if "Bahnschrift" not in paint_kit or "Segoe UI" not in paint_kit or "Helvetica Neue" not in paint_kit:
         print("  FONT FALLBACK  the shared UI typeface must have cross-platform fallbacks")
         return 1
-    if "FontOptions (uiFontFamily, height, style)" not in paint_kit:
-        print("  FONT HELPER  panelFont() must apply the shared UI typeface")
+    if "FontOptions (resolvedUiTypeface(), height, style)" not in paint_kit:
+        print("  FONT HELPER  panelFont() must apply the resolved shared UI typeface")
         return 1
     if "uiFontSize (style.baseSize)" not in source or "j37panel::panelFont" not in source:
         print("  FONT SCALING  editor labels must use the shared, scalable font")

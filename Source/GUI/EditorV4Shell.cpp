@@ -8,6 +8,7 @@
 
 #include "PluginEditor.h"
 
+#include "GUI/PanelAssets.h"
 #include "GUI/PanelContainers.h"
 #include "GUI/PanelPaint.h"
 #include "GUI/PanelText.h"
@@ -24,20 +25,21 @@ namespace
         return { r.x, r.y, r.w, r.h };
     }
 
-    inline juce::Colour accentForContainer (j37panel::ContainerAccent a) noexcept
+    // Curated luxury anodized jewel tones for per-module icon & LED identity
+    inline juce::Colour studioJewelAccent (j37panel::ContainerAccent a) noexcept
     {
         switch (a)
         {
-            case j37panel::ContainerAccent::amber:       return juce::Colour (0xfff59e0b);
-            case j37panel::ContainerAccent::brass:       return juce::Colour (0xffd4a34a);
-            case j37panel::ContainerAccent::orange:      return juce::Colour (0xfff97316);
-            case j37panel::ContainerAccent::teal:        return juce::Colour (0xff2dd4bf);
-            case j37panel::ContainerAccent::blue:        return juce::Colour (0xff38bdf8);
-            case j37panel::ContainerAccent::rose:        return juce::Colour (0xfff472b6);
-            case j37panel::ContainerAccent::olive:       return juce::Colour (0xffa3e635);
-            case j37panel::ContainerAccent::burntOrange: return juce::Colour (0xffea580c);
-            case j37panel::ContainerAccent::violet:      return juce::Colour (0xffa78bfa);
-            case j37panel::ContainerAccent::neutral:     return juce::Colour (0xff94a3b8);
+            case j37panel::ContainerAccent::amber:       return juce::Colour (0xffe5a84b); // warm brushed brass
+            case j37panel::ContainerAccent::brass:       return juce::Colour (0xffd4a34a); // champagne gold
+            case j37panel::ContainerAccent::orange:      return juce::Colour (0xffe88547); // anodized copper
+            case j37panel::ContainerAccent::teal:        return juce::Colour (0xff45c4b0); // muted seafoam teal
+            case j37panel::ContainerAccent::blue:        return juce::Colour (0xff58a6e8); // cobalt ice
+            case j37panel::ContainerAccent::rose:        return juce::Colour (0xffd87ca8); // smoked rose quartz
+            case j37panel::ContainerAccent::olive:       return juce::Colour (0xff9bc456); // sage olive
+            case j37panel::ContainerAccent::burntOrange: return juce::Colour (0xffdf7a48); // studio terracotta
+            case j37panel::ContainerAccent::violet:      return juce::Colour (0xffa78bfa); // amethyst
+            case j37panel::ContainerAccent::neutral:     return juce::Colour (0xff94a3b8); // brushed titanium
         }
         return juce::Colour (0xff34d399);
     }
@@ -174,12 +176,15 @@ namespace
             auto* lbl = pairs[static_cast<std::size_t> (i)].first;
             auto* comp = pairs[static_cast<std::size_t> (i)].second;
 
+            // Always reserve the label row height across the entire row so unlabeled buttons
+            // (e.g. DARK METAL, GUIDE, MODE: OFF) sit on the exact same horizontal baseline!
+            auto lblSlice = cell.removeFromTop (lblH);
+            cell.removeFromTop (2);
             if (lbl != nullptr)
             {
-                lbl->setBounds (cell.removeFromTop (lblH));
+                lbl->setBounds (lblSlice);
                 lbl->setJustificationType (juce::Justification::centredLeft);
                 lbl->setVisible (true);
-                cell.removeFromTop (2);
             }
             if (comp != nullptr)
             {
@@ -242,8 +247,11 @@ void FirstAudioProcessorEditor::refreshV4PresetPillCaption()
 {
     const auto current = audioProcessor.getCurrentPresetName();
     const bool dirty = audioProcessor.isPresetDirty();
+    const auto factoryFallback = xlat ("FACTORY STATE");
+    const juce::String displayFallback
+        = (factoryFallback == "FACTORY STATE") ? juce::String ("Factory State") : factoryFallback;
     const juce::String label = current.isEmpty()
-                                   ? xlat ("FACTORY STATE")
+                                   ? displayFallback
                                    : (dirty ? current + " *" : current);
     presetBrowserButton.setButtonText (label);
 
@@ -330,9 +338,10 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
             const int slotNum = static_cast<int> (idx) + 1;
             card.badge = (slotNum < 10 ? "0" : "") + juce::String (slotNum);
             card.title = xlat (spec.name);
+            // Curated studio jewel-tone icon & LED colour per module (TAPE uses active theme signature accent)
             card.accent = (card.kind == mibox::ModuleKind::tape)
                               ? j37panel::paletteFor (darkTheme).accent
-                              : accentForContainer (spec.accent);
+                              : studioJewelAccent (spec.accent);
             card.mixPercent = v4ReadApvtsDenorm (mixParamIdForModule (card.kind, 0), 100.0f);
 
             // RACK card shows live active-stage count (§8: "RACK card shows the active count")
@@ -1060,16 +1069,16 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     if (! isTouch && ! isCompactDesktop)
         placeTopRight (levelsButton, 68);
 
-    // Center workflow cluster (desktop & landscape): A/B, COPY B, Undo/Redo icons, RND
+    // Center workflow cluster (desktop & landscape): Segmented [A | B], [COPY -> B], Undo/Redo, Dice
     if (! isPhonePortrait)
     {
         rx -= 6;
-        placeTopRight (randomButton, isCompactDesktop ? 36 : 42);
-        placeTopRight (redoButton, 30);
-        placeTopRight (undoButton, 30);
+        placeTopRight (randomButton, isCompactDesktop ? 30 : 32);
+        placeTopRight (redoButton, 28);
+        placeTopRight (undoButton, 28);
         if (! isCompactDesktop && ! isPhoneLandscape)
-            placeTopRight (copyBButton, 58);
-        placeTopRight (compareButton, isCompactDesktop ? 48 : 54);
+            placeTopRight (copyBButton, 68);
+        placeTopRight (compareButton, isCompactDesktop ? 50 : 56);
     }
 
     // Preset Browser pill fills remaining center-left space between wordmark and buttons
@@ -1203,9 +1212,11 @@ void FirstAudioProcessorEditor::layoutV4Shell()
 
         if (hasSelection)
         {
-            placeHdrRight (v4RemoveInsertButton, 54);
-            placeHdrRight (v4ResetModuleButton, 48);
-            if (! isPhonePortrait)
+            placeHdrRight (v4RemoveInsertButton, isTapeDesktop ? 50 : 54);
+            placeHdrRight (v4ResetModuleButton, isTapeDesktop ? 44 : 48);
+            // On desktop 02 · TAPE, bypass and drag-reorder live cleanly on the rack card directly above,
+            // keeping the module header calm and uncrowded for [J37] [15 ips] [Master Bus] + MIX.
+            if (! isPhonePortrait && ! isTapeDesktop)
                 placeHdrRight (v4BypassInsertButton, 54);
         }
 
@@ -1217,25 +1228,26 @@ void FirstAudioProcessorEditor::layoutV4Shell()
 
         if (hasSelection)
         {
-            placeHdrRight (v4MoveRightButton, 22);
-            placeHdrRight (v4MoveLeftButton, 22);
-
-            if (isTapeDesktop && hrx - hx > 390)
+            if (! isTapeDesktop)
             {
-                hrx -= 4;
-                placeHdrRight (instrumentBox, isCompactDesktop ? 86 : 108);
-                placeHdrRight (speedBox, isCompactDesktop ? 66 : 74);
-                placeHdrRight (tapeTypeBox, isCompactDesktop ? 74 : 84);
-                hrx -= 4;
+                placeHdrRight (v4MoveRightButton, 22);
+                placeHdrRight (v4MoveLeftButton, 22);
             }
 
-            const int mixSliderW = isPhonePortrait ? 88 : (isCompactDesktop ? 88 : 106);
-            if (hrx - mixSliderW - 36 > hx)
+            if (isTapeDesktop && hrx - hx > 360)
+            {
+                hrx -= 6;
+                placeHdrRight (instrumentBox, isCompactDesktop ? 86 : 104);
+                placeHdrRight (speedBox, isCompactDesktop ? 64 : 72);
+                placeHdrRight (tapeTypeBox, isCompactDesktop ? 72 : 80);
+                hrx -= 6;
+            }
+
+            const int mixSliderW = isPhonePortrait ? 92 : (isCompactDesktop ? 104 : 132);
+            if (hrx - mixSliderW > hx)
             {
                 placeHdrRight (v4ModuleMixSlider, mixSliderW);
-                v4ModuleMixLabel.setBounds (hrx - 32, hBtnY, 32, hBtnH);
-                v4ModuleMixLabel.setVisible (true);
-                hrx -= 36;
+                v4ModuleMixLabel.setVisible (false); // Drawn cleanly inside the recessed MIX capsule
             }
         }
 
@@ -1626,13 +1638,16 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         else
         {
             // Unified 3-column Studio I/O Meter layout (matching V4 preview):
-            //   IN (left stereo bars + scale) | COMP GR (center top-down bar) | OUT (right stereo bars + scale)
-            //   Bottom 56 px reserved for the crisp 2x2 PEAK / RMS / LUFS / GR telemetry grid painted in paintV4Shell().
+            //   IN (left stereo bars + single shared dB scale) | GR (center sleek 7 px bar) | OUT (right stereo bars + ticks)
+            //   Bottom 58 px reserved for the crisp 2x2 PEAK / RMS / LUFS / GR telemetry grid painted in paintV4Shell().
             io.removeFromTop (36);
             io.removeFromBottom (58);
-            const int grW = juce::jlimit (22, 32, io.getWidth() / 6);
-            const int sideW = juce::jmax (1, (io.getWidth() - grW - 4) / 2);
-            inputMeter.setBounds (io.removeFromLeft (sideW));
+            const int totalW = io.getWidth();
+            const int grW = juce::jlimit (22, 30, totalW / 7);
+            const int scaleExtra = 18; // IN carries the 0..-60 dB labels once; OUT draws subtle ticks
+            const int outW = juce::jmax (1, (totalW - grW - scaleExtra - 4) / 2);
+            const int inW = juce::jmax (1, totalW - grW - outW - 4);
+            inputMeter.setBounds (io.removeFromLeft (inW));
             io.removeFromLeft (2);
             compressorMeterOut.setBounds (io.removeFromLeft (grW));
             io.removeFromLeft (2);
@@ -1651,10 +1666,10 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     {
         auto master = toJuceRect (v4Bounds.masterStrip).reduced (10, 5);
         const int mH = master.getHeight();
-        const int tBtnH = juce::jlimit (24, 32, mH);
+        const int tBtnH = juce::jlimit (24, 28, mH);
         const int tBtnY = master.getY() + (mH - tBtnH) / 2;
 
-        // Right-aligned vector transport cluster (■ / ▶ / |◀ / SPINDOWN + painted ● PLAY pill)
+        // Right-aligned vector transport cluster (■ / ▶ / |◀ / SPINDOWN + painted ● PLAY OLED lens)
         if (! isPhonePortrait)
         {
             const int statusPillW = isPhoneLandscape ? 0 : 72;
@@ -1664,17 +1679,17 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 master.removeFromRight (8);
             }
 
-            const int iconW = isPhoneLandscape ? 30 : 34;
-            const int spinW = isPhoneLandscape ? 66 : 82;
-            auto transportBox = master.removeFromRight (iconW * 3 + spinW + 14);
+            const int iconW = isPhoneLandscape ? 30 : 32;
+            const int spinW = isPhoneLandscape ? 70 : 88;
+            auto transportBox = master.removeFromRight (iconW * 3 + spinW + 16);
             master.removeFromRight (14);
 
             transportStopButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
-            transportBox.removeFromLeft (4);
+            transportBox.removeFromLeft (3);
             transportPlayButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
-            transportBox.removeFromLeft (4);
+            transportBox.removeFromLeft (3);
             transportStartButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
-            transportBox.removeFromLeft (6);
+            transportBox.removeFromLeft (10);
             spindownButton.setBounds (transportBox.withY (tBtnY).withHeight (tBtnH));
 
             transportStopButton.setVisible (true);
@@ -1704,16 +1719,17 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             }
             else
             {
-                const int knobSide = juce::jlimit (32, 40, mH);
+                const int knobSide = juce::jlimit (32, 38, mH);
                 const int knobY = cell.getY() + (mH - knobSide) / 2;
                 v4MasterSliders[idx].setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
                 v4MasterSliders[idx].setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
                 v4MasterSliders[idx].setBounds (cell.getX(), knobY, knobSide, knobSide);
 
-                const int textX = cell.getX() + knobSide + 6;
-                const int textW = juce::jmax (38, cell.getRight() - textX);
+                const int textX = cell.getX() + knobSide + 7;
+                const int textW = juce::jmax (40, cell.getRight() - textX);
+                const int lblY = cell.getCentreY() - 15;
                 v4MasterLabels[idx].setJustificationType (juce::Justification::centredLeft);
-                v4MasterLabels[idx].setBounds (textX, cell.getY() + 3, textW, 14);
+                v4MasterLabels[idx].setBounds (textX, lblY, textW, 13);
             }
             v4MasterLabels[idx].setVisible (true);
             v4MasterSliders[idx].setVisible (true);
@@ -1727,31 +1743,35 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     {
         const auto& pal = j37panel::paletteFor (darkTheme);
         auto drawerRect = toJuceRect (v4Bounds.drawerOverlay);
-        // Tight auto-fit drawer height for SETTINGS so there is no awkward dead bottom space
-        if (v4ActiveDrawer == 2 && ! isTouch)
-            drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 224));
+        // Tight auto-fit drawer heights on desktop so there is zero empty bottom cavern
+        if (v4ActiveDrawer == 1 && ! isTouch)
+            drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 274));
+        else if (v4ActiveDrawer == 2 && ! isTouch)
+            drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 216));
 
         if (v4DrawerBackdrop != nullptr)
         {
+            v4DrawerBackdrop->darkBackdrop = darkTheme;
+            v4DrawerBackdrop->cardBounds = drawerRect;
             v4DrawerBackdrop->fillColour = darkTheme ? pal.panel.brighter (0.04f)
                                                      : pal.panel.brighter (0.08f);
-            v4DrawerBackdrop->borderColour = pal.accent.withAlpha (0.65f);
+            v4DrawerBackdrop->borderColour = pal.accent.withAlpha (0.58f);
             v4DrawerBackdrop->titleColour = pal.accent;
             v4DrawerBackdrop->titleText = (v4ActiveDrawer == 1)
                                               ? xlat ("ENGINE")
                                               : (v4ActiveDrawer == 2 ? xlat ("SETTINGS")
                                                                      : xlat ("LEVELS"));
-            v4DrawerBackdrop->setBounds (drawerRect);
+            v4DrawerBackdrop->setBounds (getLocalBounds());
             v4DrawerBackdrop->setVisible (true);
             v4DrawerBackdrop->toFront (false);
         }
 
-        auto dr = drawerRect.reduced (14, 12);
-        auto hdrRow = dr.removeFromTop (28);
+        auto dr = drawerRect.reduced (16, 11);
+        auto hdrRow = dr.removeFromTop (26);
         v4DrawerCloseButton.setBounds (hdrRow.removeFromRight (64));
         v4DrawerCloseButton.setVisible (true);
         v4DrawerCloseButton.toFront (false);
-        dr.removeFromTop (8);
+        dr.removeFromTop (14);
 
         if (v4ActiveDrawer == 1)
         {
@@ -1774,7 +1794,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 c->toFront (false);
             }
 
-            dr.removeFromTop (10);
+            dr.removeFromTop (12);
             auto midRow = dr.removeFromTop (48);
             placeLabeledRow (midRow, { { &oversamplingLabel, &oversamplingBox },
                                        { nullptr, &modeCycleButton },
@@ -1791,18 +1811,26 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 c->toFront (false);
             }
 
-            dr.removeFromTop (10);
+            dr.removeFromTop (12);
             if (dr.getHeight() >= 48)
             {
-                const int ringSize = juce::jmin (dr.getHeight(), 112);
-                oscRing.setBounds (dr.getX(), dr.getY(), ringSize, ringSize);
+                const int ringSize = juce::jmin (dr.getHeight(), 98);
+                const int ringY = dr.getY() + (dr.getHeight() - ringSize) / 2;
+                oscRing.setBounds (dr.getX(), ringY, ringSize, ringSize);
                 oscRing.setVisible (true);
                 oscRing.toFront (false);
 
-                auto statArea = dr.withTrimmedLeft (ringSize + 14);
+                auto statArea = dr.withTrimmedLeft (ringSize + 18)
+                                  .withSizeKeepingCentre (dr.getWidth() - ringSize - 18, 48);
+                if (bpmReadout.getText().trim().isEmpty() || bpmReadout.getText().trim() == "-")
+                    bpmReadout.setText (juce::String (juce::roundToInt (audioProcessor.getDeckTempoBpm())) + " BPM",
+                                        juce::dontSendNotification);
+                bpmReadout.setJustificationType (juce::Justification::centredLeft);
                 bpmReadout.setBounds (statArea.removeFromTop (22));
                 bpmReadout.setVisible (true);
                 bpmReadout.toFront (false);
+                statArea.removeFromTop (4);
+                statusLabel.setJustificationType (juce::Justification::centredLeft);
                 statusLabel.setBounds (statArea.removeFromTop (22));
                 statusLabel.setVisible (true);
                 statusLabel.toFront (false);
@@ -1822,10 +1850,13 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                                      { &reducedMotionLabel, &reducedMotionButton },
                                      { &parameterSheetLabel, &parameterSheetButton },
                                      { nullptr, &guideButton } });
-            dr.removeFromTop (12);
-            buildLabel.setBounds (dr.removeFromTop (20));
+            dr.removeFromTop (14);
+            auto footRow = dr.removeFromTop (20);
+            buildLabel.setJustificationType (juce::Justification::centredLeft);
+            buildLabel.setBounds (footRow.removeFromLeft (footRow.getWidth() / 2));
             buildLabel.setVisible (true);
-            rendererLabel.setBounds (dr.removeFromTop (18));
+            rendererLabel.setJustificationType (juce::Justification::centredRight);
+            rendererLabel.setBounds (footRow);
             rendererLabel.setVisible (true);
 
             for (auto* c : { static_cast<juce::Component*> (&themeButton),
@@ -1919,32 +1950,85 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
     const auto& palette = j37panel::paletteFor (darkTheme);
     const auto surface0 = darkTheme ? palette.background.darker (0.38f)
                                     : palette.background.darker (0.06f);
-    const auto surface1 = darkTheme ? palette.panel.darker (0.20f)
-                                    : palette.panel.brighter (0.04f);
-    const auto surface2 = darkTheme ? palette.panel.brighter (0.04f)
-                                    : palette.raised.brighter (0.03f);
-    const auto borderCol = palette.border.withAlpha (darkTheme ? 0.24f : 0.28f);
+    const auto surface1Base = darkTheme ? palette.panel.darker (0.22f)
+                                        : palette.panel.brighter (0.04f);
+    const auto surface2Base = darkTheme ? palette.panel.brighter (0.04f)
+                                        : palette.raised.brighter (0.03f);
+    const auto borderCol = palette.border.withAlpha (darkTheme ? 0.30f : 0.30f);
 
-    g.fillAll (surface0);
+    // Photorealistic shallow-depth-of-field studio control room backdrop with theme-aware glaze
+    const auto& studioBg = j37panel::assets::cachedImage ("studio_backdrop_png");
+    const bool hasStudioBackdrop = studioBg.isValid() && studioBg.getWidth() >= 320 && studioBg.getHeight() >= 200;
+    if (hasStudioBackdrop)
+    {
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (studioBg, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination, false);
+
+        // Theme-harmonized atmospheric glaze (lets warm studio bokeh & monitors breathe cleanly in dark mode,
+        // while preserving full WCAG AA readability in bright themes)
+        g.setColour (surface0.withAlpha (darkTheme ? 0.34f : 0.84f));
+        g.fillAll();
+    }
+    else
+    {
+        g.fillAll (surface0);
+    }
+
+    const auto surface1 = hasStudioBackdrop
+                              ? surface1Base.withAlpha (darkTheme ? 0.72f : 0.90f)
+                              : surface1Base;
+    const auto surface2 = hasStudioBackdrop
+                              ? surface2Base.withAlpha (darkTheme ? 0.84f : 0.94f)
+                              : surface2Base;
+
+    const auto& materialAtlas = j37panel::assets::cachedImage ("panel_materials_png");
+    const bool hasMaterialGrain = materialAtlas.isValid() && materialAtlas.getWidth() >= 3072
+                                  && materialAtlas.getHeight() >= 256;
 
     const auto drawSurfaceCard = [&] (mibox::ui::RectI rect, juce::Colour fill, float radius)
     {
         if (rect.empty())
             return;
         auto rf = toJuceRect (rect).toFloat();
-        g.setColour (fill);
+        if (hasStudioBackdrop && darkTheme)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.34f));
+            g.fillRoundedRectangle (rf.expanded (1.0f).translated (0.0f, 3.0f), radius + 1.0f);
+        }
+
+        // Smoked-glass vertical gradient fill so studio lighting breathes gently through panels
+        juce::ColourGradient cardGrad (fill.brighter (darkTheme ? 0.045f : 0.02f), rf.getX(), rf.getY(),
+                                       fill.darker (darkTheme ? 0.06f : 0.02f), rf.getX(), rf.getBottom(), false);
+        g.setGradientFill (cardGrad);
         g.fillRoundedRectangle (rf, radius);
+
+        // Subtle physical brushed-anodized micro-grain clipped inside the rounded panel (eliminates flat plastic feel!)
+        if (hasMaterialGrain)
+        {
+            juce::Graphics::ScopedSaveState clipState (g);
+            juce::Path clipPath;
+            clipPath.addRoundedRectangle (rf, radius);
+            g.reduceClipRegion (clipPath);
+            const int tileIndex = juce::jlimit (0, 5, static_cast<int> (themeChoice));
+            g.setOpacity (darkTheme ? 0.065f : 0.05f);
+            g.drawImage (materialAtlas,
+                         juce::roundToInt (rf.getX()), juce::roundToInt (rf.getY()),
+                         juce::roundToInt (rf.getWidth()), juce::roundToInt (rf.getHeight()),
+                         tileIndex * 512, 0, 512, 256, false);
+            g.setOpacity (1.0f);
+        }
+
         if (darkTheme)
         {
-            g.setColour (juce::Colours::white.withAlpha (0.04f));
+            g.setColour (juce::Colours::white.withAlpha (hasStudioBackdrop ? 0.09f : 0.045f));
             g.drawHorizontalLine (juce::roundToInt (rf.getY() + 1.0f),
                                   rf.getX() + radius, rf.getRight() - radius);
         }
-        g.setColour (borderCol);
+        g.setColour (hasStudioBackdrop && darkTheme ? juce::Colours::white.withAlpha (0.095f) : borderCol);
         g.drawRoundedRectangle (rf.reduced (0.5f), radius, 1.0f);
     };
 
-    // 1. Top Bar surface + vertical studio brand bar beside MiBoX wordmark
+    // 1. Top Bar surface + vertical studio brand bar beside MiBoX wordmark + calm group dividers
     drawSurfaceCard (v4Bounds.topBar, surface1, 10.0f);
     if (! v4Bounds.topBar.empty())
     {
@@ -1953,6 +2037,16 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
         const float barH = static_cast<float> (juce::jmax (16, v4Bounds.topBar.h - 24));
         g.setColour (palette.accent);
         g.fillRoundedRectangle (barX, barY, 3.0f, barH, 1.5f);
+
+        if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait
+            && randomButton.isVisible() && compareButton.isVisible())
+        {
+            const float divTop = static_cast<float> (v4Bounds.topBar.y + 13);
+            const float divBot = static_cast<float> (v4Bounds.topBar.bottom() - 13);
+            g.setColour (borderCol.withAlpha (0.65f));
+            g.drawVerticalLine (compareButton.getX() - 6, divTop, divBot);
+            g.drawVerticalLine (randomButton.getRight() + 5, divTop, divBot);
+        }
     }
 
     // 2. Inline Module Picker bar when open
@@ -1998,28 +2092,30 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                 const auto& spec = j37panel::containerSpecs[kindIdx];
                 const int slotNum = static_cast<int> (kindIdx) + 1;
                 title = (slotNum < 10 ? "0" : "") + juce::String (slotNum)
-                        + "  " + xlat (spec.name);
+                        + juce::String::fromUTF8 (" \xc2\xb7 ") + xlat (spec.name);
                 accent = (item.entry.kind == mibox::ModuleKind::tape)
                              ? palette.accent
-                             : accentForContainer (spec.accent);
+                             : studioJewelAccent (spec.accent);
             }
 
             int tx = hdr.getX() + (v4Bounds.formFactor == mibox::ui::UiFormFactor::phonePortrait ? 80 : 2);
             if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait)
             {
-                const auto crumbFont = j37panel::panelFont (10.5f, juce::Font::bold);
+                auto crumbFont = j37panel::panelFont (10.0f, juce::Font::bold);
+                crumbFont.setExtraKerningFactor (0.08f);
                 const int crumbW = juce::roundToInt (
                     juce::GlyphArrangement::getStringWidth (crumbFont, "SIGNAL PATH /")) + 8;
-                g.setColour (palette.secondary.withAlpha (0.78f));
+                g.setColour (palette.secondary.withAlpha (0.72f));
                 g.setFont (crumbFont);
                 g.drawText ("SIGNAL PATH /", tx, hdr.getY(), crumbW, hdr.getHeight(),
                             juce::Justification::centredLeft, false);
                 tx += crumbW;
             }
 
-            const auto titleFont = j37panel::panelFont (12.5f, juce::Font::bold);
+            auto titleFont = j37panel::panelFont (12.0f, juce::Font::bold);
+            titleFont.setExtraKerningFactor (0.05f);
             const int titleW = juce::jmin (
-                128, juce::roundToInt (juce::GlyphArrangement::getStringWidth (titleFont, title)) + 10);
+                136, juce::roundToInt (juce::GlyphArrangement::getStringWidth (titleFont, title)) + 10);
             g.setColour (palette.text);
             g.setFont (titleFont);
             g.drawText (title, tx, hdr.getY(), titleW, hdr.getHeight(),
@@ -2031,11 +2127,13 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                 const bool bypassed = item.entry.bypass;
                 const auto pillRect = juce::Rectangle<float> (
                     static_cast<float> (tx + titleW + 4), static_cast<float> (hdr.getCentreY() - 8),
-                    48.0f, 16.0f);
-                g.setColour (bypassed ? palette.raised : accent.withAlpha (0.20f));
+                    54.0f, 16.0f);
+                g.setColour (bypassed ? palette.raised : accent.withAlpha (0.16f));
                 g.fillRoundedRectangle (pillRect, 4.0f);
-                g.setColour (bypassed ? palette.secondary : accent.brighter (0.12f));
-                g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+                auto pillFont = j37panel::panelFont (9.0f, juce::Font::bold);
+                pillFont.setExtraKerningFactor (0.07f);
+                g.setColour (bypassed ? palette.secondary : accent.brighter (0.15f));
+                g.setFont (pillFont);
                 g.drawText (bypassed ? "OUT" : "IN PATH", pillRect.toNearestInt(),
                             juce::Justification::centred, false);
             }
@@ -2063,37 +2161,46 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             g.drawText (xlat ("LEVELS"), ix, iy + 22, iw, 14,
                         juce::Justification::centredLeft, false);
 
-            // Clean 2x2 studio telemetry grid at bottom of I/O panel (PEAK | RMS / LUFS | GR, >=10 px crisp sans)
-            const auto gridArea = juce::Rectangle<int> (
-                v4Bounds.ioPanel.x + 8, v4Bounds.ioPanel.bottom() - 56,
-                v4Bounds.ioPanel.w - 16, 48);
-            const int cellGap = 4;
-            const int cw = (gridArea.getWidth() - cellGap) / 2;
-            const int ch = (gridArea.getHeight() - cellGap) / 2;
+            // Single seamless recessed telemetry footer with hairline cross-divider (deletes 4 noisy boxes!)
+            const auto gridArea = juce::Rectangle<float> (
+                static_cast<float> (v4Bounds.ioPanel.x + 8),
+                static_cast<float> (v4Bounds.ioPanel.bottom() - 56),
+                static_cast<float> (v4Bounds.ioPanel.w - 16), 48.0f);
+            g.setColour (darkTheme ? juce::Colours::black.withAlpha (0.30f)
+                                   : palette.readout.darker (0.08f));
+            g.fillRoundedRectangle (gridArea, 6.0f);
+            g.setColour (darkTheme ? juce::Colours::white.withAlpha (0.06f) : borderCol.withAlpha (0.35f));
+            g.drawRoundedRectangle (gridArea.reduced (0.5f), 6.0f, 0.75f);
+            g.drawHorizontalLine (juce::roundToInt (gridArea.getCentreY()),
+                                  gridArea.getX() + 6.0f, gridArea.getRight() - 6.0f);
+            g.drawVerticalLine (juce::roundToInt (gridArea.getCentreX()),
+                                gridArea.getY() + 5.0f, gridArea.getBottom() - 5.0f);
+
+            const float cw = gridArea.getWidth() * 0.5f;
+            const float ch = gridArea.getHeight() * 0.5f;
 
             auto fmtDb = [] (float db) -> juce::String
             {
                 return db <= -69.5f ? "-inf" : juce::String (db, 1);
             };
+            auto lblFont = j37panel::panelFont (9.0f, juce::Font::plain);
+            lblFont.setExtraKerningFactor (0.07f);
+            const auto valFont = j37panel::panelFont (10.5f, juce::Font::bold);
+
             const auto drawCell = [&] (int col, int row, const char* lbl,
                                        const juce::String& val, juce::Colour valCol)
             {
-                const auto cr = juce::Rectangle<float> (
-                    static_cast<float> (gridArea.getX() + col * (cw + cellGap)),
-                    static_cast<float> (gridArea.getY() + row * (ch + cellGap)),
-                    static_cast<float> (cw), static_cast<float> (ch));
-                g.setColour (palette.readout.darker (0.14f));
-                g.fillRoundedRectangle (cr, 4.0f);
-                g.setColour (borderCol.withAlpha (0.45f));
-                g.drawRoundedRectangle (cr.reduced (0.5f), 4.0f, 0.75f);
+                const auto inner = juce::Rectangle<int> (
+                    juce::roundToInt (gridArea.getX() + static_cast<float> (col) * cw) + 7,
+                    juce::roundToInt (gridArea.getY() + static_cast<float> (row) * ch),
+                    juce::roundToInt (cw) - 14, juce::roundToInt (ch));
 
-                const auto inner = cr.toNearestInt().reduced (5, 0);
-                g.setColour (palette.secondary.withAlpha (0.85f));
-                g.setFont (j37panel::panelFont (10.0f, juce::Font::plain));
+                g.setColour (palette.secondary.withAlpha (0.76f));
+                g.setFont (lblFont);
                 g.drawText (lbl, inner.withWidth (36), juce::Justification::centredLeft, false);
 
                 g.setColour (valCol);
-                g.setFont (j37panel::panelFont (11.0f, juce::Font::bold));
+                g.setFont (valFont);
                 g.drawText (val, inner, juce::Justification::centredRight, false);
             };
 
@@ -2118,34 +2225,75 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                 continue;
             const auto lblB = v4MasterLabels[i].getBounds();
             const auto valRect = juce::Rectangle<int> (
-                lblB.getX(), lblB.getBottom() + 1, juce::jmax (54, lblB.getWidth()), 18);
-            g.setColour (palette.text);
-            g.setFont (j37panel::panelFont (12.5f, juce::Font::bold));
+                lblB.getX(), lblB.getBottom(), juce::jmax (54, lblB.getWidth()), 16);
+            g.setColour (palette.text.withAlpha (0.92f));
+            g.setFont (j37panel::panelFont (11.5f, juce::Font::bold));
             g.drawText (v4MasterSliders[i].getTextFromValue (v4MasterSliders[i].getValue()),
                         valRect, juce::Justification::centredLeft, false);
         }
 
-        // Far-right studio live transport status pill (● PLAY / ● STOP / warning)
+        // Subtle centered studio telemetry bridging Master Strip space cleanly on wide desktop
+        if (v4Bounds.masterStrip.w >= 1020)
+        {
+            const int midLeft = v4Bounds.masterStrip.x + 510;
+            const int midRight = transportStopButton.getX() - 16;
+            if (midRight - midLeft >= 140)
+            {
+                auto metaFont = j37panel::panelFont (9.5f, juce::Font::plain);
+                metaFont.setExtraKerningFactor (0.08f);
+                g.setColour (palette.secondary.withAlpha (0.55f));
+                g.setFont (metaFont);
+                g.drawText (statusLabel.getText().isNotEmpty() ? statusLabel.getText().toUpperCase()
+                                                               : juce::String ("STEREO  /  REAL TIME"),
+                            juce::Rectangle<int> (midLeft, v4Bounds.masterStrip.y,
+                                                  midRight - midLeft, v4Bounds.masterStrip.h),
+                            juce::Justification::centred, true);
+            }
+        }
+
+        // Far-right recessed obsidian OLED transport status lens (replaces flat Bootstrap badge!)
         if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phoneLandscape)
         {
             const auto pillRect = juce::Rectangle<float> (
-                static_cast<float> (v4Bounds.masterStrip.right() - 82),
+                static_cast<float> (v4Bounds.masterStrip.right() - 80),
                 static_cast<float> (v4Bounds.masterStrip.y + (v4Bounds.masterStrip.h - 28) / 2),
-                72.0f, 28.0f);
+                70.0f, 28.0f);
             const bool running = currentTransportState() != 0;
-            const auto pillCol = running ? palette.accent : palette.secondary;
-            g.setColour (running ? palette.raised.interpolatedWith (palette.accent, 0.16f)
-                                 : palette.readout);
-            g.fillRoundedRectangle (pillRect, 6.0f);
-            g.setColour (pillCol.withAlpha (running ? 0.65f : 0.35f));
-            g.drawRoundedRectangle (pillRect.reduced (0.5f), 6.0f, 1.0f);
+            const auto ledCol = running ? palette.accent : palette.secondary.withAlpha (0.55f);
 
-            g.setColour (pillCol);
-            g.fillEllipse (pillRect.getX() + 10.0f, pillRect.getCentreY() - 3.0f, 6.0f, 6.0f);
-            g.setColour (running ? palette.text : palette.secondary);
-            g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+            // Dark recessed glass bay with subtle inner top shadow and crisp bottom catchlight
+            g.setColour (darkTheme ? juce::Colour (0xd8070a0f) : palette.readout.darker (0.08f));
+            g.fillRoundedRectangle (pillRect, 6.0f);
+            g.setColour (juce::Colours::black.withAlpha (darkTheme ? 0.45f : 0.10f));
+            g.drawHorizontalLine (juce::roundToInt (pillRect.getY() + 1.0f),
+                                  pillRect.getX() + 5.0f, pillRect.getRight() - 5.0f);
+            g.setColour (darkTheme ? juce::Colours::white.withAlpha (0.09f) : borderCol);
+            g.drawRoundedRectangle (pillRect.reduced (0.5f), 6.0f, 0.85f);
+
+            // Multi-layer jewel LED lens (outer soft bloom + saturated core + tiny specular pinpoint)
+            const float lx = pillRect.getX() + 14.0f;
+            const float ly = pillRect.getCentreY();
+            if (running)
+            {
+                g.setColour (ledCol.withAlpha (0.20f));
+                g.fillEllipse (lx - 6.5f, ly - 6.5f, 13.0f, 13.0f);
+                g.setColour (ledCol.withAlpha (0.38f));
+                g.fillEllipse (lx - 4.0f, ly - 4.0f, 8.0f, 8.0f);
+            }
+            g.setColour (ledCol);
+            g.fillEllipse (lx - 2.6f, ly - 2.6f, 5.2f, 5.2f);
+            if (running)
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.78f));
+                g.fillEllipse (lx - 1.1f, ly - 1.4f, 1.8f, 1.8f);
+            }
+
+            auto statusFont = j37panel::panelFont (10.5f, juce::Font::bold);
+            statusFont.setExtraKerningFactor (0.10f);
+            g.setColour (running ? palette.text.withAlpha (0.94f) : palette.secondary);
+            g.setFont (statusFont);
             g.drawText (running ? "PLAY" : "STOP",
-                        pillRect.withTrimmedLeft (20.0f).toNearestInt(),
+                        pillRect.withTrimmedLeft (24.0f).withTrimmedRight (6.0f).toNearestInt(),
                         juce::Justification::centredLeft, false);
         }
     }

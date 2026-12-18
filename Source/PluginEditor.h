@@ -304,22 +304,55 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     struct V4DrawerBackdrop final : public juce::Component
     {
+        juce::Rectangle<int> cardBounds;
         juce::Colour fillColour{ 0xff1b212b };
         juce::Colour borderColour{ 0xff34d399 };
         juce::Colour titleColour{ 0xff34d399 };
         juce::String titleText;
+        bool darkBackdrop = true;
+
+        V4DrawerBackdrop() { setInterceptsMouseClicks (false, false); }
 
         void paint (juce::Graphics& g) override
         {
-            auto rf = getLocalBounds().toFloat();
+            // Translucent studio backdrop scrim separating floating sheet from background rack
+            g.fillAll (darkBackdrop ? juce::Colour (0x7806080d) : juce::Colour (0x481a202c));
+
+            const auto rf = (cardBounds.isEmpty() ? getLocalBounds() : cardBounds).toFloat();
+
+            // Multi-layer soft elevation shadow beneath floating Surface 3 card
+            for (int i = 3; i >= 1; --i)
+            {
+                const float spread = static_cast<float> (i) * 4.5f;
+                const float drop = static_cast<float> (i) * 3.0f;
+                g.setColour (juce::Colours::black.withAlpha (0.20f / static_cast<float> (i)));
+                g.fillRoundedRectangle (rf.expanded (spread).translated (0.0f, drop), 10.0f + spread * 0.4f);
+            }
+
             g.setColour (fillColour);
             g.fillRoundedRectangle (rf, 10.0f);
+
+            // Top specular highlight hairline
+            if (darkBackdrop)
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.07f));
+                g.drawHorizontalLine (juce::roundToInt (rf.getY() + 1.0f),
+                                      rf.getX() + 10.0f, rf.getRight() - 10.0f);
+            }
+
             g.setColour (borderColour);
-            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.25f);
+            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.15f);
+
+            // Crisp header title + subtle horizontal divider rule
             g.setColour (titleColour);
             g.setFont (j37panel::panelFont (12.0f, juce::Font::bold));
-            g.drawText (titleText, 14, 12, getWidth() - 96, 26,
+            g.drawText (titleText, juce::roundToInt (rf.getX()) + 16, juce::roundToInt (rf.getY()) + 11,
+                        juce::roundToInt (rf.getWidth()) - 96, 26,
                         juce::Justification::centredLeft, true);
+
+            g.setColour (borderColour.withAlpha (0.22f));
+            g.drawHorizontalLine (juce::roundToInt (rf.getY()) + 44,
+                                  rf.getX() + 14.0f, rf.getRight() - 14.0f);
         }
     };
 

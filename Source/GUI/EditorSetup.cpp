@@ -1255,6 +1255,7 @@ void FirstAudioProcessorEditor::setUpTransportRow() {
     // engine atomic and the host-visible parameter, so an automation lane and a
     // finger on this button are the same event.
     spindownButton.setLookAndFeel(&customLookAndFeel);
+    spindownButton.setComponentID("mibox.btn.spindown");
     setTip(spindownButton, "Hold to cut the platter's power: the machine winds down "
                            "over about a second and a half, and comes back up when you "
                            "release it. A hold also brings the platter up if the "
@@ -1736,6 +1737,7 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
         };
         presetBrowserOverlay =
             std::make_unique<mibox::ui::PresetBrowserOverlay>(audioProcessor, std::move(cb));
+        presetBrowserOverlay->setLookAndFeel(&customLookAndFeel);
         addChildComponent(*presetBrowserOverlay);
     }
 
@@ -2107,8 +2109,10 @@ void FirstAudioProcessorEditor::setUpWorkflowButtons() {
     presetBrowserButton.onClick = [this] { togglePresetBrowser(); };
 
     workflowButtonSetup(copyBButton, "Store the current settings in slot B.");
+    copyBButton.setComponentID("mibox.btn.copy_ab");
     workflowButtonSetup(compareButton, "Toggle between slots A and B to compare settings "
                                        "with identical level, bypass state and oversampling.");
+    compareButton.setComponentID("mibox.btn.ab_toggle");
     workflowButtonSetup(undoButton, "Undo the last preset or A/B change (Ctrl+Z).");
     workflowButtonSetup(redoButton, "Redo an undone preset or A/B change (Ctrl+Y).");
 
@@ -2431,6 +2435,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     presetBrowserButton.setComponentID ("mibox.btn.preset_pill");
     undoButton.setComponentID ("mibox.btn.undo");
     redoButton.setComponentID ("mibox.btn.redo");
+    randomButton.setComponentID ("mibox.btn.random");
     transportStopButton.setComponentID ("mibox.btn.stop");
     transportPlayButton.setComponentID ("mibox.btn.play");
     transportStartButton.setComponentID ("mibox.btn.start");
@@ -2553,8 +2558,9 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addChildComponent (v4ModuleMixLabel);
 
     v4ModuleMixSlider.setLookAndFeel (&customLookAndFeel);
-    v4ModuleMixSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    v4ModuleMixSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 20);
+    v4ModuleMixSlider.setComponentID ("mibox.slider.module_mix");
+    v4ModuleMixSlider.setSliderStyle (juce::Slider::LinearBar);
+    v4ModuleMixSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     v4ModuleMixSlider.setRange (0.0, 100.0, 0.1);
     v4ModuleMixSlider.setValue (100.0, juce::dontSendNotification);
     v4ModuleMixSlider.setTextValueSuffix (" %");
@@ -2594,6 +2600,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addChildComponent (v4RemoveInsertButton);
 
     v4ResetModuleButton.setButtonText (xlat ("RESET"));
+    v4ResetModuleButton.setComponentID ("mibox.btn.ghost");
     v4ResetModuleButton.setLookAndFeel (&inlineLookAndFeel);
     v4ResetModuleButton.onClick = [this] { resetV4SelectedModule(); };
     setTip (v4ResetModuleButton, "Reset the active module's controls to their default values.");

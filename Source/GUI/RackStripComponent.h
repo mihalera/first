@@ -18,6 +18,7 @@
 
 #include "GUI/FormFactor.h"
 #include "GUI/PanelContainers.h"
+#include "GUI/PanelPaint.h"
 #include "Graph/ChainModel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -53,11 +54,12 @@ namespace mibox::ui
                                      bool active,
                                      bool bypassed)
         {
-            const auto col = bypassed ? neutral.withAlpha (0.35f)
-                                      : (active ? accent.brighter (0.12f)
-                                                : neutral.withAlpha (0.72f));
-            const auto accentSoft = bypassed ? neutral.withAlpha (0.20f)
-                                             : accent.withAlpha (active ? 0.92f : 0.65f);
+            // Curated studio jewel-tone icons: each module keeps its own refined colour identity!
+            const auto col = bypassed ? neutral.withAlpha (0.28f)
+                                      : (active ? accent.brighter (0.18f)
+                                                : accent.interpolatedWith (neutral, 0.28f).withAlpha (0.88f));
+            const auto accentSoft = bypassed ? neutral.withAlpha (0.18f)
+                                             : accent.withAlpha (active ? 0.96f : 0.78f);
             const float cx = box.getCentreX();
             const float cy = box.getCentreY();
             const float w = box.getWidth();
@@ -82,31 +84,28 @@ namespace mibox::ui
                 }
                 case ModuleKind::tape:
                 {
-                    // Twin brushed tape reels + lower tape bridge
-                    const float r = juce::jmin (h * 0.42f, w * 0.21f);
-                    const float dx = r * 1.28f;
+                    // Unified precision technical line-art twin reels + lower tape path
+                    const float r = juce::jmin (h * 0.42f, w * 0.19f);
+                    const float dx = r * 1.38f;
                     const float ry = cy - 1.5f;
                     for (float side : { -1.0f, 1.0f })
                     {
                         const float rx = cx + side * dx;
-                        g.setColour (col.withAlpha (bypassed ? 0.28f : 0.88f));
+                        g.setColour (col.withAlpha (active ? 0.14f : 0.06f));
                         g.fillEllipse (rx - r, ry - r, r * 2.0f, r * 2.0f);
-                        // Three NAB cutout windows
-                        g.setColour (juce::Colour (0xff12171e).withAlpha (0.78f));
+                        g.setColour (col);
+                        g.drawEllipse (rx - r, ry - r, r * 2.0f, r * 2.0f, 1.35f);
+                        g.drawEllipse (rx - r * 0.32f, ry - r * 0.32f, r * 0.64f, r * 0.64f, 1.1f);
                         for (int k = 0; k < 3; ++k)
                         {
                             const float a = static_cast<float> (k) * 2.0944f - 0.52f;
-                            const float wx = rx + std::cos (a) * r * 0.56f;
-                            const float wy = ry + std::sin (a) * r * 0.56f;
-                            g.fillEllipse (wx - r * 0.22f, wy - r * 0.22f, r * 0.44f, r * 0.44f);
+                            g.drawLine (rx + std::cos (a) * r * 0.34f, ry + std::sin (a) * r * 0.34f,
+                                        rx + std::cos (a) * r * 0.92f, ry + std::sin (a) * r * 0.92f, 1.05f);
                         }
-                        g.fillEllipse (rx - r * 0.22f, ry - r * 0.22f, r * 0.44f, r * 0.44f);
-                        g.setColour (accentSoft);
-                        g.drawEllipse (rx - r, ry - r, r * 2.0f, r * 2.0f, 1.15f);
                     }
-                    g.setColour (col);
-                    g.drawLine (cx - dx, ry + r + 1.5f, cx + dx, ry + r + 1.5f, 1.6f);
-                    g.fillRoundedRectangle (cx - 4.0f, ry + r - 1.0f, 8.0f, 4.0f, 1.5f);
+                    g.setColour (accentSoft);
+                    g.drawLine (cx - dx, ry + r + 1.8f, cx + dx, ry + r + 1.8f, 1.35f);
+                    g.drawRoundedRectangle (cx - 4.0f, ry + r - 0.5f, 8.0f, 3.6f, 1.2f, 1.1f);
                     break;
                 }
                 case ModuleKind::saturation:
@@ -316,9 +315,10 @@ namespace mibox::ui
         {
             viewport.setViewedComponent (&cardCanvas, false);
             viewport.setScrollBarsShown (false, true);
-            viewport.setScrollBarThickness (5);
+            viewport.setScrollBarThickness (3);
             addAndMakeVisible (viewport);
 
+            addButton.isAdd = true;
             addButton.setButtonText ("+");
             addButton.setTooltip ("Add a module (inserts or removed core modules)");
             addButton.onClick = [this]
@@ -328,6 +328,7 @@ namespace mibox::ui
             };
             addAndMakeVisible (addButton);
 
+            allButton.isAdd = false;
             allButton.setButtonText ("ALL");
             allButton.setClickingTogglesState (true);
             allButton.setTooltip ("Expand full chain overview");
@@ -367,17 +368,27 @@ namespace mibox::ui
             textPrimary = textPrimaryIn;
             textMuted = textMutedIn;
 
-            for (auto* btn : { &addButton, &allButton })
+            for (auto* btn : { static_cast<DockButton*> (&addButton),
+                               static_cast<DockButton*> (&allButton) })
             {
+                btn->bgCol = buttonBgIn;
+                btn->borderCol = borderIn;
+                btn->textCol = textPrimaryIn;
+                btn->mutedCol = textMutedIn;
                 btn->setColour (juce::TextButton::buttonColourId, buttonBgIn);
                 btn->setColour (juce::TextButton::buttonOnColourId, borderIn);
                 btn->setColour (juce::TextButton::textColourOffId, textPrimaryIn);
                 btn->setColour (juce::TextButton::textColourOnId, textPrimaryIn);
+                btn->repaint();
             }
             viewport.getHorizontalScrollBar().setColour (
-                juce::ScrollBar::thumbColourId, borderIn.brighter (0.35f));
+                juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
+            viewport.getHorizontalScrollBar().setColour (
+                juce::ScrollBar::thumbColourId, borderIn.brighter (0.30f).withAlpha (0.62f));
             viewport.getVerticalScrollBar().setColour (
-                juce::ScrollBar::thumbColourId, borderIn.brighter (0.35f));
+                juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
+            viewport.getVerticalScrollBar().setColour (
+                juce::ScrollBar::thumbColourId, borderIn.brighter (0.30f).withAlpha (0.62f));
             for (auto& w : cardWidgets)
                 w->repaint();
             repaint();
@@ -436,11 +447,53 @@ namespace mibox::ui
 
         void paint (juce::Graphics& g) override
         {
+            // Ultra-quiet recessed rack bay (no loud outer wireframe box around the module cards)
             const auto rf = getLocalBounds().toFloat();
-            g.setColour (surfaceBg);
+            g.setColour (surfaceBg.withMultipliedAlpha (0.62f));
             g.fillRoundedRectangle (rf, 10.0f);
-            g.setColour (borderCol.withAlpha (0.55f));
-            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.0f);
+            g.setColour (borderCol.withAlpha (0.18f));
+            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 0.85f);
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            const auto ff = resolveFormFactor (getWidth(), getHeight());
+            const bool vertical = isTouchFormFactor (ff) || getHeight() > getWidth();
+            if (vertical || expandedAll)
+                return;
+
+            const auto vp = viewport.getBounds();
+            if (vp.isEmpty() || cardCanvas.getWidth() <= vp.getWidth())
+                return;
+
+            const int fadeH = juce::jmax (1, vp.getHeight() - 5);
+            const int viewX = viewport.getViewPositionX();
+
+            // Soft right-edge fade mask before the '+' / 'ALL' dock so scrolled cards dissolve smoothly
+            if (viewX + vp.getWidth() < cardCanvas.getWidth() - 2)
+            {
+                const float fadeW = 28.0f;
+                const float x0 = static_cast<float> (vp.getRight()) - fadeW;
+                const float x1 = static_cast<float> (vp.getRight());
+                juce::ColourGradient rightFade (
+                    surfaceBg.withAlpha (0.0f), x0, 0.0f,
+                    surfaceBg.withAlpha (0.96f), x1, 0.0f, false);
+                g.setGradientFill (rightFade);
+                g.fillRect (x0, static_cast<float> (vp.getY()), fadeW + 1.0f, static_cast<float> (fadeH));
+            }
+
+            // Subtle left-edge fade when scrolled right
+            if (viewX > 2)
+            {
+                const float fadeW = 18.0f;
+                const float x0 = static_cast<float> (vp.getX());
+                const float x1 = x0 + fadeW;
+                juce::ColourGradient leftFade (
+                    surfaceBg.withAlpha (0.90f), x0, 0.0f,
+                    surfaceBg.withAlpha (0.0f), x1, 0.0f, false);
+                g.setGradientFill (leftFade);
+                g.fillRect (x0, static_cast<float> (vp.getY()), fadeW, static_cast<float> (fadeH));
+            }
         }
 
         void resized() override
@@ -662,24 +715,24 @@ namespace mibox::ui
                 g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
                                       r.getX() + 7.0f, r.getRight() - 7.0f);
 
-                // Card border: quiet hairline on inactive cards, crisp accent on selected
+                // Card border: whisper-quiet hairline on inactive cards, crisp accent on selected
                 const auto border = selected
-                                        ? model.accent.withAlpha (0.95f)
-                                        : (model.isInsert ? model.accent.withAlpha (0.52f)
-                                                          : owner.borderCol.withAlpha (hovered ? 0.60f : 0.28f));
+                                        ? model.accent.withAlpha (0.85f)
+                                        : (model.isInsert ? model.accent.withAlpha (0.45f)
+                                                          : owner.borderCol.withAlpha (hovered ? 0.50f : 0.20f));
                 g.setColour (border);
                 if (model.isInsert)
                 {
                     const float dashes[2] { 4.5f, 3.0f };
                     juce::Path p;
                     p.addRoundedRectangle (r, 8.0f);
-                    juce::PathStrokeType stroke (selected ? 1.6f : 1.1f);
+                    juce::PathStrokeType stroke (selected ? 1.45f : 1.0f);
                     stroke.createDashedStroke (p, p, dashes, 2);
                     g.fillPath (p);
                 }
                 else
                 {
-                    g.drawRoundedRectangle (r, 8.0f, selected ? 1.6f : 1.0f);
+                    g.drawRoundedRectangle (r, 8.0f, selected ? 1.45f : 0.9f);
                 }
 
                 // 2 px high-visibility keyboard focus ring (WCAG 2.2 AA / P9)
@@ -689,38 +742,47 @@ namespace mibox::ui
                     g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 2.0f);
                 }
 
-                // Top-right glowing status dot (click toggles bypass on ANY module)
+                // Curated jewel-tone status LED on every active module (click toggles bypass)
                 const float dotCx = r.getRight() - 10.5f;
                 const float dotCy = r.getY() + 10.5f;
-                if (! model.bypassed)
+                if (model.bypassed)
                 {
-                    g.setColour (model.accent.withAlpha (0.28f));
-                    g.fillEllipse (dotCx - 5.5f, dotCy - 5.5f, 11.0f, 11.0f);
+                    g.setColour (owner.textMuted.withAlpha (0.42f));
+                    g.drawEllipse (dotCx - 2.8f, dotCy - 2.8f, 5.6f, 5.6f, 1.15f);
                 }
-                g.setColour (model.bypassed ? owner.textMuted.withAlpha (0.45f) : model.accent);
-                g.fillEllipse (dotCx - 3.2f, dotCy - 3.2f, 6.4f, 6.4f);
+                else
+                {
+                    g.setColour (model.accent.withAlpha (selected ? 0.28f : 0.16f));
+                    g.fillEllipse (dotCx - 5.2f, dotCy - 5.2f, 10.4f, 10.4f);
+                    g.setColour (selected ? model.accent.brighter (0.10f) : model.accent.withAlpha (0.90f));
+                    g.fillEllipse (dotCx - 2.8f, dotCy - 2.8f, 5.6f, 5.6f);
+                }
 
                 // Subtle 'x' remove icon (visible on hover or selected card, left of status dot)
                 if (hovered || selected)
                 {
                     const float xCx = r.getRight() - 25.0f;
                     const float xCy = r.getY() + 10.5f;
-                    g.setColour (owner.textMuted.withAlpha (hovered ? 0.90f : 0.50f));
-                    g.drawLine (xCx - 2.6f, xCy - 2.6f, xCx + 2.6f, xCy + 2.6f, 1.3f);
-                    g.drawLine (xCx + 2.6f, xCy - 2.6f, xCx - 2.6f, xCy + 2.6f, 1.3f);
+                    g.setColour (owner.textMuted.withAlpha (hovered ? 0.88f : 0.44f));
+                    g.drawLine (xCx - 2.5f, xCy - 2.5f, xCx + 2.5f, xCy + 2.5f, 1.25f);
+                    g.drawLine (xCx + 2.5f, xCy - 2.5f, xCx - 2.5f, xCy + 2.5f, 1.25f);
                 }
 
                 const int textLeft = 9;
 
-                // Top-left slot number (01..10 or PRE/MID/POST) + bold module title (>=10 px crisp sans)
-                g.setColour (owner.textMuted.withAlpha (0.85f));
-                g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.0f, juce::Font::plain)));
-                g.drawText (model.badge, textLeft, 4, getWidth() - 42, 12,
+                // Top-left slot number (01..10 or PRE/MID/POST) + tracked bold module title
+                auto badgeFont = j37panel::panelFont (10.0f, juce::Font::plain);
+                badgeFont.setExtraKerningFactor (0.06f);
+                g.setColour (owner.textMuted.withAlpha (0.78f));
+                g.setFont (badgeFont);
+                g.drawText (model.badge, textLeft, 5, getWidth() - 42, 12,
                             juce::Justification::centredLeft, true);
 
+                auto titleFont = j37panel::panelFont (11.5f, juce::Font::bold);
+                titleFont.setExtraKerningFactor (0.05f);
                 g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary);
-                g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 11.5f, juce::Font::bold)));
-                g.drawText (model.title, textLeft, 16, getWidth() - textLeft - 24, 15,
+                g.setFont (titleFont);
+                g.drawText (model.title, textLeft, 17, getWidth() - textLeft - 24, 15,
                             juce::Justification::centredLeft, true);
 
                 // Hero centered vector module glyph (on standard/expanded cards)
@@ -728,44 +790,54 @@ namespace mibox::ui
                 {
                     const auto glyphBox = juce::Rectangle<float> (
                         r.getX() + 12.0f,
-                        r.getY() + 30.0f,
+                        r.getY() + 31.0f,
                         r.getWidth() - 24.0f,
                         juce::jmax (14.0f, r.getHeight() - 52.0f));
                     detail::drawModuleGlyph (g, model.kind, glyphBox, model.accent,
                                              owner.textMuted, selected, model.bypassed);
                 }
 
-                // Bottom row: active 'IN PATH' pill (or 'MIX' / 'OUT' / '3 ON') + Mix %
+                // Bottom row: calm studio status indicator + Mix %
                 const int footY = getHeight() - 19;
+                auto footFont = j37panel::panelFont (9.5f, juce::Font::bold);
+                footFont.setExtraKerningFactor (0.06f);
                 if (model.bypassed)
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.75f));
-                    g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.0f, juce::Font::bold)));
-                    g.drawText ("OUT", textLeft, footY, 44, 14,
+                    g.setColour (owner.textMuted.withAlpha (0.68f));
+                    g.setFont (footFont);
+                    g.drawText ("OFF", textLeft, footY, 44, 14,
                                 juce::Justification::centredLeft, true);
                 }
-                else if (selected || model.statusNote.isNotEmpty())
+                else if (selected)
                 {
-                    const juce::String pillTxt
-                        = model.statusNote.isNotEmpty() ? model.statusNote : "IN PATH";
                     const auto pillRect = juce::Rectangle<float> (
-                        static_cast<float> (textLeft), static_cast<float> (footY), 48.0f, 14.0f);
-                    g.setColour (model.accent.withAlpha (0.20f));
+                        static_cast<float> (textLeft), static_cast<float> (footY), 50.0f, 14.0f);
+                    g.setColour (model.accent.withAlpha (0.18f));
+                    g.fillRoundedRectangle (pillRect, 3.5f);
+                    g.setColour (model.accent.brighter (0.18f));
+                    g.setFont (footFont);
+                    g.drawText ("ACTIVE", pillRect.toNearestInt(), juce::Justification::centred, true);
+                }
+                else if (model.statusNote.isNotEmpty())
+                {
+                    const auto pillRect = juce::Rectangle<float> (
+                        static_cast<float> (textLeft), static_cast<float> (footY), 40.0f, 14.0f);
+                    g.setColour (model.accent.withAlpha (0.16f));
                     g.fillRoundedRectangle (pillRect, 3.5f);
                     g.setColour (model.accent.brighter (0.15f));
-                    g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 9.5f, juce::Font::bold)));
-                    g.drawText (pillTxt, pillRect.toNearestInt(), juce::Justification::centred, true);
+                    g.setFont (footFont);
+                    g.drawText (model.statusNote, pillRect.toNearestInt(), juce::Justification::centred, true);
                 }
                 else
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.72f));
-                    g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.0f, juce::Font::plain)));
+                    g.setColour (owner.textMuted.withAlpha (0.62f));
+                    g.setFont (j37panel::panelFont (9.5f, juce::Font::plain));
                     g.drawText ("MIX", textLeft, footY, 36, 14,
                                 juce::Justification::centredLeft, true);
                 }
 
-                g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.90f));
-                g.setFont (juce::Font (juce::FontOptions ("Inter, Segoe UI, Arial, sans-serif", 10.5f, juce::Font::plain)));
+                g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.85f));
+                g.setFont (j37panel::panelFont (10.5f, juce::Font::plain));
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
                             getWidth() / 2, footY, getWidth() / 2 - 8, 14,
                             juce::Justification::centredRight, true);
@@ -905,6 +977,78 @@ namespace mibox::ui
             }
         }
 
+        class DockButton final : public juce::TextButton
+        {
+        public:
+            bool isAdd = false;
+            juce::Colour bgCol { 0xff161c24 };
+            juce::Colour borderCol { 0xff27313f };
+            juce::Colour textCol { 0xffe8eef6 };
+            juce::Colour mutedCol { 0xff8c99ad };
+
+            void paintButton (juce::Graphics& g,
+                              bool shouldDrawButtonAsHighlighted,
+                              bool shouldDrawButtonAsDown) override
+            {
+                auto r = getLocalBounds().toFloat().reduced (0.5f);
+                const bool on = getToggleState();
+                auto base = on ? bgCol.interpolatedWith (juce::Colour (0xff34d399), 0.16f) : bgCol;
+                if (shouldDrawButtonAsDown)
+                    base = base.darker (0.10f);
+                else if (shouldDrawButtonAsHighlighted)
+                    base = base.brighter (0.08f);
+
+                juce::ColourGradient grad (base.brighter (0.05f), r.getX(), r.getY(),
+                                           base.darker (0.06f), r.getX(), r.getBottom(), false);
+                g.setGradientFill (grad);
+                g.fillRoundedRectangle (r, 7.0f);
+
+                g.setColour (juce::Colours::white.withAlpha (0.05f));
+                g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
+                                      r.getX() + 6.0f, r.getRight() - 6.0f);
+
+                g.setColour (on ? juce::Colour (0xff34d399).withAlpha (0.78f)
+                                : borderCol.withAlpha (shouldDrawButtonAsHighlighted ? 0.65f : 0.34f));
+                g.drawRoundedRectangle (r, 7.0f, on ? 1.3f : 1.0f);
+
+                const auto ink = on ? textCol : (shouldDrawButtonAsHighlighted ? textCol : textCol.withAlpha (0.86f));
+                g.setColour (ink);
+
+                if (isAdd && getButtonText() == "+")
+                {
+                    const float cx = r.getCentreX();
+                    const float cy = r.getCentreY();
+                    const float arm = 5.5f;
+                    g.drawLine (cx - arm, cy, cx + arm, cy, 1.75f);
+                    g.drawLine (cx, cy - arm, cx, cy + arm, 1.75f);
+                }
+                else if (! isAdd)
+                {
+                    // Clean studio 3-bar stack icon + "ALL"
+                    const float ix = r.getX() + 9.0f;
+                    const float cy = r.getCentreY();
+                    g.setColour (on ? juce::Colour (0xff34d399) : mutedCol.brighter (0.2f));
+                    for (int k = -1; k <= 1; ++k)
+                    {
+                        const float ly = cy + static_cast<float> (k) * 3.4f;
+                        g.drawLine (ix, ly, ix + 8.0f, ly, 1.3f);
+                    }
+                    g.setColour (ink);
+                    auto allFont = j37panel::panelFont (10.5f, juce::Font::bold);
+                    allFont.setExtraKerningFactor (0.06f);
+                    g.setFont (allFont);
+                    g.drawText (getButtonText(),
+                                r.withTrimmedLeft (19.0f).withTrimmedRight (4.0f).toNearestInt(),
+                                juce::Justification::centredLeft, false);
+                }
+                else
+                {
+                    g.setFont (j37panel::panelFont (11.5f, juce::Font::bold));
+                    g.drawText (getButtonText(), r.toNearestInt(), juce::Justification::centred, true);
+                }
+            }
+        };
+
         Callbacks callbacks;
         std::vector<RackCardModel> cards;
         int selectedIndex = 0;
@@ -914,8 +1058,8 @@ namespace mibox::ui
         juce::Viewport viewport;
         CardCanvas cardCanvas { *this };
         std::vector<std::unique_ptr<CardButton>> cardWidgets;
-        juce::TextButton addButton;
-        juce::TextButton allButton;
+        DockButton addButton;
+        DockButton allButton;
         juce::Colour surfaceBg { 0xff0f1318 };
         juce::Colour cardBg { 0xff161c24 };
         juce::Colour cardSelectedBg { 0xff1a242b };

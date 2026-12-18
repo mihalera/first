@@ -134,7 +134,7 @@ namespace mibox::ui
                 t.topBarHeight = 50;
                 t.rackStripHeight = 96;
                 t.masterBarHeight = 56;
-                t.ioPanelWidth = 204;
+                t.ioPanelWidth = 212;
                 t.gaugeSize = 64;
                 t.minTouchTarget = 28;
                 t.minCaptionPx = 10.0f;

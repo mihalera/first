@@ -9,6 +9,7 @@
 #pragma once
 
 #include "GUI/FormFactor.h"
+#include "GUI/PanelPaint.h"
 #include "PluginProcessor.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -147,7 +148,9 @@ namespace mibox::ui
                     callbacks.onDeleteUser();
                 rebuildList();
             };
-            rndButton.setButtonText ("RND");
+            rndButton.setButtonText ("");
+            rndButton.setComponentID ("mibox.btn.random");
+            rndButton.setTooltip ("Randomise parameters");
             rndButton.onClick = [this]
             {
                 if (callbacks.onRandomise)
@@ -159,6 +162,7 @@ namespace mibox::ui
 
             listBox.setModel (this);
             listBox.setRowHeight (34);
+            listBox.getViewport()->setScrollBarThickness (4);
             addAndMakeVisible (listBox);
 
             setDarkTheme (true);
@@ -168,22 +172,30 @@ namespace mibox::ui
         void setDarkTheme (bool darkIn)
         {
             darkMode = darkIn;
-            const auto bg = darkMode ? juce::Colour (0xff12161c) : juce::Colour (0xfff4f6f9);
-            const auto raised = darkMode ? juce::Colour (0xff1d242e) : juce::Colour (0xffe5eaf0);
-            const auto text = darkMode ? juce::Colour (0xffe8eef6) : juce::Colour (0xff151b24);
-            const auto accent = juce::Colour (0xff34d399);
+            const auto& pal = j37panel::paletteFor (darkMode);
+            const auto bg = darkMode ? pal.background.darker (0.20f) : pal.background;
+            const auto raised = pal.readout;
+            const auto text = pal.text;
+            const auto accent = pal.accent;
 
             listBox.setColour (juce::ListBox::backgroundColourId, bg);
+            listBox.getViewport()->getVerticalScrollBar().setColour (
+                juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
+            listBox.getViewport()->getVerticalScrollBar().setColour (
+                juce::ScrollBar::thumbColourId, pal.border.brighter (0.30f).withAlpha (0.65f));
+
+            searchBox.setFont (j37panel::panelFont (13.0f, juce::Font::plain));
             searchBox.setColour (juce::TextEditor::backgroundColourId, raised);
             searchBox.setColour (juce::TextEditor::textColourId, text);
-            searchBox.setColour (juce::TextEditor::outlineColourId, accent.withAlpha (0.45f));
+            searchBox.setColour (juce::TextEditor::outlineColourId, pal.border.withAlpha (0.42f));
+            searchBox.setColour (juce::TextEditor::focusedOutlineColourId, accent.withAlpha (0.85f));
 
             auto styleBtn = [&] (juce::TextButton& b)
             {
                 b.setColour (juce::TextButton::buttonColourId, raised);
                 b.setColour (juce::TextButton::buttonOnColourId, accent);
                 b.setColour (juce::TextButton::textColourOffId, text);
-                b.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff0d1117));
+                b.setColour (juce::TextButton::textColourOnId, text);
             };
             for (auto* b : { &clearFiltersButton, &closeButton, &sourceAllButton,
                              &sourceFactoryButton, &sourceUserButton,
@@ -196,7 +208,7 @@ namespace mibox::ui
             {
                 cb->setColour (juce::ComboBox::backgroundColourId, raised);
                 cb->setColour (juce::ComboBox::textColourId, text);
-                cb->setColour (juce::ComboBox::outlineColourId, accent.withAlpha (0.35f));
+                cb->setColour (juce::ComboBox::outlineColourId, pal.border.withAlpha (0.38f));
             }
             repaint();
             listBox.repaint();
@@ -217,17 +229,18 @@ namespace mibox::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (darkMode ? juce::Colour (0xe60d1014) : juce::Colour (0xe6cfd6e0));
-            auto card = getLocalBounds().reduced (12).toFloat();
-            g.setColour (darkMode ? juce::Colour (0xff181d25) : juce::Colour (0xfff9fafb));
+            const auto& pal = j37panel::paletteFor (darkMode);
+            g.fillAll (darkMode ? juce::Colour (0xdd080a0f) : juce::Colour (0xd8cfd6e0));
+            auto card = getLocalBounds().reduced (14).toFloat();
+            g.setColour (darkMode ? pal.panel.darker (0.12f) : pal.panel.brighter (0.04f));
             g.fillRoundedRectangle (card, 10.0f);
-            g.setColour (darkMode ? juce::Colour (0xff2e3746) : juce::Colour (0xffb8c2d0));
-            g.drawRoundedRectangle (card, 10.0f, 1.0f);
+            g.setColour (pal.border.withAlpha (0.35f));
+            g.drawRoundedRectangle (card.reduced (0.5f), 10.0f, 1.0f);
 
             if (rows.empty())
             {
-                g.setColour (darkMode ? juce::Colour (0xff9aa5b5) : juce::Colour (0xff475569));
-                g.setFont (juce::Font (juce::FontOptions (14.0f)));
+                g.setColour (pal.secondary);
+                g.setFont (j37panel::panelFont (14.0f, juce::Font::plain));
                 g.drawText ("No presets match the current search or tag filter.",
                             listBox.getBounds().withTrimmedBottom (48),
                             juce::Justification::centred);
@@ -284,14 +297,15 @@ namespace mibox::ui
             }
 
             area.removeFromTop (8);
-            auto footer = area.removeFromBottom (juce::jmax (34, tokens.minTouchTarget));
+            const int footH = juce::jmax (32, tokens.minTouchTarget - 2);
+            auto footer = area.removeFromBottom (footH);
             saveButton.setBounds (footer.removeFromLeft (72));
             footer.removeFromLeft (8);
             deleteButton.setBounds (footer.removeFromLeft (64));
             footer.removeFromLeft (8);
-            rndButton.setBounds (footer.removeFromLeft (64));
+            rndButton.setBounds (footer.removeFromLeft (footH + 4));
 
-            area.removeFromBottom (8);
+            area.removeFromBottom (10);
             listBox.setBounds (area);
             clearFiltersButton.setBounds (
                 area.getCentreX() - 72, area.getCentreY() + 18, 144, 34);
@@ -379,16 +393,23 @@ namespace mibox::ui
                 return;
 
             const auto& item = rows[static_cast<std::size_t> (row)];
-            const auto rowBg = darkMode ? juce::Colour (0xff151a22) : juce::Colour (0xffe9edf3);
-            const auto textPrimary = darkMode ? juce::Colour (0xffe8eef6) : juce::Colour (0xff151b24);
-            const auto textMuted = darkMode ? juce::Colour (0xff8c99ad) : juce::Colour (0xff475569);
+            const auto& pal = j37panel::paletteFor (darkMode);
+            const auto rowBg = (row % 2 == 0)
+                                   ? pal.panel.darker (darkMode ? 0.16f : 0.02f)
+                                   : pal.panel.darker (darkMode ? 0.24f : 0.05f);
 
-            g.setColour (selected ? juce::Colour (0x3334d399) : rowBg);
-            g.fillRoundedRectangle (2.0f, 2.0f, static_cast<float> (width - 4),
+            g.setColour (selected ? pal.accent.withAlpha (0.20f) : rowBg);
+            g.fillRoundedRectangle (2.0f, 2.0f, static_cast<float> (width - 6),
                                     static_cast<float> (height - 4), 6.0f);
+            if (selected)
+            {
+                g.setColour (pal.accent.withAlpha (0.65f));
+                g.drawRoundedRectangle (2.5f, 2.5f, static_cast<float> (width - 7),
+                                        static_cast<float> (height - 5), 6.0f, 1.0f);
+            }
 
-            g.setColour (textPrimary);
-            g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+            g.setColour (pal.text);
+            g.setFont (j37panel::panelFont (12.5f, juce::Font::bold));
             juce::String title = item.name;
             if (item.usesInserts)
                 title << "  [+]";
@@ -398,10 +419,10 @@ namespace mibox::ui
 
             juce::String metaLine = item.category;
             if (! item.tags.isEmpty())
-                metaLine << "  ·  #" << item.tags.joinIntoString (" #");
-            g.setColour (textMuted);
-            g.setFont (juce::Font (juce::FontOptions (11.0f)));
-            g.drawText (metaLine, width / 2, 0, width / 2 - 12, height,
+                metaLine << juce::String::fromUTF8 ("  \xc2\xb7  #") << item.tags.joinIntoString (" #");
+            g.setColour (pal.secondary);
+            g.setFont (j37panel::panelFont (11.0f, juce::Font::plain));
+            g.drawText (metaLine, width / 2, 0, width / 2 - 14, height,
                         juce::Justification::centredRight, true);
         }
 

@@ -596,6 +596,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
         s.setLookAndFeel (nullptr);
     for (auto& s : v4MasterSliders)
         s.setLookAndFeel (nullptr);
+    if (presetBrowserOverlay != nullptr)
+        presetBrowserOverlay->setLookAndFeel (nullptr);
 
     guard.phase ("editor dtor: look-and-feels cleared");
 

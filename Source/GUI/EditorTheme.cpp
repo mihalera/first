@@ -318,13 +318,18 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
 
     if (v4RackStrip != nullptr)
     {
-        const auto surface = darkTheme ? palette.panel.darker (0.20f) : palette.panel.brighter (0.04f);
-        const auto cardBg = darkTheme ? palette.panel.brighter (0.06f) : palette.panel.darker (0.04f);
-        const auto cardSel = darkTheme ? palette.raised.brighter (0.08f) : palette.raised.brighter (0.06f);
-        const auto border = palette.border.withAlpha (darkTheme ? 0.55f : 0.40f);
+        const auto surface = (darkTheme ? palette.panel.darker (0.22f) : palette.panel.brighter (0.04f))
+                                 .withAlpha (darkTheme ? 0.72f : 0.90f);
+        const auto cardBg = (darkTheme ? palette.panel.brighter (0.06f) : palette.panel.darker (0.04f))
+                                .withAlpha (darkTheme ? 0.78f : 0.92f);
+        const auto cardSel = (darkTheme ? palette.raised.brighter (0.08f) : palette.raised.brighter (0.06f))
+                                 .withAlpha (darkTheme ? 0.86f : 0.96f);
+        const auto border = darkTheme ? juce::Colours::white.withAlpha (0.12f)
+                                      : palette.border.withAlpha (0.40f);
         v4RackStrip->setPaletteColours (surface, cardBg, cardSel, border,
                                         palette.text, palette.secondary,
-                                        darkTheme ? palette.panel.brighter (0.08f) : palette.raised);
+                                        (darkTheme ? palette.panel.brighter (0.08f) : palette.raised)
+                                            .withAlpha (darkTheme ? 0.82f : 0.94f));
         syncV4RackFromProcessor();
     }
 
@@ -409,9 +414,14 @@ void FirstAudioProcessorEditor::updateWorkflowButtons()
 {
     const auto activeSlot = audioProcessor.getActiveCompareSlot();
     const auto dirty = audioProcessor.isCompareDirty();
-    copyBButton.setButtonText ((activeSlot == 1 ? "B (LIVE)" : "COPY B")
-                               + juce::String (dirty && activeSlot != 1 ? " *" : ""));
-    compareButton.setButtonText (activeSlot == 0 ? "A/B: B" : "A/B: A");
+    copyBButton.getProperties().set ("mibox_ab_slot", activeSlot);
+    copyBButton.getProperties().set ("mibox_ab_dirty", dirty);
+    copyBButton.setButtonText (activeSlot == 1 ? "B (LIVE)" : "COPY B");
+    copyBButton.repaint();
+
+    compareButton.getProperties().set ("mibox_ab_slot", activeSlot);
+    compareButton.setButtonText (activeSlot == 0 ? "A / B" : "B / A");
+    compareButton.repaint();
 
     auto& undoManager = audioProcessor.getUndoManager();
     undoButton.setEnabled (undoManager.canUndo());

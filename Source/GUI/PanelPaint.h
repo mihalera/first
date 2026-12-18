@@ -70,11 +70,34 @@ inline constexpr int principleCount = 9;
 
 namespace j37panel {
 inline constexpr const char* uiFontFamily =
-    "Inter, Segoe UI, Helvetica Neue, Arial, sans-serif";
+    "Inter, SF Pro Display, Bahnschrift, Segoe UI, Helvetica Neue, Roboto, Arial, sans-serif";
+
+inline const juce::String& resolvedUiTypeface()
+{
+    static const juce::String chosen = []() -> juce::String
+    {
+        const auto installed = juce::Font::findAllTypefaceNames();
+        constexpr const char* candidates[] = {
+            "Inter",
+            "SF Pro Display",
+            "Bahnschrift",
+            "Segoe UI Variable",
+            "Segoe UI",
+            "Helvetica Neue",
+            "Roboto",
+            "Arial"
+        };
+        for (const char* name : candidates)
+            if (installed.contains (name, true))
+                return name;
+        return juce::Font::getDefaultSansSerifFontName();
+    }();
+    return chosen;
+}
 
 inline juce::Font panelFont (float height, int style = juce::Font::plain)
 {
-    return juce::Font (juce::FontOptions (uiFontFamily, height, style));
+    return juce::Font (juce::FontOptions (resolvedUiTypeface(), height, style));
 }
 
 /** The front-panel choices, moved here from J37LookAndFeel.

@@ -139,6 +139,18 @@ inline constexpr Slot slots[] = {
     {"deck_studio_hero", "deck_studio_hero.png", "deck_studio_hero_png", 1280, 440,
      "Photorealistic brushed-aluminum horizontal twin-reel tape deck studio render "
      "composited in TapeScene with seamless obsidian edge feathering and procedural fallback."},
+
+    {"dice_icon", "dice_icon.png", "dice_icon_png", 128, 128,
+     "Monochrome alpha isometric gaming die icon for the Top Bar randomize button, "
+     "tinted by the active theme ink colour with a procedural vector die fallback."},
+
+    {"studio_backdrop", "studio_backdrop.png", "studio_backdrop_png", 1280, 800,
+     "Photorealistic shallow-depth-of-field mastering studio control room background "
+     "composited beneath smoked-glass Mix Box V4 surfaces with solid-surface fallback."},
+
+    {"studio_knob_hero", "studio_knob_hero.png", "studio_knob_hero_png", 256, 256,
+     "Photorealistic top-down machined dark gunmetal knurled aluminum rotary knob cap "
+     "composited in MixBoxLookAndFeel::drawRotarySlider with procedural cap fallback."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));
