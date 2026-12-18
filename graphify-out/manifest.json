@@ -157,9 +157,9 @@
     "semantic_hash": ""
   },
   "Assets/manifest.json": {
-    "mtime": 1797603656.0574832,
-    "seen": 1797604577.9842317,
-    "ast_hash": "8e6899c89cafd808905467a00ddbdfdc",
+    "mtime": 1797610655.5714862,
+    "seen": 1797613721.5271685,
+    "ast_hash": "f341ad0d7c6c29cd8bdb449a93e5b780",
     "semantic_hash": ""
   },
   "Source/DSP/AmpVoicing.h": {
@@ -673,9 +673,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
-    "mtime": 1797609545.5678627,
-    "seen": 1797609872.83153,
-    "ast_hash": "931db3733a6a49ff008bd49475227fc9",
+    "mtime": 1797610656.0424857,
+    "seen": 1797613721.5280137,
+    "ast_hash": "a6d8279078ef820487b074cdc368810f",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTimer.cpp": {
@@ -797,9 +797,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelAssetSlots.h": {
-    "mtime": 1797603655.813843,
-    "seen": 1797604577.9850097,
-    "ast_hash": "bbb3853f25fe51f018b663cea7f9c344",
+    "mtime": 1797610655.354979,
+    "seen": 1797613721.528203,
+    "ast_hash": "7c60372fd78e78c7d127d15c95b3106a",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -981,9 +981,9 @@
     "language": "language=.cpp"
   },
   "Source/ParameterTable.cpp": {
-    "mtime": 1797608974.6860507,
-    "seen": 1797609872.831987,
-    "ast_hash": "4aecffd093d22102472ac0945a648dcf",
+    "mtime": 1797610881.635689,
+    "seen": 1797613721.5285099,
+    "ast_hash": "26d92077954716f634500d4f1711374a",
     "semantic_hash": ""
   },
   "Source/PluginEditor.cpp": {
@@ -1242,9 +1242,9 @@
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
-    "mtime": 1797531757.3086824,
-    "seen": 1797532689.0040512,
-    "ast_hash": "2e9fc393792422feee3698d66d766ef5",
+    "mtime": 1797610881.191336,
+    "seen": 1797613721.5288367,
+    "ast_hash": "af06ecd025a52ebda0013e6f3b29fd3f",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -6916,9 +6916,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/TapeSmootherTargets.h": {
-    "mtime": 1797349508.812398,
-    "seen": 1797425278.0757713,
-    "ast_hash": "891af92f7c74f62e6c37796ccdbe5b49",
+    "mtime": 1797613537.6976657,
+    "seen": 1797613721.5278149,
+    "ast_hash": "3f12766e14c0bb6c4f9ff05f021469fe",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8599,9 +8599,9 @@
     "language": "language=.cpp"
   },
   "Source/Graph/ChainModel.h": {
-    "mtime": 1797544154.6405337,
-    "seen": 1797544886.2289834,
-    "ast_hash": "fb41c092c269439710a2f39b0249f374",
+    "mtime": 1797613577.4015229,
+    "seen": 1797613721.5284379,
+    "ast_hash": "3ad398ed6d3325f446e59cc240324a42",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8613,9 +8613,9 @@
     "language": "language=.cpp"
   },
   "Source/Graph/ChainStateCodec.h": {
-    "mtime": 1797544154.838404,
-    "seen": 1797544886.2289956,
-    "ast_hash": "6f4c952a97d2fcec26f96b089b0753ea",
+    "mtime": 1797610881.3901064,
+    "seen": 1797613721.5284524,
+    "ast_hash": "fe404bce9e4e98e888e5c229781e3181",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8627,9 +8627,9 @@
     "language": "language=.cpp"
   },
   "Source/Graph/InsertRackEngine.h": {
-    "mtime": 1797532192.6853373,
-    "seen": 1797532689.0036118,
-    "ast_hash": "c214fb27a29ff71fcdc3492895c86fb9",
+    "mtime": 1797610763.500626,
+    "seen": 1797613721.5284672,
+    "ast_hash": "0e5d9d2ac2855d96f6ba8f893da3c1b2",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8658,9 +8658,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1797609545.8241937,
-    "seen": 1797609872.831544,
-    "ast_hash": "fdd42ab2c07c476b3e6464dc39e9615c",
+    "mtime": 1797610655.8058665,
+    "seen": 1797613721.5280287,
+    "ast_hash": "6b27f6ff1b2c66a8516e16f5000b3867",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8916,6 +8916,19 @@
     "mtime": 1797603610.304202,
     "seen": 1797604577.9929223,
     "ast_hash": "1c8245835d1327b90c3603f0592b1373",
+    "semantic_hash": ""
+  },
+  "Source/DSP/SaturationModuleStage.h": {
+    "mtime": 1797610975.8878708,
+    "seen": 1797613721.5276968,
+    "ast_hash": "0e3a10ac8c11802df0e02fb253e0e2da",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Assets/studio_backdrop_light.png": {
+    "mtime": 1797610638.1308527,
+    "seen": 1797613721.5380695,
+    "ast_hash": "8911106fedceccb2041da4137c333c4b",
     "semantic_hash": ""
   }
 }
