@@ -179,7 +179,8 @@ public:
 
         It deliberately does not announce the note back to the engine: that would
         be a second dispatch of an impact the engine has already played. */
-    void follow (const j37::oscball::State& state, int sector, double seconds)
+    void follow (const j37::oscball::State& state, int sector, double seconds,
+                 bool reducedMotion = false)
     {
         if (! running)
             return;
@@ -191,8 +192,19 @@ public:
         j37::oscball::sanitise (ball);
 
         const auto engineSector = juce::jlimit (0, juce::jmax (0, noteTotal - 1), sector);
+        const bool sectorChanged = (engineSector != currentSector);
 
-        if (engineSector != currentSector)
+        if (reducedMotion)
+        {
+            currentSector = engineSector;
+            impactAge = impactLife;
+            clearTrail();
+            if (sectorChanged && redrawEnabled)
+                repaint();
+            return;
+        }
+
+        if (sectorChanged)
         {
             currentSector = engineSector;
 

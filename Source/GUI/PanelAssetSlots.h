@@ -147,6 +147,18 @@ inline constexpr Slot slots[] = {
     {"studio_backdrop", "studio_backdrop.png", "studio_backdrop_png", 1280, 800,
      "Photorealistic shallow-depth-of-field mastering studio control room background "
      "composited beneath smoked-glass Mix Box V4 surfaces with solid-surface fallback."},
+
+    {"studio_backdrop_light", "studio_backdrop_light.png", "studio_backdrop_light_png", 1280, 800,
+     "Photorealistic sunlit Scandinavian mastering studio control room background "
+     "composited beneath frosted-glass light themes (Ivory and White Monster)."},
+
+    {"saturation_tubes_hero", "saturation_tubes_hero.png", "saturation_tubes_hero_png", 1280, 440,
+     "Photorealistic triple glowing vacuum-tube studio amplifier render composited inside "
+     "03 SATURATION ModuleVisualStage with live waveshaper transfer curve overlay."},
+
+    {"vinyl_deck_hero", "vinyl_deck_hero.png", "vinyl_deck_hero_png", 1280, 440,
+     "Photorealistic brushed-aluminum direct-drive turntable platter and titanium tonearm "
+     "studio render composited inside 06 VINYL ModuleVisualStage."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

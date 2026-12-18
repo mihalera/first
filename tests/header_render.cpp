@@ -336,12 +336,24 @@ int main()
             const bool shouldShowTape = (c == static_cast<int> (mibox::ModuleKind::tape));
             expect (probe.isTapeSceneVisible() == shouldShowTape,
                     juce::String ("container ") + spec.name + " TapeScene visibility matches");
-            expect (imageHasContent (renderComponent (*editor)),
+            const auto rendered = renderComponent (*editor);
+            expect (imageHasContent (rendered),
                     juce::String ("container ") + spec.name + " sub " + juce::String (s) + " renders");
+            if (s == 0 && (c == 2 || c == 3 || c == 4 || c == 5 || c == 6 || c == 8))
+            {
+                saveEvidence (evidenceDir,
+                              "v4-module-" + juce::String (spec.id) + ".png", rendered);
+            }
+            if (c == 5 && s == 1)
+                saveEvidence (evidenceDir, "v4-module-vinyl-deck.png", rendered);
         }
     }
 
-    // 4. Add Parametric EQ insert, verify Graph EQ renders + drag-drop reorder + reset order
+    // 4. Add Parametric EQ + Filter inserts, verify Graph EQ & 3D Insert knobs render
+    probe.addInsert (mibox::ModuleKind::insertFilter);
+    saveEvidence (evidenceDir, "v4-module-insert-filter.png", renderComponent (*editor));
+    probe.removeSelectedInsert();
+
     probe.addInsert (mibox::ModuleKind::insertEq);
     expect (probe.isEqViewVisible(), "EQ insert opens ParametricEqComponent");
     expect (probe.isEqDockedVisible(), "EQ insert shows docked band controls");
@@ -410,6 +422,27 @@ int main()
     expect (imageHasContent (setImg), "SETTINGS drawer renders");
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-settings.png", setImg);
     probe.toggleDrawer (0);
+
+    // 6b. Light-theme & Ukrainian worst-case visual verification captures
+    probe.useTheme (j37panel::ThemeChoice::whiteMonster);
+    probe.selectEntry (1);
+    saveEvidence (evidenceDir, "v4-light-whiteMonster-tape.png", renderComponent (*editor));
+    probe.selectEntry (2);
+    saveEvidence (evidenceDir, "v4-light-whiteMonster-saturation.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::ivory);
+    probe.selectEntry (5);
+    probe.setSubView (5, 1);
+    saveEvidence (evidenceDir, "v4-light-ivory-vinyl.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::darkMetal);
+    probe.useLanguage (1); // Ukrainian
+    probe.selectEntry (1);
+    saveEvidence (evidenceDir, "v4-uk-darkMetal-tape.png", renderComponent (*editor));
+    probe.toggleDrawer (1);
+    saveEvidence (evidenceDir, "v4-uk-darkMetal-engine.png", renderComponent (*editor));
+    probe.toggleDrawer (0);
+    probe.useLanguage (0); // Back to English
 
     // 6b. Compatibility warning surfacing for future/unknown chain slots (§6.2)
     {

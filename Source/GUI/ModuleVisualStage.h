@@ -1,0 +1,922 @@
+// =============================================================================
+//  Mix Box V4 Live Technical Visualizer & 3D Studio Hardware Stage.
+//
+//  Gives every non-TAPE module (all 9 core modules + 5 non-EQ insert modules)
+//  a dedicated, real-time visual centerpiece matching 02 · TAPE's studio craft:
+//    * SATURATION & VINYL: photorealistic 3D hardware hero art fused with live
+//      transfer curve / harmonic & surface micro-HUD telemetry.
+//    * INPUT / OUTPUT / FILTER: live log-Hz frequency response + spectrum.
+//    * DELAY / SPACE / DYNAMICS / RACK / AUTOTUNE / DRIVE: live signal graphs.
+//
+//  Message-thread only: reads published snapshots/parameter values; never
+//  touches live DSP state or allocates on the audio thread.
+// =============================================================================
+#pragma once
+
+#include "Graph/ChainModel.h"
+#include "GUI/PanelAssets.h"
+#include "GUI/PanelPaint.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <array>
+#include <cmath>
+#include <vector>
+
+namespace mibox::ui
+{
+    struct ModuleStageState
+    {
+        mibox::ModuleKind kind = mibox::ModuleKind::tape;
+        int subView = 0;
+        bool darkTheme = true;
+        juce::Colour accent { 0xff34d399 };
+        juce::Colour bg { 0xff10141b };
+        juce::Colour text { 0xffe6edf5 };
+        juce::Colour muted { 0xff8b96a8 };
+
+        // General live telemetry
+        float inputDb = -60.0f;
+        float outputDb = -60.0f;
+        float grDb = 0.0f;
+        float evenPct = 0.0f;
+        float oddPct = 0.0f;
+        std::array<float, 24> spectrumDb {};
+
+        // Saturation / Drive
+        float drive = 0.35f;
+        float bias = 0.0f;
+        float tone = 0.5f;
+
+        // Input / Output 3-band + HP/LP EQ
+        float eqLowDb = 0.0f;
+        float eqMidDb = 0.0f;
+        float eqHighDb = 0.0f;
+        bool eqHpOn = false;
+        bool eqLpOn = false;
+
+        // Delay
+        float delayMs = 240.0f;
+        float delayFeedback = 0.35f;
+        float delayTone = 0.55f;
+        bool delayPingPong = false;
+        bool delaySync = false;
+
+        // Space / Reverb
+        float spaceSize = 0.5f;
+        float spacePreDelayMs = 18.0f;
+        float spaceDamp = 0.45f;
+        float spaceWidth = 0.8f;
+
+        // Vinyl
+        float vinylWear = 0.2f;
+        float vinylCrackle = 0.15f;
+        float vinylWarp = 0.1f;
+        juce::String vinylSpeedText { "33 RPM" };
+
+        // Dynamics / Compressor / Transient
+        float compThreshDb = -18.0f;
+        float compRatio = 4.0f;
+        float transAttack = 0.0f;
+        float transSustain = 0.0f;
+
+        // Filter insert
+        float filterCutoffHz = 1200.0f;
+        float filterResQ = 0.707f;
+        int filterMode = 0; // 0=LP, 1=BP, 2=HP
+
+        // Autotune
+        int tonicIndex = 0; // 0=C .. 11=B
+        int modeIndex = 0;  // 0=Chromatic, 1=Major, 2=Minor, etc.
+        juce::String detectedNote { "--" };
+        float centsOffset = 0.0f;
+
+        // Rack active stages summary (label, normalized amount 0..1)
+        struct RackStageBadge
+        {
+            juce::String name;
+            float amount = 0.0f;
+            juce::Colour colour { 0xfff97316 };
+        };
+        std::vector<RackStageBadge> activeRackStages;
+
+        // Optional status footer caption
+        juce::String hudLeft;
+        juce::String hudRight;
+    };
+
+    class ModuleVisualStage final : public juce::Component
+    {
+    public:
+        ModuleVisualStage()
+        {
+            setInterceptsMouseClicks (false, false);
+            state.spectrumDb.fill (-90.0f);
+        }
+
+        void setState (const ModuleStageState& next)
+        {
+            bool changed = (state.kind != next.kind)
+                           || (state.subView != next.subView)
+                           || (state.darkTheme != next.darkTheme)
+                           || (state.accent != next.accent)
+                           || (state.bg != next.bg)
+                           || (state.hudLeft != next.hudLeft)
+                           || (state.hudRight != next.hudRight)
+                           || (state.tonicIndex != next.tonicIndex)
+                           || (state.modeIndex != next.modeIndex)
+                           || (state.filterMode != next.filterMode)
+                           || (state.eqHpOn != next.eqHpOn)
+                           || (state.eqLpOn != next.eqLpOn)
+                           || (state.delayPingPong != next.delayPingPong)
+                           || (state.delaySync != next.delaySync)
+                           || (state.activeRackStages.size() != next.activeRackStages.size())
+                           || std::abs (state.drive - next.drive) > 0.002f
+                           || std::abs (state.bias - next.bias) > 0.002f
+                           || std::abs (state.tone - next.tone) > 0.002f
+                           || std::abs (state.eqLowDb - next.eqLowDb) > 0.04f
+                           || std::abs (state.eqMidDb - next.eqMidDb) > 0.04f
+                           || std::abs (state.eqHighDb - next.eqHighDb) > 0.04f
+                           || std::abs (state.delayMs - next.delayMs) > 0.25f
+                           || std::abs (state.delayFeedback - next.delayFeedback) > 0.002f
+                           || std::abs (state.spaceSize - next.spaceSize) > 0.002f
+                           || std::abs (state.spaceDamp - next.spaceDamp) > 0.002f
+                           || std::abs (state.transAttack - next.transAttack) > 0.002f
+                           || std::abs (state.transSustain - next.transSustain) > 0.002f
+                           || std::abs (state.compThreshDb - next.compThreshDb) > 0.05f
+                           || std::abs (state.compRatio - next.compRatio) > 0.05f
+                           || std::abs (state.grDb - next.grDb) > 0.05f
+                           || std::abs (state.filterCutoffHz - next.filterCutoffHz) > 0.5f
+                           || std::abs (state.filterResQ - next.filterResQ) > 0.01f
+                           || std::abs (state.centsOffset - next.centsOffset) > 0.2f;
+
+            for (std::size_t i = 0; ! changed && i < 24; ++i)
+                if (std::abs (state.spectrumDb[i] - next.spectrumDb[i]) > 0.35f)
+                    changed = true;
+
+            state = next;
+            if (changed)
+                repaint();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto bounds = getLocalBounds().toFloat();
+            if (bounds.getWidth() < 24.0f || bounds.getHeight() < 24.0f)
+                return;
+
+            // Recessed obsidian-glass stage frame matching TapeScene
+            const auto frame = bounds.reduced (0.5f);
+            juce::ColourGradient stageBg (
+                state.darkTheme ? state.bg.darker (0.18f) : state.bg.darker (0.04f),
+                frame.getCentreX(), frame.getY(),
+                state.darkTheme ? state.bg.darker (0.42f) : state.bg.darker (0.10f),
+                frame.getCentreX(), frame.getBottom(), false);
+            g.setGradientFill (stageBg);
+            g.fillRoundedRectangle (frame, 8.0f);
+
+            // Soft radial accent studio glow behind the stage centerpiece
+            juce::ColourGradient ambient (
+                state.accent.withAlpha (state.darkTheme ? 0.085f : 0.06f),
+                frame.getCentreX(), frame.getCentreY() * 0.92f,
+                juce::Colours::transparentBlack,
+                frame.getCentreX(), frame.getBottom() * 1.15f, true);
+            g.setGradientFill (ambient);
+            g.fillRoundedRectangle (frame, 8.0f);
+
+            const auto plot = frame.reduced (12.0f, 10.0f);
+            switch (state.kind)
+            {
+                case mibox::ModuleKind::saturation:
+                    paintSaturationStage (g, frame, plot);
+                    break;
+                case mibox::ModuleKind::vinyl:
+                    paintVinylStage (g, frame, plot);
+                    break;
+                case mibox::ModuleKind::input:
+                case mibox::ModuleKind::output:
+                    paintToneEqStage (g, plot);
+                    break;
+                case mibox::ModuleKind::delay:
+                case mibox::ModuleKind::insertDelay:
+                    paintDelayStage (g, plot);
+                    break;
+                case mibox::ModuleKind::space:
+                case mibox::ModuleKind::insertSpace:
+                    paintSpaceStage (g, plot);
+                    break;
+                case mibox::ModuleKind::dynamics:
+                case mibox::ModuleKind::insertComp:
+                    paintDynamicsStage (g, plot);
+                    break;
+                case mibox::ModuleKind::rack:
+                    paintRackStage (g, plot);
+                    break;
+                case mibox::ModuleKind::autotune:
+                    paintAutotuneStage (g, plot);
+                    break;
+                case mibox::ModuleKind::insertDrive:
+                    paintDriveInsertStage (g, plot);
+                    break;
+                case mibox::ModuleKind::insertFilter:
+                    paintFilterInsertStage (g, plot);
+                    break;
+                case mibox::ModuleKind::tape:
+                case mibox::ModuleKind::insertEq:
+                default:
+                    break;
+            }
+
+            paintHudCapsules (g, frame);
+
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.08f)
+                                         : state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (frame, 8.0f, 1.0f);
+        }
+
+    private:
+        void paintSpectrumBackdrop (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            float maxSpec = -90.0f;
+            for (float v : state.spectrumDb)
+                maxSpec = juce::jmax (maxSpec, v);
+            if (maxSpec <= -84.0f)
+                return;
+
+            juce::Path fill, line;
+            for (std::size_t b = 0; b < 24; ++b)
+            {
+                const float t = (static_cast<float> (b) + 0.5f) / 24.0f;
+                const float x = plot.getX() + t * plot.getWidth();
+                const float norm = juce::jlimit (0.0f, 1.0f, (state.spectrumDb[b] + 72.0f) / 72.0f);
+                const float y = plot.getBottom() - norm * plot.getHeight() * 0.88f;
+                if (b == 0)
+                {
+                    fill.startNewSubPath (plot.getX(), plot.getBottom());
+                    fill.lineTo (x, y);
+                    line.startNewSubPath (x, y);
+                }
+                else
+                {
+                    fill.lineTo (x, y);
+                    line.lineTo (x, y);
+                }
+            }
+            fill.lineTo (plot.getRight(), plot.getBottom());
+            fill.closeSubPath();
+
+            juce::ColourGradient sg (state.accent.withAlpha (0.14f), 0.0f, plot.getY(),
+                                     state.accent.withAlpha (0.01f), 0.0f, plot.getBottom(), false);
+            g.setGradientFill (sg);
+            g.fillPath (fill);
+            g.setColour (state.accent.withAlpha (0.25f));
+            g.strokePath (line, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+        }
+
+        void drawTransferCurveBox (juce::Graphics& g, juce::Rectangle<float> box,
+                                   float driveAmt, float biasAmt) const
+        {
+            g.setColour (state.darkTheme ? juce::Colour (0xaa090c12) : state.bg.darker (0.08f));
+            g.fillRoundedRectangle (box, 6.0f);
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.09f)
+                                         : state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (box, 6.0f, 1.0f);
+
+            const auto inner = box.reduced (8.0f, 7.0f);
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.drawHorizontalLine (juce::roundToInt (inner.getCentreY()), inner.getX(), inner.getRight());
+            g.drawVerticalLine (juce::roundToInt (inner.getCentreX()), inner.getY(), inner.getBottom());
+
+            // Linear unity reference diagonal
+            juce::Path ref;
+            ref.startNewSubPath (inner.getX(), inner.getBottom());
+            ref.lineTo (inner.getRight(), inner.getY());
+            g.setColour (state.muted.withAlpha (0.22f));
+            g.strokePath (ref, juce::PathStrokeType (1.0f));
+
+            // Nonlinear transfer curve y = tanh(gain * (x + bias))
+            const float gain = 1.0f + juce::jlimit (0.0f, 1.0f, driveAmt) * 4.5f;
+            const float asym = juce::jlimit (-0.45f, 0.45f, biasAmt * 0.45f);
+            const float normScale = 1.0f / juce::jmax (0.2f, std::tanh (gain));
+
+            juce::Path curve;
+            constexpr int pts = 48;
+            for (int i = 0; i <= pts; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (pts);
+                const float xIn = t * 2.0f - 1.0f;
+                const float yOut = juce::jlimit (
+                    -1.0f, 1.0f, (std::tanh (gain * (xIn + asym)) - std::tanh (gain * asym)) * normScale);
+                const float px = inner.getX() + t * inner.getWidth();
+                const float py = inner.getCentreY() - yOut * (inner.getHeight() * 0.46f);
+                if (i == 0)
+                    curve.startNewSubPath (px, py);
+                else
+                    curve.lineTo (px, py);
+            }
+            g.setColour (state.accent.withAlpha (0.22f));
+            g.strokePath (curve, juce::PathStrokeType (4.2f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+            g.setColour (state.accent);
+            g.strokePath (curve, juce::PathStrokeType (1.85f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+        }
+
+        void paintSaturationStage (juce::Graphics& g, juce::Rectangle<float> frame,
+                                   juce::Rectangle<float> plot) const
+        {
+            // Symmetrically centered studio pair: 3D vacuum tubes + live nonlinear transfer curve
+            const auto& tubesArt = j37panel::assets::cachedImage ("saturation_tubes_hero_png");
+            const bool hasArt = tubesArt.isValid() && tubesArt.getWidth() >= 256;
+            const auto stageRow = frame.withTrimmedBottom (22.0f).reduced (16.0f, 6.0f);
+            const float curveW = juce::jlimit (96.0f, 148.0f, stageRow.getWidth() * 0.22f);
+            const float curveH = juce::jlimit (64.0f, 112.0f, stageRow.getHeight() - 8.0f);
+            const float artW = hasArt
+                                   ? juce::jmin (stageRow.getWidth() - curveW - 18.0f,
+                                                 stageRow.getHeight() * 2.95f)
+                                   : 0.0f;
+            const float pairW = (hasArt ? (artW + 18.0f) : 0.0f) + curveW;
+            const float startX = stageRow.getCentreX() - pairW * 0.5f;
+
+            if (hasArt)
+            {
+                const auto artBox = juce::Rectangle<float> (
+                    startX, stageRow.getY(), artW, stageRow.getHeight());
+                const float warmAmt = 0.08f + juce::jlimit (0.0f, 1.0f, state.drive) * 0.14f;
+                juce::ColourGradient warmGlow (
+                    juce::Colour (0xffff7b1c).withAlpha (warmAmt),
+                    artBox.getCentreX(), artBox.getCentreY(),
+                    juce::Colours::transparentBlack,
+                    artBox.getCentreX(), artBox.getBottom() * 1.1f, true);
+                g.setGradientFill (warmGlow);
+                g.fillEllipse (artBox.reduced (artBox.getWidth() * 0.14f, 4.0f));
+
+                j37panel::drawSmoothImage (g, tubesArt, artBox, juce::RectanglePlacement::centred);
+            }
+
+            const auto curveBox = juce::Rectangle<float> (
+                startX + (hasArt ? (artW + 18.0f) : 0.0f),
+                stageRow.getCentreY() - curveH * 0.5f,
+                curveW, curveH);
+            drawTransferCurveBox (g, curveBox, state.drive, state.bias);
+        }
+
+        void paintVinylStage (juce::Graphics& g, juce::Rectangle<float> frame,
+                              juce::Rectangle<float> plot) const
+        {
+            const auto& vinylArt = j37panel::assets::cachedImage ("vinyl_deck_hero_png");
+            if (vinylArt.isValid() && vinylArt.getWidth() >= 256)
+            {
+                const auto artBox = frame.withTrimmedBottom (20.0f).reduced (6.0f, 2.0f);
+                j37panel::drawSmoothImage (g, vinylArt, artBox, juce::RectanglePlacement::centred);
+            }
+            else
+            {
+                // Clean geometric fallback disc
+                const float r = juce::jmin (plot.getWidth(), plot.getHeight()) * 0.42f;
+                g.setColour (state.accent.withAlpha (0.45f));
+                g.drawEllipse (plot.getCentreX() - r, plot.getCentreY() - r, r * 2.0f, r * 2.0f, 1.5f);
+            }
+        }
+
+        void paintToneEqStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (20.0f).withTrimmedLeft (24.0f).withTrimmedRight (8.0f);
+            if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                return;
+
+            paintSpectrumBackdrop (g, area);
+
+            // Log-Hz grid
+            constexpr float freqs[] { 50.0f, 100.0f, 250.0f, 500.0f, 1000.0f, 2500.0f, 5000.0f, 10000.0f };
+            constexpr const char* labels[] { "50", "100", "250", "500", "1k", "2.5k", "5k", "10k" };
+            g.setFont (j37panel::panelFont (8.8f, juce::Font::plain));
+            for (std::size_t i = 0; i < 8; ++i)
+            {
+                const float t = std::log10 (freqs[i] / 20.0f) / 3.0f;
+                const float x = area.getX() + t * area.getWidth();
+                g.setColour (state.muted.withAlpha (0.14f));
+                g.drawVerticalLine (juce::roundToInt (x), area.getY(), area.getBottom());
+                g.setColour (state.muted.withAlpha (0.65f));
+                g.drawText (labels[i], juce::roundToInt (x) - 14, juce::roundToInt (area.getBottom()) + 2,
+                            28, 12, juce::Justification::centred, false);
+            }
+            const float zeroY = area.getCentreY();
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawHorizontalLine (juce::roundToInt (zeroY), area.getX(), area.getRight());
+            g.setColour (state.muted.withAlpha (0.65f));
+            g.drawText ("0", juce::roundToInt (area.getX()) - 22, juce::roundToInt (zeroY) - 6,
+                        18, 12, juce::Justification::centredRight, false);
+
+            // Smooth 3-band + HP/LP analog EQ response curve
+            juce::Path curve, fill;
+            constexpr int pts = 128;
+            for (int i = 0; i <= pts; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (pts);
+                const float hz = 20.0f * std::pow (1000.0f, t);
+                const float logF = std::log10 (hz);
+
+                // Smooth low shelf (120 Hz), mid bell (1 kHz), high shelf (6 kHz)
+                const float wLow = 1.0f / (1.0f + std::exp ((logF - std::log10 (120.0f)) * 5.2f));
+                const float dMid = (logF - std::log10 (1000.0f)) / 0.36f;
+                const float wMid = std::exp (-dMid * dMid);
+                const float wHigh = 1.0f / (1.0f + std::exp ((std::log10 (6000.0f) - logF) * 5.2f));
+
+                float db = state.eqLowDb * wLow + state.eqMidDb * wMid + state.eqHighDb * wHigh;
+                if (state.eqHpOn && hz < 95.0f)
+                    db -= 14.0f * std::pow (1.0f - (logF - std::log10 (20.0f)) / (std::log10 (95.0f) - std::log10 (20.0f)), 1.7f);
+                if (state.eqLpOn && hz > 7500.0f)
+                    db -= 14.0f * std::pow ((logF - std::log10 (7500.0f)) / (std::log10 (20000.0f) - std::log10 (7500.0f)), 1.7f);
+
+                const float clampedDb = juce::jlimit (-15.0f, 15.0f, db);
+                const float px = area.getX() + t * area.getWidth();
+                const float py = zeroY - (clampedDb / 15.0f) * (area.getHeight() * 0.46f);
+                if (i == 0)
+                {
+                    curve.startNewSubPath (px, py);
+                    fill.startNewSubPath (px, zeroY);
+                    fill.lineTo (px, py);
+                }
+                else
+                {
+                    curve.lineTo (px, py);
+                    fill.lineTo (px, py);
+                }
+            }
+            fill.lineTo (area.getRight(), zeroY);
+            fill.closeSubPath();
+
+            g.setColour (state.accent.withAlpha (0.14f));
+            g.fillPath (fill);
+            g.setColour (state.accent.withAlpha (0.24f));
+            g.strokePath (curve, juce::PathStrokeType (4.2f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+            g.setColour (state.accent);
+            g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+        }
+
+        void paintDelayStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (22.0f).reduced (8.0f, 6.0f);
+            if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                return;
+
+            const float baseY = area.getBottom() - 6.0f;
+            const float maxH = area.getHeight() - 12.0f;
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.drawHorizontalLine (juce::roundToInt (baseY), area.getX(), area.getRight());
+
+            // Exponentially decaying stereo echo tap timeline (up to 10 taps across 1600 ms span)
+            const float spanMs = juce::jmax (600.0f, state.delayMs * 5.2f);
+            const float fb = juce::jlimit (0.05f, 0.94f, state.delayFeedback);
+
+            // Smooth feedback envelope guide curve
+            juce::Path env;
+            constexpr int pts = 48;
+            for (int i = 0; i <= pts; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (pts);
+                const float ms = t * spanMs;
+                const float taps = ms / juce::jmax (12.0f, state.delayMs);
+                const float amp = std::pow (fb, taps);
+                const float px = area.getX() + t * area.getWidth();
+                const float py = baseY - amp * maxH;
+                if (i == 0)
+                    env.startNewSubPath (px, py);
+                else
+                    env.lineTo (px, py);
+            }
+            g.setColour (state.accent.withAlpha (0.22f));
+            g.strokePath (env, juce::PathStrokeType (1.25f, juce::PathStrokeType::curved,
+                                                     juce::PathStrokeType::rounded));
+
+            const auto altCol = state.accent.withRotatedHue (0.14f);
+            for (int tap = 0; tap < 12; ++tap)
+            {
+                const float ms = static_cast<float> (tap) * juce::jmax (18.0f, state.delayMs);
+                const float t = ms / spanMs;
+                if (t > 0.98f)
+                    break;
+                const float amp = (tap == 0) ? 0.96f : std::pow (fb, static_cast<float> (tap));
+                if (amp < 0.03f)
+                    break;
+
+                const float px = area.getX() + t * area.getWidth();
+                const float barH = amp * maxH;
+                const auto barCol = (tap == 0)
+                                        ? state.text.withAlpha (0.85f)
+                                        : ((state.delayPingPong && (tap % 2 == 1)) ? altCol : state.accent);
+                const float barW = (tap == 0) ? 3.5f : 5.0f;
+
+                g.setColour (barCol.withAlpha (0.22f));
+                g.fillRoundedRectangle (px - barW * 0.9f, baseY - barH - 2.0f,
+                                        barW * 1.8f, barH + 2.0f, 3.0f);
+                g.setColour (barCol.withAlpha (0.90f));
+                g.fillRoundedRectangle (px - barW * 0.5f, baseY - barH, barW, barH, 2.0f);
+
+                // Subtle L/R indicator dot for Ping-Pong stereo taps
+                if (state.delayPingPong && tap > 0 && tap <= 6)
+                {
+                    g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+                    g.setColour (barCol.withAlpha (0.82f));
+                    g.drawText ((tap % 2 == 1) ? "R" : "L",
+                                juce::roundToInt (px) - 7, juce::roundToInt (baseY - barH) - 13,
+                                14, 11, juce::Justification::centred, false);
+                }
+            }
+        }
+
+        void paintSpaceStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (22.0f).reduced (8.0f, 6.0f);
+            if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                return;
+
+            const float baseY = area.getBottom() - 4.0f;
+            const float h = area.getHeight() - 10.0f;
+            const float preFrac = juce::jlimit (0.02f, 0.24f, state.spacePreDelayMs / 250.0f);
+            const float decayRate = 1.6f + (1.0f - juce::jlimit (0.0f, 1.0f, state.spaceSize)) * 5.2f;
+            const float hfDecay = decayRate * (1.15f + juce::jlimit (0.0f, 1.0f, state.spaceDamp) * 2.1f);
+
+            // Low/body reverb tail + high-frequency damped inner tail (shows DAMP vs SIZE live!)
+            auto buildTail = [&] (float rate)
+            {
+                juce::Path p;
+                const float startX = area.getX() + preFrac * area.getWidth();
+                p.startNewSubPath (startX, baseY);
+                constexpr int pts = 64;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float t = static_cast<float> (i) / static_cast<float> (pts);
+                    const float attack = juce::jlimit (0.0f, 1.0f, t * 14.0f);
+                    const float env = attack * std::exp (-t * rate);
+                    const float px = startX + t * (area.getRight() - startX);
+                    const float py = baseY - env * h;
+                    p.lineTo (px, py);
+                }
+                p.lineTo (area.getRight(), baseY);
+                p.closeSubPath();
+                return p;
+            };
+
+            // Dry impulse spike at x = 0
+            g.setColour (state.text.withAlpha (0.75f));
+            g.fillRoundedRectangle (area.getX(), baseY - h * 0.92f, 2.5f, h * 0.92f, 1.0f);
+
+            // Body decay tail
+            const auto bodyTail = buildTail (decayRate);
+            juce::ColourGradient grad (state.accent.withAlpha (0.28f), area.getX(), area.getY(),
+                                       state.accent.withAlpha (0.03f), area.getRight(), baseY, false);
+            g.setGradientFill (grad);
+            g.fillPath (bodyTail);
+            g.setColour (state.accent.withAlpha (0.85f));
+            g.strokePath (bodyTail, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+
+            // High-frequency damped inner tail (theme-aware contrast)
+            const auto hfTail = buildTail (hfDecay);
+            const auto hfCol = j37panel::readableAccentInk (state.accent, state.darkTheme);
+            g.setColour (hfCol.withAlpha (0.18f));
+            g.fillPath (hfTail);
+            g.setColour (hfCol.withAlpha (0.62f));
+            g.strokePath (hfTail, juce::PathStrokeType (1.15f, juce::PathStrokeType::curved,
+                                                        juce::PathStrokeType::rounded));
+
+            g.setColour (state.muted.withAlpha (0.22f));
+            g.drawHorizontalLine (juce::roundToInt (baseY), area.getX(), area.getRight());
+        }
+
+        void paintDynamicsStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (20.0f).reduced (6.0f, 4.0f);
+            if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                return;
+
+            const bool isTransientView = (state.kind == mibox::ModuleKind::dynamics && state.subView == 0);
+            if (isTransientView)
+            {
+                // ShaperBox-style before/after transient pulse overlay (gray input vs colored Attack/Sustain output)
+                const float midY = area.getCentreY();
+                const float maxA = area.getHeight() * 0.44f;
+                g.setColour (state.muted.withAlpha (0.20f));
+                g.drawHorizontalLine (juce::roundToInt (midY), area.getX(), area.getRight());
+
+                juce::Path dryP, wetP;
+                constexpr int pts = 96;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float t = static_cast<float> (i) / static_cast<float> (pts);
+                    const float x = area.getX() + t * area.getWidth();
+                    const float atkEnv = std::exp (-std::pow ((t - 0.18f) / 0.06f, 2.0f));
+                    const float susEnv = (t > 0.16f) ? (0.48f * std::exp (-(t - 0.16f) * 3.8f)) : 0.0f;
+                    const float dry = juce::jmax (atkEnv * 0.85f, susEnv);
+                    const float wetAtk = juce::jlimit (0.15f, 1.45f, 1.0f + state.transAttack * 0.65f);
+                    const float wetSus = juce::jlimit (0.15f, 1.45f, 1.0f + state.transSustain * 0.70f);
+                    const float wet = juce::jlimit (0.0f, 1.0f, juce::jmax (atkEnv * 0.85f * wetAtk, susEnv * wetSus));
+                    const float osc = std::sin (t * 42.0f);
+
+                    const float yd = midY - dry * osc * maxA;
+                    const float yw = midY - wet * osc * maxA;
+                    if (i == 0)
+                    {
+                        dryP.startNewSubPath (x, yd);
+                        wetP.startNewSubPath (x, yw);
+                    }
+                    else
+                    {
+                        dryP.lineTo (x, yd);
+                        wetP.lineTo (x, yw);
+                    }
+                }
+                g.setColour (state.muted.withAlpha (0.42f));
+                g.strokePath (dryP, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+                g.setColour (state.accent);
+                g.strokePath (wetP, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+            }
+            else
+            {
+                // Compressor transfer curve (-48..0 dB) + live GR reduction bar on right
+                const float sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.55f);
+                const auto curveBox = juce::Rectangle<float> (
+                    area.getCentreX() - sqSize * 0.72f, area.getCentreY() - sqSize * 0.5f,
+                    sqSize, sqSize);
+
+                g.setColour (state.muted.withAlpha (0.16f));
+                g.drawRoundedRectangle (curveBox, 4.0f, 1.0f);
+                g.drawLine (curveBox.getX(), curveBox.getBottom(), curveBox.getRight(), curveBox.getY(), 1.0f);
+
+                const float thr = juce::jlimit (-48.0f, 0.0f, state.compThreshDb);
+                const float ratio = juce::jmax (1.0f, state.compRatio);
+
+                juce::Path comp;
+                constexpr int pts = 48;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float t = static_cast<float> (i) / static_cast<float> (pts);
+                    const float inDb = -48.0f + t * 48.0f;
+                    const float outDb = (inDb > thr) ? (thr + (inDb - thr) / ratio) : inDb;
+                    const float px = curveBox.getX() + t * curveBox.getWidth();
+                    const float py = curveBox.getBottom()
+                                     - juce::jlimit (0.0f, 1.0f, (outDb + 48.0f) / 48.0f) * curveBox.getHeight();
+                    if (i == 0)
+                        comp.startNewSubPath (px, py);
+                    else
+                        comp.lineTo (px, py);
+                }
+                g.setColour (state.accent);
+                g.strokePath (comp, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+
+                // Threshold knee marker dot
+                const float tn = (thr + 48.0f) / 48.0f;
+                const float kx = curveBox.getX() + tn * curveBox.getWidth();
+                const float ky = curveBox.getBottom() - tn * curveBox.getHeight();
+                g.setColour (state.text);
+                g.fillEllipse (kx - 3.5f, ky - 3.5f, 7.0f, 7.0f);
+
+                // Right live GR meter capsule
+                const auto grBox = juce::Rectangle<float> (
+                    curveBox.getRight() + 20.0f, curveBox.getCentreY() - 16.0f,
+                    juce::jmin (160.0f, area.getRight() - curveBox.getRight() - 24.0f), 32.0f);
+                if (grBox.getWidth() >= 60.0f)
+                {
+                    g.setColour (state.darkTheme ? juce::Colour (0xaa080b10) : state.bg.darker (0.08f));
+                    g.fillRoundedRectangle (grBox, 6.0f);
+                    const float grNorm = juce::jlimit (0.0f, 1.0f, -state.grDb / 18.0f);
+                    if (grNorm > 0.01f)
+                    {
+                        const float fw = grNorm * (grBox.getWidth() - 4.0f);
+                        g.setColour ((state.darkTheme ? juce::Colour (0xfff59e0b) : juce::Colour (0xff9a5200))
+                                         .withAlpha (0.85f));
+                        g.fillRoundedRectangle (grBox.getRight() - 2.0f - fw, grBox.getY() + 2.0f,
+                                                fw, grBox.getHeight() - 4.0f, 4.0f);
+                    }
+                    const float cleanGr = std::round (state.grDb * 10.0f) * 0.1f + 0.0f;
+                    g.setColour (state.text);
+                    g.setFont (j37panel::numericFont (10.5f, juce::Font::bold));
+                    g.drawText ("GR " + juce::String (cleanGr, 1) + " dB",
+                                grBox.reduced (8.0f, 0.0f).toNearestInt(),
+                                juce::Justification::centredLeft, false);
+                }
+            }
+        }
+
+        void paintRackStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (18.0f).reduced (6.0f, 4.0f);
+            if (state.activeRackStages.empty())
+            {
+                g.setColour (state.muted.withAlpha (0.72f));
+                g.setFont (j37panel::panelFont (11.5f, juce::Font::plain));
+                g.drawText (juce::String::fromUTF8 ("26 CREATIVE FX STAGES READY  \xc2\xb7  RAISE ANY KNOB BELOW TO ENGAGE"),
+                            area.toNearestInt(), juce::Justification::centred, true);
+                return;
+            }
+
+            const int count = juce::jmin (8, static_cast<int> (state.activeRackStages.size()));
+            const float gap = 8.0f;
+            const float cardW = juce::jmin (116.0f, (area.getWidth() - gap * static_cast<float> (count - 1))
+                                                        / static_cast<float> (count));
+            const float totalW = cardW * static_cast<float> (count) + gap * static_cast<float> (count - 1);
+            const float startX = area.getCentreX() - totalW * 0.5f;
+            const float cardH = juce::jmin (46.0f, area.getHeight() - 8.0f);
+            const float y = area.getCentreY() - cardH * 0.5f;
+
+            for (int i = 0; i < count; ++i)
+            {
+                const auto& st = state.activeRackStages[static_cast<std::size_t> (i)];
+                const auto r = juce::Rectangle<float> (startX + static_cast<float> (i) * (cardW + gap),
+                                                       y, cardW, cardH);
+                g.setColour (state.darkTheme ? juce::Colour (0xcc0d1118) : state.bg.darker (0.06f));
+                g.fillRoundedRectangle (r, 6.0f);
+                g.setColour (st.colour.withAlpha (0.55f));
+                g.drawRoundedRectangle (r, 6.0f, 1.0f);
+
+                g.setColour (state.text);
+                g.setFont (j37panel::panelFont (9.8f, juce::Font::bold));
+                g.drawText (st.name, r.reduced (6.0f, 4.0f).removeFromTop (16.0f).toNearestInt(),
+                            juce::Justification::centred, true);
+
+                // Live engagement bar
+                const auto bar = r.reduced (8.0f, 0.0f).removeFromBottom (10.0f).withHeight (4.0f);
+                g.setColour (state.muted.withAlpha (0.20f));
+                g.fillRoundedRectangle (bar, 2.0f);
+                g.setColour (st.colour);
+                g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.05f, 1.0f, st.amount)), 2.0f);
+            }
+        }
+
+        void paintAutotuneStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (18.0f).reduced (8.0f, 4.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 40.0f)
+                return;
+
+            // Top: detected note + cents deviation tuner bar (-50 .. 0 .. +50 ct)
+            auto topRow = area.withHeight (juce::jmin (44.0f, area.getHeight() * 0.50f));
+            const auto noteBox = topRow.removeFromLeft (72.0f);
+            g.setColour (state.accent);
+            g.setFont (j37panel::panelFont (22.0f, juce::Font::bold));
+            g.drawText (state.detectedNote.isNotEmpty() ? state.detectedNote : "--",
+                        noteBox.toNearestInt(), juce::Justification::centred, false);
+
+            const auto meter = topRow.reduced (8.0f, 12.0f);
+            g.setColour (state.muted.withAlpha (0.18f));
+            g.fillRoundedRectangle (meter, 4.0f);
+            g.setColour (state.accent.withAlpha (0.55f));
+            g.fillRect (meter.getCentreX() - 1.0f, meter.getY() - 3.0f, 2.0f, meter.getHeight() + 6.0f);
+            const float normCents = juce::jlimit (-1.0f, 1.0f, state.centsOffset / 50.0f);
+            const float nx = meter.getCentreX() + normCents * (meter.getWidth() * 0.46f);
+            g.setColour (state.text);
+            g.fillEllipse (nx - 4.5f, meter.getCentreY() - 4.5f, 9.0f, 9.0f);
+
+            // Bottom: 12-semitone chromatic scale ribbon highlighting active tonic/scale degrees
+            const auto keys = area.withTrimmedTop (topRow.getHeight() + 8.0f)
+                                  .withHeight (juce::jmin (30.0f, area.getHeight() * 0.40f));
+            constexpr const char* noteNames[12] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            constexpr uint16_t modeMasks[6] {
+                0xFFF, // Chromatic
+                0xAD5, // Major (0,2,4,5,7,9,11)
+                0xB5A, // Minor (0,2,3,5,7,8,10)
+                0xB6A, // Dorian
+                0x952, // Pentatonic Major
+                0x969  // Pentatonic Minor
+            };
+            const uint16_t mask = modeMasks[static_cast<std::size_t> (juce::jlimit (0, 5, state.modeIndex))];
+            const float kw = (keys.getWidth() - 33.0f) / 12.0f;
+            for (int n = 0; n < 12; ++n)
+            {
+                const int rel = (n - (state.tonicIndex % 12) + 12) % 12;
+                const bool inScale = ((mask >> rel) & 1u) != 0u;
+                const bool isTonic = (rel == 0);
+                const auto kr = juce::Rectangle<float> (
+                    keys.getX() + static_cast<float> (n) * (kw + 3.0f), keys.getY(), kw, keys.getHeight());
+                g.setColour (isTonic ? state.accent.withAlpha (0.34f)
+                                     : (inScale ? state.accent.withAlpha (0.14f)
+                                                : state.muted.withAlpha (0.06f)));
+                g.fillRoundedRectangle (kr, 4.0f);
+                g.setColour (isTonic ? state.accent : (inScale ? state.accent.withAlpha (0.45f)
+                                                               : state.muted.withAlpha (0.14f)));
+                g.drawRoundedRectangle (kr, 4.0f, isTonic ? 1.25f : 1.0f);
+                g.setColour (inScale ? state.text : state.muted.withAlpha (0.72f));
+                g.setFont (j37panel::panelFont (10.0f, isTonic ? juce::Font::bold : juce::Font::plain));
+                g.drawText (noteNames[n], kr.toNearestInt(), juce::Justification::centred, false);
+            }
+        }
+
+        void paintDriveInsertStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto box = plot.withTrimmedBottom (20.0f)
+                                 .withSizeKeepingCentre (juce::jmin (260.0f, plot.getWidth() * 0.55f),
+                                                         juce::jmin (140.0f, plot.getHeight() - 24.0f));
+            drawTransferCurveBox (g, box, state.drive, (state.tone - 0.5f) * 0.5f);
+        }
+
+        void paintFilterInsertStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (20.0f).withTrimmedLeft (24.0f).withTrimmedRight (8.0f);
+            if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                return;
+
+            paintSpectrumBackdrop (g, area);
+
+            const float fc = juce::jlimit (20.0f, 20000.0f, state.filterCutoffHz);
+            const float q = juce::jlimit (0.5f, 10.0f, state.filterResQ);
+            const float zeroY = area.getCentreY();
+            g.setColour (state.muted.withAlpha (0.24f));
+            g.drawHorizontalLine (juce::roundToInt (zeroY), area.getX(), area.getRight());
+
+            juce::Path curve, fill;
+            constexpr int pts = 128;
+            for (int i = 0; i <= pts; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (pts);
+                const float f = 20.0f * std::pow (1000.0f, t);
+                const float r = f / fc;
+                const float r2 = r * r;
+                const float denom = std::sqrt ((1.0f - r2) * (1.0f - r2) + (r / q) * (r / q));
+                float mag = 1.0f;
+                if (state.filterMode == 0)      mag = 1.0f / juce::jmax (1e-4f, denom);          // LP
+                else if (state.filterMode == 1) mag = (r / q) / juce::jmax (1e-4f, denom);       // BP
+                else                            mag = r2 / juce::jmax (1e-4f, denom);            // HP
+                const float db = juce::jlimit (-24.0f, 18.0f, 20.0f * std::log10 (juce::jmax (1e-4f, mag)));
+                const float px = area.getX() + t * area.getWidth();
+                const float py = zeroY - (db / 24.0f) * (area.getHeight() * 0.48f);
+                if (i == 0)
+                {
+                    curve.startNewSubPath (px, py);
+                    fill.startNewSubPath (px, area.getBottom());
+                    fill.lineTo (px, py);
+                }
+                else
+                {
+                    curve.lineTo (px, py);
+                    fill.lineTo (px, py);
+                }
+            }
+            fill.lineTo (area.getRight(), area.getBottom());
+            fill.closeSubPath();
+            g.setColour (state.accent.withAlpha (0.14f));
+            g.fillPath (fill);
+            g.setColour (state.accent);
+            g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+
+            // Glowing cutoff marker
+            const float ct = std::log10 (fc / 20.0f) / 3.0f;
+            const float cx = area.getX() + ct * area.getWidth();
+            g.setColour (state.accent.withAlpha (0.35f));
+            g.drawVerticalLine (juce::roundToInt (cx), area.getY(), area.getBottom());
+        }
+
+        void paintHudCapsules (juce::Graphics& g, juce::Rectangle<float> frame) const
+        {
+            const float pillH = 20.0f;
+            const float pillY = frame.getBottom() - pillH - 6.0f;
+            auto hudFont = j37panel::numericFont (10.0f, juce::Font::bold);
+            hudFont.setExtraKerningFactor (0.05f);
+            g.setFont (hudFont);
+
+            auto quantizePillW = [] (float rawW, float maxW) noexcept
+            {
+                const float snapped = std::ceil ((rawW + 16.0f) / 24.0f) * 24.0f;
+                return juce::jmin (maxW, snapped);
+            };
+
+            if (state.hudLeft.isNotEmpty())
+            {
+                const float tw = juce::GlyphArrangement::getStringWidth (hudFont, state.hudLeft);
+                const auto r = juce::Rectangle<float> (
+                    frame.getX() + 10.0f, pillY,
+                    quantizePillW (tw, frame.getWidth() * 0.56f), pillH);
+                g.setColour (state.darkTheme ? juce::Colour (0xb0070a10) : state.bg.darker (0.06f));
+                g.fillRoundedRectangle (r, 5.0f);
+                g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.09f) : state.muted.withAlpha (0.35f));
+                g.drawRoundedRectangle (r, 5.0f, 1.0f);
+                g.setColour (state.text.withAlpha (0.92f));
+                g.drawText (state.hudLeft, r.reduced (6.0f, 0.0f).toNearestInt(),
+                            juce::Justification::centredLeft, true);
+            }
+            if (state.hudRight.isNotEmpty())
+            {
+                const float tw = juce::GlyphArrangement::getStringWidth (hudFont, state.hudRight);
+                const float rw = quantizePillW (tw, frame.getWidth() * 0.42f);
+                const auto r = juce::Rectangle<float> (frame.getRight() - rw - 10.0f, pillY, rw, pillH);
+                g.setColour (state.darkTheme ? juce::Colour (0xb0070a10) : state.bg.darker (0.06f));
+                g.fillRoundedRectangle (r, 5.0f);
+                g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.09f) : state.muted.withAlpha (0.35f));
+                g.drawRoundedRectangle (r, 5.0f, 1.0f);
+                g.setColour (j37panel::readableAccentInk (state.accent, state.darkTheme));
+                g.drawText (state.hudRight, r.reduced (6.0f, 0.0f).toNearestInt(),
+                            juce::Justification::centredRight, true);
+            }
+        }
+
+        ModuleStageState state;
+    };
+}

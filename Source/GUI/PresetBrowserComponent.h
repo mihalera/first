@@ -38,10 +38,23 @@ namespace mibox::ui
             : processor (processorIn), callbacks (std::move (callbacksIn))
         {
             setWantsKeyboardFocus (true);
+            setFocusContainerType (juce::Component::FocusContainerType::focusContainer);
+            setTitle ("Preset browser");
 
+            searchBox.setTitle ("Search presets");
             searchBox.setTextToShowWhenEmpty ("Search presets, categories, tags...",
                                               juce::Colour (0xff8a94a6));
             searchBox.onTextChange = [this] { rebuildList(); };
+            searchBox.onEscapeKey = [this]
+            {
+                if (callbacks.onClose)
+                    callbacks.onClose();
+            };
+            searchBox.onReturnKey = [this]
+            {
+                if (! rows.empty())
+                    pickRow (juce::jmax (0, listBox.getSelectedRow()));
+            };
             addAndMakeVisible (searchBox);
 
             clearFiltersButton.setButtonText ("RESET FILTERS");
@@ -141,7 +154,8 @@ namespace mibox::ui
                     callbacks.onSaveUser();
                 rebuildList();
             };
-            deleteButton.setButtonText ("DEL");
+            deleteButton.setButtonText ("DELETE");
+            deleteButton.setTitle ("Delete selected user preset");
             deleteButton.onClick = [this]
             {
                 if (callbacks.onDeleteUser)
@@ -150,7 +164,8 @@ namespace mibox::ui
             };
             rndButton.setButtonText ("");
             rndButton.setComponentID ("mibox.btn.random");
-            rndButton.setTooltip ("Randomise parameters");
+            rndButton.setTitle ("Randomize parameters");
+            rndButton.setTooltip ("Randomize parameters");
             rndButton.onClick = [this]
             {
                 if (callbacks.onRandomise)
@@ -185,10 +200,11 @@ namespace mibox::ui
                 juce::ScrollBar::thumbColourId, pal.border.brighter (0.30f).withAlpha (0.65f));
 
             searchBox.setFont (j37panel::panelFont (13.0f, juce::Font::plain));
+            searchBox.setTextToShowWhenEmpty (searchBox.getTextToShowWhenEmpty(), pal.secondary);
             searchBox.setColour (juce::TextEditor::backgroundColourId, raised);
             searchBox.setColour (juce::TextEditor::textColourId, text);
-            searchBox.setColour (juce::TextEditor::outlineColourId, pal.border.withAlpha (0.42f));
-            searchBox.setColour (juce::TextEditor::focusedOutlineColourId, accent.withAlpha (0.85f));
+            searchBox.setColour (juce::TextEditor::outlineColourId, pal.border.withAlpha (0.48f));
+            searchBox.setColour (juce::TextEditor::focusedOutlineColourId, accent);
 
             auto styleBtn = [&] (juce::TextButton& b)
             {
@@ -215,6 +231,17 @@ namespace mibox::ui
         }
 
         void refresh() { rebuildList(); }
+
+        void focusSearch() { searchBox.grabKeyboardFocus(); }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! getLocalBounds().reduced (14).contains (e.getPosition()))
+            {
+                if (callbacks.onClose)
+                    callbacks.onClose();
+            }
+        }
 
         bool keyPressed (const juce::KeyPress& key) override
         {
@@ -245,6 +272,17 @@ namespace mibox::ui
                             listBox.getBounds().withTrimmedBottom (48),
                             juce::Justification::centred);
             }
+
+            // Live match counter right-aligned in the footer bar
+            const int totalPresets = FirstAudioProcessor::numFactoryPresets()
+                                     + static_cast<int> (processor.getUserPresetNames().size());
+            const juce::String countStr = (static_cast<int> (rows.size()) == totalPresets)
+                                              ? (juce::String (totalPresets) + " presets")
+                                              : (juce::String (static_cast<int> (rows.size()))
+                                                 + " / " + juce::String (totalPresets));
+            g.setColour (pal.secondary.withAlpha (0.85f));
+            g.setFont (j37panel::panelFont (11.5f, juce::Font::plain));
+            g.drawText (countStr, footerCountBounds, juce::Justification::centredRight, false);
         }
 
         void resized() override
@@ -261,54 +299,61 @@ namespace mibox::ui
             searchBox.setBounds (topRow);
 
             area.removeFromTop (8);
-            auto filterRow = area.removeFromTop (juce::jmax (30, tokens.minTouchTarget - 6));
-            sourceAllButton.setBounds (filterRow.removeFromLeft (52));
-            filterRow.removeFromLeft (4);
-            sourceFactoryButton.setBounds (filterRow.removeFromLeft (74));
-            filterRow.removeFromLeft (4);
-            sourceUserButton.setBounds (filterRow.removeFromLeft (60));
-            filterRow.removeFromLeft (8);
-            const int halfW = juce::jmax (80, (filterRow.getWidth() - 8) / 2);
-            categoryBox.setBounds (filterRow.removeFromLeft (halfW));
-            filterRow.removeFromLeft (8);
-            tagBox.setBounds (filterRow);
-
-            // Clickable tag chips row
-            area.removeFromTop (6);
-            auto chipRow = area.removeFromTop (24);
-            int visibleChips = 0;
-            for (const auto& v : tagChipValues)
-                if (v.isNotEmpty())
-                    ++visibleChips;
-            if (visibleChips > 0)
+            const int ctrlH = juce::jmax (30, tokens.minTouchTarget - 4);
+            if (area.getWidth() < 460)
             {
-                const int maxFit = juce::jmax (1, chipRow.getWidth() / 76);
-                const int showN = juce::jmin (visibleChips, maxFit);
-                const int cw = juce::jmax (1, (chipRow.getWidth() - (showN - 1) * 4) / showN);
-                for (int i = 0; i < static_cast<int> (tagChipButtons.size()); ++i)
-                {
-                    const auto idx = static_cast<std::size_t> (i);
-                    const bool show = i < showN && tagChipValues[idx].isNotEmpty();
-                    tagChipButtons[idx].setVisible (show);
-                    if (show)
-                        tagChipButtons[idx].setBounds (
-                            chipRow.getX() + i * (cw + 4), chipRow.getY(), cw, chipRow.getHeight());
-                }
+                auto srcRow = area.removeFromTop (ctrlH);
+                const int sw = (srcRow.getWidth() - 8) / 3;
+                sourceAllButton.setBounds (srcRow.removeFromLeft (sw));
+                srcRow.removeFromLeft (4);
+                sourceFactoryButton.setBounds (srcRow.removeFromLeft (sw));
+                srcRow.removeFromLeft (4);
+                sourceUserButton.setBounds (srcRow);
+
+                area.removeFromTop (6);
+                auto boxRow = area.removeFromTop (ctrlH);
+                const int hw = (boxRow.getWidth() - 8) / 2;
+                categoryBox.setBounds (boxRow.removeFromLeft (hw));
+                boxRow.removeFromLeft (8);
+                tagBox.setBounds (boxRow);
+            }
+            else
+            {
+                auto filterRow = area.removeFromTop (ctrlH);
+                sourceAllButton.setBounds (filterRow.removeFromLeft (52));
+                filterRow.removeFromLeft (4);
+                sourceFactoryButton.setBounds (filterRow.removeFromLeft (74));
+                filterRow.removeFromLeft (4);
+                sourceUserButton.setBounds (filterRow.removeFromLeft (60));
+                filterRow.removeFromLeft (8);
+                const int halfW = juce::jmax (80, (filterRow.getWidth() - 8) / 2);
+                categoryBox.setBounds (filterRow.removeFromLeft (halfW));
+                filterRow.removeFromLeft (8);
+                tagBox.setBounds (filterRow);
             }
 
-            area.removeFromTop (8);
+            // Keep tag filtering cleanly in the All-tags selector (no duplicated 8-chip row)
+            for (auto& chip : tagChipButtons)
+                chip.setVisible (false);
+
+            area.removeFromTop (10);
             const int footH = juce::jmax (32, tokens.minTouchTarget - 2);
             auto footer = area.removeFromBottom (footH);
             saveButton.setBounds (footer.removeFromLeft (72));
-            footer.removeFromLeft (8);
-            deleteButton.setBounds (footer.removeFromLeft (64));
-            footer.removeFromLeft (8);
+            footer.removeFromLeft (10);
             rndButton.setBounds (footer.removeFromLeft (footH + 4));
+            footer.removeFromLeft (18);
+            deleteButton.setBounds (footer.removeFromLeft (74));
+            footerCountBounds = footer.withTrimmedLeft (8);
 
             area.removeFromBottom (10);
-            listBox.setBounds (area);
+            // Snap list viewport height to an exact multiple of rowH so the bottom row is never sliced in half
+            const int wholeRows = juce::jmax (1, area.getHeight() / rowH);
+            const int snappedH = juce::jmin (area.getHeight(), wholeRows * rowH);
+            listBox.setBounds (area.withHeight (snappedH));
+            const int resetH = juce::jmax (34, tokens.minTouchTarget);
             clearFiltersButton.setBounds (
-                area.getCentreX() - 72, area.getCentreY() + 18, 144, 34);
+                area.getCentreX() - 76, area.getCentreY() + 18, 152, resetH);
         }
 
     private:
@@ -394,39 +439,59 @@ namespace mibox::ui
 
             const auto& item = rows[static_cast<std::size_t> (row)];
             const auto& pal = j37panel::paletteFor (darkMode);
+            const int activeFactoryIdx = processor.getLastPresetIndex();
+            const auto currentName = processor.getCurrentPresetName();
+            const bool isCurrent = (! item.isUser && activeFactoryIdx >= 0 && item.factoryIndex == activeFactoryIdx)
+                                   || (item.isUser && currentName.isNotEmpty() && item.name.equalsIgnoreCase (currentName));
             const auto rowBg = (row % 2 == 0)
                                    ? pal.panel.darker (darkMode ? 0.16f : 0.02f)
                                    : pal.panel.darker (darkMode ? 0.24f : 0.05f);
 
-            g.setColour (selected ? pal.accent.withAlpha (0.20f) : rowBg);
+            const bool hi = selected || isCurrent;
+            g.setColour (hi ? pal.accent.withAlpha (selected ? 0.22f : 0.14f) : rowBg);
             g.fillRoundedRectangle (2.0f, 2.0f, static_cast<float> (width - 6),
                                     static_cast<float> (height - 4), 6.0f);
-            if (selected)
+            if (hi)
             {
-                g.setColour (pal.accent.withAlpha (0.65f));
+                g.setColour (pal.accent.withAlpha (selected ? 0.65f : 0.42f));
                 g.drawRoundedRectangle (2.5f, 2.5f, static_cast<float> (width - 7),
                                         static_cast<float> (height - 5), 6.0f, 1.0f);
+                // Crisp 3 px left active-preset indicator bar
+                g.setColour (pal.accent);
+                g.fillRoundedRectangle (4.0f, 7.0f, 3.0f, static_cast<float> (height - 14), 1.5f);
             }
 
-            g.setColour (pal.text);
+            g.setColour (isCurrent ? pal.text : pal.text.withAlpha (0.94f));
             g.setFont (j37panel::panelFont (12.5f, juce::Font::bold));
             juce::String title = item.name;
             if (item.usesInserts)
                 title << "  [+]";
             if (item.usesCustomOrder)
                 title << "  [ORDER]";
-            g.drawText (title, 12, 0, width / 2, height, juce::Justification::centredLeft, true);
+            g.drawText (title, 15, 0, width / 2 - 4, height, juce::Justification::centredLeft, true);
 
             juce::String metaLine = item.category;
             if (! item.tags.isEmpty())
                 metaLine << juce::String::fromUTF8 ("  \xc2\xb7  #") << item.tags.joinIntoString (" #");
-            g.setColour (pal.secondary);
-            g.setFont (j37panel::panelFont (11.0f, juce::Font::plain));
+            if (isCurrent)
+                metaLine << juce::String::fromUTF8 ("  \xc2\xb7  ACTIVE");
+            g.setColour (isCurrent ? j37panel::readableAccentInk (pal.accent, darkMode) : pal.secondary);
+            g.setFont (j37panel::panelFont (11.0f, isCurrent ? juce::Font::bold : juce::Font::plain));
             g.drawText (metaLine, width / 2, 0, width / 2 - 14, height,
                         juce::Justification::centredRight, true);
         }
 
+        void returnKeyPressed (int lastRowSelected) override
+        {
+            pickRow (lastRowSelected);
+        }
+
         void listBoxItemClicked (int row, const juce::MouseEvent&) override
+        {
+            pickRow (row);
+        }
+
+        void pickRow (int row)
         {
             if (row < 0 || row >= static_cast<int> (rows.size()))
                 return;
@@ -448,6 +513,7 @@ namespace mibox::ui
         juce::String selectedCategory;
         juce::String selectedTag;
         std::vector<RowItem> rows;
+        juce::Rectangle<int> footerCountBounds;
         bool darkMode = true;
 
         juce::TextEditor searchBox;

@@ -769,6 +769,14 @@
 "Reset the active module's controls to their default values." = "Скинути регулятори активного модуля до значень за замовчуванням.";
 "Restore the default 10-stage core chain order." = "Відновити стандартний порядок 10 базових блоків ланцюга.";
 "Open the full stereo input, output, and gain-reduction meters sheet." = "Відкрити повну панель стерео-метрів входу, виходу та зменшення підсилення.";
-"REDUCED MOTION" = "ЗМЕНШЕННЯ РУХУ"
-"REDUCED MOTION - freezes decorative UI animation while keeping audio meters and transport status live." = "ЗМЕНШЕННЯ РУХУ — зупиняє декоративну анімацію інтерфейсу, залишаючи вимірювачі й транспорт активними."
-"SOME SLOTS REQUIRE A NEWER BUILD" = "ДЕЯКІ СЛОТИ ПОТРЕБУЮТЬ НОВІШОЇ ВЕРСІЇ"
+"REDUCED MOTION" = "ЗМЕНШЕННЯ РУХУ";
+"REDUCED MOTION - freezes decorative UI animation while keeping audio meters and transport status live." = "ЗМЕНШЕННЯ РУХУ — зупиняє декоративну анімацію інтерфейсу, залишаючи вимірювачі й транспорт активними.";
+"SOME SLOTS REQUIRE A NEWER BUILD" = "ДЕЯКІ СЛОТИ ПОТРЕБУЮТЬ НОВІШОЇ ВЕРСІЇ";
+"THEME" = "ТЕМА";
+"SPINDOWN" = "ГАЛЬМО";
+"HELP" = "ДОВІДКА";
+"MODE" = "РЕЖИМ";
+"Previous preset" = "Попередній пресет";
+"Next preset" = "Наступний пресет";
+"PING-PONG" = "ПІНГ-ПОНГ";
+"RESTORE DEFAULT CHAIN" = "ВІДНОВИТИ ЛАНЦЮГ";

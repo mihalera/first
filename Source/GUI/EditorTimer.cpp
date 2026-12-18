@@ -97,20 +97,27 @@ void FirstAudioProcessorEditor::refreshModeButtonCaption()
 {
     const auto modernOn = isModeOn ("modern_mode");
     const auto lofiOn = isModeOn ("lofi_mode");
-    modeCycleButton.setButtonText (xlat (modernOn ? "MODE: MODERN"
-                                         : lofiOn ? "MODE: LO-FI"
-                                                  : "MODE: OFF"));
-
+    const auto nextText = xlat (modernOn ? "MODE: MODERN"
+                                : lofiOn ? "MODE: LO-FI"
+                                         : "MODE: OFF");
     const auto& palette = paletteFor (darkTheme);
     const auto modeOn = modernOn || lofiOn;
+    if (modeCycleButton.getButtonText() == nextText
+        && modeCycleButton.getToggleState() == modeOn
+        && modeCycleButton.findColour (juce::TextButton::textColourOffId) == palette.text)
+    {
+        return;
+    }
+
+    modeCycleButton.setButtonText (nextText);
+    modeCycleButton.setToggleState (modeOn, juce::dontSendNotification);
+
     modeCycleButton.setColour (juce::TextButton::buttonColourId,
                                modeOn ? palette.accent : palette.raised);
     modeCycleButton.setColour (juce::TextButton::buttonOnColourId,
                                modeOn ? palette.accent : palette.raised);
-    modeCycleButton.setColour (juce::TextButton::textColourOffId,
-                               modeOn ? palette.readout : palette.text);
-    modeCycleButton.setColour (juce::TextButton::textColourOnId,
-                               modeOn ? palette.readout : palette.text);
+    modeCycleButton.setColour (juce::TextButton::textColourOffId, palette.text);
+    modeCycleButton.setColour (juce::TextButton::textColourOnId, palette.text);
 }
 
 int FirstAudioProcessorEditor::currentTransportState() const
@@ -123,21 +130,8 @@ int FirstAudioProcessorEditor::currentTransportState() const
 
 void FirstAudioProcessorEditor::repaintAnimatedSurfaces()
 {
-    if (parameterSheet != nullptr && parameterSheet->isOpen())
-        return;
-
-    for (auto& slider : controls)
-        if (slider.isVisible())
-            slider.repaint();
-
-    for (auto* toggle : { &deltaButton, &bypassButton, &polarityButton, &autoGainButton,
-                          &uiSoundsButton, &antiPhaseGuardButton, &inputEqHpButton,
-                          &inputEqLpButton, &outputEqHpButton, &outputEqLpButton,
-                          &delaySyncButton, &oscButton, &glueButton, &levelsButton })
-    {
-        if (toggle->isVisible())
-            toggle->repaint();
-    }
+    // Static rotary knobs and toggles repaint directly on value, hover, press, or theme change;
+    // avoid wasteful 60 Hz full-surface repaints over unchanged hardware controls.
 }
 
 void FirstAudioProcessorEditor::serviceGraphicsAndNativeScene (bool touchLayout)
@@ -228,7 +222,9 @@ void FirstAudioProcessorEditor::timerCallback()
     if (! isShowing())
         return;
 
-    const auto panelCovered = parameterSheet != nullptr && parameterSheet->isOpen();
+    const auto panelCovered = (parameterSheet != nullptr && parameterSheet->isOpen())
+                              || (helpSheet != nullptr && helpSheet->isOpen())
+                              || (presetBrowserOverlay != nullptr && presetBrowserOverlay->isVisible());
     const auto touchLayout = mibox::ui::isTouchFormFactor (
         mibox::ui::resolveFormFactor (getWidth(), getHeight()));
     const auto metersVisible = ! panelCovered && (inputMeter.isVisible() || outputMeter.isVisible());
@@ -311,12 +307,8 @@ void FirstAudioProcessorEditor::timerCallback()
 
     const auto& harmonicPalette = paletteFor (darkTheme);
     const auto totalHarmonics = evenRatio + oddRatio;
-    const auto readoutBreath = j37panel::activeReducedMotion
-                                   ? 1.0f
-                                   : (1.0f - 0.2f * (0.5f + 0.5f * std::sin (animPhase)));
-    const auto breathe = [&] (juce::Colour c) { return c.withMultipliedBrightness (readoutBreath); };
     const auto readoutColour = [&] (juce::Colour live, bool isLive)
-    { return isLive ? breathe (live) : harmonicPalette.secondary; };
+    { return isLive ? live : harmonicPalette.secondary; };
 
     harmonicsReadout.setColour (juce::Label::textColourId,
                                 readoutColour (evenRatio >= oddRatio ? harmonicPalette.status
@@ -408,7 +400,8 @@ void FirstAudioProcessorEditor::timerCallback()
         oscRing.setRunning (oscOn);
     }
     oscRing.setKey (audioProcessor.getTuningTonic(), audioProcessor.getTuningMode());
-    oscRing.follow (audioProcessor.getOscBallState(), audioProcessor.getOscSector(), animationDelta);
+    oscRing.follow (audioProcessor.getOscBallState(), audioProcessor.getOscSector(),
+                    animationDelta, j37panel::activeReducedMotion);
 
     const auto oscSectorNow = audioProcessor.getOscSector();
     if (oscSectorNow != lastPublishedOscSector)
@@ -491,15 +484,23 @@ void FirstAudioProcessorEditor::timerCallback()
     if (const auto* rawDrive = audioProcessor.parameters.getRawParameterValue ("drive"))
         sceneDrive = rawDrive->load();
 
-    tapeScene.setAudioState (
-        juce::jlimit (0.0f, 1.0f, juce::jmap (telemetry.outputCombinedDb, -48.0f, 0.0f, 0.0f, 1.0f)),
-        juce::jlimit (0.0f, 1.0f, sceneDrive),
-        juce::jlimit (0.0f, 1.0f, std::abs (reduction) / 6.0f),
-        juce::jlimit (-1.0f, 1.0f, (driftAmount - 0.5f) * 2.0f),
-        juce::jlimit (0.0f, 1.0f, smoothedMachineSpeed),
-        juce::jlimit (0.0f, 1.0f, audioProcessor.getOutputPeakLevel()));
+    if (! panelCovered && v4EqView != nullptr && v4EqView->isVisible())
+        v4EqView->setSpectrumBandsDb (telemetry.spectrumBandsDb);
 
+    if (! panelCovered && v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+        refreshV4ModuleVisualStage();
+
+    tapeScene.setReducedMotion (j37panel::activeReducedMotion);
+    if (! panelCovered && tapeScene.isVisible())
     {
+        tapeScene.setAudioState (
+            juce::jlimit (0.0f, 1.0f, juce::jmap (telemetry.outputCombinedDb, -48.0f, 0.0f, 0.0f, 1.0f)),
+            juce::jlimit (0.0f, 1.0f, sceneDrive),
+            juce::jlimit (0.0f, 1.0f, std::abs (reduction) / 6.0f),
+            juce::jlimit (-1.0f, 1.0f, (driftAmount - 0.5f) * 2.0f),
+            juce::jlimit (0.0f, 1.0f, smoothedMachineSpeed),
+            juce::jlimit (0.0f, 1.0f, audioProcessor.getOutputPeakLevel()));
+
         const juce::String trLabel = (transportNow == 0) ? "STOPPED"
                                      : (spindownNow ? "SPINDOWN" : "PLAYING");
         const auto spTxt = speedBox.getText().isNotEmpty()
@@ -509,9 +510,11 @@ void FirstAudioProcessorEditor::timerCallback()
                                ? tapeTypeBox.getText().toUpperCase()
                                : juce::String ("J37");
         const auto bpmTxt = juce::String (juce::roundToInt (deckBpm)) + " BPM";
-        const auto sep = juce::String::fromUTF8 ("  \xc2\xb7  ");
-        tapeScene.setHudTelemetry (trLabel + sep + spTxt + sep + tpTxt + sep + bpmTxt,
-                                   evenRatio * 100.0f, oddRatio * 100.0f);
+        const bool narrowPortrait = touchLayout && getWidth() < 520;
+        const auto sep = juce::String::fromUTF8 (narrowPortrait ? " \xc2\xb7 " : "  \xc2\xb7  ");
+        const auto summary = narrowPortrait ? (spTxt + sep + tpTxt + sep + bpmTxt)
+                                            : (trLabel + sep + spTxt + sep + tpTxt + sep + bpmTxt);
+        tapeScene.setHudTelemetry (summary, evenRatio * 100.0f, oddRatio * 100.0f);
     }
 
     configureTextureWeights (sceneDrive, juce::jlimit (0.0f, 1.0f, std::abs (reduction) / 6.0f));

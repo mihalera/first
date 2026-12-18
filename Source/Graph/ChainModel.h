@@ -30,31 +30,63 @@ namespace mibox
 
     enum class ModuleKind : int
     {
-        // Ten core containers
+        // Nine default-on base core containers
         input = 0,
         tape = 1,
-        saturation = 2,
-        delay = 3,
-        space = 4,
-        vinyl = 5,
-        dynamics = 6,
-        rack = 7,
-        autotune = 8,
-        output = 9,
+        delay = 2,
+        space = 3,
+        vinyl = 4,
+        dynamics = 5,
+        rack = 6,
+        autotune = 7,
+        output = 8,
+
+        // Ten dedicated modular saturation, amp/cab, and neural containers (added via '+')
+        satValve = 9,
+        satPentode = 10,
+        satTriode = 11,
+        satTransistor = 12,
+        satTransformer = 13,
+        satFold = 14,
+        satGlass = 15,
+        satDigital = 16,
+        ampCab = 17,
+        neural = 18,
 
         // Six modular insert types (2 instances at launch, 4 designed)
-        insertEq = 10,
-        insertComp = 11,
-        insertDrive = 12,
-        insertFilter = 13,
-        insertDelay = 14,
-        insertSpace = 15
+        insertEq = 19,
+        insertComp = 20,
+        insertDrive = 21,
+        insertFilter = 22,
+        insertDelay = 23,
+        insertSpace = 24
     };
 
-    inline constexpr std::size_t coreKindCount = 10;
+    inline constexpr std::size_t baseCoreKindCount = 9;
+    inline constexpr std::size_t coreKindCount = 19;
     inline constexpr std::size_t insertTypeCount = 6;
     inline constexpr int maxLaunchInsertInstances = 2;
     inline constexpr int maxDesignedInsertInstances = 4;
+
+    constexpr bool isBaseCoreKind (ModuleKind kind) noexcept
+    {
+        const auto v = static_cast<int> (kind);
+        return v >= 0 && v < static_cast<int> (baseCoreKindCount);
+    }
+
+    constexpr bool isOptionalCoreKind (ModuleKind kind) noexcept
+    {
+        const auto v = static_cast<int> (kind);
+        return v >= static_cast<int> (ModuleKind::satValve)
+               && v <= static_cast<int> (ModuleKind::neural);
+    }
+
+    constexpr bool isSaturationFlavorKind (ModuleKind kind) noexcept
+    {
+        const auto v = static_cast<int> (kind);
+        return v >= static_cast<int> (ModuleKind::satValve)
+               && v <= static_cast<int> (ModuleKind::satDigital);
+    }
 
     struct ChainEntry
     {
@@ -92,8 +124,30 @@ namespace mibox
             return std::find (bypassedCore.begin(), bypassedCore.end(), kind) != bypassedCore.end();
         }
 
-        bool hasRemovedCore() const noexcept { return ! removedCore.empty(); }
+        bool hasRemovedCore() const noexcept
+        {
+            for (std::size_t c = 0; c < baseCoreKindCount; ++c)
+                if (isCoreRemoved (static_cast<ModuleKind> (c)))
+                    return true;
+            return false;
+        }
+
+        bool hasActiveOptionalCore() const noexcept
+        {
+            for (std::size_t c = baseCoreKindCount; c < coreKindCount; ++c)
+                if (! isCoreRemoved (static_cast<ModuleKind> (c)))
+                    return true;
+            return false;
+        }
     };
+
+    inline ChainState makeDefaultChainState()
+    {
+        ChainState st {};
+        for (std::size_t c = baseCoreKindCount; c < coreKindCount; ++c)
+            st.removedCore.push_back (static_cast<ModuleKind> (c));
+        return st;
+    }
 
     constexpr bool isCoreKind (ModuleKind kind) noexcept
     {
@@ -112,22 +166,31 @@ namespace mibox
     {
         switch (kind)
         {
-            case ModuleKind::input:        return "input";
-            case ModuleKind::tape:         return "tape";
-            case ModuleKind::saturation:   return "saturation";
-            case ModuleKind::delay:        return "delay";
-            case ModuleKind::space:        return "space";
-            case ModuleKind::vinyl:        return "vinyl";
-            case ModuleKind::dynamics:     return "dynamics";
-            case ModuleKind::rack:         return "rack";
-            case ModuleKind::autotune:     return "autotune";
-            case ModuleKind::output:       return "output";
-            case ModuleKind::insertEq:     return "ins_eq";
-            case ModuleKind::insertComp:   return "ins_comp";
-            case ModuleKind::insertDrive:  return "ins_drive";
-            case ModuleKind::insertFilter: return "ins_filter";
-            case ModuleKind::insertDelay:  return "ins_delay";
-            case ModuleKind::insertSpace:  return "ins_space";
+            case ModuleKind::input:          return "input";
+            case ModuleKind::tape:           return "tape";
+            case ModuleKind::delay:          return "delay";
+            case ModuleKind::space:          return "space";
+            case ModuleKind::vinyl:          return "vinyl";
+            case ModuleKind::dynamics:       return "dynamics";
+            case ModuleKind::rack:           return "rack";
+            case ModuleKind::autotune:       return "autotune";
+            case ModuleKind::output:         return "output";
+            case ModuleKind::satValve:       return "sat_valve";
+            case ModuleKind::satPentode:     return "sat_pentode";
+            case ModuleKind::satTriode:      return "sat_triode";
+            case ModuleKind::satTransistor:  return "sat_transistor";
+            case ModuleKind::satTransformer: return "sat_transformer";
+            case ModuleKind::satFold:        return "sat_fold";
+            case ModuleKind::satGlass:       return "sat_glass";
+            case ModuleKind::satDigital:     return "sat_digital";
+            case ModuleKind::ampCab:         return "amp_cab";
+            case ModuleKind::neural:         return "neural";
+            case ModuleKind::insertEq:       return "ins_eq";
+            case ModuleKind::insertComp:     return "ins_comp";
+            case ModuleKind::insertDrive:    return "ins_drive";
+            case ModuleKind::insertFilter:   return "ins_filter";
+            case ModuleKind::insertDelay:    return "ins_delay";
+            case ModuleKind::insertSpace:    return "ins_space";
         }
         return "tape";
     }
@@ -137,12 +200,22 @@ namespace mibox
         if (name == nullptr)
             return false;
 
-        constexpr std::array<ModuleKind, 16> all {
-            ModuleKind::input,        ModuleKind::tape,         ModuleKind::saturation,
-            ModuleKind::delay,        ModuleKind::space,        ModuleKind::vinyl,
-            ModuleKind::dynamics,     ModuleKind::rack,         ModuleKind::autotune,
-            ModuleKind::output,       ModuleKind::insertEq,     ModuleKind::insertComp,
-            ModuleKind::insertDrive,  ModuleKind::insertFilter, ModuleKind::insertDelay,
+        // Legacy saved-state alias from format <= 7
+        if (std::strcmp (name, "saturation") == 0)
+        {
+            out = ModuleKind::satValve;
+            return true;
+        }
+
+        constexpr std::array<ModuleKind, 25> all {
+            ModuleKind::input,          ModuleKind::tape,           ModuleKind::delay,
+            ModuleKind::space,          ModuleKind::vinyl,          ModuleKind::dynamics,
+            ModuleKind::rack,           ModuleKind::autotune,       ModuleKind::output,
+            ModuleKind::satValve,       ModuleKind::satPentode,     ModuleKind::satTriode,
+            ModuleKind::satTransistor,  ModuleKind::satTransformer, ModuleKind::satFold,
+            ModuleKind::satGlass,       ModuleKind::satDigital,     ModuleKind::ampCab,
+            ModuleKind::neural,         ModuleKind::insertEq,       ModuleKind::insertComp,
+            ModuleKind::insertDrive,    ModuleKind::insertFilter,   ModuleKind::insertDelay,
             ModuleKind::insertSpace
         };
 

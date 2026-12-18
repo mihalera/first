@@ -90,6 +90,13 @@ void FirstAudioProcessorEditor::LevelMeter::setLoudness (float peakDbIn, float r
         return current + (target - current) * coefficient;
     };
 
+    const float prevRms = displayedRms;
+    const float prevLufs = displayedLufs;
+    const float prevVu = displayedVu;
+    const float prevCombined = displayedCombined;
+    const float prevPeak = peakHoldDb;
+    const bool prevClip = clipping;
+
     displayedRms = smoothTowards (displayedRms, rmsDb, 0.045f, 0.20f);
     displayedLufs = smoothTowards (displayedLufs, lufs, 0.045f, 0.25f);
     displayedVu = smoothTowards (displayedVu, vuDb, 0.20f, 0.40f);
@@ -112,7 +119,14 @@ void FirstAudioProcessorEditor::LevelMeter::setLoudness (float peakDbIn, float r
         peakHoldDb += (peakDb - peakHoldDb) * coefficient;
     }
 
-    repaint();
+    const bool changed = (clipping != prevClip)
+                         || std::abs (displayedRms - prevRms) > 0.03f
+                         || std::abs (displayedLufs - prevLufs) > 0.03f
+                         || std::abs (displayedVu - prevVu) > 0.03f
+                         || std::abs (displayedCombined - prevCombined) > 0.03f
+                         || std::abs (peakHoldDb - prevPeak) > 0.03f;
+    if (changed)
+        repaint();
 }
 
 float FirstAudioProcessorEditor::LevelMeter::textScaleForWidth (int width)
@@ -296,6 +310,8 @@ void FirstAudioProcessorEditor::CompressorMeter::setReduction (float reductionDb
                                     std::chrono::duration<float> (now - lastUpdate).count());
     lastUpdate = now;
 
+    const float prevDb = displayedDb;
+    const float prevAct = activity;
     // Fast onset, slower release. Exponential coefficients keep the displayed
     // response stable if UI ticks are delayed or the editor is reopened.
     const auto clamped = juce::jlimit (-12.0f, 0.0f, reductionDb);
@@ -307,7 +323,8 @@ void FirstAudioProcessorEditor::CompressorMeter::setReduction (float reductionDb
     const auto activityCoefficient = 1.0f - std::exp (-frameSeconds / 0.12f);
     activity += (clampedActivity - activity) * activityCoefficient;
 
-    repaint();
+    if (std::abs (displayedDb - prevDb) > 0.02f || std::abs (activity - prevAct) > 0.01f)
+        repaint();
 }
 
 void FirstAudioProcessorEditor::CompressorMeter::paint (juce::Graphics& g)
@@ -560,9 +577,15 @@ void FirstAudioProcessorEditor::CompressorMeter::paint (juce::Graphics& g)
 void FirstAudioProcessorEditor::MixBar::setShares (const std::array<float, principleCount>& newShares,
                                                      float newTotal)
 {
+    const float clamped = juce::jlimit (0.0f, 1.0f, newTotal);
+    bool changed = std::abs (clamped - total) > 0.002f;
+    for (std::size_t i = 0; ! changed && i < principleCount; ++i)
+        if (std::abs (newShares[i] - shares[i]) > 0.002f)
+            changed = true;
     shares = newShares;
-    total = juce::jlimit (0.0f, 1.0f, newTotal);
-    repaint();
+    total = clamped;
+    if (changed)
+        repaint();
 }
 
 void FirstAudioProcessorEditor::MixBar::paint (juce::Graphics& g)
@@ -570,27 +593,17 @@ void FirstAudioProcessorEditor::MixBar::paint (juce::Graphics& g)
     const auto& palette = paletteFor (darkTheme);
 
     auto area = getLocalBounds().toFloat();
-    if (area.getWidth() < 60.0f || area.getHeight() < 24.0f)
+    if (area.getWidth() < 60.0f || area.getHeight() < 18.0f)
         return;
 
-    // The heading row: what this strip IS on the left, what the numbers mean on
-    // the right. Both are the panel's own two voices - the accent for the name
-    // of the thing, the secondary for the note about it - so the strip reads as
-    // part of the panel rather than as an overlay somebody dropped on it.
-//
-    // The right-hand note carries the AMOUNT as well as the share, because the
-    // nine cells always add up to 100 % and a bar that always reads full is a
-    // bar that cannot report that every SOURCE knob is at zero. The total is
-    // the number that says how hard the stage is running; the shares are the
-    // number that says which machines are doing it.
-    auto heading = area.removeFromTop (13.0f);
+    auto heading = area.removeFromTop (12.0f);
     g.setColour (palette.accent);
     g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
     g.drawText ("SATURATION MIX", heading.reduced (1.0f, 0.0f),
                 juce::Justification::centredLeft, false);
-    g.setColour (total > 0.005f ? palette.readout.withAlpha (0.85f) : palette.accent);
-    g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
-    g.drawText ("AMOUNT " + juce::String (juce::roundToInt (total * 100.0f)) + " %",
+    g.setColour (total > 0.005f ? palette.text : palette.secondary);
+    g.setFont (j37panel::numericFont (9.5f, juce::Font::bold));
+    g.drawText ("AMOUNT " + juce::String (juce::roundToInt (total * 100.0f)) + "%",
                 heading.reduced (1.0f, 0.0f), juce::Justification::centredRight, false);
     g.setColour (palette.secondary);
     g.setFont (j37panel::panelFont (9.0f));
@@ -688,6 +701,19 @@ void FirstAudioProcessorEditor::MixBar::paint (juce::Graphics& g)
         // Both shrink to the cell rather than clipping: at the minimum panel
         // width a cell is about 100 px, which TRANSFORMER at 9 px just fits,
         // and on a narrower host it has to fit anyway.
+        if (cell.getHeight() < 22.0f)
+        {
+            const auto compactInk = share > 0.35f
+                                        ? (ink.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff0b0f14)
+                                                                                : juce::Colours::white)
+                                        : palette.secondary;
+            g.setColour (compactInk);
+            g.setFont (shrinkingFont (principleNames[p], 8.5f, juce::Font::bold, cell.getWidth() - 4.0f));
+            g.drawText (principleNames[p], cell.reduced (2.0f, 0.0f).toNearestInt(),
+                        juce::Justification::centred, true);
+            continue;
+        }
+
         auto nameRow = cell.reduced (3.0f, 2.0f).removeFromTop (cell.getHeight() * 0.42f);
         const auto nameInk = share > 0.0005f ? ink.brighter (0.30f)
                                              : palette.secondary.withAlpha (0.65f);

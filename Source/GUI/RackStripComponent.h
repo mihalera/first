@@ -329,11 +329,12 @@ namespace mibox::ui
         {
             viewport.setViewedComponent (&cardCanvas, false);
             viewport.setScrollBarsShown (false, true);
-            viewport.setScrollBarThickness (3);
+            viewport.setScrollBarThickness (5);
             addAndMakeVisible (viewport);
 
             addButton.isAdd = true;
             addButton.setButtonText ("+");
+            addButton.setTitle ("Add module");
             addButton.setTooltip ("Add a module (inserts or removed core modules)");
             addButton.onClick = [this]
             {
@@ -344,6 +345,7 @@ namespace mibox::ui
 
             allButton.isAdd = false;
             allButton.setButtonText ("ALL");
+            allButton.setTitle ("Expand full signal chain overview");
             allButton.setClickingTogglesState (true);
             allButton.setTooltip ("Expand full chain overview");
             allButton.onClick = [this]
@@ -352,6 +354,37 @@ namespace mibox::ui
                     callbacks.onToggleAllDrawer();
             };
             addAndMakeVisible (allButton);
+        }
+
+        void setFormFactor (UiFormFactor ff)
+        {
+            if (formFactor != ff)
+            {
+                formFactor = ff;
+                resized();
+                repaint();
+            }
+        }
+
+        bool isVerticalLayout() const noexcept
+        {
+            return formFactor == UiFormFactor::phonePortrait
+                   || formFactor == UiFormFactor::phoneLandscape
+                   || (getHeight() > getWidth() && getWidth() < 320);
+        }
+
+        bool isTouchLayout() const noexcept
+        {
+            return isTouchFormFactor (formFactor);
+        }
+
+        void updateCardMix (int index, float mixPercent)
+        {
+            if (index < 0 || index >= static_cast<int> (cards.size()))
+                return;
+            cards[static_cast<std::size_t> (index)].mixPercent = mixPercent;
+            if (index < static_cast<int> (cardWidgets.size()))
+                cardWidgets[static_cast<std::size_t> (index)]->setMixPercent (mixPercent);
         }
 
         juce::Rectangle<int> getAddButtonBounds() const noexcept { return addButton.getBounds(); }
@@ -373,7 +406,8 @@ namespace mibox::ui
                                 juce::Colour borderIn,
                                 juce::Colour textPrimaryIn,
                                 juce::Colour textMutedIn,
-                                juce::Colour buttonBgIn)
+                                juce::Colour buttonBgIn,
+                                juce::Colour accentIn = juce::Colour (0xff34d399))
         {
             surfaceBg = surfaceBgIn;
             cardBg = cardBgIn;
@@ -381,7 +415,9 @@ namespace mibox::ui
             borderCol = borderIn;
             textPrimary = textPrimaryIn;
             textMuted = textMutedIn;
+            accentCol = accentIn;
 
+            const bool isDark = surfaceBgIn.getPerceivedBrightness() < 0.5f;
             for (auto* btn : { static_cast<DockButton*> (&addButton),
                                static_cast<DockButton*> (&allButton) })
             {
@@ -389,20 +425,22 @@ namespace mibox::ui
                 btn->borderCol = borderIn;
                 btn->textCol = textPrimaryIn;
                 btn->mutedCol = textMutedIn;
+                btn->accentCol = accentIn;
+                btn->darkTheme = isDark;
                 btn->setColour (juce::TextButton::buttonColourId, buttonBgIn);
                 btn->setColour (juce::TextButton::buttonOnColourId, borderIn);
                 btn->setColour (juce::TextButton::textColourOffId, textPrimaryIn);
                 btn->setColour (juce::TextButton::textColourOnId, textPrimaryIn);
                 btn->repaint();
             }
+            const auto thumbCol = isDark ? borderIn.brighter (0.35f).withAlpha (0.72f)
+                                         : borderIn.darker (0.20f).withAlpha (0.75f);
             viewport.getHorizontalScrollBar().setColour (
                 juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
-            viewport.getHorizontalScrollBar().setColour (
-                juce::ScrollBar::thumbColourId, borderIn.brighter (0.30f).withAlpha (0.62f));
+            viewport.getHorizontalScrollBar().setColour (juce::ScrollBar::thumbColourId, thumbCol);
             viewport.getVerticalScrollBar().setColour (
                 juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
-            viewport.getVerticalScrollBar().setColour (
-                juce::ScrollBar::thumbColourId, borderIn.brighter (0.30f).withAlpha (0.62f));
+            viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, thumbCol);
             for (auto& w : cardWidgets)
                 w->repaint();
             repaint();
@@ -417,6 +455,7 @@ namespace mibox::ui
             dragTargetIndex = -1;
             rebuildCardWidgets();
             resized();
+            ensureSelectedVisible();
         }
 
         void setSelectedIndex (int index)
@@ -426,6 +465,39 @@ namespace mibox::ui
             selectedIndex = index;
             for (int i = 0; i < static_cast<int> (cardWidgets.size()); ++i)
                 cardWidgets[static_cast<std::size_t> (i)]->setSelected (i == selectedIndex);
+            ensureSelectedVisible();
+        }
+
+        void ensureSelectedVisible()
+        {
+            if (selectedIndex < 0 || selectedIndex >= static_cast<int> (cardWidgets.size()))
+                return;
+            const auto vp = viewport.getBounds();
+            if (vp.isEmpty())
+                return;
+            const auto b = cardWidgets[static_cast<std::size_t> (selectedIndex)]->getBounds();
+            if (b.isEmpty())
+                return;
+
+            const bool vertical = isVerticalLayout();
+            if (vertical || expandedAll)
+            {
+                const int viewY = viewport.getViewPositionY();
+                const int viewH = viewport.getViewHeight();
+                if (b.getY() < viewY)
+                    viewport.setViewPosition (0, juce::jmax (0, b.getY() - 6));
+                else if (b.getBottom() > viewY + viewH)
+                    viewport.setViewPosition (0, juce::jmax (0, b.getBottom() - viewH + 6));
+            }
+            else
+            {
+                const int viewX = viewport.getViewPositionX();
+                const int viewW = viewport.getViewWidth();
+                if (b.getX() < viewX)
+                    viewport.setViewPosition (juce::jmax (0, b.getX() - 6), 0);
+                else if (b.getRight() > viewX + viewW)
+                    viewport.setViewPosition (juce::jmax (0, b.getRight() - viewW + 6), 0);
+            }
         }
 
         int getSelectedIndex() const noexcept { return selectedIndex; }
@@ -471,13 +543,38 @@ namespace mibox::ui
 
         void paintOverChildren (juce::Graphics& g) override
         {
-            const auto ff = resolveFormFactor (getWidth(), getHeight());
-            const bool vertical = isTouchFormFactor (ff) || getHeight() > getWidth();
-            if (vertical || expandedAll)
+            const bool vertical = isVerticalLayout();
+            const auto vp = viewport.getBounds();
+            if (vp.isEmpty())
                 return;
 
-            const auto vp = viewport.getBounds();
-            if (vp.isEmpty() || cardCanvas.getWidth() <= vp.getWidth())
+            if (vertical || expandedAll)
+            {
+                // Subtle bottom scroll-fade + chevron cue below cards (never overlapping card text)
+                if (cardCanvas.getHeight() > vp.getHeight() + 2
+                    && viewport.getViewPositionY() + vp.getHeight() < cardCanvas.getHeight() - 4)
+                {
+                    const int fadeH = 14;
+                    juce::ColourGradient vFade (
+                        surfaceBg.withAlpha (0.0f), 0.0f, static_cast<float> (vp.getBottom() - fadeH),
+                        surfaceBg.withAlpha (0.94f), 0.0f, static_cast<float> (vp.getBottom()), false);
+                    g.setGradientFill (vFade);
+                    g.fillRect (vp.getX(), vp.getBottom() - fadeH, vp.getWidth(), fadeH);
+
+                    const float cx = static_cast<float> (vp.getCentreX());
+                    const float cy = static_cast<float> (vp.getBottom() + 4);
+                    g.setColour (textMuted);
+                    juce::Path chev;
+                    chev.startNewSubPath (cx - 4.5f, cy - 2.0f);
+                    chev.lineTo (cx, cy + 2.2f);
+                    chev.lineTo (cx + 4.5f, cy - 2.0f);
+                    g.strokePath (chev, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                }
+                return;
+            }
+
+            if (cardCanvas.getWidth() <= vp.getWidth())
                 return;
 
             const int fadeH = juce::jmax (1, vp.getHeight() - 5);
@@ -512,19 +609,20 @@ namespace mibox::ui
 
         void resized() override
         {
-            const auto ff = resolveFormFactor (getWidth(), getHeight());
-            const bool vertical = isTouchFormFactor (ff) || getHeight() > getWidth();
+            const bool vertical = isVerticalLayout();
+            viewport.setScrollOnDragMode (vertical ? juce::Viewport::ScrollOnDragMode::nonHover
+                                                   : juce::Viewport::ScrollOnDragMode::never);
 
             auto area = getLocalBounds().reduced (6);
 
             if (vertical)
             {
                 viewport.setScrollBarsShown (true, false);
-                auto footer = area.removeFromBottom (48);
+                auto footer = area.removeFromBottom (46);
                 addButton.setButtonText ("+ ADD MODULE");
                 allButton.setVisible (false);
                 addButton.setBounds (footer);
-                area.removeFromBottom (6);
+                area.removeFromBottom (10); // Clean lip for scroll-more chevron
                 viewport.setBounds (area);
 
                 const int rowH = 58;
@@ -636,15 +734,31 @@ namespace mibox::ui
 
             void paintOverChildren (juce::Graphics& g) override
             {
-                if (owner.dragSourceIndex < 0 || owner.dragTargetIndex < 0
+                if (owner.dragSourceIndex < 0
+                    || owner.dragSourceIndex >= static_cast<int> (owner.cardWidgets.size()))
+                    return;
+
+                // 1:1 pointer-tracked translucent ghost card while dragging
+                if (owner.dragGhostValid)
+                {
+                    const auto srcBounds
+                        = owner.cardWidgets[static_cast<std::size_t> (owner.dragSourceIndex)]->getBounds().toFloat();
+                    const auto ghostR = srcBounds.withCentre (owner.dragPointerInCanvas.toFloat());
+                    g.setColour (owner.cardSelectedBg.withAlpha (0.82f));
+                    g.fillRoundedRectangle (ghostR, 8.0f);
+                    g.setColour (owner.accentCol.withAlpha (0.88f));
+                    g.drawRoundedRectangle (ghostR, 8.0f, 1.5f);
+                }
+
+                if (owner.dragTargetIndex < 0
                     || owner.dragTargetIndex == owner.dragSourceIndex
                     || owner.dragTargetIndex >= static_cast<int> (owner.cardWidgets.size()))
                     return;
 
                 const auto targetBounds
                     = owner.cardWidgets[static_cast<std::size_t> (owner.dragTargetIndex)]->getBounds();
-                g.setColour (juce::Colour (0xff34d399));
-                if (owner.getHeight() > owner.getWidth())
+                g.setColour (owner.accentCol);
+                if (owner.isVerticalLayout())
                 {
                     const int y = owner.dragTargetIndex < owner.dragSourceIndex
                                       ? targetBounds.getY() - 2
@@ -678,6 +792,7 @@ namespace mibox::ui
                 : index (indexIn), model (std::move (modelIn)), owner (ownerIn)
             {
                 setWantsKeyboardFocus (true);
+                setTitle (model.title + (model.bypassed ? " (bypassed)" : ""));
             }
 
             void setSelected (bool s)
@@ -686,54 +801,89 @@ namespace mibox::ui
                 repaint();
             }
 
-            void mouseEnter (const juce::MouseEvent&) override
+            void setMixPercent (float mixPct)
             {
-                hovered = true;
-                repaint();
+                if (std::abs (model.mixPercent - mixPct) > 0.05f)
+                {
+                    model.mixPercent = mixPct;
+                    repaint();
+                }
+            }
+
+            void mouseEnter (const juce::MouseEvent& e) override
+            {
+                if (! e.source.isTouch())
+                {
+                    hovered = true;
+                    repaint();
+                }
             }
 
             void mouseExit (const juce::MouseEvent&) override
             {
                 hovered = false;
+                pressed = false;
                 repaint();
+            }
+
+            void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+            {
+                if (! owner.isVerticalLayout() && ! owner.expandedAll
+                    && std::abs (wheel.deltaX) < std::abs (wheel.deltaY))
+                {
+                    const int delta = juce::roundToInt (-wheel.deltaY * 180.0f);
+                    owner.viewport.setViewPosition (
+                        juce::jmax (0, owner.viewport.getViewPositionX() + delta), 0);
+                    return;
+                }
+                juce::Component::mouseWheelMove (e, wheel);
             }
 
             void paint (juce::Graphics& g) override
             {
-                auto r = getLocalBounds().toFloat().reduced (1.0f);
+                auto r = getLocalBounds().toFloat().reduced (pressed ? 1.8f : 1.0f);
                 const bool isDragged = owner.dragSourceIndex == index;
                 const bool isCompactRow = getHeight() < 64;
+                const bool isDark = owner.surfaceBg.getPerceivedBrightness() < 0.5f;
+                const bool isTouch = owner.isTouchLayout();
 
                 // Card surface fill with subtle top-to-bottom depth & active accent wash
                 const auto baseBg = selected ? owner.cardSelectedBg : owner.cardBg;
+                if (isDragged)
+                    g.setOpacity (0.45f);
                 if (selected && ! model.bypassed)
                 {
                     juce::ColourGradient grad (
-                        baseBg.interpolatedWith (model.accent, 0.16f), r.getX(), r.getY(),
+                        baseBg.interpolatedWith (model.accent, isDark ? 0.16f : 0.12f), r.getX(), r.getY(),
                         baseBg.interpolatedWith (model.accent, 0.05f), r.getX(), r.getBottom(), false);
                     g.setGradientFill (grad);
                 }
                 else
                 {
-                    const auto topCol = isDragged ? baseBg.brighter (0.14f)
-                                                  : (hovered ? baseBg.brighter (0.05f) : baseBg);
+                    const auto topCol = pressed
+                                            ? baseBg.darker (0.08f)
+                                            : (hovered ? (isDark ? baseBg.brighter (0.06f) : baseBg.darker (0.04f))
+                                                       : baseBg);
                     juce::ColourGradient grad (
-                        topCol.brighter (0.03f), r.getX(), r.getY(),
+                        isDark ? topCol.brighter (0.03f) : topCol, r.getX(), r.getY(),
                         topCol.darker (0.05f), r.getX(), r.getBottom(), false);
                     g.setGradientFill (grad);
                 }
                 g.fillRoundedRectangle (r, 8.0f);
 
-                // Subtle top specular hairline
-                g.setColour (juce::Colours::white.withAlpha (selected ? 0.09f : 0.04f));
-                g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
-                                      r.getX() + 7.0f, r.getRight() - 7.0f);
+                // Subtle top specular hairline on dark surfaces
+                if (isDark)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (selected ? 0.09f : 0.04f));
+                    g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
+                                          r.getX() + 7.0f, r.getRight() - 7.0f);
+                }
 
-                // Card border: whisper-quiet hairline on inactive cards, crisp accent on selected
+                // Card border: quiet hairline on inactive cards, crisp accent on selected
                 const auto border = selected
-                                        ? model.accent.withAlpha (0.85f)
-                                        : (model.isInsert ? model.accent.withAlpha (0.45f)
-                                                          : owner.borderCol.withAlpha (hovered ? 0.50f : 0.20f));
+                                        ? model.accent.withAlpha (0.88f)
+                                        : (model.isInsert ? model.accent.withAlpha (0.55f)
+                                                          : owner.borderCol.withAlpha (hovered ? 0.58f : (isDark ? 0.24f : 0.42f)));
                 g.setColour (border);
                 if (model.isInsert)
                 {
@@ -749,47 +899,66 @@ namespace mibox::ui
                     g.drawRoundedRectangle (r, 8.0f, selected ? 1.5f : 1.0f);
                 }
 
-                // 2 px high-visibility keyboard focus ring (WCAG 2.2 AA / P9)
+                // 2 px high-visibility keyboard focus ring (WCAG 2.2 AA)
                 if (hasKeyboardFocus (false))
                 {
                     g.setColour (model.accent);
                     g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 2.0f);
                 }
 
+                // Subtle 2x3 touch drag-grip affordance on vertical phone rows
+                if (isTouch && isCompactRow)
+                {
+                    g.setColour (owner.textMuted.withAlpha (0.65f));
+                    const float gx = r.getX() + 8.0f;
+                    const float gy = r.getCentreY() - 5.0f;
+                    for (int row = 0; row < 3; ++row)
+                    {
+                        for (int col = 0; col < 2; ++col)
+                        {
+                            g.fillEllipse (gx + static_cast<float> (col) * 4.5f,
+                                           gy + static_cast<float> (row) * 4.5f, 2.0f, 2.0f);
+                        }
+                    }
+                }
+
                 // Curated jewel-tone status LED on every active module (click toggles bypass)
-                const float dotCx = r.getRight() - 10.5f;
-                const float dotCy = r.getY() + 10.5f;
+                const float dotCx = r.getRight() - 12.0f;
+                const float dotCy = r.getY() + 12.0f;
                 if (model.bypassed)
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.42f));
-                    g.drawEllipse (dotCx - 2.8f, dotCy - 2.8f, 5.6f, 5.6f, 1.15f);
+                    g.setColour (owner.textMuted.withAlpha (0.75f));
+                    g.drawEllipse (dotCx - 3.0f, dotCy - 3.0f, 6.0f, 6.0f, 1.25f);
                 }
                 else
                 {
                     g.setColour (model.accent.withAlpha (selected ? 0.28f : 0.16f));
                     g.fillEllipse (dotCx - 5.2f, dotCy - 5.2f, 10.4f, 10.4f);
-                    g.setColour (selected ? model.accent.brighter (0.10f) : model.accent.withAlpha (0.90f));
-                    g.fillEllipse (dotCx - 2.8f, dotCy - 2.8f, 5.6f, 5.6f);
+                    g.setColour (selected ? j37panel::readableAccentInk (model.accent, isDark)
+                                          : model.accent.withAlpha (0.94f));
+                    g.fillEllipse (dotCx - 3.0f, dotCy - 3.0f, 6.0f, 6.0f);
                 }
 
-                // Subtle 'x' remove icon (visible on hover or selected card, left of status dot)
-                if (hovered || selected)
+                // Desktop 'x' remove icon separated cleanly from bypass dot (WCAG 2.5.8);
+                // hidden on touch cards where REMOVE lives safely in the module header.
+                if (! isTouch && (hovered || selected))
                 {
-                    const float xCx = r.getRight() - 25.0f;
-                    const float xCy = r.getY() + 10.5f;
-                    g.setColour (owner.textMuted.withAlpha (hovered ? 0.88f : 0.44f));
-                    g.drawLine (xCx - 2.5f, xCy - 2.5f, xCx + 2.5f, xCy + 2.5f, 1.25f);
-                    g.drawLine (xCx + 2.5f, xCy - 2.5f, xCx - 2.5f, xCy + 2.5f, 1.25f);
+                    const float xCx = r.getRight() - 36.0f;
+                    const float xCy = r.getY() + 12.0f;
+                    g.setColour (hovered ? owner.textPrimary.withAlpha (0.90f)
+                                         : owner.textMuted.withAlpha (0.85f));
+                    g.drawLine (xCx - 2.6f, xCy - 2.6f, xCx + 2.6f, xCy + 2.6f, 1.35f);
+                    g.drawLine (xCx + 2.6f, xCy - 2.6f, xCx - 2.6f, xCy + 2.6f, 1.35f);
                 }
 
-                const int textLeft = 9;
+                const int textLeft = (isTouch && isCompactRow) ? 24 : 9;
 
                 // Top-left slot number (01..10 or PRE/MID/POST) + tracked bold module title
                 auto badgeFont = j37panel::panelFont (10.0f, juce::Font::plain);
                 badgeFont.setExtraKerningFactor (0.06f);
-                g.setColour (owner.textMuted.withAlpha (0.78f));
+                g.setColour (owner.textMuted);
                 g.setFont (badgeFont);
-                g.drawText (model.badge, textLeft, 5, getWidth() - 42, 12,
+                g.drawText (model.badge, textLeft, 5, getWidth() - textLeft - 46, 12,
                             juce::Justification::centredLeft, true);
 
                 auto titleFont = j37panel::panelFont (11.5f, juce::Font::bold);
@@ -811,13 +980,14 @@ namespace mibox::ui
                                              owner.textMuted, selected, model.bypassed);
                 }
 
-                // Bottom row: calm studio status indicator + Mix %
+                // Bottom row: calm studio status indicator + Tabular Mix %
                 const int footY = getHeight() - 19;
-                auto footFont = j37panel::panelFont (9.5f, juce::Font::bold);
-                footFont.setExtraKerningFactor (0.06f);
+                auto footFont = j37panel::panelFont (10.0f, juce::Font::bold);
+                footFont.setExtraKerningFactor (0.05f);
+                const auto accentInk = j37panel::readableAccentInk (model.accent, isDark);
                 if (model.bypassed)
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.68f));
+                    g.setColour (owner.textMuted);
                     g.setFont (footFont);
                     g.drawText ("OFF", textLeft, footY, 44, 14,
                                 juce::Justification::centredLeft, true);
@@ -826,9 +996,9 @@ namespace mibox::ui
                 {
                     const auto pillRect = juce::Rectangle<float> (
                         static_cast<float> (textLeft), static_cast<float> (footY), 50.0f, 14.0f);
-                    g.setColour (model.accent.withAlpha (0.18f));
+                    g.setColour (model.accent.withAlpha (isDark ? 0.18f : 0.15f));
                     g.fillRoundedRectangle (pillRect, 3.5f);
-                    g.setColour (model.accent.brighter (0.18f));
+                    g.setColour (accentInk);
                     g.setFont (footFont);
                     g.drawText ("ACTIVE", pillRect.toNearestInt(), juce::Justification::centred, true);
                 }
@@ -836,22 +1006,22 @@ namespace mibox::ui
                 {
                     const auto pillRect = juce::Rectangle<float> (
                         static_cast<float> (textLeft), static_cast<float> (footY), 40.0f, 14.0f);
-                    g.setColour (model.accent.withAlpha (0.16f));
+                    g.setColour (model.accent.withAlpha (isDark ? 0.16f : 0.14f));
                     g.fillRoundedRectangle (pillRect, 3.5f);
-                    g.setColour (model.accent.brighter (0.15f));
+                    g.setColour (accentInk);
                     g.setFont (footFont);
                     g.drawText (model.statusNote, pillRect.toNearestInt(), juce::Justification::centred, true);
                 }
                 else
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.62f));
-                    g.setFont (j37panel::panelFont (9.5f, juce::Font::plain));
+                    g.setColour (owner.textMuted);
+                    g.setFont (j37panel::panelFont (10.0f, juce::Font::plain));
                     g.drawText ("MIX", textLeft, footY, 36, 14,
                                 juce::Justification::centredLeft, true);
                 }
 
-                g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.85f));
-                g.setFont (j37panel::panelFont (10.5f, juce::Font::plain));
+                g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.92f));
+                g.setFont (j37panel::numericFont (10.5f, juce::Font::plain));
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
                             getWidth() / 2, footY, getWidth() / 2 - 8, 14,
                             juce::Justification::centredRight, true);
@@ -859,9 +1029,10 @@ namespace mibox::ui
 
             void mouseDown (const juce::MouseEvent& e) override
             {
+                pressed = true;
                 dragStarted = false;
-                const auto ff = resolveFormFactor (owner.getWidth(), owner.getHeight());
-                canDragReorder = ! isTouchFormFactor (ff) || e.x <= 32;
+                canDragReorder = ! owner.isTouchLayout() || e.x <= 32;
+                repaint();
             }
 
             void mouseDrag (const juce::MouseEvent& e) override
@@ -872,29 +1043,46 @@ namespace mibox::ui
                 if (! dragStarted && e.getDistanceFromDragStart() >= 8)
                 {
                     dragStarted = true;
+                    pressed = false;
                     owner.dragSourceIndex = index;
+                    owner.dragGhostValid = true;
+                    repaint();
                 }
 
                 if (dragStarted)
                 {
                     const auto pt = e.getEventRelativeTo (&owner.cardCanvas).getPosition();
+                    owner.dragPointerInCanvas = pt;
                     const int nextTarget = owner.findDropIndexForPoint (pt);
-                    if (nextTarget != owner.dragTargetIndex)
+                    owner.dragTargetIndex = nextTarget;
+
+                    // Gentle edge auto-scroll when dragging near viewport edges
+                    const auto ptInVp = e.getEventRelativeTo (&owner.viewport).getPosition();
+                    if (! owner.isVerticalLayout() && ! owner.expandedAll)
                     {
-                        owner.dragTargetIndex = nextTarget;
-                        owner.cardCanvas.repaint();
+                        if (ptInVp.x > owner.viewport.getWidth() - 32)
+                            owner.viewport.setViewPosition (owner.viewport.getViewPositionX() + 12, 0);
+                        else if (ptInVp.x < 32)
+                            owner.viewport.setViewPosition (juce::jmax (0, owner.viewport.getViewPositionX() - 12), 0);
                     }
+                    owner.cardCanvas.repaint();
                 }
             }
 
             void mouseUp (const juce::MouseEvent& e) override
             {
+                pressed = false;
+                if (e.source.isTouch())
+                    hovered = false;
+                repaint();
+
                 if (dragStarted)
                 {
                     const int from = owner.dragSourceIndex;
                     const int to = owner.dragTargetIndex;
                     owner.dragSourceIndex = -1;
                     owner.dragTargetIndex = -1;
+                    owner.dragGhostValid = false;
                     dragStarted = false;
                     owner.cardCanvas.repaint();
 
@@ -910,16 +1098,19 @@ namespace mibox::ui
                     return;
                 }
 
-                // Inline status dot click (top-right) toggles bypass on ANY module
-                if (e.x >= getWidth() - 18 && e.y <= 22)
+                // Inline status dot click (top-right): >= 24x24 desktop, >= 44xcardH touch
+                const bool isTouch = owner.isTouchLayout();
+                if ((isTouch && e.x >= getWidth() - 44)
+                    || (! isTouch && e.x >= getWidth() - 24 && e.y <= 24))
                 {
                     if (owner.callbacks.onToggleBypass)
                         owner.callbacks.onToggleBypass (index);
                     return;
                 }
 
-                // Inline 'x' click (left of status dot) removes ANY module
-                if ((hovered || selected) && e.x >= getWidth() - 34 && e.x < getWidth() - 18 && e.y <= 22)
+                // Desktop inline 'x' click (>= 24x24, cleanly separated from bypass dot)
+                if (! isTouch && (hovered || selected)
+                    && e.x >= getWidth() - 50 && e.x < getWidth() - 26 && e.y <= 24)
                 {
                     if (owner.callbacks.onRemoveCard)
                         owner.callbacks.onRemoveCard (index);
@@ -934,7 +1125,30 @@ namespace mibox::ui
 
             bool keyPressed (const juce::KeyPress& key) override
             {
+                if (key == juce::KeyPress::escapeKey && owner.dragSourceIndex >= 0)
+                {
+                    owner.dragSourceIndex = -1;
+                    owner.dragTargetIndex = -1;
+                    owner.dragGhostValid = false;
+                    dragStarted = false;
+                    owner.cardCanvas.repaint();
+                    return true;
+                }
                 const int count = static_cast<int> (owner.cardWidgets.size());
+                if (key.getModifiers().isShiftDown()
+                    && (key.getKeyCode() == juce::KeyPress::leftKey || key.getKeyCode() == juce::KeyPress::upKey))
+                {
+                    if (index > 0 && owner.callbacks.onReorderCard)
+                        owner.callbacks.onReorderCard (index, index - 1);
+                    return true;
+                }
+                if (key.getModifiers().isShiftDown()
+                    && (key.getKeyCode() == juce::KeyPress::rightKey || key.getKeyCode() == juce::KeyPress::downKey))
+                {
+                    if (index + 1 < count && owner.callbacks.onReorderCard)
+                        owner.callbacks.onReorderCard (index, index + 1);
+                    return true;
+                }
                 if (key == juce::KeyPress::leftKey || key == juce::KeyPress::upKey)
                 {
                     if (index > 0)
@@ -973,6 +1187,7 @@ namespace mibox::ui
             RackStripComponent& owner;
             bool selected = false;
             bool hovered = false;
+            bool pressed = false;
             bool dragStarted = false;
             bool canDragReorder = true;
         };
@@ -995,37 +1210,44 @@ namespace mibox::ui
         {
         public:
             bool isAdd = false;
+            bool darkTheme = true;
             juce::Colour bgCol { 0xff161c24 };
             juce::Colour borderCol { 0xff27313f };
             juce::Colour textCol { 0xffe8eef6 };
             juce::Colour mutedCol { 0xff8c99ad };
+            juce::Colour accentCol { 0xff34d399 };
 
             void paintButton (juce::Graphics& g,
                               bool shouldDrawButtonAsHighlighted,
                               bool shouldDrawButtonAsDown) override
             {
-                auto r = getLocalBounds().toFloat().reduced (0.5f);
+                auto r = getLocalBounds().toFloat().reduced (shouldDrawButtonAsDown ? 1.2f : 0.5f);
                 const bool on = getToggleState();
-                auto base = on ? bgCol.interpolatedWith (juce::Colour (0xff34d399), 0.16f) : bgCol;
+                auto base = on ? bgCol.interpolatedWith (accentCol, 0.18f) : bgCol;
                 if (shouldDrawButtonAsDown)
                     base = base.darker (0.10f);
                 else if (shouldDrawButtonAsHighlighted)
-                    base = base.brighter (0.08f);
+                    base = darkTheme ? base.brighter (0.08f) : base.darker (0.04f);
 
-                juce::ColourGradient grad (base.brighter (0.05f), r.getX(), r.getY(),
+                juce::ColourGradient grad (darkTheme ? base.brighter (0.05f) : base, r.getX(), r.getY(),
                                            base.darker (0.06f), r.getX(), r.getBottom(), false);
                 g.setGradientFill (grad);
                 g.fillRoundedRectangle (r, 7.0f);
 
-                g.setColour (juce::Colours::white.withAlpha (0.05f));
-                g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
-                                      r.getX() + 6.0f, r.getRight() - 6.0f);
+                if (darkTheme)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.05f));
+                    g.drawHorizontalLine (juce::roundToInt (r.getY() + 1.0f),
+                                          r.getX() + 6.0f, r.getRight() - 6.0f);
+                }
 
-                g.setColour (on ? juce::Colour (0xff34d399).withAlpha (0.78f)
-                                : borderCol.withAlpha (shouldDrawButtonAsHighlighted ? 0.65f : 0.34f));
-                g.drawRoundedRectangle (r, 7.0f, on ? 1.3f : 1.0f);
+                const bool focused = hasKeyboardFocus (false);
+                g.setColour (focused ? accentCol
+                                     : (on ? accentCol.withAlpha (0.82f)
+                                           : borderCol.withAlpha (shouldDrawButtonAsHighlighted ? 0.65f : 0.42f)));
+                g.drawRoundedRectangle (r, 7.0f, focused ? 2.0f : (on ? 1.3f : 1.0f));
 
-                const auto ink = on ? textCol : (shouldDrawButtonAsHighlighted ? textCol : textCol.withAlpha (0.86f));
+                const auto ink = on ? textCol : (shouldDrawButtonAsHighlighted ? textCol : textCol.withAlpha (0.90f));
                 g.setColour (ink);
 
                 if (isAdd && getButtonText() == "+")
@@ -1041,7 +1263,7 @@ namespace mibox::ui
                     // Clean studio 3-bar stack icon + "ALL"
                     const float ix = r.getX() + 9.0f;
                     const float cy = r.getCentreY();
-                    g.setColour (on ? juce::Colour (0xff34d399) : mutedCol.brighter (0.2f));
+                    g.setColour (on ? accentCol : (darkTheme ? mutedCol.brighter (0.2f) : mutedCol));
                     for (int k = -1; k <= 1; ++k)
                     {
                         const float ly = cy + static_cast<float> (k) * 3.4f;
@@ -1064,11 +1286,14 @@ namespace mibox::ui
         };
 
         Callbacks callbacks;
+        UiFormFactor formFactor = UiFormFactor::desktopStandard;
         std::vector<RackCardModel> cards;
         int selectedIndex = 0;
         bool expandedAll = false;
         int dragSourceIndex = -1;
         int dragTargetIndex = -1;
+        bool dragGhostValid = false;
+        juce::Point<int> dragPointerInCanvas {};
         juce::Viewport viewport;
         CardCanvas cardCanvas { *this };
         std::vector<std::unique_ptr<CardButton>> cardWidgets;
@@ -1080,5 +1305,6 @@ namespace mibox::ui
         juce::Colour borderCol { 0xff27313f };
         juce::Colour textPrimary { 0xffe8eef6 };
         juce::Colour textMuted { 0xff8c99ad };
+        juce::Colour accentCol { 0xff34d399 };
     };
 }

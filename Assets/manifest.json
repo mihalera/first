@@ -405,6 +405,36 @@
       "licence": "CC0-1.0",
       "source": "Original shallow-depth-of-field luxury mastering studio control room photograph created for MiBoX.",
       "author": "MiBoX Project"
+    },
+    {
+      "name": "studio_backdrop_light",
+      "file": "studio_backdrop_light.png",
+      "width": 1280,
+      "height": 800,
+      "used_by": "Source/GUI/EditorV4Shell.cpp (paintV4Shell sunlit Scandinavian mastering studio background for light themes)",
+      "licence": "CC0-1.0",
+      "source": "Original shallow-depth-of-field sunlit Scandinavian mastering studio control room photograph created for MiBoX.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "saturation_tubes_hero",
+      "file": "saturation_tubes_hero.png",
+      "width": 1280,
+      "height": 440,
+      "used_by": "Source/GUI/ModuleVisualStage.h (03 SATURATION photorealistic triple vacuum-tube centerpiece)",
+      "licence": "CC0-1.0",
+      "source": "Original photorealistic triple vacuum-tube studio hardware render created for MiBoX.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "vinyl_deck_hero",
+      "file": "vinyl_deck_hero.png",
+      "width": 1280,
+      "height": 440,
+      "used_by": "Source/GUI/ModuleVisualStage.h (06 VINYL photorealistic direct-drive turntable centerpiece)",
+      "licence": "CC0-1.0",
+      "source": "Original photorealistic direct-drive audiophile turntable studio hardware render created for MiBoX.",
+      "author": "MiBoX Project"
     }
   ]
 }

@@ -189,6 +189,26 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     reducedMotionLabel.setText (xlat ("REDUCED MOTION"), juce::dontSendNotification);
     parameterSheetButton.setButtonText (xlat ("OPEN"));
     parameterSheetLabel.setText (xlat ("PARAMETERS").toUpperCase(), juce::dontSendNotification);
+    v4EngineButton.setButtonText (xlat ("ENGINE"));
+    v4SettingsButton.setButtonText (xlat ("SETTINGS"));
+    v4DrawerCloseButton.setButtonText (xlat ("CLOSE"));
+    v4BackButton.setButtonText (xlat ("< CHAIN"));
+    v4BypassInsertButton.setButtonText (xlat ("BYPASS"));
+    v4RemoveInsertButton.setButtonText (xlat ("REMOVE"));
+    v4ResetModuleButton.setButtonText (xlat ("RESET"));
+    v4ResetOrderButton.setButtonText (xlat ("RESET ORDER"));
+    v4RestoreChainButton.setButtonText (xlat ("RESTORE DEFAULT CHAIN"));
+    v4ThemeDrawerLabel.setText (xlat ("THEME"), juce::dontSendNotification);
+    v4ModeDrawerLabel.setText (xlat ("MODE"), juce::dontSendNotification);
+    v4GuideDrawerLabel.setText (xlat ("HELP"), juce::dontSendNotification);
+    v4InsertModeLabel.setText (xlat ("MODE"), juce::dontSendNotification);
+    v4InsertToggleButton.setButtonText (xlat ("PING-PONG"));
+    bypassButton.setButtonText (xlat ("BYPASS"));
+    levelsButton.setButtonText (xlat ("LEVELS"));
+    guideButton.setButtonText (xlat ("GUIDE"));
+    for (std::size_t c = 0; c < j37panel::numContainers; ++c)
+        v4CoreRestoreButtons[c].setButtonText (
+            juce::String ("+ ") + xlat (j37panel::containerSpecs[c].name));
     parameterSheet.reset();
     refreshModeButtonCaption();
     lastShownNeuralStatus = {};
@@ -197,6 +217,7 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
 
     updateTooltips();
     syncV4RackFromProcessor();
+    updateV4SelectionWidgets();
     refreshV4PresetPillCaption();
     refreshStatusLabel (currentBypassDisplay);
     resized();
@@ -577,6 +598,7 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4RemoveInsertButton.setLookAndFeel (nullptr);
     v4ResetModuleButton.setLookAndFeel (nullptr);
     v4ResetOrderButton.setLookAndFeel (nullptr);
+    v4RestoreChainButton.setLookAndFeel (nullptr);
     v4EqTypeBox.setLookAndFeel (nullptr);
     v4EqAddBandButton.setLookAndFeel (nullptr);
     v4EqRemoveBandButton.setLookAndFeel (nullptr);
@@ -592,6 +614,10 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4EqGainSlider.setLookAndFeel (nullptr);
     v4EqQSlider.setLookAndFeel (nullptr);
     v4EqOutSlider.setLookAndFeel (nullptr);
+    v4PresetPrevButton.setLookAndFeel (nullptr);
+    v4PresetNextButton.setLookAndFeel (nullptr);
+    v4InsertModeBox.setLookAndFeel (nullptr);
+    v4InsertToggleButton.setLookAndFeel (nullptr);
     for (auto& s : v4InsertSliders)
         s.setLookAndFeel (nullptr);
     for (auto& s : v4MasterSliders)

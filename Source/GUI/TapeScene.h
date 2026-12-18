@@ -103,9 +103,20 @@ public:
                           float evenPercentIn,
                           float oddPercentIn)
     {
+        const bool changed = (hudTransportSummary != transportSummaryIn)
+                             || std::abs (hudEvenPercent - evenPercentIn) > 0.05f
+                             || std::abs (hudOddPercent - oddPercentIn) > 0.05f;
         hudTransportSummary = std::move (transportSummaryIn);
         hudEvenPercent = evenPercentIn;
         hudOddPercent = oddPercentIn;
+        if (changed)
+            repaint();
+    }
+
+    /** Stops continuous reel spinning when the user requests Reduced Motion. */
+    void setReducedMotion (bool reduced) noexcept
+    {
+        reducedMotion.store (reduced, std::memory_order_relaxed);
     }
 
     /** Values for the decorative controls in scene-placement order, normalised
@@ -315,6 +326,7 @@ private:
     std::atomic<float> gainReduction { 0.0f };
     std::atomic<float> wowFlutter { 0.0f };
     std::atomic<float> transportSpeed { 0.0f };
+    std::atomic<bool> reducedMotion { false };
 
     /** Bumped by setPalette() and setControlValues(), the two writers a uniform
         block cannot see move when their inputs round to the same floats. */
@@ -344,6 +356,8 @@ private:
     //==========================================================================
     bool sceneEnabled = false;
     int attachAttemptsLeft = 0;
+    double lastCpuTickSeconds = 0.0;
+    float cpuReelAngle = 0.0f;
     juce::String hudTransportSummary { juce::String::fromUTF8 ("READY  \xc2\xb7  15 IPS  \xc2\xb7  J37  \xc2\xb7  120 BPM") };
     float hudEvenPercent = 0.0f;
     float hudOddPercent = 0.0f;

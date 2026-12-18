@@ -843,57 +843,39 @@ namespace
                                                                   0));
     }
 
-    /** The seven SOURCE knobs: each saturation principle's share of the machine.
+    /** The eight dedicated saturation modules (VALVE, PENTODE, TRIODE,
+        TRANSISTOR, TRANSFORMER, FOLD, GLASS, DIGITAL): each owns its own
+        DRIVE, BIAS, and TONE controls independently of the TAPE deck.
     */
     void addSaturationMixControls (ParamLayout& layout)
     {
-        // -------------------------------------------------------------------------
-        //  Saturation blend.
-        //
-        //  The plugin's shaper has always been ONE curve - magnetic hysteresis. These
-        //  knobs turn it into a blend of nine mechanisms: the four a real analogue
-        //  chain runs through - tape, valve, transformer and the converter that stands
-        //  in for all of them - and the five circuits that bend a signal inside the
-        //  boxes between them: pentode, triode, transistor, fold and glass. See
-        //  SaturationCore for what each one is and why they are different shapes.
-        //
-        //  The nine SOURCE knobs. Each is its own principle's share of the
-        //  saturation mix, so a user dials the machines they want BY NAME instead of
-        //  steering one sweep
-        //  and one spread (the old BLEND/SHAPE pair, removed at the user's
-        //  request). Shares are normalised to sum to 1, so the mix stays a true
-        //  crossfade and level-stable; a machine whose own TYPE list is OFF has its
-        //  share redistributed among the rest. Tape default 100, the rest 0 - the
-        //  machine the plugin was calibrated as, exactly what every earlier build
-        //  and every preset saved before this change meant.
-        // -------------------------------------------------------------------------
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tape_source", 1 }, "Tape",
-                                                                percentageRange (0.50f), 1.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "valve_source", 1 }, "Valve",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "pentode_source", 1 }, "Pentode",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "triode_source", 1 }, "Triode",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "transistor_source", 1 }, "Transistor",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fold_source", 1 }, "Fold",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "glass_source", 1 }, "Glass",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "transformer_source", 1 }, "Transformer",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "digital_source", 1 }, "Digital",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
+        auto addSatTriple = [&layout] (const char* idPrefix, const char* namePrefix)
+        {
+            layout.add (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { juce::String (idPrefix) + "_drive", 1 },
+                juce::String (namePrefix) + " Drive",
+                percentageRange (0.35f), 0.35f,
+                juce::AudioParameterFloatAttributes().withLabel ("%")));
+            layout.add (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { juce::String (idPrefix) + "_bias", 1 },
+                juce::String (namePrefix) + " Bias",
+                percentageRange (0.50f), 0.50f,
+                juce::AudioParameterFloatAttributes().withLabel ("%")));
+            layout.add (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { juce::String (idPrefix) + "_tone", 1 },
+                juce::String (namePrefix) + " Tone",
+                percentageRange (0.50f), 0.50f,
+                juce::AudioParameterFloatAttributes().withLabel ("%")));
+        };
+
+        addSatTriple ("sat_valve",       "Valve");
+        addSatTriple ("sat_pentode",     "Pentode");
+        addSatTriple ("sat_triode",      "Triode");
+        addSatTriple ("sat_transistor",  "Transistor");
+        addSatTriple ("sat_transformer", "Transformer");
+        addSatTriple ("sat_fold",        "Fold");
+        addSatTriple ("sat_glass",       "Glass");
+        addSatTriple ("sat_digital",     "Digital");
     }
 
     /** The guitar-amplifier features - SAG, PRESENCE, CABINET and AMP BIAS.
@@ -1302,7 +1284,7 @@ namespace
         // -------------------------------------------------------------------------
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "vinyl_generation", 1 },
                                                                 "Generation",
-                                                                juce::StringArray { "Laquer", "Direct", "Printed", "Off" },
+                                                                juce::StringArray { "Lacquer", "Direct", "Printed", "Off" },
                                                                 0));
 
         // -------------------------------------------------------------------------
@@ -1531,6 +1513,11 @@ namespace
         //  data, loaded from the editor - so the parameter set never has to change
         //  when a model is swapped.
         // =========================================================================
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "neural_drive", 1 },
+                                                                "Neural Drive",
+                                                                percentageRange (0.50f), 0.50f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
+
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "neural_mix", 1 },
                                                                 "Neural Mix",
                                                                 percentageRange (0.50f), 0.0f,
@@ -1702,11 +1689,6 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_saturation_mix", 1 }, "Core Saturation Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "core_delay_mix", 1 }, "Core Delay Mix",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
             100.0f,
@@ -1741,6 +1723,25 @@ namespace
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
+
+        auto addOptionalCoreMix = [&layout] (const char* id, const char* name)
+        {
+            layout.add (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { id, 1 }, name,
+                juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
+                100.0f,
+                juce::AudioParameterFloatAttributes().withLabel ("%")));
+        };
+        addOptionalCoreMix ("core_sat_valve_mix",       "Core Valve Mix");
+        addOptionalCoreMix ("core_sat_pentode_mix",     "Core Pentode Mix");
+        addOptionalCoreMix ("core_sat_triode_mix",      "Core Triode Mix");
+        addOptionalCoreMix ("core_sat_transistor_mix",  "Core Transistor Mix");
+        addOptionalCoreMix ("core_sat_transformer_mix", "Core Transformer Mix");
+        addOptionalCoreMix ("core_sat_fold_mix",        "Core Fold Mix");
+        addOptionalCoreMix ("core_sat_glass_mix",       "Core Glass Mix");
+        addOptionalCoreMix ("core_sat_digital_mix",     "Core Digital Mix");
+        addOptionalCoreMix ("core_amp_cab_mix",         "Core Amp Cab Mix");
+        addOptionalCoreMix ("core_neural_mix",          "Core Neural Mix");
     }
 
     void addInsertEffectControls (ParamLayout& layout)

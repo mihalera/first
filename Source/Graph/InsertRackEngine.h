@@ -533,7 +533,6 @@ namespace mibox
                 case ModuleKind::insertSpace:  return spacePool[idx].get();
                 case ModuleKind::input:
                 case ModuleKind::tape:
-                case ModuleKind::saturation:
                 case ModuleKind::delay:
                 case ModuleKind::space:
                 case ModuleKind::vinyl:
@@ -541,6 +540,16 @@ namespace mibox
                 case ModuleKind::rack:
                 case ModuleKind::autotune:
                 case ModuleKind::output:
+                case ModuleKind::satValve:
+                case ModuleKind::satPentode:
+                case ModuleKind::satTriode:
+                case ModuleKind::satTransistor:
+                case ModuleKind::satTransformer:
+                case ModuleKind::satFold:
+                case ModuleKind::satGlass:
+                case ModuleKind::satDigital:
+                case ModuleKind::ampCab:
+                case ModuleKind::neural:
                     return nullptr;
             }
             return nullptr;
@@ -948,6 +957,6 @@ namespace mibox
         std::atomic<bool> hasPre { false };
         std::atomic<bool> hasMid { false };
         std::atomic<bool> hasPost { false };
-        ChainState chainState {};
+        ChainState chainState = makeDefaultChainState();
     };
 }

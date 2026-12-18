@@ -272,9 +272,26 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     styleBtn (v4RemoveInsertButton);
     styleBtn (v4ResetModuleButton);
     styleBtn (v4ResetOrderButton);
+    styleBtn (v4RestoreChainButton);
     styleBtn (v4EqAddBandButton);
     styleBtn (v4EqRemoveBandButton);
     styleBtn (v4EqFlatButton);
+    styleBtn (v4PresetPrevButton);
+    styleBtn (v4PresetNextButton);
+
+    v4ThemeDrawerLabel.setColour (juce::Label::textColourId, palette.secondary);
+    v4ModeDrawerLabel.setColour (juce::Label::textColourId, palette.secondary);
+    v4GuideDrawerLabel.setColour (juce::Label::textColourId, palette.secondary);
+    v4InsertModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    for (auto& lbl : v4EqControlLabels)
+        lbl.setColour (juce::Label::textColourId, palette.secondary);
+
+    v4InsertModeBox.setColour (juce::ComboBox::backgroundColourId, palette.raised);
+    v4InsertModeBox.setColour (juce::ComboBox::textColourId, palette.text);
+    v4InsertModeBox.setColour (juce::ComboBox::outlineColourId, palette.knobEdge.withAlpha (0.55f));
+    v4InsertModeBox.setColour (juce::ComboBox::arrowColourId, palette.accent);
+
+    v4InsertToggleButton.setColour (juce::ToggleButton::textColourId, palette.text);
 
     for (auto& b : v4PickerZoneButtons)
         styleBtn (b);
@@ -297,15 +314,21 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     v4EqTypeBox.setColour (juce::ComboBox::outlineColourId, palette.knobEdge.withAlpha (0.55f));
     v4EqTypeBox.setColour (juce::ComboBox::arrowColourId, palette.accent);
 
-    styleLinear (v4EqFreqSlider);
-    styleLinear (v4EqGainSlider);
-    styleLinear (v4EqQSlider);
-    styleLinear (v4EqOutSlider);
+    for (auto* eqS : { &v4EqFreqSlider, &v4EqGainSlider, &v4EqQSlider, &v4EqOutSlider })
+    {
+        styleLinear (*eqS);
+        eqS->setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+        eqS->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    }
 
     for (auto& lbl : v4InsertLabels)
         lbl.setColour (juce::Label::textColourId, palette.secondary);
     for (auto& s : v4InsertSliders)
+    {
         styleLinear (s);
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    }
 
     for (auto& lbl : v4MasterLabels)
         lbl.setColour (juce::Label::textColourId, palette.secondary);
@@ -319,17 +342,18 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     if (v4RackStrip != nullptr)
     {
         const auto surface = (darkTheme ? palette.panel.darker (0.22f) : palette.panel.brighter (0.04f))
-                                 .withAlpha (darkTheme ? 0.72f : 0.90f);
+                                 .withAlpha (darkTheme ? 0.72f : 0.74f);
         const auto cardBg = (darkTheme ? palette.panel.brighter (0.06f) : palette.panel.darker (0.04f))
-                                .withAlpha (darkTheme ? 0.78f : 0.92f);
+                                .withAlpha (darkTheme ? 0.78f : 0.80f);
         const auto cardSel = (darkTheme ? palette.raised.brighter (0.08f) : palette.raised.brighter (0.06f))
-                                 .withAlpha (darkTheme ? 0.86f : 0.96f);
+                                 .withAlpha (darkTheme ? 0.86f : 0.88f);
         const auto border = darkTheme ? juce::Colours::white.withAlpha (0.12f)
                                       : palette.border.withAlpha (0.40f);
         v4RackStrip->setPaletteColours (surface, cardBg, cardSel, border,
                                         palette.text, palette.secondary,
                                         (darkTheme ? palette.panel.brighter (0.08f) : palette.raised)
-                                            .withAlpha (darkTheme ? 0.82f : 0.94f));
+                                            .withAlpha (darkTheme ? 0.82f : 0.94f),
+                                        palette.accent);
         syncV4RackFromProcessor();
     }
 
@@ -338,7 +362,8 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         const auto eqBg = darkTheme ? palette.background.darker (0.22f) : palette.panel.darker (0.05f);
         const auto grid = palette.knobEdge.withAlpha (darkTheme ? 0.35f : 0.25f);
         const auto zero = palette.secondary.withAlpha (0.55f);
-        v4EqView->setPaletteColours (eqBg, grid, zero, palette.accent, eqBg);
+        const auto eqAccent = darkTheme ? juce::Colour (0xff38bdf8) : juce::Colour (0xff0369a1);
+        v4EqView->setPaletteColours (eqBg, grid, zero, eqAccent, eqBg);
     }
 }
 
@@ -383,10 +408,11 @@ void FirstAudioProcessorEditor::styleTransportButtons()
 
     const auto styleKey = [&palette] (juce::TextButton& button, bool isOn)
     {
+        button.setToggleState (isOn, juce::dontSendNotification);
         button.setColour (juce::TextButton::buttonColourId, isOn ? palette.accent : palette.raised);
         button.setColour (juce::TextButton::buttonOnColourId, isOn ? palette.accent : palette.raised);
-        button.setColour (juce::TextButton::textColourOffId, isOn ? palette.readout : palette.text);
-        button.setColour (juce::TextButton::textColourOnId, isOn ? palette.readout : palette.text);
+        button.setColour (juce::TextButton::textColourOffId, palette.text);
+        button.setColour (juce::TextButton::textColourOnId, palette.text);
         button.repaint();
     };
 

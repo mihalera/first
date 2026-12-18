@@ -432,34 +432,45 @@ void TapeScene::setAudioState(float newOutputLevel,
                               float newWowFlutter,
                               float newTransportSpeed,
                               float newOutputPeak) noexcept {
-    outputLevel.store(juce::jlimit(0.0f, 1.0f, newOutputLevel), std::memory_order_relaxed);
-    outputPeak.store(juce::jlimit(0.0f, 1.0f, newOutputPeak), std::memory_order_relaxed);
-    drive.store(juce::jlimit(0.0f, 1.0f, newDrive), std::memory_order_relaxed);
-    gainReduction.store(juce::jlimit(0.0f, 1.0f, newGainReduction), std::memory_order_relaxed);
-    wowFlutter.store(juce::jlimit(-1.0f, 1.0f, newWowFlutter), std::memory_order_relaxed);
-    transportSpeed.store(juce::jlimit(0.0f, 1.0f, newTransportSpeed), std::memory_order_relaxed);
+    const float nextLevel = juce::jlimit(0.0f, 1.0f, newOutputLevel);
+    const float nextPeak = juce::jlimit(0.0f, 1.0f, newOutputPeak);
+    const float nextDrive = juce::jlimit(0.0f, 1.0f, newDrive);
+    const float nextGr = juce::jlimit(0.0f, 1.0f, newGainReduction);
+    const float nextFlutter = juce::jlimit(-1.0f, 1.0f, newWowFlutter);
+    const float nextSpeed = juce::jlimit(0.0f, 1.0f, newTransportSpeed);
 
-    // The repaint is the whole animation loop, and it is the editor's 60 Hz
-    // timer asking for it rather than a timer of this component's own: the panel
-    // already has one, and a second one would be a second thing to stop when the
-    // editor goes away. The GPU path also needs this invalidation because its
-    // context is intentionally not continuously repainting.
-    repaint();
+    const bool changed = std::abs(nextLevel - outputLevel.load(std::memory_order_relaxed)) > 0.002f
+                         || std::abs(nextPeak - outputPeak.load(std::memory_order_relaxed)) > 0.002f
+                         || std::abs(nextDrive - drive.load(std::memory_order_relaxed)) > 0.002f
+                         || std::abs(nextGr - gainReduction.load(std::memory_order_relaxed)) > 0.002f
+                         || std::abs(nextFlutter - wowFlutter.load(std::memory_order_relaxed)) > 0.005f
+                         || std::abs(nextSpeed - transportSpeed.load(std::memory_order_relaxed)) > 0.002f;
 
-    // ... and on the accelerated path that repaint() is NOT enough. This
-    // component's context is attached with component painting DISABLED - the
-    // panel's own context draws the 2D editor, this one draws the transport -
-    // so there is no JUCE paint to invalidate here at all, and the context is
-    // not continuously repainting either. JUCE documents that second setting
-    // exactly: "if false, then after each render callback, it will wait for
-    // another call to triggerRepaint() before rendering again". Nothing in this
-    // class ever made that call, so the reels, the tape ribbon and the bank of
-    // knobs were rendered ONCE, when the context came up, and then stood still
-    // for as long as the window was open. This is the call that turns the five
-    // floats above into motion - one frame per editor tick, on the render
-    // thread, coalesced by JUCE if a frame is already queued.
-    if (openGLContext.isAttached())
-        openGLContext.triggerRepaint();
+    outputLevel.store(nextLevel, std::memory_order_relaxed);
+    outputPeak.store(nextPeak, std::memory_order_relaxed);
+    drive.store(nextDrive, std::memory_order_relaxed);
+    gainReduction.store(nextGr, std::memory_order_relaxed);
+    wowFlutter.store(nextFlutter, std::memory_order_relaxed);
+    transportSpeed.store(nextSpeed, std::memory_order_relaxed);
+
+    const bool reduced = reducedMotion.load(std::memory_order_relaxed);
+    const double nowSeconds = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const float dt = lastCpuTickSeconds > 0.0
+                         ? juce::jlimit(0.0f, 0.1f, static_cast<float>(nowSeconds - lastCpuTickSeconds))
+                         : (1.0f / 60.0f);
+    lastCpuTickSeconds = nowSeconds;
+
+    const bool reelsMoving = ! reduced && nextSpeed > 0.001f;
+    if (reelsMoving) {
+        cpuReelAngle = std::fmod(cpuReelAngle + dt * 2.2f * nextSpeed,
+                                 juce::MathConstants<float>::twoPi);
+    }
+
+    if (reelsMoving || changed) {
+        repaint();
+        if (openGLContext.isAttached())
+            openGLContext.triggerRepaint();
+    }
 }
 
 juce::uint64 TapeScene::uniformRevision() const noexcept {
@@ -537,8 +548,7 @@ void TapeScene::paint(juce::Graphics &g) {
     const auto peak = outputPeak.load(std::memory_order_relaxed);
     const auto flutter = std::abs(wowFlutter.load(std::memory_order_relaxed));
 
-    const auto angle =
-        static_cast<float>(juce::Time::getMillisecondCounterHiRes() * 0.0022 * speed);
+    const auto angle = cpuReelAngle;
 
     // 1. Seamless integrated stage: NO hard rectangular inner TV-frame box around the reels!
     //    When the transparent-matte studio hero PNG is active, the brushed-aluminum reels rest
@@ -933,16 +943,18 @@ void TapeScene::paint(juce::Graphics &g) {
     }
     } // end procedural fallback
 
-    // 3. Integrated Studio HUD Strip inside bottom of the deck (quiet translucent capsules, tracked sans)
+    // 3. Integrated Studio HUD Strip inside bottom of the deck (quiet translucent capsules, tracked tabular sans)
     if (showHud) {
         const float pillH = 22.0f;
         const float pillY = height - pillH - 4.0f;
-        const auto pillBg = isLightBg ? juce::Colour(0xcce8edf3) : juce::Colour(0x70070a0f);
-        const auto pillBorder = juce::Colours::white.withAlpha(isLightBg ? 0.16f : 0.06f);
+        const auto pillBg = isLightBg ? juce::Colour(0xdde8edf3) : juce::Colour(0x70070a0f);
+        const auto pillBorder = isLightBg ? juce::Colour(0x554b5563) : juce::Colours::white.withAlpha(0.08f);
         const auto textPrimary = isLightBg ? juce::Colour(0xff1e242c) : juce::Colour(0xffcfd8e3);
         const auto textMuted = isLightBg ? juce::Colour(0xff4b5563) : juce::Colour(0xff7f8ea3);
-        auto hudFont = j37panel::panelFont(10.5f, juce::Font::bold);
-        hudFont.setExtraKerningFactor(0.06f);
+        const auto oddAmber = isLightBg ? juce::Colour(0xff9a5200) : juce::Colour(0xfff59e0b);
+        const auto evenInk = j37panel::readableAccentInk(highlight, ! isLightBg);
+        auto hudFont = j37panel::numericFont(10.5f, juce::Font::bold);
+        hudFont.setExtraKerningFactor(0.05f);
 
         // Left pill: snugly fits "PLAYING · 15 IPS · J37 · 120 BPM" with zero empty trailing space
         const float measuredLeftW = juce::GlyphArrangement::getStringWidth(hudFont, hudTransportSummary) + 24.0f;
@@ -951,67 +963,73 @@ void TapeScene::paint(juce::Graphics &g) {
         g.setColour(pillBg);
         g.fillRoundedRectangle(leftPill, 5.0f);
         g.setColour(pillBorder);
-        g.drawRoundedRectangle(leftPill, 5.0f, 0.75f);
-        g.setColour(textPrimary.withAlpha(0.90f));
+        g.drawRoundedRectangle(leftPill, 5.0f, 1.0f);
+        g.setColour(textPrimary.withAlpha(0.92f));
         g.setFont(hudFont);
         g.drawText(hudTransportSummary, leftPill.reduced(10.0f, 0.0f).toNearestInt(),
                    juce::Justification::centred, true);
 
         // Right pill: EVEN 1.8% [====|====] ODD 0.4%
-        const float rightPillW = juce::jmin(width * 0.44f, 250.0f);
+        const float rightPillW = juce::jmin(width * 0.44f, 260.0f);
         const auto rightPill = juce::Rectangle<float>(width - rightPillW - 8.0f, pillY, rightPillW, pillH);
         g.setColour(pillBg);
         g.fillRoundedRectangle(rightPill, 5.0f);
         g.setColour(pillBorder);
-        g.drawRoundedRectangle(rightPill, 5.0f, 0.75f);
+        g.drawRoundedRectangle(rightPill, 5.0f, 1.0f);
 
         g.setFont(hudFont);
 
-        const float evenLabelW = 72.0f;
-        const float oddLabelW = 68.0f;
+        const juce::String evenText = "EVEN " + juce::String(hudEvenPercent, 1) + "%";
+        const juce::String oddText = "ODD " + juce::String(hudOddPercent, 1) + "%";
+        const float evenLabelW = juce::jmin(rightPillW * 0.48f,
+                                            juce::GlyphArrangement::getStringWidth(hudFont, evenText) + 12.0f);
+        const float oddLabelW = juce::jmin(rightPillW * 0.48f,
+                                           juce::GlyphArrangement::getStringWidth(hudFont, oddText) + 12.0f);
         const auto evenRect = rightPill.withWidth(evenLabelW).withTrimmedLeft(8.0f);
         const auto oddRect = rightPill.withTrimmedLeft(rightPillW - oddLabelW).withTrimmedRight(8.0f);
 
-        g.setColour(highlight);
-        g.drawText("EVEN " + juce::String(hudEvenPercent, 1) + "%",
-                   evenRect.toNearestInt(), juce::Justification::centredLeft, false);
+        g.setColour(evenInk);
+        g.drawText(evenText, evenRect.toNearestInt(), juce::Justification::centredLeft, true);
 
-        g.setColour(juce::Colour(0xfff59e0b));
-        g.drawText("ODD " + juce::String(hudOddPercent, 1) + "%",
-                   oddRect.toNearestInt(), juce::Justification::centredRight, false);
+        g.setColour(oddAmber);
+        g.drawText(oddText, oddRect.toNearestInt(), juce::Justification::centredRight, true);
 
-        // Split harmonic balance meter bar between EVEN and ODD
+        // Split harmonic balance meter bar between EVEN and ODD (only when space >= 24 px)
         const float barX = rightPill.getX() + evenLabelW + 4.0f;
-        const float barW = juce::jmax(20.0f, rightPillW - evenLabelW - oddLabelW - 8.0f);
-        const auto barTrack = juce::Rectangle<float>(barX, pillY + 8.5f, barW, 4.0f);
-        g.setColour(textMuted.withAlpha(0.24f));
-        g.fillRoundedRectangle(barTrack, 2.0f);
+        const float barW = rightPillW - evenLabelW - oddLabelW - 8.0f;
+        if (barW >= 24.0f) {
+            const auto barTrack = juce::Rectangle<float>(barX, pillY + 8.5f, barW, 4.0f);
+            g.setColour(textMuted.withAlpha(0.28f));
+            g.fillRoundedRectangle(barTrack, 2.0f);
 
-        const float midX = barTrack.getCentreX();
-        const float halfW = barTrack.getWidth() * 0.5f;
-        const float evenNorm = juce::jlimit(0.0f, 1.0f, hudEvenPercent / 10.0f);
-        const float oddNorm = juce::jlimit(0.0f, 1.0f, hudOddPercent / 10.0f);
+            const float midX = barTrack.getCentreX();
+            const float halfW = barTrack.getWidth() * 0.5f;
+            const float evenNorm = juce::jlimit(0.0f, 1.0f, hudEvenPercent / 10.0f);
+            const float oddNorm = juce::jlimit(0.0f, 1.0f, hudOddPercent / 10.0f);
 
-        if (evenNorm > 0.01f) {
-            const float ew = juce::jmax(4.0f, halfW * evenNorm);
-            g.setColour(highlight);
-            g.fillRoundedRectangle(midX - ew, barTrack.getY(), ew, barTrack.getHeight(), 2.0f);
+            if (evenNorm > 0.01f) {
+                const float ew = juce::jmax(4.0f, halfW * evenNorm);
+                g.setColour(evenInk);
+                g.fillRoundedRectangle(midX - ew, barTrack.getY(), ew, barTrack.getHeight(), 2.0f);
+            }
+            if (oddNorm > 0.01f) {
+                const float ow = juce::jmax(4.0f, halfW * oddNorm);
+                g.setColour(oddAmber);
+                g.fillRoundedRectangle(midX, barTrack.getY(), ow, barTrack.getHeight(), 2.0f);
+            }
+            g.setColour(textPrimary.withAlpha(0.78f));
+            g.fillRect(midX - 0.75f, barTrack.getY() - 1.5f, 1.5f, barTrack.getHeight() + 3.0f);
         }
-        if (oddNorm > 0.01f) {
-            const float ow = juce::jmax(4.0f, halfW * oddNorm);
-            g.setColour(juce::Colour(0xfff59e0b));
-            g.fillRoundedRectangle(midX, barTrack.getY(), ow, barTrack.getHeight(), 2.0f);
-        }
-        g.setColour(textPrimary.withAlpha(0.75f));
-        g.fillRect(midX - 0.75f, barTrack.getY() - 1.5f, 1.5f, barTrack.getHeight() + 3.0f);
     }
 
     // Subtle bottom hairline separator above the rotary knob deck (no rectangular box around the hero art!)
+    const auto sepInk = isLightBg ? juce::Colour(0x304b5563)
+                                  : juce::Colours::white.withAlpha(0.06f + 0.03f * peak);
     if (! drewHeroArt) {
-        g.setColour(juce::Colours::white.withAlpha(isLightBg ? 0.14f : 0.06f + 0.04f * peak));
-        g.drawRoundedRectangle(deckBounds.reduced(0.5f), 8.0f, 0.85f);
+        g.setColour(sepInk);
+        g.drawRoundedRectangle(deckBounds.reduced(0.5f), 8.0f, 1.0f);
     } else {
-        g.setColour(juce::Colours::white.withAlpha(isLightBg ? 0.10f : 0.05f + 0.03f * peak));
+        g.setColour(sepInk);
         g.drawHorizontalLine(juce::roundToInt(height - 0.5f), 8.0f, width - 8.0f);
     }
 }
@@ -1727,16 +1745,18 @@ j37::render::SceneFrame TapeScene::advanceAndBuildFrame(int width, int height) {
 
     bankTransfer = follow(bankTransfer, tapeTransfer, 0.25f);
 
-    supplyAngle = std::fmod(supplyAngle + frame * 2.6f * speed,
-                            static_cast<float>(juce::MathConstants<float>::twoPi));
-    takeUpAngle = std::fmod(takeUpAngle + frame * 2.3f * speed,
-                            static_cast<float>(juce::MathConstants<float>::twoPi));
+    if (! reducedMotion.load(std::memory_order_relaxed)) {
+        supplyAngle = std::fmod(supplyAngle + frame * 2.6f * speed,
+                                static_cast<float>(juce::MathConstants<float>::twoPi));
+        takeUpAngle = std::fmod(takeUpAngle + frame * 2.3f * speed,
+                                static_cast<float>(juce::MathConstants<float>::twoPi));
 
-    if (speed > 0.001f) {
-        // Tape off the supply reel and onto the take-up one, faster when there
-        // is signal to record. It is the one number in the scene that has to
-        // remember anything, which is why it is a member and not a uniform.
-        tapeTransfer = juce::jlimit(0.0f, 1.0f, tapeTransfer + frame * (0.010f + 0.075f * level));
+        if (speed > 0.001f) {
+            // Tape off the supply reel and onto the take-up one, faster when there
+            // is signal to record. It is the one number in the scene that has to
+            // remember anything, which is why it is a member and not a uniform.
+            tapeTransfer = juce::jlimit(0.0f, 1.0f, tapeTransfer + frame * (0.010f + 0.075f * level));
+        }
     }
 
     // -------------------------------------------------------------------------

@@ -100,6 +100,17 @@ inline juce::Font panelFont (float height, int style = juce::Font::plain)
     return juce::Font (juce::FontOptions (resolvedUiTypeface(), height, style));
 }
 
+inline juce::Font numericFont (float height, int style = juce::Font::plain)
+{
+    return juce::Font (juce::FontOptions (resolvedUiTypeface(), height, style)
+                           .withFeatureEnabled (juce::FontFeatureTag ("tnum")));
+}
+
+inline juce::Colour readableAccentInk (juce::Colour accent, bool darkTheme) noexcept
+{
+    return darkTheme ? accent.brighter (0.15f) : accent.darker (0.42f);
+}
+
 /** The front-panel choices, moved here from J37LookAndFeel.
 
     `user` is the sixth and it is a different kind of entry from the other five: they
@@ -191,7 +202,7 @@ inline const UiPalette ivoryPalette{
     juce::Colour::fromRGB(222, 210, 187), // panel
     juce::Colour::fromRGB(231, 220, 197), // raised
     juce::Colour::fromRGB(111, 97, 73),   // border
-    juce::Colour::fromRGB(145, 96, 42),   // accent
+    juce::Colour::fromRGB(122, 76, 26),   // accent (WCAG 2.2 AA >= 4.5:1 on panel)
     juce::Colour::fromRGB(45, 38, 29),    // text
     juce::Colour::fromRGB(98, 87, 68),    // secondary (WCAG 2.2 AA >= 4.5:1 on panel)
     juce::Colour::fromRGB(179, 162, 130), // knobFace
@@ -201,7 +212,7 @@ inline const UiPalette ivoryPalette{
     juce::Colour::fromRGB(239, 229, 203), // gaugeFace
     juce::Colour::fromRGB(49, 43, 33),    // gaugeInk
     juce::Colour::fromRGB(132, 47, 37),   // needle
-    juce::Colour::fromRGB(62, 111, 72)    // status
+    juce::Colour::fromRGB(44, 92, 54)     // status (WCAG 2.2 AA >= 4.5:1 on panel)
 };
 
 inline const UiPalette charcoalPalette{
@@ -211,14 +222,14 @@ inline const UiPalette charcoalPalette{
     juce::Colour::fromRGB(144, 117, 72),  // border
     juce::Colour::fromRGB(211, 166, 83),  // accent
     juce::Colour::fromRGB(244, 231, 204), // text
-    juce::Colour::fromRGB(190, 173, 140), // secondary
+    juce::Colour::fromRGB(204, 188, 156), // secondary (WCAG 2.2 AA >= 4.5:1 on raised)
     juce::Colour::fromRGB(89, 72, 51),    // knobFace
     juce::Colour::fromRGB(126, 105, 73),  // knobHighlight
     juce::Colour::fromRGB(209, 172, 103), // knobEdge
     juce::Colour::fromRGB(35, 30, 24),    // readout
     juce::Colour::fromRGB(226, 210, 173), // gaugeFace
     juce::Colour::fromRGB(48, 39, 28),    // gaugeInk
-    juce::Colour::fromRGB(132, 47, 37),   // needle
+    juce::Colour::fromRGB(235, 118, 98),  // needle (WCAG 2.2 AA >= 5.0:1 on dark charcoal)
     juce::Colour::fromRGB(122, 174, 128)  // status
 };
 
@@ -244,7 +255,7 @@ inline const UiPalette metalPalette{
     juce::Colour::fromRGB(11, 15, 20),    // background - deep studio obsidian slate
     juce::Colour::fromRGB(20, 26, 35),    // panel - cool anodized dark slate
     juce::Colour::fromRGB(30, 39, 51),    // raised - machined studio card
-    juce::Colour::fromRGB(64, 79, 98),    // border - crisp hairline slate edge
+    juce::Colour::fromRGB(88, 106, 128),  // border - crisp hairline slate edge (WCAG AA >= 3.2:1)
     juce::Colour::fromRGB(52, 211, 153),  // accent - studio emerald green
     juce::Colour::fromRGB(236, 242, 248), // text - crisp studio white
     juce::Colour::fromRGB(142, 158, 178), // secondary - cool slate label (WCAG AA >= 6.4:1)
@@ -304,9 +315,9 @@ inline const UiPalette whiteMonsterPalette{
     juce::Colour::fromRGB(238, 240, 243), // panel - white chassis
     juce::Colour::fromRGB(252, 253, 255), // raised - the bright white plate
     juce::Colour::fromRGB(128, 136, 145), // border - machined grey edge
-    juce::Colour::fromRGB(22, 142, 54),   // accent - acid green tuned for WCAG 2.2 AA (>= 3:1)
+    juce::Colour::fromRGB(14, 120, 42),   // accent - studio green tuned for WCAG 2.2 AA (>= 4.7:1)
     juce::Colour::fromRGB(28, 32, 37),    // text - near-black lettering
-    juce::Colour::fromRGB(100, 108, 116), // secondary
+    juce::Colour::fromRGB(86, 94, 102),   // secondary (>= 5.5:1 on panel)
     juce::Colour::fromRGB(224, 228, 233), // knobFace
     juce::Colour::fromRGB(253, 254, 255), // knobHighlight - the white sheen
     juce::Colour::fromRGB(148, 156, 165), // knobEdge - machined ring
@@ -314,7 +325,7 @@ inline const UiPalette whiteMonsterPalette{
     juce::Colour::fromRGB(252, 253, 255), // gaugeFace
     juce::Colour::fromRGB(38, 42, 47),    // gaugeInk
     juce::Colour::fromRGB(198, 44, 38),   // needle - a red the pale face cannot swallow
-    juce::Colour::fromRGB(40, 158, 74)    // status - the green family, dimmer
+    juce::Colour::fromRGB(20, 120, 48)    // status - green family, WCAG 2.2 AA >= 4.7:1
 };
 
 // ------------------------------------------------------------------

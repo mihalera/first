@@ -445,12 +445,20 @@ void FirstAudioProcessorEditor::setUpLanguageAndTuning() {
         // 16 px for the readout, as on the deck's knobs - see the note there.
         slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 78, 16);
         slider.setRange(minimum, maximum, interval);
-        slider.textFromValueFunction = textFrom;
-        slider.valueFromTextFunction = valueFrom;
+        slider.setMouseDragSensitivity(280);
+        slider.setVelocityBasedMode(false);
+        slider.setVelocityModeParameters(0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+        slider.setScrollWheelEnabled(true);
         slider.setLookAndFeel(&customLookAndFeel);
+        slider.setTitle(caption);
         autoTuneAttachments[slot] =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, id, slider);
+        slider.textFromValueFunction = textFrom;
+        slider.valueFromTextFunction = valueFrom;
+        if (auto* p = audioProcessor.parameters.getParameter(id))
+            slider.setDoubleClickReturnValue(true, p->convertFrom0to1(p->getDefaultValue()));
+        slider.updateText();
 
         // Centred, and click-through, because these captions are knob-page
         // captions: the strip places them in the tile's caption band like every
@@ -465,7 +473,7 @@ void FirstAudioProcessorEditor::setUpLanguageAndTuning() {
 
     const auto percentText = [] (double value)
     {
-        return juce::String (juce::roundToInt (value * 100.0)) + " %";
+        return juce::String (juce::roundToInt (value * 100.0)) + "%";
     };
     const auto percentValue = [] (const juce::String& text)
     {
@@ -672,17 +680,14 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
         // than the band either way.
         slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 16);
         slider.setTextBoxIsEditable(true);
-        // Drag response tuned by ear: velocity-based mode throttled the first pixels
-        // of every drag behind an acceleration ramp, which read as "slow knobs".
-        // Direct movement plus a high sensitivity gives a full 0..1 sweep in about a
-        // third of the panel width; Shift still engages JUCE's low-velocity mode for
-        // fine control.
-        slider.setMouseDragSensitivity(1400);
-        slider.setVelocityBasedMode(true);
-        slider.setVelocityModeParameters(1.0, 2, 0.06, true, juce::ModifierKeys::shiftModifier);
+        // Direct 1:1 hardware drag normally; Shift engages JUCE fine velocity mode.
+        slider.setMouseDragSensitivity(280);
+        slider.setVelocityBasedMode(false);
+        slider.setVelocityModeParameters(0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
         slider.setPopupDisplayEnabled(true, true, this);
         slider.setScrollWheelEnabled(true);
         slider.setDoubleClickReturnValue(true, defaultValues[i]);
+        slider.setTitle(controlNames[static_cast<int>(i)]);
         slider.setLookAndFeel(&customLookAndFeel);
         slider.setColour(juce::Slider::textBoxOutlineColourId, paletteFor(false).border);
 
@@ -699,9 +704,6 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
                           " Hold Shift for fine control, mouse wheel for small "
                           "steps, double-click to reset.");
 
-        const auto &id = controlIds[static_cast<int>(i)];
-        configureControlSlider(slider, id);
-
         controlLabels[i].setText(controlNames[static_cast<int>(i)], juce::dontSendNotification);
         controlLabels[i].setComponentID(controlIds[static_cast<int>(i)]);
         controlLabels[i].setLookAndFeel(&customLookAndFeel);
@@ -714,6 +716,9 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
         controlAttachments[i] =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, controlIds[static_cast<int>(i)], slider);
+        const auto &id = controlIds[static_cast<int>(i)];
+        configureControlSlider(slider, id);
+        slider.updateText();
     }
 }
 
@@ -1045,6 +1050,7 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
         audioProcessor.parameters, "glue_on", glueButton);
     addAndMakeVisible(glueButton);
 
+    levelsButton.setComponentID ("mibox.btn.levels");
     levelsButton.setClickingTogglesState (true);
     levelsButton.setToggleState (levelsVisible, juce::dontSendNotification);
     levelsButton.setColour (juce::ToggleButton::textColourId, paletteFor (false).text);
@@ -1056,6 +1062,16 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
         setLevelsVisible (levelsButton.getToggleState());
     };
     addAndMakeVisible (levelsButton);
+
+    // Drawer toggles keep a crisp recessed capsule in OFF state so they never read as bare labels
+    for (auto* drawerToggle : { &polarityButton, &autoGainButton, &oscButton, &glueButton })
+        drawerToggle->getProperties().set ("mibox_capsule_toggle", true);
+
+    randomButton.setTitle ("Randomize parameters");
+    delaySyncButton.setTitle ("Delay tempo sync");
+    uiSoundsButton.setTitle ("UI sounds");
+    antiPhaseGuardButton.setTitle ("Anti-phase guard");
+    reducedMotionButton.setTitle ("Reduced motion");
 
     // ---------------------------------------------------------------------
     //  RND - another machine, drawn at random.
@@ -1144,7 +1160,7 @@ void FirstAudioProcessorEditor::setUpVinylSelectors() {
     };
 
     setUpVinylSelector(vinylGenerationLabel, vinylGenerationBox, "GENERATION",
-                       juce::StringArray{"Laquer", "Direct", "Printed", "Off"},
+                       juce::StringArray{"Lacquer", "Direct", "Printed", "Off"},
                        "How the record was cut and pressed. LAQUER is the reference "
                        "cut - almost none of the cutter head's own colour, loud and "
                        "clean. DIRECT is a direct-metal master, cleaner still, with "
@@ -1310,6 +1326,7 @@ void FirstAudioProcessorEditor::setUpDelayRow() {
     //  the straight divisions, the two common triplets, and the dotted quarter,
     //  which is the one that gives the classic off-beat repeat.
     // ---------------------------------------------------------------
+    delaySyncButton.setButtonText ({});
     delaySyncButton.setClickingTogglesState(true);
     setTip(delaySyncButton, "SYNC - lock the delay to the host's tempo instead of "
                             "a time in milliseconds. With SYNC on, RATE picks a "
@@ -1418,7 +1435,7 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
                            "they never reach the plugin's output, the DAW's meters or "
                            "a render. Off by default; a studio at 3 a.m. does not "
                            "want its interface ticking.");
-    uiSoundsButton.setLookAndFeel(&inlineLookAndFeel);
+    uiSoundsButton.setLookAndFeel(&customLookAndFeel);
     uiSoundsAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, "ui_sounds", uiSoundsButton);
     addAndMakeVisible(uiSoundsButton);
@@ -1452,7 +1469,7 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
                                  "low end. Leave it on unless the reversal is "
                                  "deliberate: off, the pair passes through "
                                  "exactly as it arrives.");
-    antiPhaseGuardButton.setLookAndFeel(&inlineLookAndFeel);
+    antiPhaseGuardButton.setLookAndFeel(&customLookAndFeel);
     antiPhaseGuardAttachment =
         std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
             audioProcessor.parameters, "anti_phase_guard", antiPhaseGuardButton);
@@ -1525,7 +1542,7 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
     styleLabel(reducedMotionLabel, xlat("REDUCED MOTION"), 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
     addAndMakeVisible(reducedMotionLabel);
-    reducedMotionButton.setLookAndFeel(&inlineLookAndFeel);
+    reducedMotionButton.setLookAndFeel(&customLookAndFeel);
     reducedMotionButton.setToggleState(j37panel::activeReducedMotion, juce::dontSendNotification);
     setTip(reducedMotionButton, "REDUCED MOTION - freezes decorative UI animation while "
                                 "keeping audio meters and transport status live.");
@@ -1734,6 +1751,11 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
         cb.onClose = [this] {
             if (presetBrowserOverlay != nullptr)
                 presetBrowserOverlay->setVisible(false);
+            if (v4PresetFocusReturn != nullptr)
+            {
+                v4PresetFocusReturn->grabKeyboardFocus();
+                v4PresetFocusReturn = nullptr;
+            }
         };
         presetBrowserOverlay =
             std::make_unique<mibox::ui::PresetBrowserOverlay>(audioProcessor, std::move(cb));
@@ -1743,14 +1765,21 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
 
     if (presetBrowserOverlay->isVisible()) {
         presetBrowserOverlay->setVisible(false);
+        if (v4PresetFocusReturn != nullptr)
+        {
+            v4PresetFocusReturn->grabKeyboardFocus();
+            v4PresetFocusReturn = nullptr;
+        }
         return;
     }
 
+    v4PresetFocusReturn = &presetBrowserButton;
     presetBrowserOverlay->setDarkTheme(darkTheme);
     presetBrowserOverlay->refresh();
     presetBrowserOverlay->setBounds(getLocalBounds());
     presetBrowserOverlay->setVisible(true);
     presetBrowserOverlay->toFront(true);
+    presetBrowserOverlay->focusSearch();
 }
 
 void FirstAudioProcessorEditor::setUpModelButtons() {
@@ -2420,6 +2449,7 @@ void FirstAudioProcessorEditor::finishConstruction() {
 
 void FirstAudioProcessorEditor::setUpV4Shell() {
     v4DrawerBackdrop = std::make_unique<V4DrawerBackdrop>();
+    v4DrawerBackdrop->onDismiss = [this] { toggleV4Drawer (0); };
     addChildComponent (*v4DrawerBackdrop);
 
     // 1. Floating drawer toggles in the Top Bar
@@ -2432,6 +2462,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addAndMakeVisible (v4EngineButton);
 
     v4SettingsButton.setButtonText (xlat ("SETTINGS"));
+    v4SettingsButton.setTitle ("Settings");
     v4SettingsButton.setComponentID ("mibox.btn.settings");
     v4SettingsButton.setClickingTogglesState (true);
     v4SettingsButton.setLookAndFeel (&inlineLookAndFeel);
@@ -2468,8 +2499,15 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             [this] {
                 v4PickerOpen = ! v4PickerOpen;
                 if (v4PickerOpen)
+                {
                     v4PickerSearch.setText ({}, juce::dontSendNotification);
-                resized();
+                    resized();
+                    v4PickerSearch.grabKeyboardFocus();
+                }
+                else
+                {
+                    resized();
+                }
                 repaint();
             },
             [this] {
@@ -2485,8 +2523,14 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addAndMakeVisible (*v4RackStrip);
 
     // 3. Inline Searchable 6-type Insert Picker + Zone Selector (PRE / MID / POST)
+    v4PickerSearch.setTitle ("Filter modules");
     v4PickerSearch.setTextToShowWhenEmpty ("Filter...", juce::Colour (0xff8a94a6));
     v4PickerSearch.onTextChange = [this] { resized(); repaint(); };
+    v4PickerSearch.onEscapeKey = [this] {
+        v4PickerOpen = false;
+        resized();
+        repaint();
+    };
     addChildComponent (v4PickerSearch);
 
     constexpr const char* zoneNames[3] { "PRE", "MID", "POST" };
@@ -2567,20 +2611,28 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     v4ModuleMixSlider.setLookAndFeel (&customLookAndFeel);
     v4ModuleMixSlider.setComponentID ("mibox.slider.module_mix");
+    v4ModuleMixSlider.setTitle ("Module wet/dry mix");
     v4ModuleMixSlider.setSliderStyle (juce::Slider::LinearBar);
     v4ModuleMixSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     v4ModuleMixSlider.setRange (0.0, 100.0, 0.1);
     v4ModuleMixSlider.setValue (100.0, juce::dontSendNotification);
-    v4ModuleMixSlider.setTextValueSuffix (" %");
+    v4ModuleMixSlider.setDoubleClickReturnValue (true, 100.0);
+    v4ModuleMixSlider.setScrollWheelEnabled (true);
+    v4ModuleMixSlider.setVelocityBasedMode (false);
+    v4ModuleMixSlider.setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+    v4ModuleMixSlider.setTextValueSuffix ("%");
     v4ModuleMixSlider.onDragStart = [this] { v4BeginGesture (v4SelectedMixParamId()); };
     v4ModuleMixSlider.onValueChange = [this] {
-        v4SetApvtsDenorm (v4SelectedMixParamId(), static_cast<float> (v4ModuleMixSlider.getValue()));
-        syncV4RackFromProcessor();
+        const float val = static_cast<float> (v4ModuleMixSlider.getValue());
+        v4SetApvtsDenorm (v4SelectedMixParamId(), val);
+        if (v4RackStrip != nullptr)
+            v4RackStrip->updateCardMix (v4SelectedIndex, val);
     };
     v4ModuleMixSlider.onDragEnd = [this] { v4EndGesture (v4SelectedMixParamId()); };
     addChildComponent (v4ModuleMixSlider);
 
     v4MoveLeftButton.setButtonText ("<");
+    v4MoveLeftButton.setTitle ("Move module earlier");
     v4MoveLeftButton.setComponentID ("mibox.btn.ghost");
     v4MoveLeftButton.setLookAndFeel (&inlineLookAndFeel);
     v4MoveLeftButton.onClick = [this] { moveV4Selected (-1); };
@@ -2588,6 +2640,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addChildComponent (v4MoveLeftButton);
 
     v4MoveRightButton.setButtonText (">");
+    v4MoveRightButton.setTitle ("Move module later");
     v4MoveRightButton.setComponentID ("mibox.btn.ghost");
     v4MoveRightButton.setLookAndFeel (&inlineLookAndFeel);
     v4MoveRightButton.onClick = [this] { moveV4Selected (1); };
@@ -2620,8 +2673,15 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     setTip (v4ResetOrderButton, "Restore the default 10-stage core chain order.");
     addChildComponent (v4ResetOrderButton);
 
+    v4RestoreChainButton.setButtonText (xlat ("RESTORE DEFAULT CHAIN"));
+    v4RestoreChainButton.setLookAndFeel (&inlineLookAndFeel);
+    v4RestoreChainButton.onClick = [this] { resetV4CoreOrder(); };
+    addChildComponent (v4RestoreChainButton);
+
     // 5. Parametric EQ insert graph + touch-native docked selected-band controls
     v4EqView = std::make_unique<mibox::ui::ParametricEqComponent>();
+    v4ModuleVisualStage = std::make_unique<mibox::ui::ModuleVisualStage>();
+    addChildComponent (*v4ModuleVisualStage);
     v4EqView->onGestureBegin = [this]
     {
         if (! v4SelectedIsEq() || v4EqView == nullptr)
@@ -2675,43 +2735,109 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     };
     addChildComponent (v4EqFlatButton);
 
-    const auto initCompactLinear = [this] (juce::Slider& s, double lo, double hi, double step,
-                                           const char* suffix)
+    constexpr const char* eqCaptionKeys[4] { "FREQ", "GAIN", "Q", "OUT" };
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        v4EqControlLabels[i].setText (xlat (eqCaptionKeys[i]), juce::dontSendNotification);
+        v4EqControlLabels[i].setJustificationType (juce::Justification::centredLeft);
+        v4EqControlLabels[i].setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+        addChildComponent (v4EqControlLabels[i]);
+    }
+
+    const auto initEqKnob = [this] (juce::Slider& s, double lo, double hi, double step,
+                                    const char* suffix)
     {
         s.setLookAndFeel (&customLookAndFeel);
-        s.setSliderStyle (juce::Slider::LinearHorizontal);
-        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+        s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        s.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
+                               juce::MathConstants<float>::pi * 2.75f, true);
+        s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.setRange (lo, hi, step);
         s.setTextValueSuffix (suffix);
+        s.setScrollWheelEnabled (true);
+        s.setMouseDragSensitivity (260);
+        s.setVelocityBasedMode (false);
+        s.setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
     };
-    initCompactLinear (v4EqFreqSlider, 20.0, 20000.0, 1.0, " Hz");
+    initEqKnob (v4EqFreqSlider, 20.0, 20000.0, 1.0, " Hz");
     v4EqFreqSlider.setSkewFactorFromMidPoint (1000.0);
-    v4EqFreqSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    v4EqFreqSlider.setDoubleClickReturnValue (true, 1000.0);
+    v4EqFreqSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqFreqSlider);
 
-    initCompactLinear (v4EqGainSlider, -18.0, 18.0, 0.1, " dB");
-    v4EqGainSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    initEqKnob (v4EqGainSlider, -18.0, 18.0, 0.1, " dB");
+    v4EqGainSlider.setDoubleClickReturnValue (true, 0.0);
+    v4EqGainSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqGainSlider);
 
-    initCompactLinear (v4EqQSlider, 0.1, 18.0, 0.01, " Q");
+    initEqKnob (v4EqQSlider, 0.1, 18.0, 0.01, " Q");
     v4EqQSlider.setSkewFactorFromMidPoint (1.5);
-    v4EqQSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    v4EqQSlider.setDoubleClickReturnValue (true, 1.0);
+    v4EqQSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqQSlider);
 
-    initCompactLinear (v4EqOutSlider, -12.0, 12.0, 0.1, " dB");
-    v4EqOutSlider.onValueChange = [this] { applyV4EqDockedControls(); };
+    initEqKnob (v4EqOutSlider, -12.0, 12.0, 0.1, " dB");
+    v4EqOutSlider.setDoubleClickReturnValue (true, 0.0);
+    v4EqOutSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqOutSlider);
 
-    // 6. Generic 6-slider APVTS inspector for COMP / DRIVE / FILTER / DELAY / SPACE inserts
+    // 5b. Top-bar quick preset prev/next steppers + missing drawer captions
+    auto stepPreset = [this] (int delta)
+    {
+        const int total = FirstAudioProcessor::numFactoryPresets();
+        if (total <= 0)
+            return;
+        const int cur = audioProcessor.getLastPresetIndex();
+        const int next = (cur < 0) ? 0 : ((cur + delta + total) % total);
+        audioProcessor.applyFactoryPreset (next);
+        refreshV4PresetPillCaption();
+        syncV4RackFromProcessor();
+        resized();
+        repaint();
+    };
+    v4PresetPrevButton.setLookAndFeel (&customLookAndFeel);
+    v4PresetPrevButton.setComponentID ("mibox.btn.preset_prev");
+    v4PresetPrevButton.setTitle ("Previous preset");
+    v4PresetPrevButton.setTooltip (xlat ("Previous preset"));
+    v4PresetPrevButton.onClick = [stepPreset] { stepPreset (-1); };
+    addAndMakeVisible (v4PresetPrevButton);
+
+    v4PresetNextButton.setLookAndFeel (&customLookAndFeel);
+    v4PresetNextButton.setComponentID ("mibox.btn.preset_next");
+    v4PresetNextButton.setTitle ("Next preset");
+    v4PresetNextButton.setTooltip (xlat ("Next preset"));
+    v4PresetNextButton.onClick = [stepPreset] { stepPreset (1); };
+    addAndMakeVisible (v4PresetNextButton);
+
+    v4ThemeDrawerLabel.setText (xlat ("THEME"), juce::dontSendNotification);
+    v4ThemeDrawerLabel.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+    addChildComponent (v4ThemeDrawerLabel);
+
+    v4ModeDrawerLabel.setText (xlat ("MODE"), juce::dontSendNotification);
+    v4ModeDrawerLabel.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+    addChildComponent (v4ModeDrawerLabel);
+
+    v4GuideDrawerLabel.setText (xlat ("HELP"), juce::dontSendNotification);
+    v4GuideDrawerLabel.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+    addChildComponent (v4GuideDrawerLabel);
+
+    // 6. 3D PBR rotary inspector + discrete mode/toggle controls for COMP / DRIVE / FILTER / DELAY / SPACE inserts
     for (std::size_t i = 0; i < v4InsertSliders.size(); ++i)
     {
-        v4InsertLabels[i].setJustificationType (juce::Justification::centredLeft);
+        v4InsertLabels[i].setJustificationType (juce::Justification::centred);
         v4InsertLabels[i].setFont (j37panel::panelFont (10.5f, juce::Font::bold));
         addChildComponent (v4InsertLabels[i]);
 
         v4InsertSliders[i].setLookAndFeel (&customLookAndFeel);
-        v4InsertSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
-        v4InsertSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 22);
+        v4InsertSliders[i].setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        v4InsertSliders[i].setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
+                                                juce::MathConstants<float>::pi * 2.75f, true);
+        v4InsertSliders[i].setTextBoxStyle (juce::Slider::TextBoxBelow, false, 68, 19);
+        v4InsertSliders[i].setTextBoxIsEditable (true);
+        v4InsertSliders[i].setScrollWheelEnabled (true);
+        v4InsertSliders[i].setMouseDragSensitivity (280);
+        v4InsertSliders[i].setVelocityBasedMode (false);
+        v4InsertSliders[i].setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
         v4InsertSliders[i].onDragStart = [this, i] {
             if (i < v4ActiveInsertParamIds.size())
                 v4BeginGesture (v4ActiveInsertParamIds[i]);
@@ -2728,6 +2854,29 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         addChildComponent (v4InsertSliders[i]);
     }
 
+    v4InsertModeLabel.setText (xlat ("MODE"), juce::dontSendNotification);
+    v4InsertModeLabel.setJustificationType (juce::Justification::centredLeft);
+    v4InsertModeLabel.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+    addChildComponent (v4InsertModeLabel);
+
+    v4InsertModeBox.setLookAndFeel (&inlineLookAndFeel);
+    v4InsertModeBox.addItemList ({ "LP (Lowpass)", "BP (Bandpass)", "HP (Highpass)" }, 1);
+    v4InsertModeBox.onChange = [this] {
+        if (v4InsertModeParamId.isNotEmpty() && v4InsertModeBox.getSelectedId() > 0)
+            v4SetApvtsDenorm (v4InsertModeParamId,
+                              static_cast<float> (v4InsertModeBox.getSelectedId() - 1));
+    };
+    addChildComponent (v4InsertModeBox);
+
+    v4InsertToggleButton.setLookAndFeel (&customLookAndFeel);
+    v4InsertToggleButton.setClickingTogglesState (true);
+    v4InsertToggleButton.onClick = [this] {
+        if (v4InsertToggleParamId.isNotEmpty())
+            v4SetApvtsDenorm (v4InsertToggleParamId,
+                              v4InsertToggleButton.getToggleState() ? 1.0f : 0.0f);
+    };
+    addChildComponent (v4InsertToggleButton);
+
     // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
     constexpr const char* masterIds[4] { "input", "mix", "output", "stereo_width" };
     constexpr const char* masterNames[4] { "INPUT", "MIX", "OUTPUT", "WIDTH" };
@@ -2739,13 +2888,20 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         addAndMakeVisible (v4MasterLabels[i]);
 
         v4MasterSliders[i].setLookAndFeel (&customLookAndFeel);
+        v4MasterSliders[i].setTitle (masterNames[i]);
         v4MasterSliders[i].setSliderStyle (juce::Slider::LinearHorizontal);
         v4MasterSliders[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 52, 20);
+        v4MasterSliders[i].setScrollWheelEnabled (true);
+        v4MasterSliders[i].setMouseDragSensitivity (260);
+        v4MasterSliders[i].setVelocityBasedMode (false);
+        v4MasterSliders[i].setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
         addAndMakeVisible (v4MasterSliders[i]);
 
         v4MasterAttachments[i]
             = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
                 audioProcessor.parameters, masterIds[i], v4MasterSliders[i]);
+        if (auto* mp = audioProcessor.parameters.getParameter (masterIds[i]))
+            v4MasterSliders[i].setDoubleClickReturnValue (true, mp->convertFrom0to1 (mp->getDefaultValue()));
         v4MasterSliders[i].onValueChange = [this]
         {
             if (! v4Bounds.masterStrip.empty())
@@ -2761,16 +2917,20 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         else if (i == 1)
         {
             v4MasterSliders[i].setNumDecimalPlacesToDisplay (0);
-            v4MasterSliders[i].setTextValueSuffix (" %");
+            v4MasterSliders[i].textFromValueFunction = [] (double v)
+            { return juce::String (juce::roundToInt (v)) + "%"; };
+            v4MasterSliders[i].valueFromTextFunction = [] (const juce::String& t)
+            { return juce::jlimit (0.0, 100.0, t.getDoubleValue()); };
         }
         else
         {
             v4MasterSliders[i].setNumDecimalPlacesToDisplay (0);
             v4MasterSliders[i].textFromValueFunction = [] (double v)
-            { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
+            { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
             v4MasterSliders[i].valueFromTextFunction = [] (const juce::String& t)
             { return juce::jlimit (0.0, 1.0, t.getDoubleValue() / 100.0); };
         }
+        v4MasterSliders[i].updateText();
     }
 
     syncV4RackFromProcessor();

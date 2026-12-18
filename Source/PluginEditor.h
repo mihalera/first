@@ -41,6 +41,7 @@ using namespace juce;
 #include "GUI/PanelPaint.h"
 #include "GUI/PanelText.h"
 #include "GUI/ParameterSheet.h"
+#include "GUI/ModuleVisualStage.h"
 #include "GUI/ParametricEqComponent.h"
 #include "GUI/PresetBrowserComponent.h"
 #include "GUI/RackStripComponent.h"
@@ -310,8 +311,19 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
         juce::Colour titleColour{ 0xff34d399 };
         juce::String titleText;
         bool darkBackdrop = true;
+        std::function<void()> onDismiss;
 
-        V4DrawerBackdrop() { setInterceptsMouseClicks (false, false); }
+        V4DrawerBackdrop()
+        {
+            setInterceptsMouseClicks (true, false);
+            setFocusContainerType (juce::Component::FocusContainerType::focusContainer);
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! cardBounds.contains (e.getPosition()) && onDismiss)
+                onDismiss();
+        }
 
         void paint (juce::Graphics& g) override
         {
@@ -526,6 +538,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void syncV4EqDockedControls();
     void applyV4EqDockedControls();
     void configureV4InsertSliders (mibox::ModuleKind kind, int instance);
+    void refreshV4ModuleVisualStage();
     juce::String v4SelectedMixParamId() const;
     float v4ReadApvtsDenorm (const juce::String& id, float fallback) const;
     void v4SetApvtsDenorm (const juce::String& id, float value);
@@ -582,6 +595,11 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton v4SettingsButton{ "SETTINGS" };
     juce::TextButton v4IoSheetButton{ "I/O" };
     juce::TextButton v4DrawerCloseButton{ "CLOSE" };
+    juce::TextButton v4PresetPrevButton{ "<" };
+    juce::TextButton v4PresetNextButton{ ">" };
+    juce::Label v4ThemeDrawerLabel;
+    juce::Label v4ModeDrawerLabel;
+    juce::Label v4GuideDrawerLabel;
     std::unique_ptr<mibox::ui::RackStripComponent> v4RackStrip;
     juce::TextEditor v4PickerSearch;
     std::array<juce::TextButton, 3> v4PickerZoneButtons;
@@ -599,10 +617,12 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton v4ResetModuleButton{ "RESET" };
     juce::TextButton v4ResetOrderButton{ "RESET ORDER" };
     std::unique_ptr<mibox::ui::ParametricEqComponent> v4EqView;
+    std::unique_ptr<mibox::ui::ModuleVisualStage> v4ModuleVisualStage;
     juce::ComboBox v4EqTypeBox;
     juce::TextButton v4EqAddBandButton{ "+ BAND" };
     juce::TextButton v4EqRemoveBandButton{ "- BAND" };
     juce::TextButton v4EqFlatButton{ "FLAT" };
+    std::array<juce::Label, 4> v4EqControlLabels;
     juce::Slider v4EqFreqSlider;
     juce::Slider v4EqGainSlider;
     juce::Slider v4EqQSlider;
@@ -610,6 +630,11 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::array<juce::Label, 6> v4InsertLabels;
     std::array<juce::Slider, 6> v4InsertSliders;
     std::vector<juce::String> v4ActiveInsertParamIds;
+    juce::Label v4InsertModeLabel;
+    juce::ComboBox v4InsertModeBox;
+    juce::String v4InsertModeParamId;
+    juce::ToggleButton v4InsertToggleButton{ "PING-PONG" };
+    juce::String v4InsertToggleParamId;
     std::array<juce::Label, 4> v4MasterLabels;
     std::array<juce::Slider, 4> v4MasterSliders;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
@@ -621,9 +646,12 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     bool v4AllExpanded = false;
     bool v4PortraitDetailOpen = false;
     int v4ActiveDrawer = 0; // 0 = closed, 1 = ENGINE, 2 = SETTINGS, 3 = I/O
+    juce::Component::SafePointer<juce::Component> v4DrawerFocusReturn;
+    juce::Component::SafePointer<juce::Component> v4PresetFocusReturn;
     bool v4UpdatingDockedEq = false;
     mibox::ui::V4ShellBounds v4Bounds{};
     juce::String v4LastChainSignature;
+    juce::TextButton v4RestoreChainButton{ "RESTORE DEFAULT CHAIN" };
 
     // Core parameter controls
     static constexpr int autoTuneControlCount = 6;

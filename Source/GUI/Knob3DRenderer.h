@@ -473,7 +473,8 @@ namespace mibox::ui::knob3d
                                  juce::Colour accent,
                                  bool enabled,
                                  bool hovered,
-                                 bool isMini)
+                                 bool isMini,
+                                 bool darkTheme = true)
     {
         const auto cam = CameraParams::forScreenOffset (nx, ny);
         const float cosA = std::cos (screenAngleRad);
@@ -515,10 +516,10 @@ namespace mibox::ui::knob3d
                                                           juce::PathStrokeType::rounded));
         }
 
-        // Crisp studio ivory-white enamel inlay on flat cap face (with silky sub-pixel AA halo)
+        // Crisp enamel inlay on flat cap face (dark titanium on light themes, ivory-white on dark themes)
+        const auto baseCap = darkTheme ? juce::Colour (0xfff2f6fa) : juce::Colour (0xff1c222b);
         const auto capCol = enabled
-                                ? (hovered ? accent.interpolatedWith (juce::Colours::white, 0.65f)
-                                           : juce::Colour (0xfff2f6fa))
+                                ? (hovered ? accent.interpolatedWith (baseCap, 0.55f) : baseCap)
                                 : juce::Colour (0xff788394);
         juce::Path capPath;
         capPath.startNewSubPath (p0);

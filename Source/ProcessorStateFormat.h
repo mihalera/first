@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 7;   // 6 = PRE/MID/POST insert zones; 7 = P11 free core order
+    constexpr int currentStateFormat = 8;   // 6 = insert zones; 7 = free core order; 8 = modular saturation/amp/neural
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -154,6 +154,125 @@ namespace
             }
             if (! chain.getChildWithName ("order").isValid())
                 chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+        }
+
+        if (sourceFormat < 8)
+        {
+            // Format 8 splits the monolithic saturation block into dedicated
+            // optional modules (VALVE, PENTODE, TRIODE, TRANSISTOR, TRANSFORMER,
+            // FOLD, GLASS, DIGITAL, AMP CAB, NEURAL) and retires the nine
+            // legacy *_source blend weights plus core_saturation_mix.
+            auto readFloatProp = [&tree] (const char* paramId, float fallback) -> float
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                    return static_cast<float> (child.getProperty ("value", fallback));
+                return fallback;
+            };
+            auto setFloatParam = [&tree] (const char* paramId, float value)
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                {
+                    child.setProperty ("value", value, nullptr);
+                }
+                else
+                {
+                    juce::ValueTree param ("PARAM");
+                    param.setProperty ("id", paramId, nullptr);
+                    param.setProperty ("value", value, nullptr);
+                    tree.addChild (param, -1, nullptr);
+                }
+            };
+            auto removeParam = [&tree] (const char* paramId)
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                    tree.removeChild (child, nullptr);
+            };
+
+            const float legacyDrive = readFloatProp ("drive", 0.0f);
+            const float legacyBias = readFloatProp ("bias", 0.5f);
+            const float legacySatMix = readFloatProp ("core_saturation_mix", 100.0f);
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            chain.setProperty ("schema", 8, nullptr);
+
+            auto removed = chain.getChildWithName ("removed");
+            if (! removed.isValid())
+            {
+                removed = juce::ValueTree ("removed");
+                chain.addChild (removed, -1, nullptr);
+            }
+            auto ensureRemoved = [&removed] (const char* kindName)
+            {
+                for (int i = 0; i < removed.getNumChildren(); ++i)
+                {
+                    if (removed.getChild (i).getProperty ("kind", "").toString() == kindName)
+                        return;
+                }
+                juce::ValueTree node ("slot");
+                node.setProperty ("kind", kindName, nullptr);
+                removed.addChild (node, -1, nullptr);
+            };
+
+            struct LegacySatMap
+            {
+                const char* oldSourceId;
+                const char* kindName;
+                const char* driveId;
+                const char* biasId;
+                const char* mixId;
+            };
+            static constexpr LegacySatMap satMaps[] = {
+                { "valve_source",       "sat_valve",       "sat_valve_drive",       "sat_valve_bias",       "core_sat_valve_mix" },
+                { "pentode_source",     "sat_pentode",     "sat_pentode_drive",     "sat_pentode_bias",     "core_sat_pentode_mix" },
+                { "triode_source",      "sat_triode",      "sat_triode_drive",      "sat_triode_bias",      "core_sat_triode_mix" },
+                { "transistor_source",  "sat_transistor",  "sat_transistor_drive",  "sat_transistor_bias",  "core_sat_transistor_mix" },
+                { "transformer_source", "sat_transformer", "sat_transformer_drive", "sat_transformer_bias", "core_sat_transformer_mix" },
+                { "fold_source",        "sat_fold",        "sat_fold_drive",        "sat_fold_bias",        "core_sat_fold_mix" },
+                { "glass_source",       "sat_glass",       "sat_glass_drive",       "sat_glass_bias",       "core_sat_glass_mix" },
+                { "digital_source",     "sat_digital",     "sat_digital_drive",     "sat_digital_bias",     "core_sat_digital_mix" },
+            };
+
+            for (const auto& entry : satMaps)
+            {
+                const float share = readFloatProp (entry.oldSourceId, 0.0f);
+                if (share > 0.01f)
+                {
+                    const float migratedDrive = juce::jlimit (0.0f, 1.0f,
+                        legacyDrive > 0.01f ? legacyDrive * share : share * 0.45f);
+                    setFloatParam (entry.driveId, migratedDrive);
+                    setFloatParam (entry.biasId, legacyBias);
+                    setFloatParam (entry.mixId, legacySatMix);
+                }
+                else
+                {
+                    ensureRemoved (entry.kindName);
+                }
+                removeParam (entry.oldSourceId);
+            }
+
+            removeParam ("tape_source");
+            removeParam ("core_saturation_mix");
+
+            const bool ampActive = readFloatProp ("amp_bias", 0.0f) > 0.01f
+                                || readFloatProp ("sag", 0.0f) > 0.01f
+                                || readFloatProp ("presence", 0.0f) > 0.01f
+                                || readFloatProp ("cabinet", 0.0f) > 0.01f
+                                || readFloatProp ("ir_mix", 0.0f) > 0.01f;
+            if (! ampActive)
+                ensureRemoved ("amp_cab");
+
+            const bool neuralActive = readFloatProp ("neural_mix", 0.0f) > 0.01f;
+            if (! neuralActive)
+                ensureRemoved ("neural");
         }
 
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);

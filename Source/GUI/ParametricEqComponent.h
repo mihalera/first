@@ -11,6 +11,7 @@
 
 #include "DSP/ParametricEq.h"
 #include "GUI/FormFactor.h"
+#include "GUI/PanelPaint.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -31,9 +32,13 @@ namespace mibox::ui
 
         ParametricEqComponent()
         {
+            setWantsKeyboardFocus (true);
+            setTitle ("Parametric EQ graph");
             previewEq.prepare (48000.0);
             setParams (ParametricEqParams::makeDefault());
         }
+
+        void setFormFactor (UiFormFactor ff) noexcept { formFactor = ff; }
 
         void setPaletteColours (juce::Colour bgIn,
                                 juce::Colour gridIn,
@@ -55,6 +60,22 @@ namespace mibox::ui
             previewEq.setParams (params, true);
             recomputeCurve();
             repaint();
+        }
+
+        void setSpectrumBandsDb (const std::array<float, 24>& bandsDb)
+        {
+            bool changed = false;
+            for (std::size_t i = 0; i < 24; ++i)
+            {
+                const float clamped = juce::jlimit (-90.0f, 6.0f, bandsDb[i]);
+                if (std::abs (clamped - spectrumDb[i]) > 0.35f)
+                {
+                    spectrumDb[i] = clamped;
+                    changed = true;
+                }
+            }
+            if (changed)
+                repaint();
         }
 
         const ParametricEqParams& getParams() const noexcept { return params; }
@@ -143,8 +164,10 @@ namespace mibox::ui
             g.setColour (bgColour);
             g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
 
-            const auto labelInk = zeroLineColour.brighter (0.45f);
-            g.setFont (juce::Font (juce::FontOptions (9.0f)));
+            const bool isDark = bgColour.getPerceivedBrightness() < 0.5f;
+            const auto labelInk = isDark ? zeroLineColour.brighter (0.55f)
+                                         : zeroLineColour.darker (0.45f);
+            g.setFont (j37panel::numericFont (9.5f, juce::Font::plain));
 
             // Grid lines + Hz labels
             constexpr float freqLines[] { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f };
@@ -173,21 +196,76 @@ namespace mibox::ui
                             juce::Justification::centredRight, false);
             }
 
-            // 256-point response path + subtle fill
+            // Live real-time spectrum analyzer backdrop (24 log-spaced bands from SpectrumAnalyser)
+            {
+                float maxSpec = -90.0f;
+                for (float v : spectrumDb)
+                    maxSpec = juce::jmax (maxSpec, v);
+                if (maxSpec > -84.0f)
+                {
+                    juce::Path specFill;
+                    juce::Path specLine;
+                    for (std::size_t b = 0; b < 24; ++b)
+                    {
+                        const float t = (static_cast<float> (b) + 0.5f) / 24.0f;
+                        const float x = plot.getX() + t * plot.getWidth();
+                        const float norm = juce::jlimit (0.0f, 1.0f, (spectrumDb[b] + 72.0f) / 72.0f);
+                        const float y = plot.getBottom() - norm * plot.getHeight() * 0.92f;
+                        if (b == 0)
+                        {
+                            specFill.startNewSubPath (plot.getX(), plot.getBottom());
+                            specFill.lineTo (x, y);
+                            specLine.startNewSubPath (x, y);
+                        }
+                        else
+                        {
+                            specFill.lineTo (x, y);
+                            specLine.lineTo (x, y);
+                        }
+                    }
+                    specFill.lineTo (plot.getRight(), plot.getBottom());
+                    specFill.closeSubPath();
+
+                    juce::ColourGradient sg (
+                        accentColour.withAlpha (0.16f), 0.0f, plot.getY(),
+                        accentColour.withAlpha (0.02f), 0.0f, plot.getBottom(), false);
+                    g.setGradientFill (sg);
+                    g.fillPath (specFill);
+                    g.setColour (accentColour.withAlpha (0.28f));
+                    g.strokePath (specLine, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved,
+                                                                  juce::PathStrokeType::rounded));
+                }
+            }
+
+            // 256-point response path + subtle 0-dB translucent fill (Pro-Q style)
+            const float zeroY = dbToY (0.0f, plot);
             curvePath.clear();
+            juce::Path fillPath;
             for (int i = 0; i < curvePoints; ++i)
             {
                 const float t = static_cast<float> (i) / static_cast<float> (curvePoints - 1);
                 const float x = plot.getX() + t * plot.getWidth();
                 const float y = dbToY (curveDb[static_cast<std::size_t> (i)], plot);
                 if (i == 0)
+                {
                     curvePath.startNewSubPath (x, y);
+                    fillPath.startNewSubPath (x, zeroY);
+                    fillPath.lineTo (x, y);
+                }
                 else
+                {
                     curvePath.lineTo (x, y);
+                    fillPath.lineTo (x, y);
+                }
             }
+            fillPath.lineTo (plot.getRight(), zeroY);
+            fillPath.closeSubPath();
+            g.setColour (accentColour.withAlpha (0.11f));
+            g.fillPath (fillPath);
 
             g.setColour (accentColour);
-            g.strokePath (curvePath, juce::PathStrokeType (2.0f));
+            g.strokePath (curvePath, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
 
             // Band nodes
             for (int b = 0; b < params.activeBands; ++b)
@@ -201,41 +279,95 @@ namespace mibox::ui
                         : band.gainDb,
                     plot);
 
+                if (b == hoveredBand && b != selectedBand)
+                {
+                    g.setColour (accentColour.withAlpha (0.18f));
+                    g.fillEllipse (nx - 10.0f, ny - 10.0f, 20.0f, 20.0f);
+                }
+
                 if (b == selectedBand)
                 {
                     g.setColour (accentColour.withAlpha (0.28f));
-                    g.fillEllipse (nx - 11.0f, ny - 11.0f, 22.0f, 22.0f);
+                    g.fillEllipse (nx - 11.5f, ny - 11.5f, 23.0f, 23.0f);
                 }
 
+                const float nodeR = (b == selectedBand || b == hoveredBand) ? 7.0f : 5.5f;
                 g.setColour (band.enabled ? accentColour : juce::Colour (0xff64748b));
-                g.fillEllipse (nx - 5.5f, ny - 5.5f, 11.0f, 11.0f);
+                g.fillEllipse (nx - nodeR, ny - nodeR, nodeR * 2.0f, nodeR * 2.0f);
                 g.setColour (nodeStrokeColour);
-                g.drawEllipse (nx - 5.5f, ny - 5.5f, 11.0f, 11.0f, 1.5f);
+                g.drawEllipse (nx - nodeR, ny - nodeR, nodeR * 2.0f, nodeR * 2.0f, 1.5f);
+
+                if (b == selectedBand || b == hoveredBand)
+                {
+                    g.setColour (accentColour.getPerceivedBrightness() > 0.55f
+                                     ? juce::Colour (0xff0b0f14)
+                                     : juce::Colours::white);
+                    g.setFont (j37panel::numericFont (8.5f, juce::Font::bold));
+                    g.drawText (juce::String (b + 1),
+                                juce::Rectangle<float> (nx - nodeR, ny - nodeR, nodeR * 2.0f, nodeR * 2.0f).toNearestInt(),
+                                juce::Justification::centred, false);
+                }
             }
 
-            // Live selected-band readout pill (top-left inside plot)
+            // Live selected-band readout pill (top-left inside plot, dynamically sized)
             if (selectedBand >= 0 && selectedBand < params.activeBands)
             {
                 const auto& sel = params.bands[static_cast<std::size_t> (selectedBand)];
-                const juce::String freqStr = sel.freqHz >= 1000.0f
-                                                 ? juce::String (sel.freqHz / 1000.0f, 2) + " kHz"
-                                                 : juce::String (juce::roundToInt (sel.freqHz)) + " Hz";
+                const juce::String freqStr = sel.freqHz >= 10000.0f
+                                                 ? juce::String (sel.freqHz / 1000.0f, 1) + " kHz"
+                                                 : (sel.freqHz >= 1000.0f
+                                                        ? juce::String (sel.freqHz / 1000.0f, 2) + " kHz"
+                                                        : juce::String (juce::roundToInt (sel.freqHz)) + " Hz");
+                const float cleanGain = std::round (sel.gainDb * 10.0f) * 0.1f + 0.0f;
                 const juce::String gainStr
-                    = (sel.gainDb >= 0.0f ? "+" : "") + juce::String (sel.gainDb, 1) + " dB";
-                const juce::String text = "B" + juce::String (selectedBand + 1) + " · "
-                                          + typeLabel (sel.type) + " · " + freqStr + " · "
-                                          + gainStr + " · Q " + juce::String (sel.q, 2);
-                auto pill = juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 4.0f,
-                                                    juce::jmin (260.0f, plot.getWidth() - 12.0f),
-                                                    18.0f);
-                g.setColour (bgColour.withAlpha (0.86f));
+                    = (cleanGain >= 0.0f ? "+" : "") + juce::String (cleanGain, 1) + " dB";
+                const auto sep = juce::String::fromUTF8 (" \xc2\xb7 ");
+                const juce::String text = "B" + juce::String (selectedBand + 1) + sep
+                                          + typeLabel (sel.type) + sep + freqStr + sep
+                                          + gainStr + sep + "Q " + juce::String (sel.q, 2);
+                const auto pillFont = j37panel::numericFont (10.0f, juce::Font::bold);
+                const float pillW = juce::jmin (
+                    plot.getWidth() - 12.0f,
+                    juce::jmax (160.0f, juce::GlyphArrangement::getStringWidth (pillFont, text) + 16.0f));
+                auto pill = juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 4.0f, pillW, 19.0f);
+                g.setColour (bgColour.withAlpha (0.90f));
                 g.fillRoundedRectangle (pill, 5.0f);
-                g.setColour (accentColour.withAlpha (0.55f));
+                g.setColour (accentColour.withAlpha (0.60f));
                 g.drawRoundedRectangle (pill, 5.0f, 1.0f);
-                g.setColour (accentColour.brighter (0.35f));
-                g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)));
+                g.setColour (j37panel::readableAccentInk (accentColour, isDark));
+                g.setFont (pillFont);
                 g.drawText (text, pill.toNearestInt().reduced (6, 0),
                             juce::Justification::centredLeft, true);
+            }
+
+            if (hasKeyboardFocus (false))
+            {
+                g.setColour (accentColour);
+                g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 8.0f, 2.0f);
+            }
+        }
+
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            if (e.source.isTouch())
+                return;
+            const int hit = hitTestBand (e.position, plotBounds());
+            if (hit != hoveredBand)
+            {
+                hoveredBand = hit;
+                setMouseCursor (hoveredBand >= 0 ? juce::MouseCursor::DraggingHandCursor
+                                                 : juce::MouseCursor::NormalCursor);
+                repaint();
+            }
+        }
+
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            if (hoveredBand != -1)
+            {
+                hoveredBand = -1;
+                setMouseCursor (juce::MouseCursor::NormalCursor);
+                repaint();
             }
         }
 
@@ -272,7 +404,7 @@ namespace mibox::ui
 
             const auto plot = plotBounds();
             auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
-            if (e.mods.isShiftDown())
+            if (e.mods.isShiftDown() || e.mods.isCommandDown())
             {
                 // Fine-tune mode: 10 % delta sensitivity on X (log Hz) and Y (dB)
                 const float dx = (e.position.x - dragLastPos.x) * 0.1f;
@@ -332,17 +464,102 @@ namespace mibox::ui
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
         {
-            if (selectedBand < 0 || selectedBand >= params.activeBands)
+            const int targetBand = (hoveredBand >= 0 && hoveredBand < params.activeBands)
+                                       ? hoveredBand
+                                       : selectedBand;
+            if (targetBand < 0 || targetBand >= params.activeBands || std::abs (wheel.deltaY) < 1e-4f)
                 return;
+            selectedBand = targetBand;
             auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
-            const float step = e.mods.isShiftDown() ? 0.03f : 0.12f;
-            const float factor = wheel.deltaY >= 0.0f ? (1.0f + step) : (1.0f / (1.0f + step));
+            const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown();
+            const float factor = std::pow (2.0f, wheel.deltaY * (fine ? 0.25f : 0.90f));
             band.q = juce::jlimit (0.1f, 18.0f, band.q * factor);
+            if (onGestureBegin)
+                onGestureBegin();
             previewEq.setParams (params, true);
             recomputeCurve();
             repaint();
             if (onParamsChanged)
                 onParamsChanged (params);
+            if (onGestureEnd)
+                onGestureEnd();
+        }
+
+        bool keyPressed (const juce::KeyPress& key) override
+        {
+            if (params.activeBands <= 0)
+                return false;
+            if (key.isKeyCode ('['))
+            {
+                selectedBand = (selectedBand + params.activeBands - 1) % params.activeBands;
+                repaint();
+                if (onParamsChanged)
+                    onParamsChanged (params);
+                return true;
+            }
+            if (key.isKeyCode (']'))
+            {
+                selectedBand = (selectedBand + 1) % params.activeBands;
+                repaint();
+                if (onParamsChanged)
+                    onParamsChanged (params);
+                return true;
+            }
+            if (selectedBand < 0 || selectedBand >= params.activeBands)
+                return false;
+
+            auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
+            const bool fine = key.getModifiers().isShiftDown();
+            bool edited = false;
+
+            if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
+            {
+                const float ratio = fine ? 1.015f : 1.08f;
+                band.freqHz = juce::jlimit (20.0f, 20000.0f,
+                                            key == juce::KeyPress::rightKey ? band.freqHz * ratio
+                                                                            : band.freqHz / ratio);
+                edited = true;
+            }
+            else if (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey)
+            {
+                const float delta = fine ? 0.2f : 1.0f;
+                band.gainDb = juce::jlimit (-18.0f, 18.0f,
+                                            band.gainDb + (key == juce::KeyPress::upKey ? delta : -delta));
+                edited = true;
+            }
+            else if (key.isKeyCode ('+') || key.isKeyCode ('=') || key.isKeyCode ('-'))
+            {
+                const float mul = (key.isKeyCode ('-')) ? (1.0f / 1.12f) : 1.12f;
+                band.q = juce::jlimit (0.1f, 18.0f, band.q * mul);
+                edited = true;
+            }
+            else if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+            {
+                if (removeBand (selectedBand))
+                    return true;
+            }
+            else if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
+            {
+                band.gainDb = 0.0f;
+                band.q = 1.0f;
+                edited = true;
+            }
+
+            if (edited)
+            {
+                band.enabled = true;
+                if (onGestureBegin)
+                    onGestureBegin();
+                previewEq.setParams (params, true);
+                recomputeCurve();
+                repaint();
+                if (onParamsChanged)
+                    onParamsChanged (params);
+                if (onGestureEnd)
+                    onGestureEnd();
+                return true;
+            }
+            return false;
         }
 
     private:
@@ -362,8 +579,7 @@ namespace mibox::ui
 
         int hitTestBand (juce::Point<float> pos, juce::Rectangle<float> plot) const noexcept
         {
-            const auto ff = resolveFormFactor (getWidth(), getHeight());
-            const float hitRadius = static_cast<float> (tokensForFormFactor (ff).eqNodeHitRadius);
+            const float hitRadius = static_cast<float> (tokensForFormFactor (formFactor).eqNodeHitRadius);
             int closest = -1;
             float bestDist = hitRadius;
             for (int b = 0; b < params.activeBands; ++b)
@@ -406,8 +622,15 @@ namespace mibox::ui
         ParametricEq previewEq;
         ParametricEqParams params = ParametricEqParams::makeDefault();
         std::array<float, curvePoints> curveDb {};
+        std::array<float, 24> spectrumDb {
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f,
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f,
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f
+        };
         juce::Path curvePath;
+        UiFormFactor formFactor = UiFormFactor::desktopStandard;
         int selectedBand = 2;
+        int hoveredBand = -1;
         bool dragging = false;
         juce::Point<float> dragLastPos {};
         juce::Colour bgColour { 0xff12161c };

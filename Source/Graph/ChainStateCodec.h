@@ -41,6 +41,7 @@ namespace mibox
     inline juce::ValueTree chainStateToTree (const ChainState& state)
     {
         juce::ValueTree root { chainRootId };
+        root.setProperty ("schema", 8, nullptr);
         root.addChild (entriesToTree (zonePreId, state.pre), -1, nullptr);
         root.addChild (entriesToTree (zoneMidId, state.mid), -1, nullptr);
         root.addChild (entriesToTree (zonePostId, state.post), -1, nullptr);
@@ -145,6 +146,19 @@ namespace mibox
         };
         decodeKindList (removedListId, result.state.removedCore);
         decodeKindList (bypassedListId, result.state.bypassedCore);
+
+        const int schema = static_cast<int> (chainNode.getProperty ("schema", 7));
+        if (schema < 8)
+        {
+            for (int k = baseCoreKindCount; k < coreKindCount; ++k)
+            {
+                const auto kind = static_cast<ModuleKind> (k);
+                const bool inOrder = std::any_of (result.state.order.begin(), result.state.order.end(),
+                                                  [kind] (const ChainEntry& e) { return e.kind == kind; });
+                if (! inOrder && ! result.state.isCoreRemoved (kind))
+                    result.state.removedCore.push_back (kind);
+            }
+        }
         return result;
     }
 }
