@@ -667,9 +667,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorSetup.cpp": {
-    "mtime": 1797593861.5549278,
-    "seen": 1797594051.292507,
-    "ast_hash": "1021a6570df39b7e41ad4c56e53e9abc",
+    "mtime": 1797600074.7276855,
+    "seen": 1797600457.1404445,
+    "ast_hash": "880c7f176c2460b2ab3f174b6ecfc527",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
@@ -811,9 +811,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelPaint.h": {
-    "mtime": 1797589508.259157,
-    "seen": 1797589771.7242754,
-    "ast_hash": "8fb469115d45d337e7cd24446b7355fe",
+    "mtime": 1797600194.2633805,
+    "seen": 1797600457.1406446,
+    "ast_hash": "834b65f91868e38822de89894229839d",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -893,9 +893,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/TapeScene.cpp": {
-    "mtime": 1797599398.141361,
-    "seen": 1797599449.8444223,
-    "ast_hash": "d714eefe95610a6c801c71344c4f0ca8",
+    "mtime": 1797600075.227913,
+    "seen": 1797600457.1407654,
+    "ast_hash": "503fd78eec89da1e704763293f3b5de5",
     "semantic_hash": ""
   },
   "Source/GUI/TapeScene.h": {
@@ -8628,9 +8628,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/RackStripComponent.h": {
-    "mtime": 1797589537.705364,
-    "seen": 1797589771.724317,
-    "ast_hash": "da621fb40f678933c10382dd9296dc89",
+    "mtime": 1797600126.1316633,
+    "seen": 1797600457.140686,
+    "ast_hash": "fd81ddbb5f6551cc054eacf72deb8895",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8694,9 +8694,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1797593528.402945,
-    "seen": 1797594051.2925274,
-    "ast_hash": "48186136a00a9f6c72c81720c706b8d7",
+    "mtime": 1797600075.4731672,
+    "seen": 1797600457.1404672,
+    "ast_hash": "3061ca94c7e7d0e1de1452c8b32c72b1",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8707,9 +8707,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/MixBoxLookAndFeel.cpp": {
-    "mtime": 1797594427.0521247,
-    "seen": 1797594566.8906968,
-    "ast_hash": "7b75de82c634aaeaf4193b035a09f496",
+    "mtime": 1797600277.7148004,
+    "seen": 1797600457.1404955,
+    "ast_hash": "ba0e4e0a1252ccc708fc2b457cd77ed7",
     "semantic_hash": ""
   },
   "tests/layout/v4_layout_test.cpp": {
@@ -8737,9 +8737,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/Knob3DRenderer.h": {
-    "mtime": 1797594426.8250358,
-    "seen": 1797594566.89069,
-    "ast_hash": "04316aa6ea7cfdbdafa7de793691b07d",
+    "mtime": 1797600125.6867573,
+    "seen": 1797600457.1404886,
+    "ast_hash": "404c54748741d6f3638c657ff9fd9b2a",
     "semantic_hash": "",
     "language": "language=.cpp"
   }

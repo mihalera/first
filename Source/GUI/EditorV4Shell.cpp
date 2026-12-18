@@ -1964,8 +1964,7 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
     const bool hasStudioBackdrop = studioBg.isValid() && studioBg.getWidth() >= 320 && studioBg.getHeight() >= 200;
     if (hasStudioBackdrop)
     {
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (studioBg, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination, false);
+        j37panel::drawSmoothImage (g, studioBg, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination);
 
         // Theme-harmonized atmospheric glaze (lets warm studio bokeh & monitors breathe cleanly in dark mode,
         // while preserving full WCAG AA readability in bright themes)

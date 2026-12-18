@@ -2219,6 +2219,10 @@ void FirstAudioProcessorEditor::applyRenderBackend(j37::render::Backend backend)
         // The same context settings setUpOpenGlRendering() applies: a machine that
         // STARTED on CPU never ran that phase's block, and attaching a context
         // whose component painting is off would show a blank panel.
+        juce::OpenGLPixelFormat pixelFormat;
+        pixelFormat.multisamplingLevel = 4;
+        openGLContext.setPixelFormat(pixelFormat);
+        openGLContext.setMultisamplingEnabled(true);
         openGLContext.setComponentPaintingEnabled(true);
         openGLContext.setContinuousRepainting(false);
         openGLContext.setSwapInterval(j37panel::swapIntervalFor(true));
@@ -2291,6 +2295,10 @@ void FirstAudioProcessorEditor::setUpOpenGlRendering() {
         return;
     }
 
+    juce::OpenGLPixelFormat pixelFormat;
+    pixelFormat.multisamplingLevel = 4;
+    openGLContext.setPixelFormat(pixelFormat);
+    openGLContext.setMultisamplingEnabled(true);
     openGLContext.setComponentPaintingEnabled(true);
     openGLContext.setContinuousRepainting(false);
     openGLContext.setSwapInterval(j37panel::swapIntervalFor(true));

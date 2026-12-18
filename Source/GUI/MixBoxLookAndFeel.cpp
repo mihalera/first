@@ -191,42 +191,44 @@ namespace
 
         if (cid == "mibox.btn.spindown")
         {
-            // Clean ghost studio Tape-Spindown icon (matches solid weight of Stop / Play / Start):
-            // clockwise tape-reel arc winding DOWN to a solid downward deceleration arrowhead + center spindle hub
+            // Clean iconic studio Tape-Stop / Spindown exponential pitch-drop curve:
+            // horizontal full-speed entry curving smoothly downward into a crisp solid arrowhead
             const bool held = button.isDown() || button.getToggleState();
-            const auto iconCol = held ? juce::Colour (0xfff59e0b) : ink;
-            const float r = 5.4f;
+            const auto iconCol = held ? juce::Colour (0xfff59e0b)
+                                      : (button.isEnabled() ? palette.text : palette.secondary.withAlpha (0.45f));
 
             if (held)
             {
-                g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.24f));
-                g.fillEllipse (cx - r - 3.5f, cy - r - 3.5f, (r + 3.5f) * 2.0f, (r + 3.5f) * 2.0f);
+                g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.22f));
+                g.fillEllipse (cx - 9.0f, cy - 9.0f, 18.0f, 18.0f);
             }
 
-            // Clockwise tape-reel arc from ~7:30 over 12:00 and 3:00 curving down to ~4:15
-            constexpr float aStart = -2.30f;
-            constexpr float aEnd   =  2.15f;
-            juce::Path arc;
-            arc.addCentredArc (cx, cy, r, r, 0.0f, aStart, aEnd, true);
+            juce::Path curve;
+            constexpr int steps = 20;
+            float endX = cx + 4.4f;
+            float endY = cy + 3.4f;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (steps);
+                const float px = cx - 5.8f + 10.2f * t;
+                const float py = cy - 4.4f + 7.8f * std::pow (t, 2.35f);
+                if (i == 0)
+                    curve.startNewSubPath (px, py);
+                else
+                    curve.lineTo (px, py);
+                endX = px;
+                endY = py;
+            }
             g.setColour (iconCol);
-            g.strokePath (arc, juce::PathStrokeType (1.75f, juce::PathStrokeType::curved,
-                                                     juce::PathStrokeType::rounded));
+            g.strokePath (curve, juce::PathStrokeType (1.85f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
 
-            // Tangent-aligned solid downward deceleration arrowhead at arc end (pointing down-left)
-            const float px = cx + std::sin (aEnd) * r;
-            const float py = cy - std::cos (aEnd) * r;
-            const float tx = std::cos (aEnd);
-            const float ty = std::sin (aEnd);
-            const float nx = std::sin (aEnd);
-            const float ny = -std::cos (aEnd);
+            // Crisp solid downward-right arrowhead aligned to the steep deceleration tangent
             juce::Path tip;
-            tip.addTriangle (px + tx * 3.1f, py + ty * 3.1f,
-                             px - tx * 1.3f + nx * 2.7f, py - ty * 1.3f + ny * 2.7f,
-                             px - tx * 1.3f - nx * 2.7f, py - ty * 1.3f - ny * 2.7f);
+            tip.addTriangle (endX + 0.8f, endY + 2.4f,
+                             endX - 3.6f, endY - 1.3f,
+                             endX + 2.7f, endY - 2.4f);
             g.fillPath (tip);
-
-            // Crisp center tape-reel spindle dot
-            g.fillEllipse (cx - 1.85f, cy - 1.85f, 3.7f, 3.7f);
             return true;
         }
 
@@ -322,9 +324,8 @@ namespace
                     g.setColour (palette.accent.withAlpha (0.20f));
                     g.fillEllipse (dest.expanded (2.5f));
                 }
-                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-                g.setOpacity (button.isEnabled() ? (hovered ? 1.0f : 0.92f) : 0.42f);
-                g.drawImage (diceArt, dest, juce::RectanglePlacement::centred, false);
+                g.setOpacity (button.isEnabled() ? (hovered ? 1.0f : 0.94f) : 0.42f);
+                j37panel::drawSmoothImage (g, diceArt, dest, juce::RectanglePlacement::centred);
                 g.setOpacity (1.0f);
             }
             else
@@ -404,12 +405,15 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
         }
     }
 
-    // Fit the 3D knob (base collar + 18-flute barrel + soft cast shadow) cleanly inside the 270° ring
+    // Fit the 3D knob cleanly inside the 270° ring and raytrace at native HiDPI physical pixels!
     const float spriteHalf = innerR * (isMini ? 1.22f : 1.20f);
     const auto spriteDest = juce::Rectangle<float> (
         centre.x - spriteHalf, centre.y - spriteHalf,
         spriteHalf * 2.0f, spriteHalf * 2.0f);
-    const int renderSize = juce::jlimit (28, 132, juce::roundToInt (spriteDest.getWidth()));
+    const float physScale = juce::jlimit (
+        1.0f, 3.0f, static_cast<float> (g.getInternalContext().getPhysicalPixelScaleFactor()));
+    const int renderSize = juce::jlimit (
+        32, 256, juce::roundToInt (spriteDest.getWidth() * physScale));
 
     const auto& knobBody = mibox::ui::knob3d::getCachedKnobBody (renderSize, nx, ny, isDarkTheme());
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
@@ -420,7 +424,7 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
     mibox::ui::knob3d::draw3DIndicator (g, spriteDest, nx, ny, screenAngle,
                                         accent, enabled, hovered, isMini);
 
-    // Precision 11-step radial calibration micro-dots around full hardware knobs
+    // Smoothly anti-aliased radial calibration micro-ticks around full hardware knobs
     if (! isMini)
     {
         constexpr int tickCount = 11;
@@ -430,14 +434,17 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
             const float ta = juce::jmap (frac, 0.0f, 1.0f, rotaryStartAngle, rotaryEndAngle)
                              - juce::MathConstants<float>::halfPi;
             const bool major = (t == 0 || t == 5 || t == 10);
-            const float dotDist = outerR + strokeW * 0.5f + 3.0f;
-            const float dotR = major ? 1.25f : 0.85f;
+            const float rIn  = outerR + strokeW * 0.5f + 2.0f;
+            const float rOut = rIn + (major ? 2.8f : 1.8f);
             const bool lit = frac <= sliderPos + 0.01f && sliderPos > 0.005f;
-            g.setColour (lit ? accent.withAlpha (enabled ? 0.85f : 0.25f)
-                             : palette.secondary.withAlpha (major ? 0.45f : 0.22f));
-            g.fillEllipse (centre.x + std::cos (ta) * dotDist - dotR,
-                           centre.y + std::sin (ta) * dotDist - dotR,
-                           dotR * 2.0f, dotR * 2.0f);
+            g.setColour (lit ? accent.withAlpha (enabled ? 0.82f : 0.25f)
+                             : palette.secondary.withAlpha (major ? 0.44f : 0.20f));
+            juce::Path tick;
+            tick.startNewSubPath (centre.x + std::cos (ta) * rIn, centre.y + std::sin (ta) * rIn);
+            tick.lineTo (centre.x + std::cos (ta) * rOut, centre.y + std::sin (ta) * rOut);
+            g.strokePath (tick, juce::PathStrokeType (major ? 1.35f : 1.1f,
+                                                      juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
         }
     }
 
@@ -691,9 +698,9 @@ void MixBoxLookAndFeel::drawComboBox (juce::Graphics& g,
 
     g.setColour (box.hasKeyboardFocus (false)
                      ? palette.accent.withAlpha (0.85f)
-                     : (isDarkTheme() ? juce::Colours::white.withAlpha (0.10f)
+                     : (isDarkTheme() ? juce::Colours::white.withAlpha (0.09f)
                                       : palette.border.withAlpha (0.28f)));
-    g.drawRoundedRectangle (bounds, 6.0f, 0.85f);
+    g.drawRoundedRectangle (bounds, 6.0f, 1.0f);
 
     const auto caretCentre = juce::Point<float> (bounds.getRight() - 9.0f, bounds.getCentreY());
     g.setColour (palette.secondary.brighter (0.15f));
@@ -845,8 +852,8 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     {
         g.setColour (isDarkTheme() ? juce::Colour (0xc4080b10) : palette.readout);
         g.fillRoundedRectangle (bounds, 6.0f);
-        g.setColour (juce::Colours::white.withAlpha (isDarkTheme() ? 0.09f : 0.22f));
-        g.drawRoundedRectangle (bounds, 6.0f, 0.85f);
+        g.setColour (juce::Colours::white.withAlpha (isDarkTheme() ? 0.085f : 0.22f));
+        g.drawRoundedRectangle (bounds, 6.0f, 1.0f);
         return;
     }
 
@@ -857,8 +864,8 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
                          ? juce::Colours::white.withAlpha (isDarkTheme() ? 0.09f : 0.12f)
                          : (isDarkTheme() ? juce::Colour (0x98080b10) : palette.readout.withAlpha (0.85f)));
         g.fillRoundedRectangle (bounds, 6.0f);
-        g.setColour (juce::Colours::white.withAlpha (shouldDrawButtonAsHighlighted ? 0.15f : 0.08f));
-        g.drawRoundedRectangle (bounds, 6.0f, 0.85f);
+        g.setColour (juce::Colours::white.withAlpha (shouldDrawButtonAsHighlighted ? 0.14f : 0.075f));
+        g.drawRoundedRectangle (bounds, 6.0f, 1.0f);
         return;
     }
 
@@ -893,7 +900,7 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
                                               : juce::Colours::white.withAlpha (
                                                     shouldDrawButtonAsHighlighted ? 0.14f : 0.06f)));
     g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.40f));
-    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.15f : 0.85f);
+    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.15f : 1.0f);
 }
 
 void MixBoxLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button,

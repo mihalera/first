@@ -970,4 +970,119 @@ inline void drawPanel(juce::Graphics &g,
     g.setColour(palette.panel.darker(0.35f).withAlpha(0.7f));
     g.drawRoundedRectangle(rect.reduced(3.0f), juce::jmax(1.0f, cornerSize - 2.0f), 0.7f);
 }
+
+/** True area-integrated (box-filter) RGBA downscaler with message-thread caching.
+    Eliminates bilinear pixel-skipping and rim shimmer when JUCE's software or
+    OpenGL 2D renderer scales down high-resolution artwork (such as the twin-reel
+    deck hero, 3D dice icon, or studio backdrop) at any DPI scale factor. */
+inline void drawSmoothImage(juce::Graphics& g,
+                            const juce::Image& src,
+                            juce::Rectangle<float> dest,
+                            juce::RectanglePlacement placement) {
+    if (!src.isValid() || src.getWidth() <= 0 || src.getHeight() <= 0
+        || dest.getWidth() <= 0.5f || dest.getHeight() <= 0.5f)
+        return;
+
+    const float srcW = static_cast<float>(src.getWidth());
+    const float srcH = static_cast<float>(src.getHeight());
+    const auto transform = placement.getTransformToFit(
+        juce::Rectangle<float>(0.0f, 0.0f, srcW, srcH), dest);
+    const auto fitted = juce::Rectangle<float>(0.0f, 0.0f, srcW, srcH).transformedBy(transform);
+
+    const float physScale = juce::jlimit(
+        1.0f, 3.0f, static_cast<float>(g.getInternalContext().getPhysicalPixelScaleFactor()));
+    const int targetW = juce::jlimit(4, 2560, juce::roundToInt(fitted.getWidth() * physScale));
+    const int targetH = juce::jlimit(4, 1600, juce::roundToInt(fitted.getHeight() * physScale));
+
+    // Only build an area-averaged mip when actually downscaling beyond bilinear's Nyquist limit
+    if (src.getWidth() <= juce::roundToInt(static_cast<float>(targetW) * 1.08f)
+        && src.getHeight() <= juce::roundToInt(static_cast<float>(targetH) * 1.08f)) {
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(src, dest, placement, false);
+        return;
+    }
+
+    struct MipEntry {
+        const void* srcTag = nullptr;
+        int srcW = 0;
+        int srcH = 0;
+        int dstW = 0;
+        int dstH = 0;
+        juce::Image mip;
+    };
+
+    const void* tag = src.getPixelData().get();
+    static std::vector<MipEntry> mipCache;
+    for (const auto& entry : mipCache) {
+        if (entry.srcTag == tag && entry.srcW == src.getWidth() && entry.srcH == src.getHeight()
+            && entry.dstW == targetW && entry.dstH == targetH) {
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.drawImage(entry.mip, dest, placement, false);
+            return;
+        }
+    }
+
+    // Exact area-integral premultiplied RGBA box filter over every contributing source pixel
+    juce::Image mip(juce::Image::ARGB, targetW, targetH, true);
+    const juce::Image::BitmapData srcData(src, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData dstData(mip, juce::Image::BitmapData::writeOnly);
+
+    const float scaleX = srcW / static_cast<float>(targetW);
+    const float scaleY = srcH / static_cast<float>(targetH);
+    const int maxSx = src.getWidth() - 1;
+    const int maxSy = src.getHeight() - 1;
+
+    for (int dy = 0; dy < targetH; ++dy) {
+        const float fy0 = static_cast<float>(dy) * scaleY;
+        const float fy1 = static_cast<float>(dy + 1) * scaleY;
+        const int sy0 = juce::jlimit(0, maxSy, static_cast<int>(std::floor(fy0)));
+        const int sy1 = juce::jlimit(0, maxSy, static_cast<int>(std::ceil(fy1)) - 1);
+
+        for (int dx = 0; dx < targetW; ++dx) {
+            const float fx0 = static_cast<float>(dx) * scaleX;
+            const float fx1 = static_cast<float>(dx + 1) * scaleX;
+            const int sx0 = juce::jlimit(0, maxSx, static_cast<int>(std::floor(fx0)));
+            const int sx1 = juce::jlimit(0, maxSx, static_cast<int>(std::ceil(fx1)) - 1);
+
+            float rSum = 0.0f, gSum = 0.0f, bSum = 0.0f, aSum = 0.0f, wSum = 0.0f;
+            for (int sy = sy0; sy <= sy1; ++sy) {
+                const float wy = juce::jmin(fy1, static_cast<float>(sy + 1))
+                                 - juce::jmax(fy0, static_cast<float>(sy));
+                if (wy <= 0.0f)
+                    continue;
+                for (int sx = sx0; sx <= sx1; ++sx) {
+                    const float wx = juce::jmin(fx1, static_cast<float>(sx + 1))
+                                     - juce::jmax(fx0, static_cast<float>(sx));
+                    if (wx <= 0.0f)
+                        continue;
+                    const float w = wx * wy;
+                    const auto c = srcData.getPixelColour(sx, sy);
+                    const float a = static_cast<float>(c.getAlpha()) * (1.0f / 255.0f);
+                    const float wa = w * a;
+                    rSum += static_cast<float>(c.getRed()) * wa;
+                    gSum += static_cast<float>(c.getGreen()) * wa;
+                    bSum += static_cast<float>(c.getBlue()) * wa;
+                    aSum += wa;
+                    wSum += w;
+                }
+            }
+
+            if (wSum > 1e-5f && aSum > 1e-5f) {
+                const float invA = 1.0f / aSum;
+                const auto r8 = static_cast<juce::uint8>(juce::jlimit(0, 255, juce::roundToInt(rSum * invA)));
+                const auto g8 = static_cast<juce::uint8>(juce::jlimit(0, 255, juce::roundToInt(gSum * invA)));
+                const auto b8 = static_cast<juce::uint8>(juce::jlimit(0, 255, juce::roundToInt(bSum * invA)));
+                const auto a8 = static_cast<juce::uint8>(juce::jlimit(0, 255, juce::roundToInt((aSum / wSum) * 255.0f)));
+                dstData.setPixelColour(dx, dy, juce::Colour::fromRGBA(r8, g8, b8, a8));
+            }
+        }
+    }
+
+    if (mipCache.size() >= 24)
+        mipCache.erase(mipCache.begin());
+    mipCache.push_back({ tag, src.getWidth(), src.getHeight(), targetW, targetH, mip });
+
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImage(mipCache.back().mip, dest, placement, false);
+}
 } // namespace j37panel

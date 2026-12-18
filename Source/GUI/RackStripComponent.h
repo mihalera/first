@@ -99,8 +99,11 @@ namespace mibox::ui
                         for (int k = 0; k < 3; ++k)
                         {
                             const float a = static_cast<float> (k) * 2.0944f - 0.52f;
-                            g.drawLine (rx + std::cos (a) * r * 0.34f, ry + std::sin (a) * r * 0.34f,
-                                        rx + std::cos (a) * r * 0.92f, ry + std::sin (a) * r * 0.92f, 1.05f);
+                            juce::Path spoke;
+                            spoke.startNewSubPath (rx + std::cos (a) * r * 0.34f, ry + std::sin (a) * r * 0.34f);
+                            spoke.lineTo (rx + std::cos (a) * r * 0.90f, ry + std::sin (a) * r * 0.90f);
+                            g.strokePath (spoke, juce::PathStrokeType (1.25f, juce::PathStrokeType::curved,
+                                                                       juce::PathStrokeType::rounded));
                         }
                     }
                     g.setColour (accentSoft);
@@ -166,12 +169,19 @@ namespace mibox::ui
                     g.setColour (accentSoft.withAlpha (0.20f));
                     g.fillRect (inner);
                     g.setColour (col);
-                    g.drawRoundedRectangle (outer, 2.0f, 1.3f);
-                    g.drawRect (inner, 1.0f);
-                    g.drawLine (outer.getX(), outer.getY(), inner.getX(), inner.getY(), 1.0f);
-                    g.drawLine (outer.getRight(), outer.getY(), inner.getRight(), inner.getY(), 1.0f);
-                    g.drawLine (outer.getX(), outer.getBottom(), inner.getX(), inner.getBottom(), 1.0f);
-                    g.drawLine (outer.getRight(), outer.getBottom(), inner.getRight(), inner.getBottom(), 1.0f);
+                    g.drawRoundedRectangle (outer, 2.5f, 1.35f);
+                    g.drawRoundedRectangle (inner, 1.5f, 1.15f);
+                    juce::Path ribs;
+                    ribs.startNewSubPath (outer.getX() + 1.0f, outer.getY() + 1.0f);
+                    ribs.lineTo (inner.getX(), inner.getY());
+                    ribs.startNewSubPath (outer.getRight() - 1.0f, outer.getY() + 1.0f);
+                    ribs.lineTo (inner.getRight(), inner.getY());
+                    ribs.startNewSubPath (outer.getX() + 1.0f, outer.getBottom() - 1.0f);
+                    ribs.lineTo (inner.getX(), inner.getBottom());
+                    ribs.startNewSubPath (outer.getRight() - 1.0f, outer.getBottom() - 1.0f);
+                    ribs.lineTo (inner.getRight(), inner.getBottom());
+                    g.strokePath (ribs, juce::PathStrokeType (1.15f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
                     break;
                 }
                 case ModuleKind::vinyl:
@@ -182,8 +192,8 @@ namespace mibox::ui
                     g.fillEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f);
                     g.setColour (col);
                     g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.35f);
-                    g.setColour (col.withAlpha (0.55f));
-                    g.drawEllipse (cx - r * 0.68f, cy - r * 0.68f, r * 1.36f, r * 1.36f, 0.9f);
+                    g.setColour (col.withAlpha (0.52f));
+                    g.drawEllipse (cx - r * 0.68f, cy - r * 0.68f, r * 1.36f, r * 1.36f, 1.15f);
                     g.setColour (accentSoft);
                     g.fillEllipse (cx - r * 0.30f, cy - r * 0.30f, r * 0.60f, r * 0.60f);
                     g.setColour (juce::Colour (0xff12171e));
@@ -197,7 +207,11 @@ namespace mibox::ui
                     const float sz = juce::jmin (w * 0.56f, h * 0.78f);
                     const auto boxR = juce::Rectangle<float> (cx - sz * 0.5f, cy - sz * 0.5f, sz, sz);
                     g.setColour (neutral.withAlpha (0.24f));
-                    g.drawLine (boxR.getX(), boxR.getBottom(), boxR.getRight(), boxR.getY(), 0.9f);
+                    juce::Path refLine;
+                    refLine.startNewSubPath (boxR.getX(), boxR.getBottom());
+                    refLine.lineTo (boxR.getRight(), boxR.getY());
+                    g.strokePath (refLine, juce::PathStrokeType (1.15f, juce::PathStrokeType::curved,
+                                                                 juce::PathStrokeType::rounded));
                     juce::Path knee;
                     knee.startNewSubPath (boxR.getX(), boxR.getBottom());
                     knee.lineTo (boxR.getX() + sz * 0.48f, boxR.getY() + sz * 0.48f);
@@ -452,7 +466,7 @@ namespace mibox::ui
             g.setColour (surfaceBg.withMultipliedAlpha (0.62f));
             g.fillRoundedRectangle (rf, 10.0f);
             g.setColour (borderCol.withAlpha (0.18f));
-            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 0.85f);
+            g.drawRoundedRectangle (rf.reduced (0.5f), 10.0f, 1.0f);
         }
 
         void paintOverChildren (juce::Graphics& g) override
@@ -732,7 +746,7 @@ namespace mibox::ui
                 }
                 else
                 {
-                    g.drawRoundedRectangle (r, 8.0f, selected ? 1.45f : 0.9f);
+                    g.drawRoundedRectangle (r, 8.0f, selected ? 1.5f : 1.0f);
                 }
 
                 // 2 px high-visibility keyboard focus ring (WCAG 2.2 AA / P9)

@@ -565,8 +565,7 @@ void TapeScene::paint(juce::Graphics &g) {
         g.fillEllipse(width * 0.10f, stageH * 0.06f, width * 0.80f, stageH * 0.92f);
 
         const auto artBox = juce::Rectangle<float>(2.0f, 0.0f, width - 4.0f, juce::jmax(32.0f, stageH + 6.0f));
-        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-        g.drawImage(heroArt, artBox, juce::RectanglePlacement::centred, false);
+        j37panel::drawSmoothImage(g, heroArt, artBox, juce::RectanglePlacement::centred);
 
         // Subtle live drive light pool over the metallic deck
         if (level > 0.03f) {

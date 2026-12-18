@@ -107,9 +107,8 @@ namespace mibox::ui::knob3d
 
     inline juce::Image raytraceKnobBody (int sizePx, float nx, float ny, bool darkTheme)
     {
-        const int clampedSize = juce::jlimit (20, 140, sizePx);
+        const int clampedSize = juce::jlimit (24, 256, sizePx);
         constexpr int ss = 3;
-        constexpr float invSS2 = 1.0f / static_cast<float> (ss * ss);
         const int W = clampedSize * ss;
         const auto cam = CameraParams::forScreenOffset (nx, ny);
 
@@ -398,7 +397,12 @@ namespace mibox::ui::knob3d
             }
         }
 
-        // Box-filter 3x3 into final razor-sharp anti-aliased ARGB juce::Image
+        // Smooth tent/Gaussian 3x3 filter ([1,2,1; 2,4,2; 1,2,1] / 16) for velvet-smooth AA
+        static constexpr float kWeights[3][3] {
+            { 1.0f / 16.0f, 2.0f / 16.0f, 1.0f / 16.0f },
+            { 2.0f / 16.0f, 4.0f / 16.0f, 2.0f / 16.0f },
+            { 1.0f / 16.0f, 2.0f / 16.0f, 1.0f / 16.0f }
+        };
         juce::Image out (juce::Image::ARGB, clampedSize, clampedSize, true);
         juce::Image::BitmapData dst (out, juce::Image::BitmapData::writeOnly);
         for (int y = 0; y < clampedSize; ++y)
@@ -411,19 +415,19 @@ namespace mibox::ui::knob3d
                     for (int dx = 0; dx < ss; ++dx)
                     {
                         const std::size_t si = static_cast<std::size_t> (((y * ss + dy) * W + (x * ss + dx)) * 4);
-                        const float a = buf[si + 3];
-                        rSum += buf[si + 0] * a;
-                        gSum += buf[si + 1] * a;
-                        bSum += buf[si + 2] * a;
-                        aSum += a;
+                        const float kw = kWeights[dy][dx];
+                        const float wa = buf[si + 3] * kw;
+                        rSum += buf[si + 0] * wa;
+                        gSum += buf[si + 1] * wa;
+                        bSum += buf[si + 2] * wa;
+                        aSum += wa;
                     }
                 }
-                const float aAvg = aSum * invSS2;
                 const float invA = aSum > 1e-5f ? (1.0f / aSum) : 0.0f;
                 const auto r8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (rSum * invA * 255.0f)));
                 const auto g8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (gSum * invA * 255.0f)));
                 const auto b8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (bSum * invA * 255.0f)));
-                const auto a8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (aAvg * 255.0f)));
+                const auto a8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (aSum * 255.0f)));
                 dst.setPixelColour (x, y, juce::Colour::fromRGBA (r8, g8, b8, a8));
             }
         }
@@ -441,7 +445,7 @@ namespace mibox::ui::knob3d
             juce::Image img;
         };
 
-        const int qSize = juce::jlimit (24, 128, ((sizePx + 1) / 2) * 2);
+        const int qSize = juce::jlimit (24, 256, ((sizePx + 1) / 2) * 2);
         const int qx = juce::roundToInt (juce::jlimit (-1.0f, 1.0f, nx) * 10.0f);
         const int qy = juce::roundToInt (juce::jlimit (-1.0f, 1.0f, ny) * 10.0f);
 
@@ -511,7 +515,7 @@ namespace mibox::ui::knob3d
                                                           juce::PathStrokeType::rounded));
         }
 
-        // Crisp studio ivory-white enamel inlay on flat cap face
+        // Crisp studio ivory-white enamel inlay on flat cap face (with silky sub-pixel AA halo)
         const auto capCol = enabled
                                 ? (hovered ? accent.interpolatedWith (juce::Colours::white, 0.65f)
                                            : juce::Colour (0xfff2f6fa))
@@ -519,6 +523,10 @@ namespace mibox::ui::knob3d
         juce::Path capPath;
         capPath.startNewSubPath (p0);
         capPath.lineTo (p1);
+        g.setColour (capCol.withAlpha (0.20f));
+        g.strokePath (capPath, juce::PathStrokeType (wCore + 0.85f,
+                                                     juce::PathStrokeType::curved,
+                                                     juce::PathStrokeType::rounded));
         g.setColour (capCol);
         g.strokePath (capPath, juce::PathStrokeType (wCore,
                                                      juce::PathStrokeType::curved,
