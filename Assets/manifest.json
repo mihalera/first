@@ -393,7 +393,7 @@
       "height": 128,
       "used_by": "Source/GUI/MixBoxLookAndFeel.cpp (drawStudioButtonIcon for Top Bar randomButton)",
       "licence": "CC0-1.0",
-      "source": "Original monochrome alpha isometric gaming die icon created for MiBoX.",
+      "source": "Original 3D raymarched satin-titanium isometric studio die icon created for MiBoX.",
       "author": "MiBoX Project"
     },
     {
@@ -404,16 +404,6 @@
       "used_by": "Source/GUI/EditorV4Shell.cpp (paintV4Shell mastering studio room background beneath translucent surfaces)",
       "licence": "CC0-1.0",
       "source": "Original shallow-depth-of-field luxury mastering studio control room photograph created for MiBoX.",
-      "author": "MiBoX Project"
-    },
-    {
-      "name": "studio_knob_hero",
-      "file": "studio_knob_hero.png",
-      "width": 256,
-      "height": 256,
-      "used_by": "Source/GUI/MixBoxLookAndFeel.cpp (drawRotarySlider photorealistic machined knurled aluminum knob cap)",
-      "licence": "CC0-1.0",
-      "source": "Original photorealistic top-down machined dark gunmetal knurled rotary knob studio render created for MiBoX.",
       "author": "MiBoX Project"
     }
   ]

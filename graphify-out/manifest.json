@@ -157,9 +157,9 @@
     "semantic_hash": ""
   },
   "Assets/manifest.json": {
-    "mtime": 1797589560.060971,
-    "seen": 1797589771.7233605,
-    "ast_hash": "c026e424b7fd1258691fe30636c12ad9",
+    "mtime": 1797594426.5855975,
+    "seen": 1797594566.88998,
+    "ast_hash": "8fbf9161bb921234650d14ae63e53880",
     "semantic_hash": ""
   },
   "Source/DSP/AmpVoicing.h": {
@@ -648,9 +648,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorMeters.cpp": {
-    "mtime": 1797591778.5704575,
-    "seen": 1797591881.4578688,
-    "ast_hash": "ecf1123f8807b368d0b6bfd55264ae0f",
+    "mtime": 1797592950.245893,
+    "seen": 1797593067.3596678,
+    "ast_hash": "9bbaa56a53e8bfc4b82cb033acdf8b4b",
     "semantic_hash": ""
   },
   "Source/GUI/EditorPaint.cpp": {
@@ -667,9 +667,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorSetup.cpp": {
-    "mtime": 1797590048.917575,
-    "seen": 1797590254.6701243,
-    "ast_hash": "f3b9316c75bb07aee24ad4e4564114bd",
+    "mtime": 1797593861.5549278,
+    "seen": 1797594051.292507,
+    "ast_hash": "1021a6570df39b7e41ad4c56e53e9abc",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
@@ -797,9 +797,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelAssetSlots.h": {
-    "mtime": 1797589559.8292513,
-    "seen": 1797589771.7242556,
-    "ast_hash": "5fdb41f707f6fbbe877ae89ca85d4b70",
+    "mtime": 1797593528.674327,
+    "seen": 1797594051.2926905,
+    "ast_hash": "6b3fc31ed782ef95b8ef1f866f469ff1",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8694,9 +8694,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1797591090.2929091,
-    "seen": 1797591191.9296708,
-    "ast_hash": "627d983b77374ed1220d3fa00a034fa6",
+    "mtime": 1797593528.402945,
+    "seen": 1797594051.2925274,
+    "ast_hash": "48186136a00a9f6c72c81720c706b8d7",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8707,9 +8707,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/MixBoxLookAndFeel.cpp": {
-    "mtime": 1797591778.3386877,
-    "seen": 1797591881.4579375,
-    "ast_hash": "a79309bc266dc5d8692d9414b9c2631d",
+    "mtime": 1797594427.0521247,
+    "seen": 1797594566.8906968,
+    "ast_hash": "7b75de82c634aaeaf4193b035a09f496",
     "semantic_hash": ""
   },
   "tests/layout/v4_layout_test.cpp": {
@@ -8725,9 +8725,9 @@
     "semantic_hash": ""
   },
   "Assets/dice_icon.png": {
-    "mtime": 1797589992.5751035,
-    "seen": 1797590254.6787221,
-    "ast_hash": "0c0ba5791de3a447cbda61f253fd2a84",
+    "mtime": 1797594426.378281,
+    "seen": 1797594566.8992372,
+    "ast_hash": "b5679e05562a87b819d4e66a5d708a86",
     "semantic_hash": ""
   },
   "Assets/studio_backdrop.png": {
@@ -8736,10 +8736,11 @@
     "ast_hash": "338fc1d1b4635f6d9cf033068a7db7aa",
     "semantic_hash": ""
   },
-  "Assets/studio_knob_hero.png": {
-    "mtime": 1797589992.6628282,
-    "seen": 1797590254.6788347,
-    "ast_hash": "a479f51833c34cf7c4519b478116d8f8",
-    "semantic_hash": ""
+  "Source/GUI/Knob3DRenderer.h": {
+    "mtime": 1797594426.8250358,
+    "seen": 1797594566.89069,
+    "ast_hash": "04316aa6ea7cfdbdafa7de793691b07d",
+    "semantic_hash": "",
+    "language": "language=.cpp"
   }
 }

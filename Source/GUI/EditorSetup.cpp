@@ -660,8 +660,8 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
         slider.setName(controlNames[static_cast<int>(i)]);
         slider.setComponentID(controlIds[static_cast<int>(i)]);
         slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        slider.setRotaryParameters(juce::MathConstants<float>::pi * 0.75f,
-                                   juce::MathConstants<float>::pi * 2.25f, true);
+        slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
+                                   juce::MathConstants<float>::pi * 2.75f, true);
         // The readout band under the knob is 16 px, not the 18 it used to be, for
         // the reason the knob's own rectangle is measured from: a knob draws in
         // the space the slider has left after its readout, so two pixels off every

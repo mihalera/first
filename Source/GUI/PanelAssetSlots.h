@@ -147,10 +147,6 @@ inline constexpr Slot slots[] = {
     {"studio_backdrop", "studio_backdrop.png", "studio_backdrop_png", 1280, 800,
      "Photorealistic shallow-depth-of-field mastering studio control room background "
      "composited beneath smoked-glass Mix Box V4 surfaces with solid-surface fallback."},
-
-    {"studio_knob_hero", "studio_knob_hero.png", "studio_knob_hero_png", 256, 256,
-     "Photorealistic top-down machined dark gunmetal knurled aluminum rotary knob cap "
-     "composited in MixBoxLookAndFeel::drawRotarySlider with procedural cap fallback."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

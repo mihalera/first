@@ -1637,21 +1637,24 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         }
         else
         {
-            // Unified 3-column Studio I/O Meter layout (matching V4 preview):
-            //   IN (left stereo bars + single shared dB scale) | GR (center sleek 7 px bar) | OUT (right stereo bars + ticks)
-            //   Bottom 58 px reserved for the crisp 2x2 PEAK / RMS / LUFS / GR telemetry grid painted in paintV4Shell().
+            // Clean symmetric Studio I/O Meter Bridge:
+            //   Top:    IN stereo bars | centered 0..-60 dB scale | OUT stereo bars
+            //   Middle: Dedicated horizontal right-to-left COMP GR meter (honest 0..-12 dB scale!)
+            //   Bottom: Seamless recessed 2x2 PEAK / RMS / LUFS / GR telemetry footer (58 px)
             io.removeFromTop (36);
             io.removeFromBottom (58);
+
+            auto grStrip = io.removeFromBottom (26);
+            io.removeFromBottom (6);
+
             const int totalW = io.getWidth();
-            const int grW = juce::jlimit (22, 30, totalW / 7);
-            const int scaleExtra = 18; // IN carries the 0..-60 dB labels once; OUT draws subtle ticks
-            const int outW = juce::jmax (1, (totalW - grW - scaleExtra - 4) / 2);
-            const int inW = juce::jmax (1, totalW - grW - outW - 4);
+            const int scaleExtra = 18; // IN carries the single centered 0..-60 dB scale column
+            const int outW = juce::jmax (1, (totalW - scaleExtra - 2) / 2);
+            const int inW = juce::jmax (1, totalW - outW - 2);
             inputMeter.setBounds (io.removeFromLeft (inW));
             io.removeFromLeft (2);
-            compressorMeterOut.setBounds (io.removeFromLeft (grW));
-            io.removeFromLeft (2);
             outputMeter.setBounds (io);
+            compressorMeterOut.setBounds (grStrip);
 
             inputMeter.setVisible (true);
             compressorMeterOut.setVisible (true);
@@ -1680,8 +1683,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             }
 
             const int iconW = isPhoneLandscape ? 30 : 32;
-            const int spinW = isPhoneLandscape ? 70 : 88;
-            auto transportBox = master.removeFromRight (iconW * 3 + spinW + 16);
+            const int spinW = iconW; // Clean ghost spindown transport icon matching stop / play / start
+            auto transportBox = master.removeFromRight (iconW * 4 + 12);
             master.removeFromRight (14);
 
             transportStopButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
@@ -1689,8 +1692,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             transportPlayButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
             transportBox.removeFromLeft (3);
             transportStartButton.setBounds (transportBox.removeFromLeft (iconW).withY (tBtnY).withHeight (tBtnH));
-            transportBox.removeFromLeft (10);
-            spindownButton.setBounds (transportBox.withY (tBtnY).withHeight (tBtnH));
+            transportBox.removeFromLeft (6);
+            spindownButton.setBounds (transportBox.withWidth (spinW).withY (tBtnY).withHeight (tBtnH));
 
             transportStopButton.setVisible (true);
             transportPlayButton.setVisible (true);

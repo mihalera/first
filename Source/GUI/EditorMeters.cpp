@@ -315,7 +315,86 @@ void FirstAudioProcessorEditor::CompressorMeter::paint (juce::Graphics& g)
     const auto& palette = paletteFor (darkTheme);
     const auto bounds = getLocalBounds().toFloat().reduced (1.0f);
 
-    // Precision mastering top-down Gain Reduction meter (warm amber-gold segmented LED bar)
+    // Sleek horizontal right-to-left mastering Gain Reduction bar (honest 0..-12 dB scale,
+    // sits cleanly below symmetric IN/OUT stereo meters right above the 2x2 telemetry footer!)
+    if (getWidth() > getHeight() * 2)
+    {
+        auto lblFont = j37panel::panelFont (9.0f, juce::Font::bold);
+        lblFont.setExtraKerningFactor (0.07f);
+        auto tickFont = j37panel::panelFont (8.5f, juce::Font::plain);
+
+        // Top row: "GR" on left, honest "-12   -9   -6   -3   0" micro-scale aligned to the bar
+        const float topRowH = 11.0f;
+        const float barY = bounds.getY() + topRowH + 2.0f;
+        const float barH = juce::jlimit (6.0f, 9.0f, bounds.getBottom() - barY - 1.0f);
+        const float trackX = bounds.getX() + 24.0f;
+        const float trackW = juce::jmax (40.0f, bounds.getRight() - trackX - 1.0f);
+        const auto track = juce::Rectangle<float> (trackX, barY, trackW, barH);
+
+        g.setColour (palette.secondary.withAlpha (0.85f));
+        g.setFont (lblFont);
+        g.drawText ("GR",
+                    juce::Rectangle<float> (bounds.getX(), barY - 2.0f, 22.0f, barH + 4.0f).toNearestInt(),
+                    juce::Justification::centredLeft, false);
+
+        g.setFont (tickFont);
+        constexpr int grMarks[5] { -12, -9, -6, -3, 0 };
+        for (int i = 0; i < 5; ++i)
+        {
+            const float f = static_cast<float> (i) / 4.0f;
+            const float tx = track.getX() + track.getWidth() * f;
+            const auto just = (i == 0) ? juce::Justification::centredLeft
+                                       : (i == 4 ? juce::Justification::centredRight
+                                                 : juce::Justification::centred);
+            const float boxX = (i == 0) ? tx : (i == 4 ? tx - 14.0f : tx - 10.0f);
+            g.setColour (palette.secondary.withAlpha (i == 4 ? 0.80f : 0.55f));
+            g.drawText (juce::String (grMarks[i]),
+                        juce::roundToInt (boxX), juce::roundToInt (bounds.getY()),
+                        (i == 4 ? 14 : 20), juce::roundToInt (topRowH), just, false);
+        }
+
+        // Recessed obsidian trough + subtle vertical -9, -6, -3 dB tick dividers
+        g.setColour (darkTheme ? juce::Colours::black.withAlpha (0.46f)
+                               : palette.readout.darker (0.14f));
+        g.fillRoundedRectangle (track, 3.0f);
+
+        g.setColour (juce::Colours::white.withAlpha (darkTheme ? 0.08f : 0.16f));
+        for (float f : { 0.25f, 0.50f, 0.75f })
+        {
+            const float tx = track.getX() + track.getWidth() * f;
+            g.drawVerticalLine (juce::roundToInt (tx), track.getY() + 1.0f, track.getBottom() - 1.0f);
+        }
+
+        // Right-to-left gain reduction bar pulling smoothly leftward from 0 dB (amber-gold matching footer GR)
+        const float frac = juce::jlimit (0.0f, 1.0f, -displayedDb / 12.0f);
+        if (frac > 0.004f)
+        {
+            const float fillW = juce::jmax (3.0f, (track.getWidth() - 2.0f) * frac);
+            const auto fillRect = juce::Rectangle<float> (
+                track.getRight() - 1.0f - fillW, track.getY() + 1.0f, fillW, track.getHeight() - 2.0f);
+            juce::ColourGradient grGrad (
+                juce::Colour (0xfffbbf24), fillRect.getX(), 0.0f,
+                juce::Colour (0xffb45309), fillRect.getRight(), 0.0f, false);
+            grGrad.addColour (0.45, juce::Colour (0xfff59e0b));
+            g.setGradientFill (grGrad);
+            g.fillRoundedRectangle (fillRect, 2.0f);
+
+            // Crisp bright leading edge on the left excursion tip
+            g.setColour (juce::Colour (0xfffef3c7).withAlpha (0.90f));
+            g.fillRect (fillRect.getX(), fillRect.getY(), 1.5f, fillRect.getHeight());
+        }
+        else
+        {
+            g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.35f));
+            g.fillRect (track.getRight() - 2.5f, track.getY() + 1.5f, 1.5f, track.getHeight() - 3.0f);
+        }
+
+        g.setColour (darkTheme ? juce::Colours::white.withAlpha (0.09f) : palette.border.withAlpha (0.24f));
+        g.drawRoundedRectangle (track, 3.0f, 0.75f);
+        return;
+    }
+
+    // Vertical fallback (used only if laid out in a tall narrow slot)
     if (getHeight() > getWidth() * 2)
     {
         const int titleH = 16;
