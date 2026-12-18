@@ -543,7 +543,6 @@ void TapeScene::paint(juce::Graphics &g) {
     const auto background = juce::Colour(backgroundColour.load(std::memory_order_relaxed));
     const auto highlight = juce::Colour(highlightColour.load(std::memory_order_relaxed));
     const auto tape = juce::Colour(tapeColour.load(std::memory_order_relaxed));
-    const auto speed = transportSpeed.load(std::memory_order_relaxed);
     const auto level = outputLevel.load(std::memory_order_relaxed);
     const auto peak = outputPeak.load(std::memory_order_relaxed);
     const auto flutter = std::abs(wowFlutter.load(std::memory_order_relaxed));

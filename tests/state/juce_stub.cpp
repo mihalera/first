@@ -155,6 +155,24 @@ std::string var::toXmlText() const
     return {};
 }
 
+String var::toString() const
+{
+    switch (kind)
+    {
+        case Kind::integer: return String (std::to_string (integer));
+        case Kind::number:
+        {
+            char buffer[40];
+            std::snprintf (buffer, sizeof (buffer), "%.17g", number);
+            return String (buffer);
+        }
+        case Kind::boolean: return String (integer != 0 ? "1" : "0");
+        case Kind::text:    return string;
+        case Kind::nothing: break;
+    }
+    return {};
+}
+
 var var::fromXmlText (const std::string& text)
 {
     if (text.empty())

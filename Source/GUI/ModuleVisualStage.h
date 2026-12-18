@@ -190,6 +190,16 @@ namespace mibox::ui
                 case mibox::ModuleKind::saturation:
                     paintSaturationStage (g, frame, plot);
                     break;
+                case mibox::ModuleKind::satPentode:
+                case mibox::ModuleKind::satTriode:
+                case mibox::ModuleKind::satTransistor:
+                case mibox::ModuleKind::satTransformer:
+                case mibox::ModuleKind::satFold:
+                case mibox::ModuleKind::satGlass:
+                case mibox::ModuleKind::satDigital:
+                case mibox::ModuleKind::ampCab:
+                case mibox::ModuleKind::neural:
+                    break;
                 case mibox::ModuleKind::vinyl:
                     paintVinylStage (g, frame, plot);
                     break;
@@ -324,7 +334,7 @@ namespace mibox::ui
         }
 
         void paintSaturationStage (juce::Graphics& g, juce::Rectangle<float> frame,
-                                   juce::Rectangle<float> plot) const
+                                   juce::Rectangle<float>) const
         {
             // Symmetrically centered studio pair: 3D vacuum tubes + live nonlinear transfer curve
             const auto& tubesArt = j37panel::assets::cachedImage ("saturation_tubes_hero_png");

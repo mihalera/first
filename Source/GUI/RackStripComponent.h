@@ -307,6 +307,16 @@ namespace mibox::ui
                                                             juce::PathStrokeType::rounded));
                     break;
                 }
+                case ModuleKind::satPentode:
+                case ModuleKind::satTriode:
+                case ModuleKind::satTransistor:
+                case ModuleKind::satTransformer:
+                case ModuleKind::satFold:
+                case ModuleKind::satGlass:
+                case ModuleKind::satDigital:
+                case ModuleKind::ampCab:
+                case ModuleKind::neural:
+                    break;
             }
         }
     }

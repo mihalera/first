@@ -74,6 +74,15 @@ namespace
             case mibox::ModuleKind::insertFilter:
             case mibox::ModuleKind::insertDelay:
             case mibox::ModuleKind::insertSpace:
+            case mibox::ModuleKind::satPentode:
+            case mibox::ModuleKind::satTriode:
+            case mibox::ModuleKind::satTransistor:
+            case mibox::ModuleKind::satTransformer:
+            case mibox::ModuleKind::satFold:
+            case mibox::ModuleKind::satGlass:
+            case mibox::ModuleKind::satDigital:
+            case mibox::ModuleKind::ampCab:
+            case mibox::ModuleKind::neural:
                 return "core_tape_mix";
         }
         return "core_tape_mix";

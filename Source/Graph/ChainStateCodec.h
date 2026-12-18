@@ -150,7 +150,8 @@ namespace mibox
         const int schema = static_cast<int> (chainNode.getProperty ("schema", 7));
         if (schema < 8)
         {
-            for (int k = baseCoreKindCount; k < coreKindCount; ++k)
+            for (int k = static_cast<int> (baseCoreKindCount);
+                 k < static_cast<int> (coreKindCount); ++k)
             {
                 const auto kind = static_cast<ModuleKind> (k);
                 const bool inOrder = std::any_of (result.state.order.begin(), result.state.order.end(),

@@ -117,6 +117,16 @@ private:
     std::string text;
 };
 
+inline String operator+ (const String& left, const char* right)
+{
+    return String (left.toStdString() + (right != nullptr ? right : ""));
+}
+
+inline String operator+ (const String& left, const String& right)
+{
+    return String (left.toStdString() + right.toStdString());
+}
+
 class StringArray
 {
 public:
@@ -168,6 +178,7 @@ public:
     static var fromXmlText (const std::string& text);
 
     const String& asString() const noexcept { return string; }
+    String toString() const;
 
 private:
     Kind kind = Kind::nothing;
@@ -318,6 +329,8 @@ public:
 //==============================================================================
 struct ParameterID
 {
+    ParameterID (const char* idIn) : id (idIn), version (0) {}
+    ParameterID (String idIn) : id (std::move (idIn)), version (0) {}
     ParameterID (String idIn, int versionIn) : id (std::move (idIn)), version (versionIn) {}
 
     String id;
