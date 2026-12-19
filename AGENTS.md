@@ -4,6 +4,12 @@
 
 MiBoX is a JUCE 9.0.5 audio effect plugin built with CMake and C++20. It ships VST3 and CLAP formats on desktop platforms and a Standalone app on Android. JUCE is a pinned git submodule; the remaining dependencies are vendored under `ThirdParty/`.
 
+## Product direction
+
+MiBoX is evolving into a modular audio studio for mixing, mastering, vocal processing, and creative effects. It takes functional inspiration from Ozone, Neutron, Nectar, and RC-20. Build independent DSP modules with a clean default chain, flexible routing, and clear controls. Tape coloration is optional. The DSP roadmap is in `docs/dsp-refresh-plan.md`.
+
+MiBoX is in active development with no users relying on pre-release sessions. Agents may replace the tape-centered architecture, remove obsolete processing, and change parameter IDs, presets, and state formats when the task benefits. Do not retain legacy routes or migrations solely for compatibility. A released contract or an explicit user request can require compatibility.
+
 Start with the narrowest useful reference:
 
 - `docs/architecture.md` for ownership, threading, and source locations.
@@ -19,7 +25,7 @@ Avoid reading the whole `README.md` or the very large processor/editor files. Ru
 - `Source/PluginProcessor.*`: processor lifecycle, host state, and shared declarations.
 - `Source/ProcessorSignalPath.cpp`: the audio signal path.
 - `Source/ParameterTable.cpp`: host-visible parameter IDs, ranges, defaults, and grouping.
-- `Source/ProcessorPresets.*` and `Source/ProcessorStateFormat.h`: presets and saved-state compatibility.
+- `Source/ProcessorPresets.*` and `Source/ProcessorStateFormat.h`: presets and state serialization.
 - `Source/DSP/`: focused DSP stages and helpers.
 - `Source/PluginEditor.*` and `Source/GUI/`: editor, layout, drawing, and renderer adapters.
 - `CMakeLists.txt` and `cmake/`: the source of truth for targets, dependencies, and platform builds.
@@ -33,21 +39,26 @@ Avoid reading the whole `README.md` or the very large processor/editor files. Ru
 - Load a skill's `SKILL.md` before following it. Project skills live in `.agents/skills/` and `.claude/skills/`; Codex subagent roles live in `.codex/agents/`.
 - Installed workflow skills and orchestration tools may help with planning, delegation, or debugging, but this file remains the source of truth for MiBoX contracts and validation scope.
 - Treat newer user instructions and tool output as the current source of truth over earlier assumptions.
-- Keep diffs small and reviewable. Prefer deleting or reusing code over adding new layers or dependencies.
+- Keep changes reviewable. Split large architectural changes into verifiable steps. Prefer deleting or reusing code over adding new layers or dependencies.
+
+## Decision priorities
+
+Follow the user's current direction and the engineering contracts below. When choosing between valid designs, prioritize sound quality, independent modules, real-time safety and measured performance, flexible routing, clear controls, and verifiable behavior. Rework large components when the design requires it. Record material tradeoffs and measure audio changes with repeatable renders.
+
+Tests should protect intended behavior. When replacing an obsolete design, update or remove tests that enforce the old design and add checks for the new contract. Keep useful numerical, real-time, state round-trip, and host integration coverage.
 
 ## Agent tools
 
-- **Graphify** is configured for this repository (`.graphifyignore` excludes `JUCE/` and `ThirdParty/`). When `graphify-out/graph.json` exists, follow the graphify section below: run `graphify query` before the first `rg`, file search, or source read. Verify graph results against source.
+- **Graphify** is configured for this repository (`.graphifyignore` excludes `JUCE/` and `ThirdParty/`). For codebase questions, run `graphify query` before the first `rg`, file search, or source read when the graph exists. Verify graph results against source. Documentation-only edits that do not require codebase exploration may skip the query.
 - **Context7** for current external-library documentation when the pinned source in `JUCE/`, `ThirdParty/`, or the project docs do not answer the question. Verify behavior against the checked-in version before changing code.
 - **Impeccable** only when a task changes visual design. Its automatic detector targets web UI source and does not validate JUCE C++ drawing code.
 - **grill-me** when the user asks to pressure-test a design or plan. Keep ordinary implementation requests moving without turning them into interviews.
 
-## Contracts to preserve
+## Engineering contracts
 
 - Keep the audio callback real-time safe: do not add heap allocation, blocking locks, file/network I/O, waits, or editor/UI calls to audio-thread code. Prepare state outside the callback and use the existing atomics/queues for cross-thread communication.
 - Keep the editor from reaching into live DSP state. The editor reads published values and writes through the existing parameter/atomic pathways.
-- Treat parameter IDs, defaults, ranges, units, and scaling as host automation and preset compatibility contracts. Change them only when the task requires it, and trace the effect through presets and tests.
-- Keep saved plugin state backward compatible. If its shape changes, inspect `ProcessorStateFormat.h` and add or update the migration path and state harness.
+- Keep the current parameter table, DSP routing, presets, and state serialization consistent with each change. Test save/load round trips for the current format and host automation for the current parameter IDs. Update documentation alongside changed contracts.
 - DSP headers should own one concern, include what they use, and remain directly testable where practical. Tests that cover a moved stage should include the shipping header rather than a copied implementation.
 - Do not edit `JUCE/` or vendored `ThirdParty/` code for a MiBoX change unless the task is specifically about maintaining that dependency or patch.
 - Treat `build/`, CMake output, generated project files, plugin bundles, and downloaded dependency caches as artifacts, not source.
@@ -76,8 +87,8 @@ This project has a knowledge graph at graphify-out/ with god nodes, community st
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 Rules:
-- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- When `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first search or source-file read for a codebase question. Include this rule in subagent prompts that explore code. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. Use focused searches and small source ranges to confirm findings or fill gaps.
+- Documentation-only edits that do not require codebase exploration can skip the query. Also skip it when investigating stale or incorrect graph output or when the user requests it. Dirty graph files alone do not prevent using the graph.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
