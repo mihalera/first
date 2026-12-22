@@ -133,6 +133,13 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "budget-negotiator": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "ef2683ad1937a4263743affb35c73ab9c07c914e9fa83371d9cf2f1fa9498bcc",
+      "skillPath": "skills/budget-negotiator/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
+      "sourceType": "github"
+    },
     "choreograph": {
       "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
       "computedHash": "7eb86416124baac7f749e444f34cf40235a5172fc221d74a71c1b0927e5802d6",
@@ -455,6 +462,13 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "install-loop": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "6ca1b6b4bb3868d9d7f7225a49fe594a23906343e93ba15d999b7a09d907e75c",
+      "skillPath": "skills/install-loop/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
+      "sourceType": "github"
+    },
     "interrupt-ui": {
       "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
       "computedHash": "8a61bd5d47d4270cd559a3d9d5aa2316300a300bca9c71adb36ebd111305b702",
@@ -497,6 +511,20 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "loop-budget": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "6cbb4ec70905cd36f2f1fc7e2df6f2b927cbb7198246af12553499e7731ed48a",
+      "skillPath": "skills/loop-budget/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
+      "sourceType": "github"
+    },
+    "loop-constraints": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "ccef989f3630002ec47aae9cb083d40e99d7fab43ca68a604710b43230feb26a",
+      "skillPath": "skills/loop-constraints/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
+      "sourceType": "github"
+    },
     "loop-me": {
       "commit": "9169c92c5e536f285f006f878095963b4afc675e",
       "computedHash": "5dac8f9919f3e1a528a4f1f00db07c81c3e6092e706376d81c697d16422ab163",
@@ -504,11 +532,32 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "loop-triage": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "18858c3cc5a8b8dfc33589fd2287691048de487510651a85ee3239e6c2ac4e71",
+      "skillPath": "skills/loop-triage/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
+      "sourceType": "github"
+    },
+    "loop-verifier": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "cb3ced206e1fe3f957dc8d1d61c4ac8b4238ecb7d2b2f264896d5ba25b4e17b8",
+      "skillPath": "skills/loop-verifier/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
+      "sourceType": "github"
+    },
     "migrate-to-shoehorn": {
       "commit": "9169c92c5e536f285f006f878095963b4afc675e",
       "computedHash": "a63549df6d5b5c6595029f8c504ccf31a12f01312f03db70da4b45cb10ba5ca8",
       "skillPath": "skills/misc/migrate-to-shoehorn/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "minimal-fix": {
+      "commit": "90b78bd14f15b38733aa68542ee68f306e4735b0",
+      "computedHash": "e58e02ec2f705d110458e2b58648f584df7aa63142713326ce807e5fcca85c07",
+      "skillPath": "skills/minimal-fix/SKILL.md",
+      "source": "cobusgreyling/loop-engineering",
       "sourceType": "github"
     },
     "mobile-native": {
