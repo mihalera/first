@@ -11,11 +11,7 @@ TEST_CASE("FxTargets: missing parameters default all stages off except neutral s
     const auto targets = j37dsp::readFxTargets({});
 
     CHECK(targets.wah == 0.0f);
-    CHECK(targets.antiSpike == 0.0f);
     CHECK(targets.gate == 0.0f);
-    CHECK(targets.overdrive == 0.0f);
-    CHECK(targets.fuzz == 0.0f);
-    CHECK(targets.wavefolder == 0.0f);
     CHECK(targets.bitcrusher == 0.0f);
     CHECK(targets.rateCrusher == 0.0f);
     CHECK(targets.ringMod == 0.0f);
@@ -40,11 +36,7 @@ TEST_CASE("FxTargets: missing parameters default all stages off except neutral s
 
 TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
     std::atomic<float> wah{0.10f};
-    std::atomic<float> antiSpike{0.20f};
     std::atomic<float> gate{0.30f};
-    std::atomic<float> overdrive{0.40f};
-    std::atomic<float> fuzz{0.50f};
-    std::atomic<float> wavefolder{0.60f};
     std::atomic<float> bitcrusher{0.70f};
     std::atomic<float> rateCrusher{0.80f};
     std::atomic<float> ringMod{0.90f};
@@ -68,11 +60,7 @@ TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
 
     j37dsp::FxHandles handles;
     handles.wah = &wah;
-    handles.antiSpike = &antiSpike;
     handles.gate = &gate;
-    handles.overdrive = &overdrive;
-    handles.fuzz = &fuzz;
-    handles.wavefolder = &wavefolder;
     handles.bitcrusher = &bitcrusher;
     handles.rateCrusher = &rateCrusher;
     handles.ringMod = &ringMod;
@@ -96,11 +84,7 @@ TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
 
     const auto targets = j37dsp::readFxTargets(handles);
     CHECK(targets.wah == 0.10f);
-    CHECK(targets.antiSpike == 0.20f);
     CHECK(targets.gate == 0.30f);
-    CHECK(targets.overdrive == 0.40f);
-    CHECK(targets.fuzz == 0.50f);
-    CHECK(targets.wavefolder == 0.60f);
     CHECK(targets.bitcrusher == 0.70f);
     CHECK(targets.rateCrusher == 0.80f);
     CHECK(targets.ringMod == 0.90f);
@@ -124,12 +108,12 @@ TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
 }
 
 TEST_CASE("FxTargets: each read reflects the atomic value present at the block boundary") {
-    std::atomic<float> fuzz{0.2f};
+    std::atomic<float> chorus{0.2f};
     j37dsp::FxHandles handles;
-    handles.fuzz = &fuzz;
+    handles.chorus = &chorus;
 
-    CHECK(j37dsp::readFxTargets(handles).fuzz == 0.2f);
-    fuzz.store(0.7f);
-    CHECK(j37dsp::readFxTargets(handles).fuzz == 0.7f);
-    CHECK(j37dsp::readFxTargets({}).fuzz == 0.0f);
+    CHECK(j37dsp::readFxTargets(handles).chorus == 0.2f);
+    chorus.store(0.7f);
+    CHECK(j37dsp::readFxTargets(handles).chorus == 0.7f);
+    CHECK(j37dsp::readFxTargets({}).chorus == 0.0f);
 }

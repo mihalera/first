@@ -465,7 +465,7 @@ TU="${BUILD}/header_check.cpp"
     fxProbeHandles.wah = &fxProbeWah;
     fxProbeHandles.speed = &fxProbeSpeed;
     const auto fxProbeTargets = j37dsp::readFxTargets (fxProbeHandles);
-    x += fxProbeTargets.wah + fxProbeTargets.speed + fxProbeTargets.fuzz;
+    x += fxProbeTargets.wah + fxProbeTargets.speed + fxProbeTargets.chorus;
 
     std::atomic<float> switchProbeModern { 1.0f };
     std::atomic<float> switchProbeValve { 99.0f };

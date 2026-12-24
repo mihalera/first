@@ -191,7 +191,15 @@ int main (int argc, char** argv)
             guard.phase ("teardown: release the scene");
 
             // Never disarmed: this is the step that never returns.
-            std::this_thread::sleep_for (std::chrono::milliseconds (900));
+            // Poll up to 5 s so slow CI runners finish walking all three thread stacks
+            // and flushing the report file before we inspect it.
+            for (int waitedMs = 0; waitedMs < 5000; waitedMs += 25)
+            {
+                if (guard.hasFired() && exists (guard.stacksPath()))
+                    break;
+                std::this_thread::sleep_for (std::chrono::milliseconds (25));
+            }
+            std::this_thread::sleep_for (std::chrono::milliseconds (150));
 
             check (guard.hasFired(), "stalled teardown: the watchdog fires");
             check (exists (guard.stacksPath()), "stalled teardown: the report appears");
