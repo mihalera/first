@@ -78,7 +78,6 @@
   "transient_sustain": 0,
   "transient_mix": 0,
   "neural_mix": 0.0,
-  "neural_drive": 0.5,
   "polarity": 0,
   "auto_gain": 1,
   "tuning_tonic": 0,
@@ -184,5 +183,12 @@
   "core_fx_ring_mod_mix": 100.0,
   "core_fx_pitch_mix": 100.0,
   "core_fx_vocoder_mix": 100.0,
-  "core_fx_granular_mix": 100.0
+  "core_fx_granular_mix": 100.0,
+  "rider_gain": 0.0,
+  "rider_target": -18.0,
+  "rider_speed": 0.5,
+  "rider_range": 12.0,
+  "rider_auto": 0.0,
+  "rider_mode": 0,
+  "core_rider_mix": 100.0
 }

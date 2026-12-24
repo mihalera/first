@@ -103,8 +103,17 @@ for extra_container in ("preamp", "di_box", "amp_cab"):
 for extra_mix in ("core_preamp_mix", "core_di_box_mix", "core_amp_cab_mix"):
     if f'"{extra_mix}"' not in table or f'"{extra_mix}"' not in processor or f'"{extra_mix}"' not in v4shell:
         fail(f"{extra_mix} is not wired across ParameterTable / PluginProcessor / EditorV4Shell")
-if "neural_drive" not in spec_index:
-    fail("PanelText.h is missing neural_drive")
+if "rider_gain" not in spec_index:
+    fail("PanelText.h is missing rider_gain")
+if '"rider"' not in containers:
+    fail("PanelContainers.h is missing container rider")
+for rider_p in ("core_rider_mix", "rider_gain", "rider_target", "rider_speed", "rider_range", "rider_auto", "rider_mode"):
+    if f'"{rider_p}"' not in table:
+        fail(f"{rider_p} is not registered in ParameterTable.cpp")
+    if f'"{rider_p}"' not in processor:
+        fail(f"{rider_p} is not cached in PluginProcessor.cpp")
+if '"core_rider_mix"' not in v4shell:
+    fail("core_rider_mix is not mapped in EditorV4Shell.cpp")
 
 # 4. Pure tape in ProcessorSignalPath and modular satStages loop.
 if "saturation.setWeights (1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);" not in path:
@@ -144,7 +153,7 @@ for legacy in ("tape_source", "valve_source", "pentode_source", "triode_source",
                "core_input_mix", "core_output_mix", "core_neural_mix",
                "in_low", "in_mid", "in_high", "out_low", "out_mid", "out_high",
                "fx_anti_spike", "fx_overdrive", "fx_fuzz", "fx_wavefolder",
-               "core_rack_mix"):
+               "core_rack_mix", "neural_drive"):
     if f'"{legacy}"' in table:
         fail(f"legacy parameter {legacy} still registered in ParameterTable.cpp")
     if f'"{legacy}"' in text:

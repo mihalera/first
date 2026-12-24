@@ -119,6 +119,7 @@ constexpr const char* const* noOptions = nullptr;
 const char* const speedOptions[] = { "7.5 ips", "15 ips", "30 ips", "Off" };
 const char* const insertFilterModeOptions[] = { "LP", "HP", "BP" };
 const char* const insertEqBandTypeOptions[] = { "BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH" };
+const char* const riderModeOptions[] = { "RMS", "LUFS", "Peak", "VU" };
 const char* const instrumentOptions[] = { "Master Bus", "Vocal", "Bass", "Guitar",
                                           "Piano", "Drums" };
 const char* const oversamplingOptions[] = { "Off", "2x", "4x", "8x" };
@@ -349,7 +350,6 @@ constexpr Expect uniqueExpectations[] =
     { "transient_release_time", 'F', "Transient Release Time", 120.0f, 5.0f, 500.0f, 1.0f, 120.0f, "ms", 0, noOptions },
 
     // -- addModelMixControls ----------------------------------------------------
-    { "neural_drive", 'F', "Neural Drive", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "neural_mix", 'F', "Neural Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "ir_mix", 'F', "IR Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
 
@@ -377,6 +377,13 @@ constexpr Expect uniqueExpectations[] =
     { "fx_stutter", 'F', "Stutter", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_speed", 'F', "Speed", 0.5f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "comp_upward", 'F', "Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    // -- addRiderControls -------------------------------------------------------
+    { "rider_gain", 'F', "Rider Gain", 0.0f, -24.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "rider_target", 'F', "Rider Target", -18.0f, -48.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "rider_speed", 'F', "Rider Speed", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "rider_range", 'F', "Rider Range", 12.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "rider_auto", 'B', "Rider Auto", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "rider_mode", 'C', "Rider Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, riderModeOptions },
     // -- addCoreMixControls ----------------------------------------------------
     { "core_tape_mix", 'F', "Core Tape Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_delay_mix", 'F', "Core Delay Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
@@ -410,6 +417,7 @@ constexpr Expect uniqueExpectations[] =
     { "core_fx_pitch_mix", 'F', "Core Pitch Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_fx_vocoder_mix", 'F', "Core Vocoder Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_fx_granular_mix", 'F', "Core Granular Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_rider_mix", 'F', "Core Rider Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     // -- addInsertEffectControls -----------------------------------------------
     { "ins_comp1_thresh", 'F', "Insert Comp 1 Thresh", 0.0f, -48.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_ratio", 'F', "Insert Comp 1 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },

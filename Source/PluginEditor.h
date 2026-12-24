@@ -553,6 +553,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     // Transport & modes
     int currentTransportState() const;
+    juce::String currentTransportStatusWord() const;
     void styleTransportButtons();
     void styleSpindownButton();
     void refreshModeButtonCaption();
@@ -744,6 +745,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton clearNoiseButton{ "CLEAR PRINT" };
     juce::Label noiseStatusLabel;
     juce::String lastShownNoiseStatus;
+    juce::String lastTransportStatusWord;
     juce::String noiseStatusReason;
 
     juce::ComboBox diPadBox;

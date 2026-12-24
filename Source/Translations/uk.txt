@@ -708,7 +708,6 @@
 "PING-PONG" = "ПІНГ-ПОНГ";
 "RESTORE DEFAULT CHAIN" = "ВІДНОВИТИ ЛАНЦЮГ";
 
-"Neural Drive" = "Нейро драйв";
 "VALVE DRIVE - how hard the VALVE module is driven (a thermionic valve stage: soft asymmetric compression and even-harmonic warmth). Default 35 percent." = "VALVE DRIVE — наскільки сильно навантажено модуль VALVE. Типове 35 відсотків.";
 "VALVE BIAS - the operating-point offset of the VALVE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "VALVE BIAS — зсув робочої точки модуля VALVE: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
 "VALVE TONE - tilts the highs of the VALVE module after saturation: down darkens, up brightens. Default 50 percent." = "VALVE TONE — нахил верхів модуля VALVE після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
@@ -733,7 +732,6 @@
 "DIGITAL DRIVE - how hard the DIGITAL module is driven (a converter: a hard ceiling with a held code). Default 35 percent." = "DIGITAL DRIVE — наскільки сильно навантажено модуль DIGITAL. Типове 35 відсотків.";
 "DIGITAL BIAS - the operating-point offset of the DIGITAL module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "DIGITAL BIAS — зсув робочої точки модуля DIGITAL: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
 "DIGITAL TONE - tilts the highs of the DIGITAL module after saturation: down darkens, up brightens. Default 50 percent." = "DIGITAL TONE — нахил верхів модуля DIGITAL після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
-"NEURAL DRIVE - how hard the signal is pushed into the loaded neural model. Default 50 percent." = "NEURAL DRIVE — наскільки сильно сигнал штовхається в завантажену нейромодель. Типове 50 відсотків.";
 
 "Valve Drive" = "Лампа драйв";
 "Valve Bias" = "Лампа зсув";
@@ -795,3 +793,16 @@
 "Core Pitch Mix" = "Мікс ядра: Пітч";
 "Core Vocoder Mix" = "Мікс ядра: Вокодер";
 "Core Granular Mix" = "Мікс ядра: Грануляр";
+"Core Rider Mix" = "Мікс ядра: Райдер";
+"Rider Gain" = "Підсилення райдера";
+"Rider Target" = "Ціль райдера";
+"Rider Speed" = "Швидкість райдера";
+"Rider Range" = "Діапазон райдера";
+"Rider Auto" = "Авто райдер";
+"Rider Mode" = "Режим райдера";
+"RIDER GAIN - manual output trim fader in dB, summed with any active auto-loudness ride. Range -24 to +24 dB, default 0 dB." = "RIDER GAIN — ручний фейдер гучності в дБ, сумується з активним автовирівнюванням гучності. Діапазон від -24 до +24 дБ, типове 0 дБ.";
+"RIDER TARGET - target loudness level in dB that AUTO RIDE chases. Range -48 to 0 dB, default -18 dB." = "RIDER TARGET — цільовий рівень гучності в дБ, якого прагне AUTO RIDE. Діапазон від -48 до 0 дБ, типове -18 дБ.";
+"RIDER SPEED - how quickly AUTO RIDE moves to match the target loudness (slow smooth riding to fast levelling). Default 50 percent." = "RIDER SPEED — наскільки швидко AUTO RIDE підлаштовує гучність під цільовий рівень (від плавного до швидкого). Типове 50 відсотків.";
+"RIDER RANGE - maximum auto-gain boost or cut in dB that AUTO RIDE is allowed to apply. Range 0 to 24 dB, default 12 dB." = "RIDER RANGE — максимальне автопідсилення або послаблення в дБ для AUTO RIDE. Діапазон від 0 до 24 дБ, типове 12 дБ.";
+"AUTO RIDE - enables automatic loudness riding toward TARGET using the selected measurement mode. Below -55 dB the ride relaxes cleanly to 0 dB." = "AUTO RIDE — вмикає автоматичне вирівнювання гучності до TARGET за обраним режимом вимірювання. Нижче -55 дБ підсилення плавно повертається до 0 дБ.";
+"MEASURE - detector ballistics for AUTO RIDE: RMS, LUFS (ITU-R BS.1770 K-weighted), Peak (fast attack/smooth release), or VU (300 ms)." = "MEASURE — балістика детектора для AUTO RIDE: RMS, LUFS (ITU-R BS.1770 K-зважування), Peak (швидка атака / плавне відпускання) або VU (300 мс).";

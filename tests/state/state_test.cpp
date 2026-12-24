@@ -514,6 +514,7 @@ void checkTheRetiredSources()
     addShare ("core_output_mix", 90.0f);
     addShare ("core_neural_mix", 75.0f);
     addShare ("core_rack_mix", 65.0f);
+    addShare ("neural_drive", 0.7f);
     addShare ("fx_fuzz", 0.8f);
     setShare ("fx_chorus", 0.5f);
 
@@ -545,9 +546,18 @@ void checkTheRetiredSources()
                                      "in_low", "out_low", "core_input_mix",
                                      "core_output_mix", "core_neural_mix",
                                      "core_rack_mix", "fx_anti_spike", "fx_overdrive",
-                                     "fx_fuzz", "fx_wavefolder" })
+                                     "fx_fuzz", "fx_wavefolder", "neural_drive" })
             check (! written.getChildWithProperty ("id", juce::var (retired)).isValid(),
                    std::string ("the re-saved state carries no ") + retired);
+
+        const auto chainNode = written.getChildWithName ("miboxChain");
+        const auto removedNode = chainNode.isValid() ? chainNode.getChildWithName ("removed") : juce::ValueTree();
+        bool riderRemoved = false;
+        if (removedNode.isValid())
+            for (int i = 0; i < removedNode.getNumChildren(); ++i)
+                if (removedNode.getChild (i).getProperty ("kind", "").toString() == "rider")
+                    riderRemoved = true;
+        check (riderRemoved, "v11 migration keeps optional rider module removed by default");
     }
 }
 

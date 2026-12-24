@@ -2021,16 +2021,6 @@ static const Row table[] = {
         check (std::abs (ts - tl) > 0.5, "transient release time changes the tail");
         return failures == fail0;
     } },
-{ "neural_drive", "neural drive is bit-for-bit (no model)", [] (std::string& note) {
-        const auto t = sine (440.0, framesPerSecond, 0.3f);
-        const auto base = renderWithOptional (mibox::ModuleKind::ampCab, {{ "neural_drive", 0.0f }, { "neural_mix", 1.0f }}, t);
-        const auto driven = renderWithOptional (mibox::ModuleKind::ampCab, {{ "neural_drive", 1.0f }, { "neural_mix", 1.0f }}, t);
-        const double d = maxDifference (base, driven);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (finiteEverywhere (base) && finiteEverywhere (driven), "neural_drive finite");
-        return failures == fail0;
-    } },
 { "neural_mix", "neural mix is bit-for-bit (no model)", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (261.63, 329.63, F, 0.3f);
@@ -2423,6 +2413,67 @@ static const Row table[] = {
         check (rn > ro + 2.0, "upward lifts");
         return failures == fail0;
     } },
+{ "rider_gain", "adjusts output volume in dB", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.1f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_gain", 0.0f }, { "core_rider_mix", 100.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_gain", 6.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double gDb = rmsDb (r1.left, 4800, r1.left.size()) - rmsDb (r0.left, 4800, r0.left.size());
+        note = "deltaDb=" + std::to_string (gDb);
+        const auto f0 = failures;
+        check (gDb > 4.5 && gDb < 7.5, "rider_gain +6 dB raises output level");
+        return failures == f0;
+    } },
+{ "rider_target", "auto-ride chases target loudness", [] (std::string& note) {
+        const auto t = sine (1000.0, 2 * framesPerSecond, 0.04f);
+        const auto low = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -28.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const auto high = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -12.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double dDb = rmsDb (high.left, framesPerSecond, high.left.size()) - rmsDb (low.left, framesPerSecond, low.left.size());
+        note = "deltaDb=" + std::to_string (dDb);
+        const auto f0 = failures;
+        check (dDb > 4.0, "rider_target moves auto-ride level");
+        return failures == f0;
+    } },
+{ "rider_speed", "controls auto-ride convergence rate", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.03f);
+        const auto slow = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -12.0f }, { "rider_speed", 0.0f }, { "core_rider_mix", 100.0f }}, t);
+        const auto fast = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -12.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double earlySlow = rmsDb (slow.left, framesPerSecond / 20, framesPerSecond / 10);
+        const double earlyFast = rmsDb (fast.left, framesPerSecond / 20, framesPerSecond / 10);
+        note = "slow=" + std::to_string (earlySlow) + " fast=" + std::to_string (earlyFast);
+        const auto f0 = failures;
+        check (std::abs (earlyFast - earlySlow) > 0.5, "rider_speed changes convergence");
+        return failures == f0;
+    } },
+{ "rider_range", "bounds maximum auto-gain excursion", [] (std::string& note) {
+        const auto t = sine (440.0, 2 * framesPerSecond, 0.015f);
+        const auto tight = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -6.0f }, { "rider_range", 2.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const auto wide = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -6.0f }, { "rider_range", 18.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double dDb = rmsDb (wide.left, framesPerSecond, wide.left.size()) - rmsDb (tight.left, framesPerSecond, tight.left.size());
+        note = "deltaDb=" + std::to_string (dDb);
+        const auto f0 = failures;
+        check (dDb > 4.0, "rider_range caps auto-ride boost");
+        return failures == f0;
+    } },
+{ "rider_auto", "enables automatic loudness riding", [] (std::string& note) {
+        const auto t = sine (1000.0, 2 * framesPerSecond, 0.03f);
+        const auto off = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 0.0f }, { "rider_target", -12.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_target", -12.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double dDb = rmsDb (on.left, framesPerSecond, on.left.size()) - rmsDb (off.left, framesPerSecond, off.left.size());
+        note = "deltaDb=" + std::to_string (dDb);
+        const auto f0 = failures;
+        check (dDb > 3.0, "rider_auto engages auto-loudness");
+        return failures == f0;
+    } },
+{ "rider_mode", "switches detector between LUFS and Peak", [] (std::string& note) {
+        const auto t = sine (5000.0, 2 * framesPerSecond, 0.05f);
+        const auto lufs = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_mode", 1.0f }, { "rider_target", -18.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const auto peak = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_auto", 1.0f }, { "rider_mode", 2.0f }, { "rider_target", -18.0f }, { "rider_speed", 1.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double dDb = rmsDb (peak.left, framesPerSecond, peak.left.size()) - rmsDb (lufs.left, framesPerSecond, lufs.left.size());
+        note = "deltaDb=" + std::to_string (dDb);
+        const auto f0 = failures;
+        check (std::abs (dDb) > 1.0, "rider_mode changes measured loudness");
+        return failures == f0;
+    } },
 { "core_tape_mix", "blends tape engine outer dry/wet", [] (std::string& note) {
         const auto t = sine (1000.0, 24000);
 const auto r0 = renderMono ({{ "drive", 0.9f }, { "mix", 100.0f }, { "core_tape_mix", 0.0f }}, t);
@@ -2646,6 +2697,16 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const auto r1 = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_granular", 0.9f }, { "mix", 100.0f }, { "core_fx_granular_mix", 100.0f }}, t);
         const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_granular_mix audible"); return failures == f0;
+    } },
+{ "core_rider_mix", "blends rider module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.1f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_gain", 6.0f }, { "core_rider_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::rider, {{ "rider_gain", 6.0f }, { "core_rider_mix", 100.0f }}, t);
+        const double d = maxDifference (r0, r1);
+        note = "diff=" + std::to_string (d);
+        const auto f0 = failures;
+        check (d > 0.01, "core_rider_mix audible");
+        return failures == f0;
     } },
 { "ins_comp1_thresh", "comp insert threshold changes compression", [] (std::string& note) {
         const auto t = sine (1000.0, 12000);

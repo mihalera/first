@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "extracted_dsp.inc"
+#include "DSP/RiderProcessor.h"
 
 namespace
 {
@@ -1721,25 +1722,19 @@ void testSmootherTargets()
     check (defaults.tapeSource == 1.0f && defaults.presence == 0.5f && defaults.reverbSize == 0.4f
            && defaults.vinylRumble == 0.35f && defaults.noiseTrim == 1.0f && defaults.stLink == 1.0f,
            "a missing parameter falls back to its documented default: the stock's own starting point");
-    check (defaults.neuralDrive == 0.5f,
-           "neural drive falls back to its neutral midpoint default");
 
     std::atomic<float> shaperAmount { -3.0f };
     std::atomic<float> noiseAmount { 0.9f };
-    std::atomic<float> neuralAmount { 2.5f };
 
     j37targets::Handles handles;
     handles.transientAttack = &shaperAmount;
     handles.noise = &noiseAmount;
-    handles.neuralDrive = &neuralAmount;
 
     const auto clamped = j37targets::readSmootherTargets (handles);
     check (clamped.transientAttack == -1.0f,
            "the bipolar shaper amount clamps at -1 rather than reaching the stage out of range");
     check (std::fabs (clamped.noiseTrim - 1.8f) < 1.0e-6f,
            "the NOISE mix is doubled before its clamp, because 0.5 is the knob's own unity");
-    check (clamped.neuralDrive == 1.0f,
-           "neural drive clamps at 1 rather than reaching the stage out of range");
 }
 
 // -----------------------------------------------------------------------------
@@ -2163,6 +2158,94 @@ void testEngineSwitches()
     checkEngineSwitchSpindown();
 }
 
+void testRiderProcessor()
+{
+    std::printf ("\n25. RiderProcessor (manual volume + Wavebalance auto-loudness)\n");
+    j37dsp::RiderProcessor rider;
+    rider.prepare (kSampleRate);
+    const float alphaFast = j37dsp::RiderProcessor::makeAutoAlpha (static_cast<float> (kSampleRate), 1.0f);
+
+    // 1. Neutral pass-through is bit-exact
+    {
+        float l = 0.25f, r = -0.35f;
+        j37dsp::RiderProcessor::Settings s {};
+        rider.processFrame (l, r, 2, s, 1.0f, alphaFast);
+        check (l == 0.25f && r == -0.35f, "rider neutral pass-through is bit-exact");
+    }
+    // 2. 0% mix is bit-exact dry even with +12 dB manual gain
+    {
+        float l = 0.2f, r = 0.1f;
+        j37dsp::RiderProcessor::Settings s {};
+        s.manualGainDb = 12.0f;
+        rider.processFrame (l, r, 2, s, 0.0f, alphaFast);
+        check (l == 0.2f && r == 0.1f, "rider at 0% mix is bit-exact dry");
+    }
+    // 3. Manual +6 dB gain boosts amplitude by ~2x
+    {
+        float l = 0.2f, r = -0.2f;
+        j37dsp::RiderProcessor::Settings s {};
+        s.manualGainDb = 6.0206f;
+        rider.processFrame (l, r, 2, s, 1.0f, alphaFast);
+        check (std::fabs (l - 0.4f) < 1.0e-3f && std::fabs (r + 0.4f) < 1.0e-3f,
+               "rider manual +6 dB doubles sample amplitude");
+    }
+    // 4. All 4 measurement modes converge quiet -30 dB sine toward -18 dB target within rangeDb
+    for (int m = 0; m < 4; ++m)
+    {
+        rider.reset();
+        j37dsp::RiderProcessor::Settings s {};
+        s.autoEnabled = true;
+        s.targetDb = -18.0f;
+        s.rangeDb = 12.0f;
+        s.speed01 = 1.0f;
+        s.mode = static_cast<j37dsp::RiderProcessor::MeasureMode> (m);
+        const float amp = std::pow (10.0f, -30.0f / 20.0f) * 1.41421356f;
+        for (int i = 0; i < 48000 * 2; ++i)
+        {
+            const float v = amp * std::sin (static_cast<float> (kTwoPi * 1000.0 * i / kSampleRate));
+            float l = v, r = v;
+            rider.processFrame (l, r, 2, s, 1.0f, alphaFast);
+        }
+        check (rider.getLastAppliedGainDb() > 8.0f && rider.getLastAppliedGainDb() <= 12.01f,
+               "rider auto-loudness boosts -30 dB tone toward -18 dB within range");
+    }
+    // 5. Range clamp holds even with huge target error
+    {
+        rider.reset();
+        j37dsp::RiderProcessor::Settings s {};
+        s.autoEnabled = true;
+        s.targetDb = 0.0f;
+        s.rangeDb = 6.0f;
+        s.speed01 = 1.0f;
+        s.mode = j37dsp::RiderProcessor::MeasureMode::rms;
+        const float amp = std::pow (10.0f, -36.0f / 20.0f) * 1.41421356f;
+        for (int i = 0; i < 48000; ++i)
+        {
+            const float v = amp * std::sin (static_cast<float> (kTwoPi * 440.0 * i / kSampleRate));
+            float l = v, r = v;
+            rider.processFrame (l, r, 2, s, 1.0f, alphaFast);
+        }
+        check (std::fabs (rider.getLastAppliedGainDb() - 6.0f) < 0.25f,
+               "rider auto-gain clamps cleanly at +rangeDb");
+    }
+    // 6. Silence gate below -55 dB relaxes applied auto gain back toward 0 dB
+    {
+        j37dsp::RiderProcessor::Settings s {};
+        s.autoEnabled = true;
+        s.targetDb = -18.0f;
+        s.rangeDb = 12.0f;
+        s.speed01 = 1.0f;
+        s.mode = j37dsp::RiderProcessor::MeasureMode::rms;
+        for (int i = 0; i < 48000 * 2; ++i)
+        {
+            float l = 0.0f, r = 0.0f;
+            rider.processFrame (l, r, 2, s, 1.0f, alphaFast);
+        }
+        check (std::fabs (rider.getLastAppliedGainDb()) < 0.25f,
+               "rider silence gate releases auto-gain back to 0 dB");
+    }
+}
+
 int main()
 {
     std::printf ("SUBFUND subharmonic regression harness\n");
@@ -2192,6 +2275,7 @@ int main()
     testTapeTypeSwitch();
     testFxTargets();
     testEngineSwitches();
+    testRiderProcessor();
     testNumericalInputGuards();
     showOldArrangement();
     printChainSpectrum();

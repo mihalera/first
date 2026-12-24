@@ -1194,7 +1194,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
         {
             st.drive = v4ReadApvtsDenorm ("neural_mix", 0.0f);
             st.bias = 0.0f;
-            const auto modelName = audioProcessor.getNeuralModelName();
+            const auto modelName = audioProcessor.getLoadedNeuralName();
             st.hudLeft = modelName.isNotEmpty() ? modelName.toUpperCase() : juce::String ("NO MODEL");
             st.hudRight = "NEURAL " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%";
         }
@@ -1994,7 +1994,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                         tapeScene.setVisible (true);
 
                         // Keep initial HUD summary fresh even before the first timer tick
-                        const auto tr = currentTransportState() == 0 ? "STOPPED" : "PLAYING";
+                        const auto tr = currentTransportStatusWord();
                         const auto spTxt = speedBox.getText().isNotEmpty()
                                                ? speedBox.getText().toUpperCase()
                                                : juce::String ("15 IPS");
@@ -2332,7 +2332,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         // Right-aligned vector transport cluster (■ / ▶ / |◀ / SPINDOWN + painted ● PLAY OLED lens)
         if (! isPhonePortrait)
         {
-            const int statusPillW = isPhoneLandscape ? 0 : 72;
+            const int statusPillW = isPhoneLandscape ? 0 : 96;
             if (statusPillW > 0)
             {
                 master.removeFromRight (statusPillW);
@@ -3064,15 +3064,31 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             }
         }
 
-        // Far-right recessed obsidian OLED transport status lens (replaces flat Bootstrap badge!)
+        // Far-right recessed obsidian OLED transport status lens (STOP / START / PLAY / SPINDOWN)
         if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phoneLandscape)
         {
             const auto pillRect = juce::Rectangle<float> (
-                static_cast<float> (v4Bounds.masterStrip.right() - 80),
+                static_cast<float> (v4Bounds.masterStrip.right() - 104),
                 static_cast<float> (v4Bounds.masterStrip.y + (v4Bounds.masterStrip.h - 28) / 2),
-                70.0f, 28.0f);
-            const bool running = currentTransportState() != 0;
-            const auto ledCol = running ? palette.accent : palette.secondary.withAlpha (0.55f);
+                94.0f, 28.0f);
+            const auto statusWord = currentTransportStatusWord();
+            const bool isSpindown = (statusWord == "SPINDOWN");
+            const bool isStart = (statusWord == "START");
+            const bool isPlay = (statusWord == "PLAY");
+            const bool lit = isSpindown || isStart || isPlay;
+
+            const auto ledCol = isSpindown
+                                    ? (darkTheme ? juce::Colour (0xfff59e0b) : juce::Colour (0xffb45309))
+                                : isStart
+                                    ? (darkTheme ? juce::Colour (0xff38bdf8) : juce::Colour (0xff0369a1))
+                                : isPlay
+                                    ? palette.accent
+                                    : palette.secondary.withAlpha (0.55f);
+            const auto textCol = isSpindown
+                                     ? (darkTheme ? juce::Colour (0xfffbbf24) : juce::Colour (0xff92400e))
+                                 : lit
+                                     ? palette.text.withAlpha (0.94f)
+                                     : palette.secondary;
 
             // Dark recessed glass bay with subtle inner top shadow and crisp bottom catchlight
             g.setColour (darkTheme ? juce::Colour (0xd8070a0f) : palette.readout.darker (0.08f));
@@ -3084,9 +3100,9 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             g.drawRoundedRectangle (pillRect.reduced (0.5f), 6.0f, 0.85f);
 
             // Multi-layer jewel LED lens (outer soft bloom + saturated core + tiny specular pinpoint)
-            const float lx = pillRect.getX() + 14.0f;
+            const float lx = pillRect.getX() + 13.0f;
             const float ly = pillRect.getCentreY();
-            if (running)
+            if (lit)
             {
                 g.setColour (ledCol.withAlpha (0.20f));
                 g.fillEllipse (lx - 6.5f, ly - 6.5f, 13.0f, 13.0f);
@@ -3095,18 +3111,19 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             }
             g.setColour (ledCol);
             g.fillEllipse (lx - 2.6f, ly - 2.6f, 5.2f, 5.2f);
-            if (running)
+            if (lit)
             {
                 g.setColour (juce::Colours::white.withAlpha (0.78f));
                 g.fillEllipse (lx - 1.1f, ly - 1.4f, 1.8f, 1.8f);
             }
 
-            auto statusFont = j37panel::panelFont (10.5f, juce::Font::bold);
-            statusFont.setExtraKerningFactor (0.10f);
-            g.setColour (running ? palette.text.withAlpha (0.94f) : palette.secondary);
+            const auto textBox = pillRect.withTrimmedLeft (22.0f).withTrimmedRight (6.0f);
+            auto statusFont = j37panel::shrinkingFont (
+                statusWord, 10.2f, juce::Font::bold, textBox.getWidth());
+            statusFont.setExtraKerningFactor (0.06f);
+            g.setColour (textCol);
             g.setFont (statusFont);
-            g.drawText (running ? "PLAY" : "STOP",
-                        pillRect.withTrimmedLeft (24.0f).withTrimmedRight (6.0f).toNearestInt(),
+            g.drawText (statusWord, textBox.toNearestInt(),
                         juce::Justification::centredLeft, false);
         }
     }

@@ -95,6 +95,18 @@ struct MixBoxRenderProbe
     void toggleHelpSheet() { editor.toggleHelpSheet(); }
 
     juce::String spindownCaption() const { return editor.spindownButton.getButtonText(); }
+    juce::String transportStatusWord() const { return editor.currentTransportStatusWord(); }
+    void setTransportChoice (int state)
+    {
+        if (auto* p = editor.audioProcessor.parameters.getParameter ("transport"))
+            p->setValueNotifyingHost (p->convertTo0to1 (static_cast<float> (state)));
+        editor.repaint();
+    }
+    void setSpindownHold (bool held)
+    {
+        editor.audioProcessor.setSpindownHeld (held);
+        editor.repaint();
+    }
     bool isTapeSceneVisible() const { return editor.tapeScene.isVisible(); }
     bool isEqViewVisible() const { return editor.v4EqView != nullptr && editor.v4EqView->isVisible(); }
     bool isEqDockedVisible() const { return editor.v4EqTypeBox.isVisible(); }
@@ -431,7 +443,8 @@ int main()
                 || kind == mibox::ModuleKind::fxChorus
                 || kind == mibox::ModuleKind::fxPitch
                 || kind == mibox::ModuleKind::fxGranular
-                || kind == mibox::ModuleKind::fxVocoder)
+                || kind == mibox::ModuleKind::fxVocoder
+                || kind == mibox::ModuleKind::rider)
             {
                 const auto suffix = (kind == mibox::ModuleKind::ampCab && s == 1) ? "-neural" : "";
                 saveEvidence (evidenceDir, "v4-module-" + juce::String (spec.id) + suffix + ".png", rendered);
@@ -463,13 +476,44 @@ int main()
                 "DiceMode::chaos randomizes module order");
         probe.runDiceMode (3); // fullRack
         expect (probe.rackEntryCount() == static_cast<int> (mibox::coreKindCount),
-                "DiceMode::fullRack activates all 32 core modules");
+                "DiceMode::fullRack activates all 33 core modules");
         expect (processor.isCustomCoreOrder(),
                 "DiceMode::fullRack randomizes module order");
+        {
+            std::vector<float> mixes;
+            float minMix = 100.0f, maxMix = 0.0f;
+            for (std::size_t c = 0; c < mibox::coreKindCount; ++c)
+            {
+                const auto mid = juce::String ("core_")
+                                 + mibox::moduleKindName (static_cast<mibox::ModuleKind> (c)) + "_mix";
+                if (auto* raw = processor.parameters.getRawParameterValue (mid))
+                {
+                    const float v = raw->load();
+                    mixes.push_back (v);
+                    minMix = std::min (minMix, v);
+                    maxMix = std::max (maxMix, v);
+                }
+            }
+            expect (mixes.size() == mibox::coreKindCount && (maxMix - minMix) > 10.0f,
+                    "DiceMode::fullRack randomizes core_*_mix across active modules");
+        }
         expect (bypassP == nullptr || std::abs (bypassP->getValue() - origBypass) < 1e-6f,
                 "DiceMode never flips bypass");
         expect (outP == nullptr || std::abs (outP->getValue() - origOut) < 1e-5f,
                 "DiceMode protects output gain");
+
+        // Verify live transport status word across STOP / PLAY / START / SPINDOWN
+        probe.setSpindownHold (false);
+        probe.setTransportChoice (0);
+        expect (probe.transportStatusWord() == "STOP", "transport pill shows STOP");
+        probe.setTransportChoice (1);
+        expect (probe.transportStatusWord() == "PLAY", "transport pill shows PLAY");
+        probe.setTransportChoice (2);
+        expect (probe.transportStatusWord() == "START", "transport pill shows START");
+        probe.setSpindownHold (true);
+        expect (probe.transportStatusWord() == "SPINDOWN", "transport pill shows SPINDOWN");
+        probe.setSpindownHold (false);
+        probe.setTransportChoice (1);
 
         // Reset back to clean default chain & factory state for subsequent captures
         processor.setChainState (mibox::makeDefaultChainState());

@@ -105,7 +105,7 @@
       "name": "parameter_glyphs",
       "file": "parameter_glyphs.png",
       "width": 512,
-      "height": 832,
+      "height": 896,
       "used_by": "Source/GUI/J37LookAndFeel.cpp (control caption glyphs via drawLabel; LnF set on controlLabels in EditorSetup)",
       "catalog": "asset_catalog.json",
       "licence": "CC0-1.0",

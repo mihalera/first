@@ -362,7 +362,8 @@ namespace
             mibox::ModuleKind::fxComb,         mibox::ModuleKind::fxFormant,
             mibox::ModuleKind::fxSpectral,     mibox::ModuleKind::fxCrusher,
             mibox::ModuleKind::fxRingMod,      mibox::ModuleKind::fxPitch,
-            mibox::ModuleKind::fxVocoder,      mibox::ModuleKind::fxGranular
+            mibox::ModuleKind::fxVocoder,      mibox::ModuleKind::fxGranular,
+            mibox::ModuleKind::rider
         };
 
         std::uint32_t rng = 0x51a7c0deu;
@@ -419,7 +420,7 @@ namespace
 
             if (perm == 0)
             {
-                // Format 10 state round-trip preserves PRE/MID/POST + P11 order + 333 params
+                // Format 11 state round-trip preserves PRE/MID/POST + P11 order + 339 params
                 juce::MemoryBlock blob;
                 proc.getStateInformation (blob);
                 FirstAudioProcessor restored;

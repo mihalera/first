@@ -127,6 +127,20 @@ int FirstAudioProcessorEditor::currentTransportState() const
     return 1;
 }
 
+juce::String FirstAudioProcessorEditor::currentTransportStatusWord() const
+{
+    if (audioProcessor.isSpindownHeld() || spindownButton.isDown()
+        || audioProcessor.getSpindownRamp() < 0.99f)
+        return "SPINDOWN";
+
+    const int state = currentTransportState();
+    if (state == 2 || audioProcessor.isTransportArmedForHost())
+        return "START";
+    if (state == 1)
+        return "PLAY";
+    return "STOP";
+}
+
 void FirstAudioProcessorEditor::repaintAnimatedSurfaces()
 {
     // Static rotary knobs and toggles repaint directly on value, hover, press, or theme change;
@@ -363,6 +377,14 @@ void FirstAudioProcessorEditor::timerCallback()
     {
         lastShownSpindown = spindownNow;
         styleSpindownButton();
+    }
+    const auto statusWordNow = currentTransportStatusWord();
+    if (statusWordNow != lastTransportStatusWord)
+    {
+        lastTransportStatusWord = statusWordNow;
+        if (! v4Bounds.masterStrip.empty())
+            repaint (v4Bounds.masterStrip.x, v4Bounds.masterStrip.y,
+                     v4Bounds.masterStrip.w, v4Bounds.masterStrip.h);
     }
     refreshModeButtonCaption();
 

@@ -744,10 +744,10 @@
     {
       "file": "parameter_glyphs.png",
       "columns": 8,
-      "rows": 13,
+      "rows": 14,
       "tile_size": 64,
       "width": 512,
-      "height": 832,
+      "height": 896,
       "items": [
         {
           "key": "parameter.input",
@@ -1457,11 +1457,32 @@
           "tile": 100
         },
         {
-          "key": "parameter.neural_drive",
-          "label": "NEURAL DRIVE",
+          "key": "parameter.rider_gain",
+          "label": "RIDER GAIN",
           "family": "parameter",
-          "shape": "chip",
+          "shape": "level",
           "tile": 101
+        },
+        {
+          "key": "parameter.rider_target",
+          "label": "RIDER TARGET",
+          "family": "parameter",
+          "shape": "sliders",
+          "tile": 102
+        },
+        {
+          "key": "parameter.rider_speed",
+          "label": "RIDER SPEED",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 103
+        },
+        {
+          "key": "parameter.rider_range",
+          "label": "RIDER RANGE",
+          "family": "parameter",
+          "shape": "envelope",
+          "tile": 104
         }
       ],
       "tintable": true
