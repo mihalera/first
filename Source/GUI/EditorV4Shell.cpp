@@ -1192,11 +1192,22 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     {
         if (st.subView == 1)
         {
-            st.drive = v4ReadApvtsDenorm ("neural_mix", 0.0f);
+            const float neuralMix = v4ReadApvtsDenorm ("neural_mix", 0.0f);
+            const float irMix = v4ReadApvtsDenorm ("ir_mix", 0.0f);
+            st.drive = juce::jmax (neuralMix, irMix);
             st.bias = 0.0f;
             const auto modelName = audioProcessor.getLoadedNeuralName();
-            st.hudLeft = modelName.isNotEmpty() ? modelName.toUpperCase() : juce::String ("NO MODEL");
-            st.hudRight = "NEURAL " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%";
+            const auto irName = audioProcessor.getLoadedIrName();
+            st.hudLeft = "NEURAL " + juce::String (juce::roundToInt (neuralMix * 100.0f)) + "%"
+                         + sep + "IR " + juce::String (juce::roundToInt (irMix * 100.0f)) + "%";
+            if (modelName.isNotEmpty() && irName.isNotEmpty())
+                st.hudRight = modelName.toUpperCase() + " + " + irName.toUpperCase();
+            else if (modelName.isNotEmpty())
+                st.hudRight = modelName.toUpperCase();
+            else if (irName.isNotEmpty())
+                st.hudRight = irName.toUpperCase();
+            else
+                st.hudRight = juce::String ("NO MODEL / IR");
         }
         else
         {
@@ -2109,41 +2120,58 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 }
                 else if (mibox::isSaturationFlavorKind (kind) || kind == mibox::ModuleKind::ampCab)
                 {
-                    const int reservedBottom = (kind == mibox::ModuleKind::ampCab)
-                                                   ? 68
-                                                   : ((kind != mibox::ModuleKind::satFold && kind != mibox::ModuleKind::satGlass) ? 54 : 0);
-                    placeOptionalStage (reservedBottom, 42, 100, 210);
+                    const bool showNeuralAndIr = (kind == mibox::ModuleKind::ampCab && subIdx == 1);
+                    const bool stackLoaders = showNeuralAndIr && body.getWidth() < 480;
+                    const int reservedBottom = showNeuralAndIr
+                                                   ? (stackLoaders ? 124 : 68)
+                                                   : ((kind != mibox::ModuleKind::ampCab
+                                                       && kind != mibox::ModuleKind::satFold
+                                                       && kind != mibox::ModuleKind::satGlass) ? 54 : 0);
+                    placeOptionalStage (reservedBottom, 42, 92, 204);
 
-                    if (kind == mibox::ModuleKind::ampCab)
+                    if (showNeuralAndIr)
                     {
-                        auto loaderRow = body.removeFromBottom (62);
-                        body.removeFromBottom (6);
-                        const int cardW = juce::jmin (420, loaderRow.getWidth() - 8);
-                        auto card = loaderRow.withSizeKeepingCentre (cardW, loaderRow.getHeight());
-                        if (subIdx == 1)
+                        auto placeLoaderPair = [] (juce::Rectangle<int> area,
+                                                   juce::Label& status,
+                                                   juce::Component& loadBtn,
+                                                   juce::Component& clearBtn)
                         {
-                            neuralStatusLabel.setBounds (card.removeFromTop (18));
-                            neuralStatusLabel.setVisible (true);
-                            card.removeFromTop (4);
-                            loadNeuralButton.setBounds (card.removeFromLeft (card.getWidth() / 2 - 4));
-                            card.removeFromLeft (8);
-                            clearNeuralButton.setBounds (card);
-                            loadNeuralButton.setVisible (true);
-                            clearNeuralButton.setVisible (true);
+                            status.setBounds (area.removeFromTop (18));
+                            status.setVisible (true);
+                            area.removeFromTop (4);
+                            const int halfW = (area.getWidth() - 8) / 2;
+                            loadBtn.setBounds (area.removeFromLeft (halfW));
+                            area.removeFromLeft (8);
+                            clearBtn.setBounds (area);
+                            loadBtn.setVisible (true);
+                            clearBtn.setVisible (true);
+                        };
+
+                        if (stackLoaders)
+                        {
+                            auto loaderRow = body.removeFromBottom (118);
+                            body.removeFromBottom (6);
+                            auto neuralBox = loaderRow.removeFromTop (56);
+                            loaderRow.removeFromTop (6);
+                            placeLoaderPair (neuralBox, neuralStatusLabel, loadNeuralButton, clearNeuralButton);
+                            placeLoaderPair (loaderRow, irStatusLabel, loadIrButton, clearIrButton);
                         }
                         else
                         {
-                            irStatusLabel.setBounds (card.removeFromTop (18));
-                            irStatusLabel.setVisible (true);
-                            card.removeFromTop (4);
-                            loadIrButton.setBounds (card.removeFromLeft (card.getWidth() / 2 - 4));
-                            card.removeFromLeft (8);
-                            clearIrButton.setBounds (card);
-                            loadIrButton.setVisible (true);
-                            clearIrButton.setVisible (true);
+                            auto loaderRow = body.removeFromBottom (62);
+                            body.removeFromBottom (6);
+                            const int cardW = juce::jmin (680, loaderRow.getWidth() - 8);
+                            auto card = loaderRow.withSizeKeepingCentre (cardW, loaderRow.getHeight());
+                            const int colW = (card.getWidth() - 16) / 2;
+                            placeLoaderPair (card.removeFromLeft (colW),
+                                             neuralStatusLabel, loadNeuralButton, clearNeuralButton);
+                            card.removeFromLeft (16);
+                            placeLoaderPair (card, irStatusLabel, loadIrButton, clearIrButton);
                         }
                     }
-                    else if (kind != mibox::ModuleKind::satFold && kind != mibox::ModuleKind::satGlass)
+                    else if (kind != mibox::ModuleKind::ampCab
+                             && kind != mibox::ModuleKind::satFold
+                             && kind != mibox::ModuleKind::satGlass)
                     {
                         auto selRowFull = body.removeFromBottom (48);
                         body.removeFromBottom (6);
