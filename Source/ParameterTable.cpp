@@ -1392,11 +1392,6 @@ namespace
         //  data, loaded from the editor - so the parameter set never has to change
         //  when a model is swapped.
         // =========================================================================
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "neural_drive", 1 },
-                                                                "Neural Drive",
-                                                                percentageRange (0.50f), 0.50f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "neural_mix", 1 },
                                                                 "Neural Mix",
                                                                 percentageRange (0.50f), 0.0f,
@@ -1539,6 +1534,31 @@ namespace
     }
 
 
+    void addRiderControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "rider_gain", 1 }, "Rider Gain",
+            juce::NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "rider_target", 1 }, "Rider Target",
+            juce::NormalisableRange<float> (-48.0f, 0.0f, 0.1f), -18.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "rider_speed", 1 }, "Rider Speed",
+            percentageRange (0.50f), 0.50f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "rider_range", 1 }, "Rider Range",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 12.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "rider_auto", 1 }, "Rider Auto", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "rider_mode", 1 }, "Rider Mode",
+            juce::StringArray { "RMS", "LUFS", "Peak", "VU" }, 0));
+    }
+
     void addCoreMixControls (ParamLayout& layout)
     {
         const auto mixRange = juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f);
@@ -1575,6 +1595,7 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_pitch_mix", 1 }, "Core Pitch Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_vocoder_mix", 1 }, "Core Vocoder Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_granular_mix", 1 }, "Core Granular Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_rider_mix", 1 }, "Core Rider Mix", mixRange, 100.0f, mixPct));
     }
 
     void addInsertEffectControls (ParamLayout& layout)
@@ -2320,6 +2341,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout FirstAudioProcessor::createP
     addTransientControls (layout);
     addModelMixControls (layout);
     addEffectsRackControls (layout);
+    addRiderControls (layout);
     addCoreMixControls (layout);
     addInsertEffectControls (layout);
     addInsertEqControls (layout);

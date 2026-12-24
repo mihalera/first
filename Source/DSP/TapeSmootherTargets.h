@@ -49,7 +49,6 @@ struct Handles
     std::atomic<float>* transientMix = nullptr;
     std::atomic<float>* transientAttackTime = nullptr;
     std::atomic<float>* transientReleaseTime = nullptr;
-    std::atomic<float>* neuralDrive = nullptr;
     std::atomic<float>* neuralMix = nullptr;
     std::atomic<float>* irMix = nullptr;
 
@@ -101,7 +100,6 @@ struct Targets
     // predates the two knobs loads to exactly the old sound.
     float transientAttackTime = 2.0f;
     float transientReleaseTime = 120.0f;
-    float neuralDrive = 0.5f;
     float neuralMix = 0.0f;
     float irMix = 0.0f;
 
@@ -163,7 +161,6 @@ inline Targets readSmootherTargets (const Handles& handles) noexcept
     targets.transientMix = juce::jlimit (0.0f, 1.0f, load (handles.transientMix, 0.0f));
     targets.transientAttackTime = juce::jlimit (0.1f, 100.0f, load (handles.transientAttackTime, 2.0f));
     targets.transientReleaseTime = juce::jlimit (5.0f, 500.0f, load (handles.transientReleaseTime, 120.0f));
-    targets.neuralDrive = juce::jlimit (0.0f, 1.0f, load (handles.neuralDrive, 0.5f));
     targets.neuralMix = juce::jlimit (0.0f, 1.0f, load (handles.neuralMix, 0.0f));
     targets.irMix = juce::jlimit (0.0f, 1.0f, load (handles.irMix, 0.0f));
 

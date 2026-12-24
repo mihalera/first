@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 10;  // 9 = remove IN/OUT EQ; 10 = split RACK into 15 FX modules + DYNAMICS CLEANUP
+    constexpr int currentStateFormat = 11;  // 10 = split RACK into 15 FX modules; 11 = remove neural_drive, add optional RIDER module
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -515,6 +515,53 @@ namespace
             }
         }
 
+        if (sourceFormat < 11)
+        {
+            auto removeLegacyParam = [&tree] (const char* id)
+            {
+                if (auto child = tree.getChildWithProperty ("id", id); child.isValid())
+                    tree.removeChild (child, nullptr);
+            };
+            removeLegacyParam ("neural_drive");
+
+            if (! tree.getChildWithProperty ("id", "core_rider_mix").isValid())
+            {
+                juce::ValueTree p ("PARAM");
+                p.setProperty ("id", "core_rider_mix", nullptr);
+                p.setProperty ("value", 100.0f, nullptr);
+                tree.addChild (p, -1, nullptr);
+            }
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            chain.setProperty ("schema", 11, nullptr);
+
+            auto removed = chain.getChildWithName ("removed");
+            if (! removed.isValid())
+            {
+                removed = juce::ValueTree ("removed");
+                chain.addChild (removed, -1, nullptr);
+            }
+            bool riderListed = false;
+            for (int i = 0; i < removed.getNumChildren(); ++i)
+                if (removed.getChild (i).getProperty ("kind", "").toString() == "rider")
+                    riderListed = true;
+            if (! riderListed)
+            {
+                juce::ValueTree node ("slot");
+                node.setProperty ("kind", "rider", nullptr);
+                removed.addChild (node, -1, nullptr);
+            }
+        }
+
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);
     }
 
@@ -522,6 +569,53 @@ namespace
     juce::ValueTree captureState (juce::AudioProcessorValueTreeState& parameters)
     {
         auto tree = parameters.copyState();
+        if (sourceFormat < 11)
+        {
+            auto removeLegacyParam = [&tree] (const char* id)
+            {
+                if (auto child = tree.getChildWithProperty ("id", id); child.isValid())
+                    tree.removeChild (child, nullptr);
+            };
+            removeLegacyParam ("neural_drive");
+
+            if (! tree.getChildWithProperty ("id", "core_rider_mix").isValid())
+            {
+                juce::ValueTree p ("PARAM");
+                p.setProperty ("id", "core_rider_mix", nullptr);
+                p.setProperty ("value", 100.0f, nullptr);
+                tree.addChild (p, -1, nullptr);
+            }
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            chain.setProperty ("schema", 11, nullptr);
+
+            auto removed = chain.getChildWithName ("removed");
+            if (! removed.isValid())
+            {
+                removed = juce::ValueTree ("removed");
+                chain.addChild (removed, -1, nullptr);
+            }
+            bool riderListed = false;
+            for (int i = 0; i < removed.getNumChildren(); ++i)
+                if (removed.getChild (i).getProperty ("kind", "").toString() == "rider")
+                    riderListed = true;
+            if (! riderListed)
+            {
+                juce::ValueTree node ("slot");
+                node.setProperty ("kind", "rider", nullptr);
+                removed.addChild (node, -1, nullptr);
+            }
+        }
+
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);
         return tree;
     }

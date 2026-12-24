@@ -450,16 +450,22 @@ int main()
 
         probe.runDiceMode (0); // subtle
         expect (probe.rackEntryCount() == static_cast<int> (mibox::baseCoreKindCount),
-                "DiceMode::subtle keeps active chain untouched");
+                "DiceMode::subtle keeps active module count unchanged");
         probe.runDiceMode (1); // creative
         expect (probe.rackEntryCount() >= static_cast<int> (mibox::baseCoreKindCount) + 2,
                 "DiceMode::creative adds optional modules");
+        expect (processor.isCustomCoreOrder(),
+                "DiceMode::creative randomizes module order");
         probe.runDiceMode (2); // chaos
         expect (probe.rackEntryCount() >= static_cast<int> (mibox::baseCoreKindCount) + 6,
                 "DiceMode::chaos adds 6+ optional modules");
+        expect (processor.isCustomCoreOrder(),
+                "DiceMode::chaos randomizes module order");
         probe.runDiceMode (3); // fullRack
         expect (probe.rackEntryCount() == static_cast<int> (mibox::coreKindCount),
                 "DiceMode::fullRack activates all 32 core modules");
+        expect (processor.isCustomCoreOrder(),
+                "DiceMode::fullRack randomizes module order");
         expect (bypassP == nullptr || std::abs (bypassP->getValue() - origBypass) < 1e-6f,
                 "DiceMode never flips bypass");
         expect (outP == nullptr || std::abs (outP->getValue() - origOut) < 1e-5f,

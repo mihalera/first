@@ -54,6 +54,7 @@ using namespace juce;
 #include "DSP/OptionalLibraries.h"
 #include "DSP/Oversampler.h"
 #include "DSP/ParameterSnapshot.h"
+#include "DSP/RiderProcessor.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -494,6 +495,8 @@ public:
         MachineConfig machine {};
         j37glueop::GlueOperatingPoints gluePoints {};
         j37dsp::fx::MultibandCompressor::Settings multibandSettings {};
+        j37dsp::RiderProcessor::Settings riderSettings {};
+        float riderAutoAlpha = 0.0f;
         j37out::Setup outputStage {};
         MeterState meters {};
     };
@@ -537,6 +540,7 @@ public:
             1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
             1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f
         };
+        float coreRiderMix = 1.0f;
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -982,6 +986,16 @@ public:
     float getAutoGainDb() const noexcept
     {
         return autoGainDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getRiderMeasuredDb() const noexcept
+    {
+        return riderMeasuredDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getRiderGainDb() const noexcept
+    {
+        return riderGainDbPublished.load (std::memory_order_relaxed);
     }
 
     /** The output safety limiter's current gain, 0..1 (1 = not limiting).
@@ -1637,10 +1651,17 @@ private:
     std::atomic<float>* transientMixParam = nullptr;
     std::atomic<float>* transientAttackTimeParam = nullptr;
     std::atomic<float>* transientReleaseTimeParam = nullptr;
-    std::atomic<float>* neuralDriveParam = nullptr;
     std::atomic<float>* neuralMixParam = nullptr;
     // The IR stage's wet/dry. Read once per block like every other control.
     std::atomic<float>* irMixParam = nullptr;
+
+    // RIDER: manual volume fader + Wavebalance-style auto-loudness leveller.
+    std::atomic<float>* riderGainParam = nullptr;
+    std::atomic<float>* riderTargetParam = nullptr;
+    std::atomic<float>* riderSpeedParam = nullptr;
+    std::atomic<float>* riderRangeParam = nullptr;
+    std::atomic<float>* riderAutoParam = nullptr;
+    std::atomic<float>* riderModeParam = nullptr;
 
     // The creative effects rack's twenty-five amounts, and the UPWARD stage of
     // the multiband compressor. Read once per block into `fxTargets` (a plain
@@ -1681,6 +1702,7 @@ private:
     std::atomic<float>* coreDiBoxMixParam = nullptr;
     std::array<std::atomic<float>*, mibox::saturationFlavorCount> coreSatMixParams {};
     std::atomic<float>* coreAmpCabMixParam = nullptr;
+    std::atomic<float>* coreRiderMixParam = nullptr;
     // The two glue compressors' own switch, read once per block and turned into
     // a smoothed SHARE so switching them out is a fade of the squeeze rather
     // than a step in the level. See the note on addMonitorControls.
@@ -2093,6 +2115,7 @@ private:
     juce::LinearSmoothedValue<float> coreDiBoxMixSmoothed { 1.0f };
     std::array<juce::LinearSmoothedValue<float>, mibox::saturationFlavorCount> coreSatMixSmoothers {};
     juce::LinearSmoothedValue<float> coreAmpCabMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreRiderMixSmoothed { 1.0f };
     juce::AudioBuffer<float> coreAutotuneDryRing;
     int coreAutotuneDryWritePos = 0;
 
@@ -2111,13 +2134,13 @@ private:
             return;
         }
 
-        // Default audio order across all 32 core kinds.
+        // Default audio order across all 33 core kinds.
         std::size_t slot = 0;
         bool differsFromDefault = false;
         constexpr std::array<int, mibox::coreKindCount> canonicalAudioOrder {
             6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 4,
             17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-            5, 2, 3
+            32, 5, 2, 3
         };
         for (const auto& entry : order)
         {
@@ -2171,6 +2194,7 @@ private:
             resetOne (coreSatMixSmoothers[i], coreSatMixParams[i], kind);
         }
         resetOne (coreAmpCabMixSmoothed, coreAmpCabMixParam, mibox::ModuleKind::ampCab);
+        resetOne (coreRiderMixSmoothed, coreRiderMixParam, mibox::ModuleKind::rider);
     }
 
     // K-weighted loudness, run on the plugin output and on the reference point so the
@@ -2392,6 +2416,8 @@ private:
     // processOneSample, limiterGain beside it), read relaxed by the editor.
     std::atomic<float> autoGainDbPublished { 0.0f };
     std::atomic<float> limiterGainPublished { 1.0f };
+    std::atomic<float> riderMeasuredDbPublished { -70.0f };
+    std::atomic<float> riderGainDbPublished { 0.0f };
 
     // True while the START key is armed against the host (see the arm in
     // TransportRig). Written once per block by the audio thread, beside the
@@ -2698,8 +2724,13 @@ private:
     // -----------------------------------------------------------------------
     NeuralStage neuralL;
     NeuralStage neuralR;
-    SampleSmoother neuralDriveSmoothed { sampleClock, false, false, 0.5f };
     SampleSmoother neuralMixSmoothed { sampleClock, false, false, 0.0f };
+
+    std::array<j37dsp::RiderProcessor, oversamplingFactorCount> riderProcessors;
+    j37dsp::RiderProcessor& activeRiderProcessor() noexcept
+    {
+        return riderProcessors[oversamplingSlot (currentOversampling)];
+    }
 
     //  The rate the loaded model was trained at, and the rate the engine runs at.
     //  Atomics because either can be set from either thread - a model is loaded on

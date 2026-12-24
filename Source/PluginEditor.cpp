@@ -558,6 +558,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     reducedMotionButton.setLookAndFeel (nullptr);
     diPadBox.setLookAndFeel (nullptr);
     tracksBox.setLookAndFeel (nullptr);
+    riderAutoButton.setLookAndFeel (nullptr);
+    riderModeBox.setLookAndFeel (nullptr);
     transportStopButton.setLookAndFeel (nullptr);
     transportPlayButton.setLookAndFeel (nullptr);
     transportStartButton.setLookAndFeel (nullptr);
@@ -912,6 +914,8 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             return static_cast<int> (mibox::ModuleKind::autotune);
         if (id == "di_pad")
             return static_cast<int> (mibox::ModuleKind::diBox);
+        if (id.startsWith ("rider_"))
+            return static_cast<int> (mibox::ModuleKind::rider);
         if (id == "valve_type")       return static_cast<int> (mibox::ModuleKind::satValve);
         if (id == "pentode_type")     return static_cast<int> (mibox::ModuleKind::satPentode);
         if (id == "triode_type")      return static_cast<int> (mibox::ModuleKind::satTriode);
@@ -922,12 +926,84 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         return -1;
     };
 
-    // Update chain topology per mode
+    // Update chain topology and randomize module order per mode
+    auto shuffleEntries = [&random] (std::vector<mibox::ChainEntry>& list)
+    {
+        if (list.size() < 2)
+            return;
+        for (std::size_t i = list.size() - 1; i > 0; --i)
+        {
+            const auto j = static_cast<std::size_t> (random.nextInt (static_cast<int> (i + 1)));
+            std::swap (list[i], list[j]);
+        }
+    };
+
+    auto ensureActiveOrderChanged = [] (mibox::ChainState& chain)
+    {
+        std::vector<std::size_t> activePositions;
+        activePositions.reserve (chain.order.size());
+        bool isAscending = true;
+        int prevKind = -1;
+        for (std::size_t i = 0; i < chain.order.size(); ++i)
+        {
+            const auto k = chain.order[i].kind;
+            if (! chain.isCoreRemoved (k))
+            {
+                activePositions.push_back (i);
+                const int kv = static_cast<int> (k);
+                if (kv < prevKind)
+                    isAscending = false;
+                prevKind = kv;
+            }
+        }
+        if (isAscending && activePositions.size() >= 2)
+            std::swap (chain.order[activePositions[0]], chain.order[activePositions[1]]);
+    };
+
+    auto makeCanonicalOrder = [] ()
+    {
+        std::vector<mibox::ChainEntry> order;
+        order.reserve (mibox::coreKindCount);
+        for (std::size_t c = 0; c < mibox::coreKindCount; ++c)
+            order.push_back ({ static_cast<mibox::ModuleKind> (c), 0, false });
+        return order;
+    };
+
     mibox::ChainState nextChain = audioProcessor.getChainState();
-    if (mode == DiceMode::fullRack)
+    if (mode == DiceMode::subtle)
+    {
+        if (! mibox::isValidCoreOrder (nextChain.order))
+            nextChain.order = makeCanonicalOrder();
+
+        std::vector<std::size_t> activePositions;
+        for (std::size_t i = 0; i < nextChain.order.size(); ++i)
+            if (! nextChain.isCoreRemoved (nextChain.order[i].kind))
+                activePositions.push_back (i);
+
+        if (activePositions.size() >= 2)
+        {
+            const int swaps = 1 + random.nextInt (2); // 1..2 gentle swaps among active modules
+            for (int s = 0; s < swaps; ++s)
+            {
+                const auto a = static_cast<std::size_t> (random.nextInt (static_cast<int> (activePositions.size())));
+                auto b = static_cast<std::size_t> (random.nextInt (static_cast<int> (activePositions.size())));
+                if (b == a)
+                    b = (a + 1) % activePositions.size();
+                std::swap (nextChain.order[activePositions[a]], nextChain.order[activePositions[b]]);
+            }
+        }
+        audioProcessor.applyChainStateWithUndo (nextChain, "Dice Subtle");
+    }
+    else if (mode == DiceMode::fullRack)
     {
         nextChain.removedCore.clear();
         nextChain.bypassedCore.clear();
+        nextChain.order = makeCanonicalOrder();
+        shuffleEntries (nextChain.order);
+        ensureActiveOrderChanged (nextChain);
+        shuffleEntries (nextChain.pre);
+        shuffleEntries (nextChain.mid);
+        shuffleEntries (nextChain.post);
         audioProcessor.applyChainStateWithUndo (nextChain, "Dice All+Max");
     }
     else if (mode == DiceMode::creative || mode == DiceMode::chaos)
@@ -953,6 +1029,17 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         for (std::size_t i = static_cast<std::size_t> (activateCount); i < optionalPool.size(); ++i)
             nextChain.removedCore.push_back (optionalPool[i]);
 
+        // Shuffle full 33-core routing order so active modules appear in random signal order
+        nextChain.order = makeCanonicalOrder();
+        shuffleEntries (nextChain.order);
+        ensureActiveOrderChanged (nextChain);
+        if (mode == DiceMode::chaos)
+        {
+            shuffleEntries (nextChain.pre);
+            shuffleEntries (nextChain.mid);
+            shuffleEntries (nextChain.post);
+        }
+
         audioProcessor.applyChainStateWithUndo (nextChain, "Dice Chain");
     }
 
@@ -968,6 +1055,32 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         p->endChangeGesture();
     };
 
+    auto randomMixNorm = [&random] (DiceMode m) -> float
+    {
+        if (m == DiceMode::subtle)   return 0.35f + random.nextFloat() * 0.65f; // 35..100%
+        if (m == DiceMode::creative) return 0.15f + random.nextFloat() * 0.85f; // 15..100%
+        if (m == DiceMode::fullRack) return 0.10f + random.nextFloat() * 0.90f; // 10..100%
+        return random.nextFloat();                                              // 0..100%
+    };
+
+    auto isInsertActive = [&nextChain] (const juce::String& id) -> bool
+    {
+        auto checkVec = [&id] (const std::vector<mibox::ChainEntry>& list)
+        {
+            for (const auto& e : list)
+            {
+                if (! mibox::isInsertKind (e.kind) || e.bypass)
+                    continue;
+                const auto prefix = juce::String (mibox::moduleKindName (e.kind))
+                                    + juce::String (e.instance) + "_";
+                if (id.startsWith (prefix))
+                    return true;
+            }
+            return false;
+        };
+        return checkVec (nextChain.pre) || checkVec (nextChain.mid) || checkVec (nextChain.post);
+    };
+
     for (auto* baseParam : audioProcessor.getParameters())
     {
         auto* paramWithId = dynamic_cast<juce::AudioProcessorParameterWithID*> (baseParam);
@@ -978,8 +1091,18 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             continue;
         if (id.startsWith ("ins_"))
         {
-            if (mode == DiceMode::chaos || mode == DiceMode::fullRack)
-                setParamNorm (baseParam, random.nextFloat());
+            if (isInsertActive (id))
+            {
+                if (id.endsWith ("_mix"))
+                    setParamNorm (baseParam, randomMixNorm (mode));
+                else if (mode == DiceMode::chaos || mode == DiceMode::fullRack)
+                    setParamNorm (baseParam, random.nextFloat());
+                else
+                {
+                    const float defNorm = baseParam->getDefaultValue();
+                    setParamNorm (baseParam, defNorm + (random.nextFloat() - defNorm) * intensity);
+                }
+            }
             continue;
         }
 
@@ -1001,14 +1124,14 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
 
         if (isCoreMix)
         {
-            if (mode == DiceMode::fullRack)
-                setParamNorm (baseParam, 1.0f);
-            else if (mode == DiceMode::subtle)
-                setParamNorm (baseParam, 0.60f + random.nextFloat() * 0.40f);
-            else if (mode == DiceMode::creative)
-                setParamNorm (baseParam, 0.50f + random.nextFloat() * 0.50f);
-            else
-                setParamNorm (baseParam, 0.20f + random.nextFloat() * 0.80f);
+            setParamNorm (baseParam, randomMixNorm (mode));
+            continue;
+        }
+
+        if (id == "rider_gain")
+        {
+            const float halfSpan = (mode == DiceMode::subtle || mode == DiceMode::creative) ? 0.125f : 0.25f; // +-6 dB / +-12 dB
+            setParamNorm (baseParam, 0.5f + (random.nextFloat() - 0.5f) * 2.0f * halfSpan);
             continue;
         }
 

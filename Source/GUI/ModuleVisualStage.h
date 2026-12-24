@@ -107,6 +107,15 @@ namespace mibox::ui
         // Optional status footer caption
         juce::String hudLeft;
         juce::String hudRight;
+
+        // Rider (manual volume + Wavebalance-style auto-loudness)
+        float riderMeasuredDb = -70.0f;
+        float riderTargetDb = -18.0f;
+        float riderGainDb = 0.0f;
+        float riderManualDb = 0.0f;
+        float riderRangeDb = 12.0f;
+        bool riderAuto = false;
+        int riderMode = 0;
     };
 
     class ModuleVisualStage final : public juce::Component
@@ -152,7 +161,14 @@ namespace mibox::ui
                            || std::abs (state.grDb - next.grDb) > 0.05f
                            || std::abs (state.filterCutoffHz - next.filterCutoffHz) > 0.5f
                            || std::abs (state.filterResQ - next.filterResQ) > 0.01f
-                           || std::abs (state.centsOffset - next.centsOffset) > 0.2f;
+                           || std::abs (state.centsOffset - next.centsOffset) > 0.2f
+                           || std::abs (state.riderMeasuredDb - next.riderMeasuredDb) > 0.08f
+                           || std::abs (state.riderTargetDb - next.riderTargetDb) > 0.05f
+                           || std::abs (state.riderGainDb - next.riderGainDb) > 0.05f
+                           || std::abs (state.riderManualDb - next.riderManualDb) > 0.05f
+                           || std::abs (state.riderRangeDb - next.riderRangeDb) > 0.05f
+                           || state.riderAuto != next.riderAuto
+                           || state.riderMode != next.riderMode;
 
             for (std::size_t i = 0; ! changed && i < 24; ++i)
                 if (std::abs (state.spectrumDb[i] - next.spectrumDb[i]) > 0.35f)
@@ -244,6 +260,9 @@ namespace mibox::ui
                     break;
                 case mibox::ModuleKind::insertFilter:
                     paintFilterInsertStage (g, plot);
+                    break;
+                case mibox::ModuleKind::rider:
+                    paintRiderStage (g, plot);
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::insertEq:
@@ -1133,6 +1152,92 @@ namespace mibox::ui
             const float cx = area.getX() + ct * area.getWidth();
             g.setColour (state.accent.withAlpha (0.35f));
             g.drawVerticalLine (juce::roundToInt (cx), area.getY(), area.getBottom());
+        }
+
+        void paintRiderStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (24.0f).reduced (10.0f, 6.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 34.0f)
+                return;
+
+            const float rowGap = 10.0f;
+            const float barH = juce::jlimit (10.0f, 18.0f, (area.getHeight() - rowGap - 16.0f) * 0.5f);
+            const float labelW = 58.0f;
+            const float trackX = area.getX() + labelW;
+            const float trackW = juce::jmax (40.0f, area.getWidth() - labelW - 4.0f);
+
+            const auto lblFont = j37panel::panelFont (9.0f, juce::Font::bold);
+            g.setFont (lblFont);
+
+            // Row 1: Loudness vs Target (-60 .. 0 dB)
+            const float y1 = area.getY() + 2.0f;
+            const auto levelTrack = juce::Rectangle<float> (trackX, y1, trackW, barH);
+            constexpr const char* modeTags[4] { "RMS", "LUFS", "PEAK", "VU" };
+            g.setColour (state.muted);
+            g.drawText (modeTags[juce::jlimit (0, 3, state.riderMode)],
+                        juce::Rectangle<float> (area.getX(), y1, labelW - 6.0f, barH).toNearestInt(),
+                        juce::Justification::centredRight, false);
+
+            g.setColour (state.darkTheme ? juce::Colour (0xaa070a10) : state.bg.darker (0.10f));
+            g.fillRoundedRectangle (levelTrack, 4.0f);
+            const float meas01 = juce::jlimit (0.0f, 1.0f, (state.riderMeasuredDb + 60.0f) / 60.0f);
+            if (meas01 > 0.005f)
+            {
+                juce::ColourGradient lg (state.accent.withAlpha (0.35f), trackX, y1,
+                                         state.accent.withAlpha (0.90f), trackX + trackW * meas01, y1, false);
+                g.setGradientFill (lg);
+                g.fillRoundedRectangle (levelTrack.withWidth (trackW * meas01), 4.0f);
+            }
+            const float tgt01 = juce::jlimit (0.0f, 1.0f, (state.riderTargetDb + 60.0f) / 60.0f);
+            const float tgtX = trackX + trackW * tgt01;
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.92f) : state.text);
+            g.drawLine (tgtX, y1 - 3.0f, tgtX, y1 + barH + 3.0f, 2.0f);
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.10f) : state.muted.withAlpha (0.30f));
+            g.drawRoundedRectangle (levelTrack, 4.0f, 1.0f);
+
+            // Row 2: Bidirectional Ride Gain (-24 .. +24 dB)
+            const float y2 = y1 + barH + rowGap;
+            const auto gainTrack = juce::Rectangle<float> (trackX, y2, trackW, barH);
+            g.setColour (state.muted);
+            g.drawText (state.riderAuto ? "AUTO" : "TRIM",
+                        juce::Rectangle<float> (area.getX(), y2, labelW - 6.0f, barH).toNearestInt(),
+                        juce::Justification::centredRight, false);
+
+            g.setColour (state.darkTheme ? juce::Colour (0xaa070a10) : state.bg.darker (0.10f));
+            g.fillRoundedRectangle (gainTrack, 4.0f);
+            const float centreX = trackX + trackW * 0.5f;
+            const float range01 = juce::jlimit (0.0f, 1.0f, state.riderRangeDb / 24.0f);
+            if (state.riderAuto && range01 > 0.01f)
+            {
+                const float rHalf = trackW * 0.5f * range01;
+                g.setColour (state.accent.withAlpha (0.10f));
+                g.fillRoundedRectangle (centreX - rHalf, y2, rHalf * 2.0f, barH, 3.0f);
+            }
+            const float shownDb = state.riderAuto ? state.riderGainDb : state.riderManualDb;
+            const float gainNorm = juce::jlimit (-1.0f, 1.0f, shownDb / 24.0f);
+            if (std::abs (gainNorm) > 0.005f)
+            {
+                const float gx0 = gainNorm >= 0.0f ? centreX : centreX + gainNorm * trackW * 0.5f;
+                const float gw = std::abs (gainNorm) * trackW * 0.5f;
+                const auto fillCol = state.riderAuto ? state.accent : state.accent.interpolatedWith (state.text, 0.25f);
+                g.setColour (fillCol.withAlpha (0.85f));
+                g.fillRoundedRectangle (gx0, y2 + 1.0f, gw, barH - 2.0f, 3.0f);
+            }
+            g.setColour (state.muted.withAlpha (0.55f));
+            g.drawVerticalLine (juce::roundToInt (centreX), y2 - 2.0f, y2 + barH + 2.0f);
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.10f) : state.muted.withAlpha (0.30f));
+            g.drawRoundedRectangle (gainTrack, 4.0f, 1.0f);
+
+            // Subtle dB tick labels under gain bar
+            g.setFont (j37panel::numericFont (8.5f, juce::Font::plain));
+            g.setColour (state.muted.withAlpha (0.72f));
+            const float tickY = y2 + barH + 2.0f;
+            g.drawText ("-24", juce::Rectangle<float> (trackX, tickY, 28.0f, 12.0f).toNearestInt(),
+                        juce::Justification::centredLeft, false);
+            g.drawText ("0 dB", juce::Rectangle<float> (centreX - 18.0f, tickY, 36.0f, 12.0f).toNearestInt(),
+                        juce::Justification::centred, false);
+            g.drawText ("+24", juce::Rectangle<float> (trackX + trackW - 28.0f, tickY, 28.0f, 12.0f).toNearestInt(),
+                        juce::Justification::centredRight, false);
         }
 
         void paintHudCapsules (juce::Graphics& g, juce::Rectangle<float> frame) const

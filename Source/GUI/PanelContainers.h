@@ -1,7 +1,7 @@
 // =============================================================================
-//  The Mix Box container table: the single source of truth for the 32
-//  core containers (6 base + 26 optional), their sub-views, stage badges, and
-//  exact partition (with globalControlIndices) of all 102 rotary controls
+//  The Mix Box container table: the single source of truth for the 33
+//  core containers (6 base + 27 optional), their sub-views, stage badges, and
+//  exact partition (with globalControlIndices) of all 105 rotary controls
 //  in PanelText.h::controlSpecs.
 // =============================================================================
 #pragma once
@@ -12,7 +12,7 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 32;
+    inline constexpr std::size_t numContainers = 33;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
     inline constexpr std::size_t globalControlCount = 5;
@@ -273,11 +273,11 @@ namespace j37panel
             2,
             {
                 { "amp", "AMP & CAB", 5, { 19, 20, 21, 22, 53 } },
-                { "neural", "NEURAL", 2, { 101, 52 } },
+                { "neural", "NEURAL", 1, { 52 } },
                 {},
                 {}
             },
-            7, { 19, 20, 21, 22, 53, 101, 52 }
+            6, { 19, 20, 21, 22, 53, 52 }
         },
         {
             "fx_chorus",
@@ -458,6 +458,18 @@ namespace j37panel
             0,
             {},
             2, { 79, 83 }
+        },
+        {
+            "rider",
+            "RIDER",
+            "LVL",
+            "Manual volume fader and Wavebalance-style auto-loudness leveller (RMS, LUFS, Peak, VU).",
+            ContainerAccent::olive,
+            101,
+            -1,
+            0,
+            {},
+            4, { 101, 102, 103, 104 }
         }
     } };
 

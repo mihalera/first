@@ -68,6 +68,8 @@ void FirstAudioProcessorEditor::applyTheme()
     digitalTypeLabel.setColour (juce::Label::textColourId, palette.secondary);
     diPadLabel.setColour (juce::Label::textColourId, palette.secondary);
     tracksLabel.setColour (juce::Label::textColourId, palette.secondary);
+    riderAutoLabel.setColour (juce::Label::textColourId, palette.secondary);
+    riderModeLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylGenerationLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylTurntableLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylCartridgeLabel.setColour (juce::Label::textColourId, palette.secondary);
@@ -179,6 +181,7 @@ void FirstAudioProcessorEditor::applyTheme()
     };
     styleInlineListValue (diPadBox);
     styleInlineListValue (tracksBox);
+    styleInlineListValue (riderModeBox);
     styleInlineListValue (vinylGenerationBox);
     styleInlineListValue (vinylTurntableBox);
     styleInlineListValue (vinylCartridgeBox);

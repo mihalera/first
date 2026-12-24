@@ -1622,6 +1622,7 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     coreAutotuneMixSmoothed.setTargetValue (loadCoreMix (coreAutotuneMixParam, mibox::ModuleKind::autotune));
     coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam, mibox::ModuleKind::space));
     coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam, mibox::ModuleKind::vinyl));
+    coreRiderMixSmoothed.setTargetValue (loadCoreMix (coreRiderMixParam, mibox::ModuleKind::rider));
 
     if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
     {
@@ -1664,6 +1665,10 @@ void FirstAudioProcessor::finishTapeEngineBlock (EngineBlockContext& state,
 
     const float driveInto = juce::jlimit (0.0f, 1.0f, inputRms * inputGainSmoothed.getCurrentValue()
                                                           * (0.5f + state.machine.driveCurve));
+    const auto& activeRider = activeRiderProcessor();
+    riderMeasuredDbPublished.store (activeRider.getLastMeasuredDb(), std::memory_order_relaxed);
+    riderGainDbPublished.store (activeRider.getLastAppliedGainDb(), std::memory_order_relaxed);
+
     publishBlockTelemetry (blockContext, state.meters.inputPeak, inputRms, state.meters.outputPeak, outputRms,
                            state.meters.inputPeakReductionDb, state.meters.peakReductionDb,
                            state.meters.inputEnvelopeActivity, state.meters.driftAccumulator,
@@ -1711,6 +1716,26 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     state.multibandSettings.makeupDb = snapshot.compressorMakeup;
     state.multibandSettings.mix = snapshot.compressorMixAmount;
     state.multibandSettings.upward = snapshot.compressorUpwardAmount;
+    state.riderSettings.manualGainDb = riderGainParam != nullptr
+                                           ? juce::jlimit (-24.0f, 24.0f, riderGainParam->load (std::memory_order_relaxed))
+                                           : 0.0f;
+    state.riderSettings.targetDb = riderTargetParam != nullptr
+                                       ? juce::jlimit (-48.0f, 0.0f, riderTargetParam->load (std::memory_order_relaxed))
+                                       : -18.0f;
+    state.riderSettings.speed01 = riderSpeedParam != nullptr
+                                      ? juce::jlimit (0.0f, 1.0f, riderSpeedParam->load (std::memory_order_relaxed))
+                                      : 0.5f;
+    state.riderSettings.rangeDb = riderRangeParam != nullptr
+                                      ? juce::jlimit (0.0f, 24.0f, riderRangeParam->load (std::memory_order_relaxed))
+                                      : 12.0f;
+    state.riderSettings.autoEnabled = riderAutoParam != nullptr
+                                      && riderAutoParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.riderSettings.mode = static_cast<j37dsp::RiderProcessor::MeasureMode> (
+        riderModeParam != nullptr
+            ? juce::jlimit (0, 3, static_cast<int> (std::lround (riderModeParam->load (std::memory_order_relaxed))))
+            : 0);
+    state.riderAutoAlpha = j37dsp::RiderProcessor::makeAutoAlpha (
+        state.engineSampleRate, state.riderSettings.speed01);
     state.autoTuneStrength = snapshot.autoTuneStrength;
     state.antiPhaseGuardOn = snapshot.antiPhaseGuardOn;
     state.polaritySign = snapshot.polaritySign;
@@ -1893,7 +1918,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .transientSustain = transientSustainParam, .transientMix = transientMixParam,
         .transientAttackTime = transientAttackTimeParam,
         .transientReleaseTime = transientReleaseTimeParam,
-        .neuralDrive = neuralDriveParam,           .neuralMix = neuralMixParam,
+        .neuralMix = neuralMixParam,
         .irMix = irMixParam,
         .preamp = preampParam,                     .distortion = distortionParam,
         .flux = fluxParam,                         .wear = wearParam,
@@ -1924,7 +1949,6 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     transientMixSmoothed.setTargetValue (targets.transientMix);
     transientAttackTimeSmoothed.setTargetValue (targets.transientAttackTime);
     transientReleaseTimeSmoothed.setTargetValue (targets.transientReleaseTime);
-    neuralDriveSmoothed.setTargetValue (targets.neuralDrive);
     neuralMixSmoothed.setTargetValue (targets.neuralMix);
     irMixSmoothed.setTargetValue (targets.irMix);
 
@@ -2597,6 +2621,7 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
     frame.coreDynamicsMix = coreDynamicsMixSmoothed.getNextValue();
     for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
         frame.coreFxMix[i] = coreFxMixSmoothers[i].getNextValue();
+    frame.coreRiderMix = coreRiderMixSmoothed.getNextValue();
     return frame;
 }
 
@@ -3341,14 +3366,13 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         const float neuralMixNow = neuralMixSmoothed.getCurrentValue() * frame.coreAmpCabMix;
         if (neuralMixNow > 1.0e-5f)
         {
-            const float driveGain = 0.25f + neuralDriveSmoothed.getCurrentValue() * 2.75f;
             for (int channel = 0; channel < state.activeChannels; ++channel)
             {
                 const auto idx = static_cast<std::size_t> (channel);
                 const float dryN = outputSignal[idx];
                 auto& neural = channel == 0 ? neuralL : neuralR;
                 if (neural.isActive())
-                    outputSignal[idx] = neural.process (dryN * driveGain, neuralMixNow);
+                    outputSignal[idx] = neural.process (dryN, neuralMixNow);
             }
         }
     };
@@ -3410,6 +3434,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::fxPitch:    rack.processPitch    (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxVocoder:  rack.processVocoder  (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxGranular: rack.processGranular (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::rider:
             case mibox::ModuleKind::tape:
             case mibox::ModuleKind::delay:
             case mibox::ModuleKind::space:
@@ -3468,6 +3493,15 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                     outputSignal[idx] = dryComp[idx] + (outputSignal[idx] - dryComp[idx]) * frame.coreDynamicsMix;
                 }
         }
+    };
+
+    const auto runRider = [&]() noexcept
+    {
+        float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
+        float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
+        activeRiderProcessor().processFrame (outputSignal[0], outR, state.activeChannels,
+                                             state.riderSettings, frame.coreRiderMix,
+                                             state.riderAutoAlpha);
     };
 
     const auto runOutputTrimStage = [&]() noexcept
@@ -3544,6 +3578,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             runFxModule (static_cast<mibox::ModuleKind> (
                 static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i)));
         runMultibandComp();
+        runRider();
         runOutputTrimStage();
     }
     else
@@ -3568,6 +3603,9 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                     runTransient();
                     runCleanup();
                     runMultibandComp();
+                    break;
+                case mibox::ModuleKind::rider:
+                    runRider();
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:

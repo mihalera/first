@@ -161,7 +161,7 @@ def parameter_definitions() -> list[dict]:
         "sat_fold_drive": "wave", "sat_fold_bias": "magnet", "sat_fold_tone": "eq",
         "sat_glass_drive": "spark", "sat_glass_bias": "magnet", "sat_glass_tone": "eq",
         "sat_digital_drive": "digital", "sat_digital_bias": "magnet", "sat_digital_tone": "eq",
-        "neural_drive": "chip",
+        "rider_gain": "level", "rider_target": "sliders", "rider_speed": "clock", "rider_range": "envelope",
         "amp_bias": "magnet", "sag": "envelope", "presence": "spark", "cabinet": "speaker",
         "delay_time": "clock", "delay_feedback": "echo", "st_offset": "stereo",
         "noise": "noise", "subfund": "octave", "preamp": "input", "distortion": "wave",

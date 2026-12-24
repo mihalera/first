@@ -229,6 +229,23 @@ namespace mibox::ui
                     g.fillEllipse (boxR.getX() + sz * 0.48f - 2.2f, boxR.getY() + sz * 0.48f - 2.2f, 4.4f, 4.4f);
                     break;
                 }
+                case ModuleKind::rider:
+                {
+                    // Vertical studio volume fader + horizontal auto-loudness target mark
+                    const float trackX = cx;
+                    const float topY = cy - h * 0.40f;
+                    const float botY = cy + h * 0.40f;
+                    g.setColour (neutral.withAlpha (0.32f));
+                    g.drawLine (trackX, topY, trackX, botY, 1.8f);
+                    g.setColour (accentSoft.withAlpha (0.85f));
+                    g.drawLine (cx - w * 0.28f, cy - h * 0.14f, cx + w * 0.28f, cy - h * 0.14f, 1.15f);
+                    const auto cap = juce::Rectangle<float> (cx - 6.0f, cy + h * 0.04f - 3.0f, 12.0f, 6.0f);
+                    g.setColour (col);
+                    g.fillRoundedRectangle (cap, 1.8f);
+                    g.setColour (juce::Colour (0xff12171e));
+                    g.drawLine (cap.getX() + 2.0f, cap.getCentreY(), cap.getRight() - 2.0f, cap.getCentreY(), 1.0f);
+                    break;
+                }
                 case ModuleKind::fxChorus:
                 {
                     // Dual offset sine waves representing quadrature chorus

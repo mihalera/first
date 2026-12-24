@@ -563,6 +563,7 @@ namespace mibox
                 case ModuleKind::fxPitch:
                 case ModuleKind::fxVocoder:
                 case ModuleKind::fxGranular:
+                case ModuleKind::rider:
                     return nullptr;
             }
             return nullptr;

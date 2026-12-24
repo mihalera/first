@@ -69,17 +69,20 @@ namespace mibox
         fxVocoder = 30,
         fxGranular = 31,
 
+        // Dedicated optional volume + Wavebalance-style auto-loudness rider
+        rider = 32,
+
         // Six modular insert types (2 instances at launch, 4 designed)
-        insertEq = 32,
-        insertComp = 33,
-        insertDrive = 34,
-        insertFilter = 35,
-        insertDelay = 36,
-        insertSpace = 37
+        insertEq = 33,
+        insertComp = 34,
+        insertDrive = 35,
+        insertFilter = 36,
+        insertDelay = 37,
+        insertSpace = 38
     };
 
     inline constexpr std::size_t baseCoreKindCount = 6;
-    inline constexpr std::size_t coreKindCount = 32;
+    inline constexpr std::size_t coreKindCount = 33;
     inline constexpr std::size_t fxModuleCount = 15;
     inline constexpr std::size_t insertTypeCount = 6;
     inline constexpr int maxLaunchInsertInstances = 2;
@@ -222,6 +225,7 @@ namespace mibox
             case ModuleKind::fxPitch:        return "fx_pitch";
             case ModuleKind::fxVocoder:      return "fx_vocoder";
             case ModuleKind::fxGranular:     return "fx_granular";
+            case ModuleKind::rider:          return "rider";
             case ModuleKind::insertEq:       return "ins_eq";
             case ModuleKind::insertComp:     return "ins_comp";
             case ModuleKind::insertDrive:    return "ins_drive";
@@ -254,7 +258,7 @@ namespace mibox
             return true;
         }
 
-        constexpr std::array<ModuleKind, 38> all {
+        constexpr std::array<ModuleKind, 39> all {
             ModuleKind::tape,           ModuleKind::delay,          ModuleKind::space,
             ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::autotune,
             ModuleKind::preamp,         ModuleKind::diBox,          ModuleKind::satValve,
@@ -265,9 +269,9 @@ namespace mibox
             ModuleKind::fxVibrato,      ModuleKind::fxRotary,       ModuleKind::fxWah,
             ModuleKind::fxComb,         ModuleKind::fxFormant,      ModuleKind::fxSpectral,
             ModuleKind::fxCrusher,      ModuleKind::fxRingMod,      ModuleKind::fxPitch,
-            ModuleKind::fxVocoder,      ModuleKind::fxGranular,     ModuleKind::insertEq,
-            ModuleKind::insertComp,     ModuleKind::insertDrive,    ModuleKind::insertFilter,
-            ModuleKind::insertDelay,    ModuleKind::insertSpace
+            ModuleKind::fxVocoder,      ModuleKind::fxGranular,     ModuleKind::rider,
+            ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertDrive,
+            ModuleKind::insertFilter,   ModuleKind::insertDelay,    ModuleKind::insertSpace
         };
 
         for (const auto kind : all)

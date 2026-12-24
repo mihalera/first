@@ -41,7 +41,7 @@ namespace mibox
     inline juce::ValueTree chainStateToTree (const ChainState& state)
     {
         juce::ValueTree root { chainRootId };
-        root.setProperty ("schema", 10, nullptr);
+        root.setProperty ("schema", 11, nullptr);
         root.addChild (entriesToTree (zonePreId, state.pre), -1, nullptr);
         root.addChild (entriesToTree (zoneMidId, state.mid), -1, nullptr);
         root.addChild (entriesToTree (zonePostId, state.post), -1, nullptr);

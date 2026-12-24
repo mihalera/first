@@ -115,7 +115,8 @@ namespace
             "autotune_speed", "autotune_range", "autotune_octave", "autotune_tolerance", "autotune_gate",
             "comp_threshold", "comp_ratio", "comp_attack", "comp_release", "comp_makeup", "comp_mix",
             "transient_attack", "transient_sustain", "transient_mix",
-            "transient_attack_time", "transient_release_time", "neural_drive", "neural_mix", "ir_mix",
+            "transient_attack_time", "transient_release_time", "neural_mix", "ir_mix",
+            "rider_gain", "rider_target", "rider_speed", "rider_range", "rider_auto", "rider_mode",
             "glue_on",
             "fx_wah", "fx_gate", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
             "fx_pitch", "fx_comb", "fx_formant", "fx_dynamic_eq", "fx_de_esser",
@@ -134,6 +135,7 @@ namespace
             "core_fx_wah_mix", "core_fx_comb_mix", "core_fx_formant_mix",
             "core_fx_spectral_mix", "core_fx_crusher_mix", "core_fx_ring_mod_mix",
             "core_fx_pitch_mix", "core_fx_vocoder_mix", "core_fx_granular_mix",
+            "core_rider_mix",
             "ins_comp1_thresh", "ins_comp1_ratio",
             "ins_comp1_attack", "ins_comp1_release", "ins_comp1_makeup", "ins_comp1_mix",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
@@ -436,9 +438,14 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "transient_mix", &FirstAudioProcessor::transientMixParam },
         { "transient_attack_time", &FirstAudioProcessor::transientAttackTimeParam },
         { "transient_release_time", &FirstAudioProcessor::transientReleaseTimeParam },
-        { "neural_drive", &FirstAudioProcessor::neuralDriveParam },
         { "neural_mix", &FirstAudioProcessor::neuralMixParam },
         { "ir_mix", &FirstAudioProcessor::irMixParam },
+        { "rider_gain", &FirstAudioProcessor::riderGainParam },
+        { "rider_target", &FirstAudioProcessor::riderTargetParam },
+        { "rider_speed", &FirstAudioProcessor::riderSpeedParam },
+        { "rider_range", &FirstAudioProcessor::riderRangeParam },
+        { "rider_auto", &FirstAudioProcessor::riderAutoParam },
+        { "rider_mode", &FirstAudioProcessor::riderModeParam },
         { "glue_on", &FirstAudioProcessor::glueOnParam },
         { "fx_wah", &FirstAudioProcessor::fxWahParam },
         { "fx_gate", &FirstAudioProcessor::fxGateParam },
@@ -472,6 +479,7 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "core_preamp_mix", &FirstAudioProcessor::corePreampMixParam },
         { "core_di_box_mix", &FirstAudioProcessor::coreDiBoxMixParam },
         { "core_amp_cab_mix", &FirstAudioProcessor::coreAmpCabMixParam },
+        { "core_rider_mix", &FirstAudioProcessor::coreRiderMixParam },
     };
 
     for (const auto& entry : entries)
@@ -1181,6 +1189,7 @@ void FirstAudioProcessor::prepareOversamplingStages (double sampleRateToUse, int
             { engineRate, static_cast<juce::uint32> (engineBlock), 2 });
 
         reverbs[static_cast<std::size_t> (slot)].prepare (engineRate);
+        riderProcessors[static_cast<std::size_t> (slot)].prepare (engineRate);
         if (fxRacks[static_cast<std::size_t> (slot)] != nullptr)
             fxRacks[static_cast<std::size_t> (slot)]->prepare (engineRate);
 
@@ -1306,7 +1315,6 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &transientMixSmoothed, controlRampSeconds },
         { &transientAttackTimeSmoothed, controlRampSeconds },
         { &transientReleaseTimeSmoothed, controlRampSeconds },
-        { &neuralDriveSmoothed, controlRampSeconds },
         { &neuralMixSmoothed, controlRampSeconds },
         { &irMixSmoothed, controlRampSeconds },
     };
@@ -1357,8 +1365,6 @@ void FirstAudioProcessor::seedControlSmoothers()
         transientAttackTimeParam != nullptr ? transientAttackTimeParam->load() : 2.0f);
     transientReleaseTimeSmoothed.setCurrentAndTargetValue (
         transientReleaseTimeParam != nullptr ? transientReleaseTimeParam->load() : 120.0f);
-    neuralDriveSmoothed.setCurrentAndTargetValue (
-        neuralDriveParam != nullptr ? neuralDriveParam->load() : 0.5f);
     neuralMixSmoothed.setCurrentAndTargetValue (
         neuralMixParam != nullptr ? neuralMixParam->load() : 0.0f);
     irMixSmoothed.setCurrentAndTargetValue (
@@ -1438,6 +1444,8 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     // produce a step. The model itself is untouched.
     neuralL.reset();
     neuralR.reset();
+    for (auto& rider : riderProcessors)
+        rider.reset();
 
     // The oversampling filters hold per-rate state (their half-band coefficients are
     // tuned to the incoming rate), so they must be flushed on a rate change or the
@@ -1558,6 +1566,7 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
         activeIrStage().reset();
         activeFxRack().reset();
         activeRepitchStage().reset();
+        activeRiderProcessor().reset();
 
         for (auto& tracker : activeAutoTuneTrackers())
             tracker.reset();

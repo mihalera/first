@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 102;
+inline constexpr std::size_t controlCount = 105;
 
 namespace j37panel
 {
@@ -228,7 +228,10 @@ namespace j37panel
         { "sat_digital_drive", "DRIVE", 0.35 },
         { "sat_digital_bias", "BIAS", 0.5 },
         { "sat_digital_tone", "TONE", 0.5 },
-        { "neural_drive", "DRIVE", 0.5 }
+        { "rider_gain", "GAIN", 0.0 },
+        { "rider_target", "TARGET", -18.0 },
+        { "rider_speed", "SPEED", 0.5 },
+        { "rider_range", "RANGE", 12.0 }
     } };
 
     // A tooltip for EVERY parameter - this is what shows when the user hovers.
@@ -252,7 +255,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 146> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 151> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -355,7 +358,12 @@ namespace j37panel
         ParameterTooltip{ "sat_digital_drive", "DIGITAL DRIVE - how hard the DIGITAL module is driven (a converter: a hard ceiling with a held code). Default 35 percent." },
         ParameterTooltip{ "sat_digital_bias", "DIGITAL BIAS - the operating-point offset of the DIGITAL module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
         ParameterTooltip{ "sat_digital_tone", "DIGITAL TONE - tilts the highs of the DIGITAL module after saturation: down darkens, up brightens. Default 50 percent." },
-        ParameterTooltip{ "neural_drive", "NEURAL DRIVE - how hard the signal is pushed into the loaded neural model. Default 50 percent." },
+        ParameterTooltip{ "rider_gain", "RIDER GAIN - manual output trim fader in dB, summed with any active auto-loudness ride. Range -24 to +24 dB, default 0 dB." },
+        ParameterTooltip{ "rider_target", "RIDER TARGET - target loudness level in dB that AUTO RIDE chases. Range -48 to 0 dB, default -18 dB." },
+        ParameterTooltip{ "rider_speed", "RIDER SPEED - how quickly AUTO RIDE moves to match the target loudness (slow smooth riding to fast levelling). Default 50 percent." },
+        ParameterTooltip{ "rider_range", "RIDER RANGE - maximum auto-gain boost or cut in dB that AUTO RIDE is allowed to apply. Range 0 to 24 dB, default 12 dB." },
+        ParameterTooltip{ "rider_auto", "AUTO RIDE - enables automatic loudness riding toward TARGET using the selected measurement mode. Below -55 dB the ride relaxes cleanly to 0 dB." },
+        ParameterTooltip{ "rider_mode", "MEASURE - detector ballistics for AUTO RIDE: RMS, LUFS (ITU-R BS.1770 K-weighted), Peak (fast attack/smooth release), or VU (300 ms)." },
         ParameterTooltip{ "amp_bias", "AMP BIAS - the input valve's DC operating point, which "
           "is the single most effective control on a real amp's character. "
           "Cold (low) is tight and slightly crossover-distorted; hot (high) "

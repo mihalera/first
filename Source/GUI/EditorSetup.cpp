@@ -101,6 +101,18 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         { return juce::String(juce::roundToInt(value * 100.0)) + " %"; };
         slider.valueFromTextFunction = [] (const juce::String& text)
         { return juce::jlimit(-1.0, 1.0, text.getDoubleValue() / 100.0); };
+    } else if (id == "rider_gain") {
+        slider.setRange(-24.0, 24.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "rider_target") {
+        slider.setRange(-48.0, 0.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "rider_range") {
+        slider.setRange(0.0, 24.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
     } else {
         slider.setRange(0.0, 1.0, 0.001);
         slider.textFromValueFunction = [] (double value)
@@ -643,17 +655,19 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
         defaultValues[i] = controlSpecs[i].defaultValue;
     }
 
-    // Compile-time proof that PanelContainers.h partitions all 102 controls
+    // Compile-time proof that PanelContainers.h partitions all 105 controls
     // exactly once (replacing the redundant ControlSpec::tab column that had
     // drifted on the 7 BASIC vs MACHINE rows).
     static_assert (j37panel::containersCoverAllControls<controlCount> (j37panel::containerSpecs),
-                   "containerSpecs must cover every control index 0..101 exactly once");
+                   "containerSpecs must cover every control index 0..104 exactly once");
 
     for (std::size_t i = 0; i < controlCount; ++i) {
         auto &slider = controls[i];
         slider.setName(controlNames[static_cast<int>(i)]);
         slider.setComponentID(controlIds[static_cast<int>(i)]);
-        slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+        slider.setSliderStyle(controlIds[static_cast<int>(i)] == "rider_gain"
+                                  ? juce::Slider::LinearHorizontal
+                                  : juce::Slider::RotaryHorizontalVerticalDrag);
         slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
                                    juce::MathConstants<float>::pi * 2.75f, true);
         // The readout band under the knob is 16 px, not the 18 it used to be, for
@@ -2063,6 +2077,29 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
         audioProcessor.parameters, "di_pad", diPadBox);
     tracksAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, "tracks", tracksBox);
+
+    riderAutoLabel.setText("AUTO RIDE", juce::dontSendNotification);
+    riderAutoLabel.setFont(j37panel::panelFont(9.5f, juce::Font::bold));
+    riderAutoLabel.setColour(juce::Label::textColourId, paletteFor(false).secondary);
+    riderAutoLabel.setJustificationType(juce::Justification::centredLeft);
+    riderAutoLabel.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(riderAutoLabel);
+
+    riderAutoButton.setButtonText("AUTO RIDE");
+    riderAutoButton.setClickingTogglesState(true);
+    riderAutoButton.getProperties().set("mibox_capsule_toggle", true);
+    riderAutoButton.setLookAndFeel(&customLookAndFeel);
+    riderAutoButton.onClick = [this] { resized(); repaint(); };
+    setTip(riderAutoButton, parameterTooltipText("rider_auto"));
+    addAndMakeVisible(riderAutoButton);
+    riderAutoAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, "rider_auto", riderAutoButton);
+
+    setUpInlineList(riderModeLabel, riderModeBox, "MEASURE",
+                    juce::StringArray{"RMS", "LUFS", "Peak", "VU"},
+                    parameterTooltipText("rider_mode"));
+    riderModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, "rider_mode", riderModeBox);
 
     //  The four corner switches. The corner knobs already bypass themselves at
     //  the ends of their travel, but that is a fallback rather than a control:

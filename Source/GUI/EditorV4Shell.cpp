@@ -53,7 +53,7 @@ namespace
     inline juce::String mixParamIdForModule (mibox::ModuleKind kind, int instance)
     {
         if (mibox::isInsertKind (kind))
-            return "ins_" + juce::String (mibox::moduleKindName (kind))
+            return juce::String (mibox::moduleKindName (kind))
                    + juce::String (instance) + "_mix";
 
         switch (kind)
@@ -89,6 +89,7 @@ namespace
             case mibox::ModuleKind::fxPitch:        return "core_fx_pitch_mix";
             case mibox::ModuleKind::fxVocoder:      return "core_fx_vocoder_mix";
             case mibox::ModuleKind::fxGranular:     return "core_fx_granular_mix";
+            case mibox::ModuleKind::rider:          return "core_rider_mix";
             case mibox::ModuleKind::autotune:       return "core_autotune_mix";
             case mibox::ModuleKind::insertEq:
             case mibox::ModuleKind::insertComp:
@@ -420,6 +421,11 @@ juce::String FirstAudioProcessorEditor::computeCardStatusNote (const V4RackItem&
                                 "comp_low_ratio", "comp_mid_ratio", "comp_high_ratio" })
             if (isNonDefault (id))
                 return "ON";
+    }
+    else if (kind == mibox::ModuleKind::rider)
+    {
+        if (isNonDefault ("rider_auto") || isNonDefault ("rider_gain"))
+            return "ON";
     }
 
     return {};
@@ -814,6 +820,12 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
                 if (ctrlIdx < controlCount)
                     resetParam (j37panel::controlSpecs[ctrlIdx].id);
             }
+            if (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind
+                == mibox::ModuleKind::rider)
+            {
+                resetParam ("rider_auto");
+                resetParam ("rider_mode");
+            }
         }
     }
 
@@ -1180,10 +1192,11 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     {
         if (st.subView == 1)
         {
-            st.drive = v4ReadApvtsDenorm ("neural_drive", 0.5f);
+            st.drive = v4ReadApvtsDenorm ("neural_mix", 0.0f);
             st.bias = 0.0f;
-            st.hudLeft = "DRIVE " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%";
-            st.hudRight = "MODEL " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("neural_mix", 0.0f) * 100.0f)) + "%";
+            const auto modelName = audioProcessor.getNeuralModelName();
+            st.hudLeft = modelName.isNotEmpty() ? modelName.toUpperCase() : juce::String ("NO MODEL");
+            st.hudRight = "NEURAL " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%";
         }
         else
         {
@@ -1287,6 +1300,27 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
         }
         st.hudLeft = xlat (spec.name) + sep + juce::String (juce::roundToInt (primaryPct)) + "%";
         st.hudRight = active ? xlat ("ACTIVE") : xlat ("NEUTRAL");
+    }
+    else if (kind == mibox::ModuleKind::rider)
+    {
+        st.riderMeasuredDb = audioProcessor.getRiderMeasuredDb();
+        st.riderGainDb = audioProcessor.getRiderGainDb();
+        st.riderManualDb = v4ReadApvtsDenorm ("rider_gain", 0.0f);
+        st.riderTargetDb = v4ReadApvtsDenorm ("rider_target", -18.0f);
+        st.riderRangeDb = v4ReadApvtsDenorm ("rider_range", 12.0f);
+        st.riderAuto = v4ReadApvtsDenorm ("rider_auto", 0.0f) >= 0.5f;
+        st.riderMode = juce::jlimit (
+            0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("rider_mode", 0.0f))));
+        constexpr const char* modeTags[4] { "RMS", "LUFS", "PEAK", "VU" };
+        const float cleanMeas = std::round (st.riderMeasuredDb * 10.0f) * 0.1f + 0.0f;
+        const float cleanTgt = std::round (st.riderTargetDb * 10.0f) * 0.1f + 0.0f;
+        const float shownGain = st.riderAuto ? st.riderGainDb : st.riderManualDb;
+        const float cleanGain = std::round (shownGain * 10.0f) * 0.1f + 0.0f;
+        st.hudLeft = juce::String (modeTags[st.riderMode]) + " " + juce::String (cleanMeas, 1)
+                     + " dB" + sep + "TGT " + juce::String (cleanTgt, 1) + " dB";
+        st.hudRight = (st.riderAuto ? "AUTO " : "GAIN ")
+                      + juce::String (cleanGain >= 0.05f ? "+" : "")
+                      + juce::String (cleanGain, 1) + " dB";
     }
     else if (kind == mibox::ModuleKind::autotune)
     {
@@ -1557,7 +1591,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             if (cat == 2) return kind == K::fxChorus || kind == K::fxFlanger || kind == K::fxPhaser
                                  || kind == K::fxTremolo || kind == K::fxVibrato || kind == K::fxRotary;
             if (cat == 3) return kind == K::fxWah || kind == K::fxComb || kind == K::fxFormant
-                                 || kind == K::fxSpectral || kind == K::insertEq || kind == K::insertFilter;
+                                 || kind == K::fxSpectral || kind == K::insertEq || kind == K::insertFilter
+                                 || kind == K::rider;
             if (cat == 4) return kind == K::fxCrusher || kind == K::fxRingMod || kind == K::fxPitch
                                  || kind == K::fxVocoder || kind == K::fxGranular
                                  || mibox::isBaseCoreKind (kind);
@@ -2189,6 +2224,40 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                         }
                     }
                     placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::rider)
+                {
+                    // Stage + dedicated horizontal GAIN volume fader + 3 auto-loudness knobs + AUTO/MODE row
+                    placeOptionalStage (124, 34, 78, 150);
+
+                    const bool autoOn = riderAutoButton.getToggleState();
+                    const int faderW = juce::jmin (460, body.getWidth() - 16);
+                    auto faderBand = body.removeFromTop (44).withSizeKeepingCentre (faderW, 44);
+                    body.removeFromTop (6);
+                    controlLabels[101].setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+                    controlLabels[101].setJustificationType (juce::Justification::centredLeft);
+                    controlLabels[101].setBounds (faderBand.removeFromTop (14));
+                    controlLabels[101].setVisible (true);
+                    controls[101].setSliderStyle (juce::Slider::LinearHorizontal);
+                    controls[101].setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 22);
+                    controls[101].setBounds (faderBand.withHeight (26));
+                    controls[101].setVisible (true);
+
+                    auto ctrlRow = body.removeFromBottom (48);
+                    body.removeFromBottom (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (360, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &riderAutoLabel, &riderAutoButton },
+                                                 { &riderModeLabel, &riderModeBox } });
+
+                    std::vector<std::pair<juce::Label*, juce::Slider*>> autoKnobs;
+                    for (std::size_t idx : { std::size_t { 102 }, std::size_t { 103 }, std::size_t { 104 } })
+                    {
+                        controlLabels[idx].setAlpha (autoOn ? 1.0f : 0.52f);
+                        controls[idx].setAlpha (autoOn ? 1.0f : 0.52f);
+                        autoKnobs.emplace_back (&controlLabels[idx], &controls[idx]);
+                    }
+                    placeRotaryGrid (body, autoKnobs, compactGrid);
                 }
                 else if (kind == mibox::ModuleKind::autotune)
                 {

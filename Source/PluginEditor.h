@@ -753,6 +753,13 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> diPadAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> tracksAttachment;
 
+    juce::Label riderAutoLabel;
+    juce::ToggleButton riderAutoButton{ "AUTO RIDE" };
+    juce::Label riderModeLabel;
+    juce::ComboBox riderModeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> riderAutoAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> riderModeAttachment;
+
 
     juce::TextButton transportStopButton{ "STOP" };
     juce::TextButton transportPlayButton{ "PLAY" };

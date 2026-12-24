@@ -987,9 +987,9 @@
     "semantic_hash": ""
   },
   "Source/PluginEditor.cpp": {
-    "mtime": 1798116489.4521546,
-    "seen": 1798116803.7256575,
-    "ast_hash": "baa8f848e572698ef5574d017b4567c5",
+    "mtime": 1798118331.0724452,
+    "seen": 1798118387.5125213,
+    "ast_hash": "fe045345ec015a395f46a2a84edb9dc8",
     "semantic_hash": ""
   },
   "Source/PluginEditor.h": {
@@ -2918,9 +2918,9 @@
     "language": "language=.cpp"
   },
   "tests/header_render.cpp": {
-    "mtime": 1798116593.357999,
-    "seen": 1798116803.726337,
-    "ast_hash": "43a493a7d9f1995534ec7d00c0f35b9a",
+    "mtime": 1798118331.2571857,
+    "seen": 1798118387.5132184,
+    "ast_hash": "3135b2deee5ddd3ebfee04c10bd74bc6",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {

@@ -182,7 +182,7 @@ namespace mibox::ui
             g.drawHorizontalLine (juce::roundToInt (hdr.getBottom() + 1.0f), card.getX() + 8.0f, card.getRight() - 8.0f);
 
             // 4 interactive mode rows
-            constexpr const char* badges[4] { "25%", "60%", "100%", "32 MOD" };
+            constexpr const char* badges[4] { "25%", "60%", "100%", "33 MOD" };
             for (int i = 0; i < 4; ++i)
             {
                 const auto rr = getRowBounds (i).toFloat();
