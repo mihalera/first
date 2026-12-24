@@ -531,7 +531,6 @@ namespace mibox
                 case ModuleKind::insertFilter: return filterPool[idx].get();
                 case ModuleKind::insertDelay:  return delayPool[idx].get();
                 case ModuleKind::insertSpace:  return spacePool[idx].get();
-                case ModuleKind::input:
                 case ModuleKind::tape:
                 case ModuleKind::delay:
                 case ModuleKind::space:
@@ -539,7 +538,8 @@ namespace mibox
                 case ModuleKind::dynamics:
                 case ModuleKind::rack:
                 case ModuleKind::autotune:
-                case ModuleKind::output:
+                case ModuleKind::preamp:
+                case ModuleKind::diBox:
                 case ModuleKind::satValve:
                 case ModuleKind::satPentode:
                 case ModuleKind::satTriode:
@@ -549,7 +549,6 @@ namespace mibox
                 case ModuleKind::satGlass:
                 case ModuleKind::satDigital:
                 case ModuleKind::ampCab:
-                case ModuleKind::neural:
                     return nullptr;
             }
             return nullptr;

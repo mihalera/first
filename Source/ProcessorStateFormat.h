@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 8;   // 6 = insert zones; 7 = free core order; 8 = modular saturation/amp/neural
+    constexpr int currentStateFormat = 9;   // 8 = modular sat/amp/neural; 9 = remove IN/OUT EQ, PREAMP/DI BOX, merge AMP/NEURAL
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -273,6 +273,117 @@ namespace
             const bool neuralActive = readFloatProp ("neural_mix", 0.0f) > 0.01f;
             if (! neuralActive)
                 ensureRemoved ("neural");
+        }
+
+        if (sourceFormat < 9)
+        {
+            // Format 9 retires legacy IN EQ / OUT EQ (use 12-band Parametric EQ inserts
+            // anywhere in the chain), removes INPUT / OUTPUT rack containers in favor of
+            // fixed Master I/O + optional PREAMP & DI BOX, and merges NEURAL into AMP CAB.
+            auto readFloatProp = [&tree] (const char* paramId, float fallback) -> float
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                    return static_cast<float> (child.getProperty ("value", fallback));
+                return fallback;
+            };
+            auto setFloatParam = [&tree] (const char* paramId, float value)
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                {
+                    child.setProperty ("value", value, nullptr);
+                }
+                else
+                {
+                    juce::ValueTree param ("PARAM");
+                    param.setProperty ("id", paramId, nullptr);
+                    param.setProperty ("value", value, nullptr);
+                    tree.addChild (param, -1, nullptr);
+                }
+            };
+            auto removeParam = [&tree] (const char* paramId)
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                    tree.removeChild (child, nullptr);
+            };
+
+            const float legacyInputMix = readFloatProp ("core_input_mix", 100.0f);
+            const float legacyNeuralMix = readFloatProp ("core_neural_mix", 100.0f);
+            const bool preampActive = readFloatProp ("preamp", 0.0f) > 0.01f
+                                   || readFloatProp ("distortion", 0.0f) > 0.01f;
+            const bool diActive = readFloatProp ("di", 0.0f) > 0.01f
+                               || readFloatProp ("di_load", 0.0f) > 0.01f
+                               || readFloatProp ("di_transformer", 0.0f) > 0.01f;
+            const bool neuralActive = readFloatProp ("neural_mix", 0.0f) > 0.01f;
+
+            static constexpr const char* retiredIds[] = {
+                "in_low", "in_mid", "in_high", "in_hp_freq", "in_lp_freq",
+                "in_hp_on", "in_lp_on", "in_eq_order", "in_eq_q",
+                "out_low", "out_mid", "out_high", "out_hp_freq", "out_lp_freq",
+                "out_hp_on", "out_lp_on", "out_eq_order", "out_eq_q",
+                "core_input_mix", "core_output_mix", "core_neural_mix"
+            };
+            for (const auto* id : retiredIds)
+                removeParam (id);
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            chain.setProperty ("schema", 9, nullptr);
+
+            auto removed = chain.getChildWithName ("removed");
+            if (! removed.isValid())
+            {
+                removed = juce::ValueTree ("removed");
+                chain.addChild (removed, -1, nullptr);
+            }
+            auto ensureRemoved = [&removed] (const char* kindName)
+            {
+                for (int i = 0; i < removed.getNumChildren(); ++i)
+                    if (removed.getChild (i).getProperty ("kind", "").toString() == kindName)
+                        return;
+                juce::ValueTree node ("slot");
+                node.setProperty ("kind", kindName, nullptr);
+                removed.addChild (node, -1, nullptr);
+            };
+            auto ensureActive = [&removed] (const char* kindName)
+            {
+                for (int i = removed.getNumChildren() - 1; i >= 0; --i)
+                    if (removed.getChild (i).getProperty ("kind", "").toString() == kindName)
+                        removed.removeChild (i, nullptr);
+            };
+
+            if (preampActive)
+            {
+                setFloatParam ("core_preamp_mix", legacyInputMix);
+                ensureActive ("preamp");
+            }
+            else
+            {
+                ensureRemoved ("preamp");
+            }
+
+            if (diActive)
+            {
+                setFloatParam ("core_di_box_mix", legacyInputMix);
+                ensureActive ("di_box");
+            }
+            else
+            {
+                ensureRemoved ("di_box");
+            }
+
+            if (neuralActive)
+            {
+                setFloatParam ("core_amp_cab_mix", juce::jmax (readFloatProp ("core_amp_cab_mix", 0.0f), legacyNeuralMix));
+                ensureActive ("amp_cab");
+            }
         }
 
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);

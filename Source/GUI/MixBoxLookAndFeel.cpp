@@ -413,15 +413,15 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
     const float screenAngle = angle - juce::MathConstants<float>::halfPi;
 
     auto accent = palette.accent;
-    if (const int principle = principleOf (slider); principle >= 0)
-        accent = principleColour (principle, isDarkTheme());
-    else if (slider.getProperties().contains ("mibox_accent"))
+    if (slider.getProperties().contains ("mibox_accent"))
     {
         const auto raw = static_cast<juce::uint32> (
             static_cast<juce::int64> (slider.getProperties()["mibox_accent"]));
         if (raw != 0)
             accent = juce::Colour (raw);
     }
+    else if (const int principle = principleOf (slider); principle >= 0)
+        accent = principleColour (principle, isDarkTheme());
 
     const bool hovered = slider.isMouseOverOrDragging();
     const bool enabled = slider.isEnabled();

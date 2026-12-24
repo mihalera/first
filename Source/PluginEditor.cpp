@@ -83,10 +83,9 @@ void FirstAudioProcessorEditor::attachButtonSounds()
     for (auto* button : transportKeys)
         attachVoice (*button, UiSoundEngine::Voice::press);
 
-    const std::array<juce::Button*, 19> utilityButtons { {
+    const std::array<juce::Button*, 15> utilityButtons { {
         &uiSoundsButton, &antiPhaseGuardButton, &reducedMotionButton, &parameterSheetButton,
-        &userThemeButton, &inputEqHpButton, &inputEqLpButton, &outputEqHpButton,
-        &outputEqLpButton, &loadNeuralButton, &clearNeuralButton, &loadIrButton,
+        &userThemeButton, &loadNeuralButton, &clearNeuralButton, &loadIrButton,
         &clearIrButton, &loadNoiseButton, &clearNoiseButton,
         &v4EngineButton, &v4SettingsButton, &v4IoSheetButton, &v4DrawerCloseButton
     } };
@@ -464,7 +463,6 @@ FirstAudioProcessorEditor::FirstAudioProcessorEditor (FirstAudioProcessor& p)
     setUpSettingsSwitches();
     setUpModelButtons();
     setUpInlineLists();
-    setUpEqCornerSwitches();
     setUpWorkflowButtons();
     setUpSceneAndMeters();
     setUpV4Shell();
@@ -554,12 +552,6 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     reducedMotionButton.setLookAndFeel (nullptr);
     diPadBox.setLookAndFeel (nullptr);
     tracksBox.setLookAndFeel (nullptr);
-    inputEqOrderBox.setLookAndFeel (nullptr);
-    outputEqOrderBox.setLookAndFeel (nullptr);
-    inputEqHpButton.setLookAndFeel (nullptr);
-    inputEqLpButton.setLookAndFeel (nullptr);
-    outputEqHpButton.setLookAndFeel (nullptr);
-    outputEqLpButton.setLookAndFeel (nullptr);
     transportStopButton.setLookAndFeel (nullptr);
     transportPlayButton.setLookAndFeel (nullptr);
     transportStartButton.setLookAndFeel (nullptr);

@@ -68,13 +68,6 @@ struct Handles
     std::atomic<float>* diLoad = nullptr;
     std::atomic<float>* diTransformer = nullptr;
 
-    std::atomic<float>* inputEqLow = nullptr;
-    std::atomic<float>* inputEqMid = nullptr;
-    std::atomic<float>* inputEqHigh = nullptr;
-    std::atomic<float>* outputEqLow = nullptr;
-    std::atomic<float>* outputEqMid = nullptr;
-    std::atomic<float>* outputEqHigh = nullptr;
-
     std::atomic<float>* noise = nullptr;
     std::atomic<float>* noiseLevel = nullptr;
     std::atomic<float>* stLink = nullptr;
@@ -130,15 +123,6 @@ struct Targets
     float di = 0.0f;
     float diLoad = 0.0f;
     float diTransformer = 0.0f;
-
-    // The two equalisers' band gains, already converted from dB to linear: 0 dB is
-    // exactly 1.0, which is what keeps a neutral EQ bit-for-bit transparent.
-    float inputEqLow = 1.0f;
-    float inputEqMid = 1.0f;
-    float inputEqHigh = 1.0f;
-    float outputEqLow = 1.0f;
-    float outputEqMid = 1.0f;
-    float outputEqHigh = 1.0f;
 
     // NOISE trims the floor on top of the formula's own figure: 0.5 is unity, so the
     // knob starts neutral and the stock's own character is unchanged unless the user
@@ -197,13 +181,6 @@ inline Targets readSmootherTargets (const Handles& handles) noexcept
     targets.di = juce::jlimit (0.0f, 1.0f, load (handles.di, 0.0f));
     targets.diLoad = juce::jlimit (0.0f, 1.0f, load (handles.diLoad, 0.0f));
     targets.diTransformer = juce::jlimit (0.0f, 1.0f, load (handles.diTransformer, 0.0f));
-
-    targets.inputEqLow = juce::Decibels::decibelsToGain (load (handles.inputEqLow, 0.0f));
-    targets.inputEqMid = juce::Decibels::decibelsToGain (load (handles.inputEqMid, 0.0f));
-    targets.inputEqHigh = juce::Decibels::decibelsToGain (load (handles.inputEqHigh, 0.0f));
-    targets.outputEqLow = juce::Decibels::decibelsToGain (load (handles.outputEqLow, 0.0f));
-    targets.outputEqMid = juce::Decibels::decibelsToGain (load (handles.outputEqMid, 0.0f));
-    targets.outputEqHigh = juce::Decibels::decibelsToGain (load (handles.outputEqHigh, 0.0f));
 
     // 0.5 is the NOISE mix's own unity, so a session that predates the parameter
     // starts at the stock's own floor rather than at silence; NOISE LVL's is 1.0.

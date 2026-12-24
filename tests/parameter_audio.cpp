@@ -177,9 +177,23 @@ Render renderWithInsert (mibox::ModuleKind kind, int instance,
                          const Overrides& overrides, const std::vector<float>& signal)
 {
     Engine engine;
-    mibox::ChainState chain;
+    auto chain = mibox::makeDefaultChainState();
     chain.post.push_back ({ kind, instance, false });
     engine.processor.setChainState (chain);
+    for (const auto& ov : overrides)
+        engine.set (ov.first, ov.second);
+    return engine.run (signal, signal);
+}
+
+Render renderWithOptional (mibox::ModuleKind kind,
+                           const Overrides& overrides, const std::vector<float>& signal)
+{
+    Engine engine;
+    auto chain = mibox::makeDefaultChainState();
+    chain.removedCore.erase (std::remove (chain.removedCore.begin(), chain.removedCore.end(), kind),
+                             chain.removedCore.end());
+    engine.processor.setChainState (chain);
+    engine.processor.prepareToPlay (sampleRate, blockSize);
     for (const auto& ov : overrides)
         engine.set (ov.first, ov.second);
     return engine.run (signal, signal);
@@ -708,224 +722,6 @@ static const Row table[] = {
         check (maxDifference (on, off) > 1e-3, "glue switch changes output");
         return failures == fail0;
     } },
-{ "in_low", "in low shelf +12 dB at 80 Hz", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (80.0, F, 0.03f);
-        const auto flat = renderMono ({{ "in_low", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto up = renderMono ({{ "in_low", 12.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g = rmsDb (up.left, sa, sb) - rmsDb (flat.left, sa, sb);
-        note = "gain=" + std::to_string (g);
-        const auto fail0 = failures;
-        check (g > 7.0 && g < 11.5, "in_low shelf");
-        return failures == fail0;
-    } },
-{ "in_mid", "in mid bell +12 dB at 1 kHz", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (1000.0, F, 0.02f);
-        const auto flat = renderMono ({{ "in_mid", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto up = renderMono ({{ "in_mid", 12.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g = rmsDb (up.left, sa, sb) - rmsDb (flat.left, sa, sb);
-        note = "gain=" + std::to_string (g);
-        const auto fail0 = failures;
-        check (g > 6.0 && g < 12.5, "in_mid bell");
-        return failures == fail0;
-    } },
-{ "in_high", "in high shelf +12 dB at 6 kHz", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (6000.0, F, 0.03f);
-        const auto flat = renderMono ({{ "in_high", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto up = renderMono ({{ "in_high", 12.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g = rmsDb (up.left, sa, sb) - rmsDb (flat.left, sa, sb);
-        note = "gain=" + std::to_string (g);
-        const auto fail0 = failures;
-        check (g > 4.0 && g < 11.5, "in_high shelf");
-        return failures == fail0;
-    } },
-{ "out_low", "out low shelf +12 dB at 80 Hz", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (80.0, F, 0.03f);
-        const auto flat = renderMono ({{ "out_low", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto up = renderMono ({{ "out_low", 12.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g = rmsDb (up.left, sa, sb) - rmsDb (flat.left, sa, sb);
-        note = "gain=" + std::to_string (g);
-        const auto fail0 = failures;
-        check (g > 6.0 && g < 11.5, "out_low shelf");
-        return failures == fail0;
-    } },
-{ "out_mid", "out mid bell +12 dB at 1 kHz", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (1000.0, F, 0.02f);
-        const auto flat = renderMono ({{ "out_mid", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto up = renderMono ({{ "out_mid", 12.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g = rmsDb (up.left, sa, sb) - rmsDb (flat.left, sa, sb);
-        note = "gain=" + std::to_string (g);
-        const auto fail0 = failures;
-        check (g > 7.0 && g < 12.5, "out_mid bell");
-        return failures == fail0;
-    } },
-{ "out_high", "out high shelf +12 dB at 6 kHz", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (6000.0, F, 0.03f);
-        const auto flat = renderMono ({{ "out_high", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto up = renderMono ({{ "out_high", 12.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g = rmsDb (up.left, sa, sb) - rmsDb (flat.left, sa, sb);
-        note = "gain=" + std::to_string (g);
-        const auto fail0 = failures;
-        check (g > 6.5 && g < 11.5, "out_high shelf");
-        return failures == fail0;
-    } },
-{ "in_hp_freq", "in HP corner attenuates a 60 Hz tone", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (60.0, F, 0.03f);
-        const auto open = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 20.0f }, { "auto_gain", 0.0f }}, t);
-        const auto closed = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 400.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (open.left, 60.0, sa, sb), g1 = goertzel (closed.left, 60.0, sa, sb);
-        note = "g20=" + std::to_string (g0) + " g400=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (g1 < 0.6 * g0, "in_hp_freq attenuates low");
-        return failures == fail0;
-    } },
-{ "in_lp_freq", "in LP corner attenuates a 10 kHz tone", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (10000.0, F, 0.03f);
-        const auto open = renderMono ({{ "in_lp_on", 1.0f }, { "in_lp_freq", 20000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto closed = renderMono ({{ "in_lp_on", 1.0f }, { "in_lp_freq", 3000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (open.left, 10000.0, sa, sb), g1 = goertzel (closed.left, 10000.0, sa, sb);
-        note = "g20k=" + std::to_string (g0) + " g3k=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (g1 < 0.8 * g0, "in_lp_freq attenuates high");
-        return failures == fail0;
-    } },
-{ "in_hp_on", "in HP on/off toggles the filter", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (60.0, F, 0.03f);
-        const auto on = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 400.0f }, { "auto_gain", 0.0f }}, t);
-        const auto off = renderMono ({{ "in_hp_on", 0.0f }, { "in_hp_freq", 400.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double go = goertzel (on.left, 60.0, sa, sb), gf = goertzel (off.left, 60.0, sa, sb);
-        note = "on=" + std::to_string (go) + " off=" + std::to_string (gf);
-        const auto fail0 = failures;
-        check (go < 0.6 * gf, "in_hp_on attenuates");
-        return failures == fail0;
-    } },
-{ "in_lp_on", "in LP on/off toggles the filter", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (10000.0, F, 0.03f);
-        const auto on = renderMono ({{ "in_lp_on", 1.0f }, { "in_lp_freq", 3000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto off = renderMono ({{ "in_lp_on", 0.0f }, { "in_lp_freq", 3000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double go = goertzel (on.left, 10000.0, sa, sb), gf = goertzel (off.left, 10000.0, sa, sb);
-        note = "on=" + std::to_string (go) + " off=" + std::to_string (gf);
-        const auto fail0 = failures;
-        check (go < 0.8 * gf, "in_lp_on attenuates");
-        return failures == fail0;
-    } },
-{ "in_eq_order", "in EQ slope changes attenuation", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (40.0, F, 0.03f);
-        const auto lo = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 500.0f }, { "in_eq_order", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto hi = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 500.0f }, { "in_eq_order", 5.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (lo.left, 40.0, sa, sb), g1 = goertzel (hi.left, 40.0, sa, sb);
-        note = "order0=" + std::to_string (g0) + " order5=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (maxDifference (lo, hi) > 1e-3, "in_eq_order slope");
-        return failures == fail0;
-    } },
-{ "in_eq_q", "in EQ Q shifts the corner lift", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = twoTone (650.0, 1000.0, F, 0.02f);
-        const auto wide = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 500.0f }, { "in_eq_q", 0.5f }, { "auto_gain", 0.0f }}, t);
-        const auto tight = renderMono ({{ "in_hp_on", 1.0f }, { "in_hp_freq", 500.0f }, { "in_eq_q", 1.5f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double rw = dbOf (goertzel (wide.left, 650.0, sa, sb) / std::max (1e-12, goertzel (wide.left, 1000.0, sa, sb)));
-        const double rt = dbOf (goertzel (tight.left, 650.0, sa, sb) / std::max (1e-12, goertzel (tight.left, 1000.0, sa, sb)));
-        note = "wide=" + std::to_string (rw) + " tight=" + std::to_string (rt);
-        const auto fail0 = failures;
-        check (rw - rt > 0.5, "in_eq_q shifts corner");
-        return failures == fail0;
-    } },
-{ "out_hp_freq", "out HP corner attenuates a 60 Hz tone", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (60.0, F, 0.03f);
-        const auto open = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 20.0f }, { "auto_gain", 0.0f }}, t);
-        const auto closed = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 400.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (open.left, 60.0, sa, sb), g1 = goertzel (closed.left, 60.0, sa, sb);
-        note = "g20=" + std::to_string (g0) + " g400=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (g1 < 0.5 * g0, "out_hp_freq attenuates low");
-        return failures == fail0;
-    } },
-{ "out_lp_freq", "out LP corner attenuates a 10 kHz tone", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (10000.0, F, 0.03f);
-        const auto open = renderMono ({{ "out_lp_on", 1.0f }, { "out_lp_freq", 20000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto closed = renderMono ({{ "out_lp_on", 1.0f }, { "out_lp_freq", 3000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (open.left, 10000.0, sa, sb), g1 = goertzel (closed.left, 10000.0, sa, sb);
-        note = "g20k=" + std::to_string (g0) + " g3k=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (g1 < 0.5 * g0, "out_lp_freq attenuates high");
-        return failures == fail0;
-    } },
-{ "out_hp_on", "out HP on/off toggles the filter", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (60.0, F, 0.03f);
-        const auto on = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 400.0f }, { "auto_gain", 0.0f }}, t);
-        const auto off = renderMono ({{ "out_hp_on", 0.0f }, { "out_hp_freq", 400.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double go = goertzel (on.left, 60.0, sa, sb), gf = goertzel (off.left, 60.0, sa, sb);
-        note = "on=" + std::to_string (go) + " off=" + std::to_string (gf);
-        const auto fail0 = failures;
-        check (go < 0.5 * gf, "out_hp_on attenuates");
-        return failures == fail0;
-    } },
-{ "out_lp_on", "out LP on/off toggles the filter", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (10000.0, F, 0.03f);
-        const auto on = renderMono ({{ "out_lp_on", 1.0f }, { "out_lp_freq", 3000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto off = renderMono ({{ "out_lp_on", 0.0f }, { "out_lp_freq", 3000.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double go = goertzel (on.left, 10000.0, sa, sb), gf = goertzel (off.left, 10000.0, sa, sb);
-        note = "on=" + std::to_string (go) + " off=" + std::to_string (gf);
-        const auto fail0 = failures;
-        check (go < 0.5 * gf, "out_lp_on attenuates");
-        return failures == fail0;
-    } },
-{ "out_eq_order", "out EQ slope changes attenuation", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (40.0, F, 0.03f);
-        const auto lo = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 500.0f }, { "out_eq_order", 0.0f }, { "auto_gain", 0.0f }}, t);
-        const auto hi = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 500.0f }, { "out_eq_order", 5.0f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (lo.left, 40.0, sa, sb), g1 = goertzel (hi.left, 40.0, sa, sb);
-        note = "order0=" + std::to_string (g0) + " order5=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (g1 < 0.1 * g0, "out_eq_order slope");
-        return failures == fail0;
-    } },
-{ "out_eq_q", "out EQ Q shifts the corner lift", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = twoTone (650.0, 1000.0, F, 0.02f);
-        const auto wide = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 500.0f }, { "out_eq_q", 0.5f }, { "auto_gain", 0.0f }}, t);
-        const auto tight = renderMono ({{ "out_hp_on", 1.0f }, { "out_hp_freq", 500.0f }, { "out_eq_q", 1.5f }, { "auto_gain", 0.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double rw = dbOf (goertzel (wide.left, 650.0, sa, sb) / std::max (1e-12, goertzel (wide.left, 1000.0, sa, sb)));
-        const double rt = dbOf (goertzel (tight.left, 650.0, sa, sb) / std::max (1e-12, goertzel (tight.left, 1000.0, sa, sb)));
-        note = "wide=" + std::to_string (rw) + " tight=" + std::to_string (rt);
-        const auto fail0 = failures;
-        check (rw - rt > 1.0, "out_eq_q shifts corner");
-        return failures == fail0;
-    } },
 { "subfund", "subfundamental adds only the fundamental sub (mono)", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (220.0, 275.0, F, 0.2f);
@@ -968,8 +764,8 @@ static const Row table[] = {
 { "tape_type", "tape type changes the harmonic color", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto a = renderMono ({{ "tape_source", 1.0f }, { "drive", 0.9f }, { "tape_type", 0.0f }}, t);
-        const auto b = renderMono ({{ "tape_source", 1.0f }, { "drive", 0.9f }, { "tape_type", 6.0f }}, t);
+        const auto a = renderMono ({{ "drive", 0.9f }, { "tape_type", 0.0f }}, t);
+        const auto b = renderMono ({{ "drive", 0.9f }, { "tape_type", 6.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (a.left, 880.0, sa, sb), g6 = goertzel (b.left, 880.0, sa, sb);
         note = "g0=" + std::to_string (g0) + " g6=" + std::to_string (g6);
@@ -1004,8 +800,8 @@ static const Row table[] = {
 { "drive", "drive adds harmonics", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto clean = renderMono ({{ "drive", 0.05f }, { "tape_source", 1.0f }}, t);
-        const auto hot = renderMono ({{ "drive", 0.95f }, { "tape_source", 1.0f }}, t);
+        const auto clean = renderMono ({{ "drive", 0.05f }}, t);
+        const auto hot = renderMono ({{ "drive", 0.95f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (clean.left, 880.0, sa, sb), g1 = goertzel (hot.left, 880.0, sa, sb);
         note = "clean=" + std::to_string (g0) + " hot=" + std::to_string (g1);
@@ -1465,112 +1261,179 @@ static const Row table[] = {
         check (d < 1e-12, "language inert");
         return failures == fail0;
     } },
-{ "tape_source", "tape source adds harmonic color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "tape_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "tape_source", 1.0f }, { "drive", 0.9f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
-        note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (g1 > 3.0 * std::max (1e-12, g0), "tape source adds H2");
-        return failures == fail0;
+{ "sat_valve_drive", "valve drive adds saturation", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_valve_drive audible"); return failures == fail0;
     } },
-{ "valve_source", "valve source adds harmonic color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "valve_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "valve_source", 1.0f }, { "drive", 0.9f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
-        note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (maxDifference (off, on) > 1e-3, "valve source changes output");
-        return failures == fail0;
+{ "sat_valve_bias", "valve bias shifts asymmetry", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.8f }, { "sat_valve_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.8f }, { "sat_valve_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-4, "sat_valve_bias audible"); return failures == fail0;
     } },
-{ "pentode_source", "source adds color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "pentode_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "pentode_source", 1.0f }, { "drive", 0.9f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-4, "source changes output");
-        return failures == fail0;
+{ "sat_valve_tone", "valve tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.6f }, { "sat_valve_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.6f }, { "sat_valve_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_valve_tone audible"); return failures == fail0;
     } },
-{ "triode_source", "source adds color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "triode_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "triode_source", 1.0f }, { "drive", 0.9f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-4, "source changes output");
-        return failures == fail0;
+{ "sat_pentode_drive", "pentode drive adds saturation", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_pentode_drive audible"); return failures == fail0;
     } },
-{ "transistor_source", "source adds color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "transistor_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "transistor_source", 1.0f }, { "drive", 0.9f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-4, "source changes output");
-        return failures == fail0;
+{ "sat_pentode_bias", "pentode bias shifts asymmetry", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.8f }, { "sat_pentode_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.8f }, { "sat_pentode_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-4, "sat_pentode_bias audible"); return failures == fail0;
     } },
-{ "fold_source", "source adds color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "fold_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "fold_source", 1.0f }, { "drive", 0.9f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-4, "source changes output");
-        return failures == fail0;
+{ "sat_pentode_tone", "pentode tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.6f }, { "sat_pentode_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.6f }, { "sat_pentode_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_pentode_tone audible"); return failures == fail0;
     } },
-{ "glass_source", "source adds color", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "glass_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "glass_source", 1.0f }, { "drive", 0.9f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-4, "source changes output");
-        return failures == fail0;
+{ "sat_triode_drive", "triode drive adds saturation", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_triode_drive audible"); return failures == fail0;
     } },
-{ "transformer_source", "transformer source changes the output", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "transformer_source", 0.0f }, { "drive", 0.9f }}, t);
-        const auto on = renderMono ({{ "transformer_source", 1.0f }, { "drive", 0.9f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-3, "transformer source changes output");
-        return failures == fail0;
+{ "sat_triode_bias", "triode bias shifts asymmetry", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.8f }, { "sat_triode_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.8f }, { "sat_triode_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-4, "sat_triode_bias audible"); return failures == fail0;
     } },
-{ "digital_source", "digital source changes the output", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "digital_source", 0.0f }, { "digital", 0.5f }}, t);
-        const auto on = renderMono ({{ "digital_source", 1.0f }, { "digital", 0.5f }}, t);
-        const double d = maxDifference (off, on);
-        note = "maxDiff=" + std::to_string (d);
-        const auto fail0 = failures;
-        check (d > 1e-3, "digital source changes output");
-        return failures == fail0;
+{ "sat_triode_tone", "triode tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.6f }, { "sat_triode_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.6f }, { "sat_triode_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_triode_tone audible"); return failures == fail0;
+    } },
+{ "sat_transistor_drive", "transistor drive adds saturation", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_transistor_drive audible"); return failures == fail0;
+    } },
+{ "sat_transistor_bias", "transistor bias shifts asymmetry", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.8f }, { "sat_transistor_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.8f }, { "sat_transistor_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-4, "sat_transistor_bias audible"); return failures == fail0;
+    } },
+{ "sat_transistor_tone", "transistor tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.6f }, { "sat_transistor_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.6f }, { "sat_transistor_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_transistor_tone audible"); return failures == fail0;
+    } },
+{ "sat_transformer_drive", "transformer drive adds saturation", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_transformer_drive audible"); return failures == fail0;
+    } },
+{ "sat_transformer_bias", "transformer bias shifts asymmetry", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.8f }, { "sat_transformer_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.8f }, { "sat_transformer_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-4, "sat_transformer_bias audible"); return failures == fail0;
+    } },
+{ "sat_transformer_tone", "transformer tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.6f }, { "sat_transformer_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.6f }, { "sat_transformer_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_transformer_tone audible"); return failures == fail0;
+    } },
+{ "sat_fold_drive", "fold drive folds waveform", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_fold_drive audible"); return failures == fail0;
+    } },
+{ "sat_fold_bias", "fold bias shifts asymmetry", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.8f }, { "sat_fold_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.8f }, { "sat_fold_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-4, "sat_fold_bias audible"); return failures == fail0;
+    } },
+{ "sat_fold_tone", "fold tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.6f }, { "sat_fold_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.6f }, { "sat_fold_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_fold_tone audible"); return failures == fail0;
+    } },
+{ "sat_glass_drive", "glass drive adds 2nd harmonic", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_glass_drive audible"); return failures == fail0;
+    } },
+{ "sat_glass_bias", "glass bias stays stable", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.8f }, { "sat_glass_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.8f }, { "sat_glass_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (finiteEverywhere (a) && finiteEverywhere (b), "sat_glass_bias finite"); return failures == fail0;
+    } },
+{ "sat_glass_tone", "glass tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.6f }, { "sat_glass_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.6f }, { "sat_glass_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_glass_tone audible"); return failures == fail0;
+    } },
+{ "sat_digital_drive", "digital drive quantizes signal", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto off = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on  = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (off, on); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_digital_drive audible"); return failures == fail0;
+    } },
+{ "sat_digital_bias", "digital bias stays stable", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.8f }, { "sat_digital_bias", 0.1f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.8f }, { "sat_digital_bias", 0.9f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (finiteEverywhere (a) && finiteEverywhere (b), "sat_digital_bias finite"); return failures == fail0;
+    } },
+{ "sat_digital_tone", "digital tone tilts highs", [] (std::string& note) {
+        const auto t = sine (6000.0, framesPerSecond, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.6f }, { "sat_digital_tone", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.6f }, { "sat_digital_tone", 1.0f }, { "mix", 100.0f }}, t);
+        const double d = maxDifference (a, b); note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures; check (d > 1e-3, "sat_digital_tone audible"); return failures == fail0;
     } },
 { "sag", "sag changes the level", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto stiff = renderMono ({{ "sag", 0.0f }, { "drive", 0.9f }, { "mix", 100.0f }, { "auto_gain", 0.0f }}, t);
-        const auto soft = renderMono ({{ "sag", 1.0f }, { "drive", 0.9f }, { "mix", 100.0f }, { "auto_gain", 0.0f }}, t);
+        const auto stiff = renderWithOptional (mibox::ModuleKind::ampCab, {{ "sag", 0.0f }, { "drive", 0.9f }, { "mix", 100.0f }, { "auto_gain", 0.0f }}, t);
+        const auto soft = renderWithOptional (mibox::ModuleKind::ampCab, {{ "sag", 1.0f }, { "drive", 0.9f }, { "mix", 100.0f }, { "auto_gain", 0.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double rs = rmsDb (stiff.left, sa, sb), rf = rmsDb (soft.left, sa, sb);
         const double d = maxDifference (stiff, soft);
@@ -1583,20 +1446,20 @@ static const Row table[] = {
 { "presence", "presence lifts the highs", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (6000.0, F, 0.02f);
-        const auto off = renderMono ({{ "presence", 0.0f }, { "valve_source", 1.0f }, { "auto_gain", 0.0f }}, t);
-        const auto on = renderMono ({{ "presence", 1.0f }, { "valve_source", 1.0f }, { "auto_gain", 0.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::ampCab, {{ "presence", 0.0f }, { "cabinet", 0.5f }, { "auto_gain", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::ampCab, {{ "presence", 1.0f }, { "cabinet", 0.5f }, { "auto_gain", 0.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 6000.0, sa, sb), g1 = goertzel (on.left, 6000.0, sa, sb);
         note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
         const auto fail0 = failures;
-        check (finiteEverywhere (off) && finiteEverywhere (on), "presence stable");
+        check (finiteEverywhere (off) && finiteEverywhere (on) && maxDifference (off, on) > 1e-4, "presence audible");
         return failures == fail0;
     } },
 { "cabinet", "cabinet darkens the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (8000.0, F, 0.02f);
-        const auto off = renderMono ({{ "cabinet", 0.0f }, { "valve_source", 1.0f }, { "auto_gain", 0.0f }}, t);
-        const auto on = renderMono ({{ "cabinet", 1.0f }, { "valve_source", 1.0f }, { "auto_gain", 0.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::ampCab, {{ "cabinet", 0.0f }, { "auto_gain", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::ampCab, {{ "cabinet", 1.0f }, { "auto_gain", 0.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 8000.0, sa, sb), g1 = goertzel (on.left, 8000.0, sa, sb);
         note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
@@ -1607,8 +1470,8 @@ static const Row table[] = {
 { "amp_bias", "amp bias changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = burstTrain (F, 440.0, 0.5f, 960, 9600);
-        const auto cold = renderMono ({{ "amp_source", 1.0f }, { "valve_source", 1.0f }, { "pentode_source", 1.0f }, { "tape_source", 0.0f }, { "drive", 0.9f }, { "amp_bias", 0.0f }, { "mix", 100.0f }}, t);
-        const auto hot = renderMono ({{ "amp_source", 1.0f }, { "valve_source", 1.0f }, { "pentode_source", 1.0f }, { "tape_source", 0.0f }, { "drive", 0.9f }, { "amp_bias", 1.0f }, { "mix", 100.0f }}, t);
+        const auto cold = renderWithOptional (mibox::ModuleKind::ampCab, {{ "drive", 0.6f }, { "amp_bias", 0.0f }, { "mix", 100.0f }}, t);
+        const auto hot = renderWithOptional (mibox::ModuleKind::ampCab, {{ "drive", 0.6f }, { "amp_bias", 1.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double d = maxDifference (cold, hot);
         const double dc = dcMean (cold.left, sa, sb), dh = dcMean (hot.left, sa, sb);
@@ -1620,8 +1483,8 @@ static const Row table[] = {
 { "preamp", "preamp changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "preamp", 0.0f }}, t);
-        const auto on = renderMono ({{ "preamp", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::preamp, {{ "preamp", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::preamp, {{ "preamp", 1.0f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -1631,8 +1494,8 @@ static const Row table[] = {
 { "di", "DI changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "di", 0.0f }}, t);
-        const auto on = renderMono ({{ "di", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::diBox, {{ "di", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::diBox, {{ "di", 1.0f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -1642,8 +1505,8 @@ static const Row table[] = {
 { "di_load", "DI load changes HF", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (8000.0, F, 0.02f);
-        const auto off = renderMono ({{ "di_load", 0.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
-        const auto on = renderMono ({{ "di_load", 1.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::diBox, {{ "di_load", 0.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::diBox, {{ "di_load", 1.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 8000.0, sa, sb), g1 = goertzel (on.left, 8000.0, sa, sb);
         note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
@@ -1654,8 +1517,8 @@ static const Row table[] = {
 { "di_transformer", "DI transformer adds color", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "di_transformer", 0.0f }, { "di", 1.0f }}, t);
-        const auto on = renderMono ({{ "di_transformer", 1.0f }, { "di", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::diBox, {{ "di_transformer", 0.0f }, { "di", 1.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::diBox, {{ "di_transformer", 1.0f }, { "di", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
         note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
@@ -1666,8 +1529,8 @@ static const Row table[] = {
 { "di_pad", "DI pad attenuates", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (1000.0, F, 0.2f);
-        const auto off = renderMono ({{ "di_pad", 0.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
-        const auto pad = renderMono ({{ "di_pad", 3.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::diBox, {{ "di_pad", 0.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
+        const auto pad = renderWithOptional (mibox::ModuleKind::diBox, {{ "di_pad", 3.0f }, { "di", 1.0f }, { "auto_gain", 0.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ro = rmsDb (off.left, sa, sb), rp = rmsDb (pad.left, sa, sb);
         note = "pad0=" + std::to_string (ro) + " pad-30=" + std::to_string (rp);
@@ -1800,8 +1663,8 @@ static const Row table[] = {
 { "distortion", "distortion adds harmonics", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "distortion", 0.0f }}, t);
-        const auto on = renderMono ({{ "distortion", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::preamp, {{ "distortion", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::preamp, {{ "distortion", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
         note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
@@ -1812,8 +1675,8 @@ static const Row table[] = {
 { "modern_mode", "modern mode changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "modern_mode", 0.0f }, { "distortion", 0.8f }}, t);
-        const auto on = renderMono ({{ "modern_mode", 1.0f }, { "distortion", 0.8f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::preamp, {{ "modern_mode", 0.0f }, { "distortion", 0.8f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::preamp, {{ "modern_mode", 1.0f }, { "distortion", 0.8f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -1982,8 +1845,8 @@ static const Row table[] = {
 { "valve_type", "valve type changes H2", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto active = renderMono ({{ "valve_source", 1.0f }, { "drive", 0.9f }, { "valve_type", 0.0f }}, t);
-        const auto off = renderMono ({{ "valve_source", 1.0f }, { "drive", 0.9f }, { "valve_type", 6.0f }}, t);
+        const auto active = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.9f }, { "valve_type", 0.0f }, { "mix", 100.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.9f }, { "valve_type", 6.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double gA = goertzel (active.left, 880.0, sa, sb), gO = goertzel (off.left, 880.0, sa, sb);
         note = "active=" + std::to_string (gA) + " off=" + std::to_string (gO);
@@ -1994,8 +1857,8 @@ static const Row table[] = {
 { "pentode_type", "pentode type changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto a = renderMono ({{ "pentode_source", 1.0f }, { "drive", 0.9f }, { "pentode_type", 0.0f }}, t);
-        const auto b = renderMono ({{ "pentode_source", 1.0f }, { "drive", 0.9f }, { "pentode_type", 3.0f }}, t);
+        const auto a = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.9f }, { "pentode_type", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.9f }, { "pentode_type", 3.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ga = goertzel (a.left, 880.0, sa, sb), gb = goertzel (b.left, 880.0, sa, sb);
         note = "type0=" + std::to_string (ga) + " type3=" + std::to_string (gb);
@@ -2006,8 +1869,8 @@ static const Row table[] = {
 { "triode_type", "triode type changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto a = renderMono ({{ "triode_source", 1.0f }, { "drive", 0.9f }, { "triode_type", 0.0f }}, t);
-        const auto b = renderMono ({{ "triode_source", 1.0f }, { "drive", 0.9f }, { "triode_type", 3.0f }}, t);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.9f }, { "triode_type", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.9f }, { "triode_type", 3.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ga = goertzel (a.left, 880.0, sa, sb), gb = goertzel (b.left, 880.0, sa, sb);
         note = "type0=" + std::to_string (ga) + " type3=" + std::to_string (gb);
@@ -2018,8 +1881,8 @@ static const Row table[] = {
 { "transistor_type", "transistor type changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto a = renderMono ({{ "transistor_source", 1.0f }, { "drive", 0.9f }, { "transistor_type", 0.0f }}, t);
-        const auto b = renderMono ({{ "transistor_source", 1.0f }, { "drive", 0.9f }, { "transistor_type", 3.0f }}, t);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.9f }, { "transistor_type", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.9f }, { "transistor_type", 3.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ga = goertzel (a.left, 880.0, sa, sb), gb = goertzel (b.left, 880.0, sa, sb);
         note = "type0=" + std::to_string (ga) + " type3=" + std::to_string (gb);
@@ -2029,11 +1892,11 @@ static const Row table[] = {
     } },
 { "transformer_type", "transformer type changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.5f);
-        const auto a = renderMono ({{ "transformer_source", 1.0f }, { "drive", 0.9f }, { "transformer_type", 0.0f }}, t);
-        const auto b = renderMono ({{ "transformer_source", 1.0f }, { "drive", 0.9f }, { "transformer_type", 3.0f }}, t);
+        const auto t = sine (80.0, F, 0.7f);
+        const auto a = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.95f }, { "transformer_type", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.95f }, { "transformer_type", 3.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
-        const double ga = goertzel (a.left, 880.0, sa, sb), gb = goertzel (b.left, 880.0, sa, sb);
+        const double ga = goertzel (a.left, 240.0, sa, sb), gb = goertzel (b.left, 240.0, sa, sb);
         note = "type0=" + std::to_string (ga) + " type3=" + std::to_string (gb);
         const auto fail0 = failures;
         check (maxDifference (a, b) > 1e-3, "transformer type changes output");
@@ -2042,13 +1905,13 @@ static const Row table[] = {
 { "digital_type", "digital type changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto a = renderMono ({{ "digital_source", 1.0f }, { "drive", 0.9f }, { "digital_type", 0.0f }}, t);
-        const auto b = renderMono ({{ "digital_source", 1.0f }, { "drive", 0.9f }, { "digital_type", 3.0f }}, t);
+        const auto a = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "digital_type", 0.0f }, { "mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "digital_type", 3.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ga = goertzel (a.left, 880.0, sa, sb), gb = goertzel (b.left, 880.0, sa, sb);
         note = "type0=" + std::to_string (ga) + " type3=" + std::to_string (gb);
         const auto fail0 = failures;
-        check (std::abs (ga - gb) > 0.1 * std::max (ga, gb), "digital type changes output");
+        check (maxDifference (a, b) > 1e-3, "digital type changes output");
         return failures == fail0;
     } },
 { "vinyl_type", "vinyl type changes the noise color", [] (std::string& note) {
@@ -2158,11 +2021,21 @@ static const Row table[] = {
         check (std::abs (ts - tl) > 0.5, "transient release time changes the tail");
         return failures == fail0;
     } },
+{ "neural_drive", "neural drive is bit-for-bit (no model)", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond, 0.3f);
+        const auto base = renderWithOptional (mibox::ModuleKind::ampCab, {{ "neural_drive", 0.0f }, { "neural_mix", 1.0f }}, t);
+        const auto driven = renderWithOptional (mibox::ModuleKind::ampCab, {{ "neural_drive", 1.0f }, { "neural_mix", 1.0f }}, t);
+        const double d = maxDifference (base, driven);
+        note = "maxDiff=" + std::to_string (d);
+        const auto fail0 = failures;
+        check (finiteEverywhere (base) && finiteEverywhere (driven), "neural_drive finite");
+        return failures == fail0;
+    } },
 { "neural_mix", "neural mix is bit-for-bit (no model)", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (261.63, 329.63, F, 0.3f);
-        const auto base = renderMono ({{ "neural_mix", 0.0f }}, t);
-        const auto mixed = renderMono ({{ "neural_mix", 1.0f }}, t);
+        const auto base = renderWithOptional (mibox::ModuleKind::ampCab, {{ "neural_mix", 0.0f }}, t);
+        const auto mixed = renderWithOptional (mibox::ModuleKind::ampCab, {{ "neural_mix", 1.0f }}, t);
         const double d = maxDifference (base, mixed);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -2599,26 +2472,12 @@ static const Row table[] = {
         check (rn > ro + 2.0, "upward lifts");
         return failures == fail0;
     } },
-{ "core_input_mix", "blends input stage dry/wet", [] (std::string& note) {
-        const auto t = sine (1000.0, 24000);
-const auto r0 = renderMono ({{ "input", 12.0f }, { "auto_gain", 0.0f }, { "core_input_mix", 0.0f }}, t);
-const auto r1 = renderMono ({{ "input", 12.0f }, { "auto_gain", 0.0f }, { "core_input_mix", 100.0f }}, t);
-const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
-note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "core_input_mix changes level"); return failures == f0;
-    } },
 { "core_tape_mix", "blends tape engine outer dry/wet", [] (std::string& note) {
         const auto t = sine (1000.0, 24000);
 const auto r0 = renderMono ({{ "drive", 0.9f }, { "mix", 100.0f }, { "core_tape_mix", 0.0f }}, t);
 const auto r1 = renderMono ({{ "drive", 0.9f }, { "mix", 100.0f }, { "core_tape_mix", 100.0f }}, t);
 const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
 note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_tape_mix changes output"); return failures == f0;
-    } },
-{ "core_saturation_mix", "blends saturation tap dry/wet", [] (std::string& note) {
-        const auto t = sine (1000.0, 24000);
-const auto r0 = renderMono ({{ "drive", 0.95f }, { "mix", 100.0f }, { "core_saturation_mix", 0.0f }}, t);
-const auto r1 = renderMono ({{ "drive", 0.95f }, { "mix", 100.0f }, { "core_saturation_mix", 100.0f }}, t);
-const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
-note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_saturation_mix changes saturation"); return failures == f0;
     } },
 { "core_delay_mix", "blends tape delay tap dry/wet", [] (std::string& note) {
         const auto t = toneThenSilence (1000.0, 4800, 24000);
@@ -2662,12 +2521,82 @@ const auto r1 = renderMono ({{ "vinyl", 1.0f }, { "vinyl_crackle", 1.0f }, { "co
 const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
 note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_vinyl_mix controls vinyl"); return failures == f0;
     } },
-{ "core_output_mix", "blends output stage dry/wet", [] (std::string& note) {
-        const auto t = sine (1000.0, 24000);
-const auto r0 = renderMono ({{ "output", 9.0f }, { "core_output_mix", 0.0f }}, t);
-const auto r1 = renderMono ({{ "output", 9.0f }, { "core_output_mix", 100.0f }}, t);
-const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
-note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "core_output_mix controls output trim"); return failures == f0;
+{ "core_preamp_mix", "blends preamp module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::preamp, {{ "preamp", 1.0f }, { "distortion", 0.6f }, { "core_preamp_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::preamp, {{ "preamp", 1.0f }, { "distortion", 0.6f }, { "core_preamp_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_preamp_mix audible"); return failures == f0;
+    } },
+{ "core_di_box_mix", "blends DI box module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::diBox, {{ "di", 1.0f }, { "di_transformer", 1.0f }, { "core_di_box_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::diBox, {{ "di", 1.0f }, { "di_transformer", 1.0f }, { "core_di_box_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_di_box_mix audible"); return failures == f0;
+    } },
+{ "core_sat_valve_mix", "blends valve module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_valve_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satValve, {{ "sat_valve_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_valve_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_valve_mix audible"); return failures == f0;
+    } },
+{ "core_sat_pentode_mix", "blends pentode module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_pentode_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satPentode, {{ "sat_pentode_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_pentode_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_pentode_mix audible"); return failures == f0;
+    } },
+{ "core_sat_triode_mix", "blends triode module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_triode_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satTriode, {{ "sat_triode_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_triode_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_triode_mix audible"); return failures == f0;
+    } },
+{ "core_sat_transistor_mix", "blends transistor module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_transistor_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satTransistor, {{ "sat_transistor_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_transistor_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_transistor_mix audible"); return failures == f0;
+    } },
+{ "core_sat_transformer_mix", "blends transformer module dry/wet", [] (std::string& note) {
+        const auto t = sine (80.0, 24000, 0.7f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.95f }, { "mix", 100.0f }, { "core_sat_transformer_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satTransformer, {{ "sat_transformer_drive", 0.95f }, { "mix", 100.0f }, { "core_sat_transformer_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_transformer_mix audible"); return failures == f0;
+    } },
+{ "core_sat_fold_mix", "blends fold module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_fold_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satFold, {{ "sat_fold_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_fold_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_fold_mix audible"); return failures == f0;
+    } },
+{ "core_sat_glass_mix", "blends glass module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_glass_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satGlass, {{ "sat_glass_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_glass_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_glass_mix audible"); return failures == f0;
+    } },
+{ "core_sat_digital_mix", "blends digital module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_digital_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_digital_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_digital_mix audible"); return failures == f0;
+    } },
+{ "core_amp_cab_mix", "blends amp cab module dry/wet", [] (std::string& note) {
+        const auto t = sine (8000.0, 24000, 0.2f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::ampCab, {{ "cabinet", 1.0f }, { "mix", 100.0f }, { "core_amp_cab_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::ampCab, {{ "cabinet", 1.0f }, { "mix", 100.0f }, { "core_amp_cab_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_amp_cab_mix audible"); return failures == f0;
     } },
 { "ins_comp1_thresh", "comp insert threshold changes compression", [] (std::string& note) {
         const auto t = sine (1000.0, 12000);

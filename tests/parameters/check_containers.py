@@ -81,12 +81,26 @@ def main():
             f"table holds {len(blocks)} containers, numContainers says {num_containers}"
         )
 
+    global_match = re.search(
+        r"globalControlIndices\s*\{([0-9,\s]*)\}", source, re.S
+    )
+    global_controls = (
+        [int(n) for n in re.findall(r"\d+", global_match.group(1))]
+        if global_match
+        else []
+    )
     seen_ids = set()
     seen_controls = {}
+    for index in global_controls:
+        if index >= control_count:
+            problems.append(
+                f"globalControlIndices: control index {index} >= controlCount {control_count}"
+            )
+        seen_controls.setdefault(index, []).append("global")
 
     for block in blocks:
         header = re.search(
-            r'^\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 ]+)",\s*"([^"]+)",',
+            r'^\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 /&]+)",\s*"([^"]+)",',
             block,
             re.S,
         )
@@ -122,7 +136,7 @@ def main():
 
         # Verify sub-views partition container controls when subViewCount > 0.
         sv_matches = re.findall(
-            r'\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 ]+)",\s*(\d+),\s*\{([0-9,\s]*)\}\s*\}',
+            r'\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 /&]+)",\s*(\d+),\s*\{([0-9,\s]*)\}\s*\}',
             block,
             re.S,
         )

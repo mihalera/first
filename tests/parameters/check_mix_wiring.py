@@ -1,44 +1,16 @@
 #!/usr/bin/env python3
 """
-Checks the MIX and MACHINE pages against the chain they are supposed to drive.
+Checks the modular saturation, amp/cab, neural, and pure-tape wiring.
 
     python3 tests/parameters/check_mix_wiring.py
 
-Nine SOURCE knobs and one strip are the whole of the saturation UI, and every
-piece of that has been moved, renamed or re-counted at least once: seven knobs
-became nine, the principle list grew two entries in the middle rather than at the
-end, and the MACHINE page took the type selectors off the deck. A mistake in any
-of those is SILENT in the worst way this plugin has - the build is clean, the
-panel looks right, and a knob either moves a parameter nobody reads, or the strip
-paints a machine the core is not running, or the editor builds against a table
-the audio thread does not share. None of it shows in a compile, a harness that
-does not include the editor, or a screenshot.
-
-So this reads the sources and asks one question per link in the chain, in the
-order the signal travels:
-
-  * PanelPaint's `principleParameterIds` - the ORDER. Everything else is
-    checked against this list rather than against its own idea of the names.
-  * PanelText's controlSpecs: the nine ids exist, sit together, and state the
-    same defaults the parameter table does (a knob that double-clicks to a
-    default the host disagrees with is a knob that moves on its own).
-  * ParameterTable: each id is a 0..1 percentage parameter - the shares are
-    normalised, so a 0..100 registration would silently read 50x too loud.
-  * PluginProcessor: the audio thread fetches a raw pointer for every one of
-    the nine, because the pointer IS the only route from the parameter to the
-    smoother.
-  * ProcessorSignalPath: `setWeights` is called with those nine smoothers in
-    the same order the ids are declared in.
-  * SaturationCore: the arguments are named in that order and each one is
-    stored into the weight of its own name - a swapped pair here would still
-    compile and would colour every machine with its neighbour's curve.
-  * PanelTabs: the MIX page lists exactly those nine control indices, in that
-    order; its subtitle and the strip's caption still SAY nine.
-  * EditorTimer / EditorMeters: the strip reads the same ids in the same order
-    and prints the same nine names.
-  * EditorSetup / PluginEditor: the MACHINE page's seven selectors are all
-    attached to parameters that exist and all placed under `machineTab`, so the
-    page is a real page rather than seven widgets that stayed on the deck.
+Every saturation flavor (VALVE, PENTODE, TRIODE, TRANSISTOR, TRANSFORMER,
+FOLD, GLASS, DIGITAL) is its own dedicated Mix Box module with DRIVE, BIAS,
+and TONE knobs plus an outer core mix parameter, while 02 TAPE owns DRIVE +
+BIAS as pure magnetic tape, AMP CAB owns amp/cab/IR, and NEURAL owns neural
+drive/mix. This script verifies that PanelText.h, PanelContainers.h,
+ParameterTable.cpp, PluginProcessor.cpp, ProcessorSignalPath.cpp, and
+EditorSetup.cpp agree on every id, default, and stage wiring.
 """
 
 import os
@@ -47,17 +19,18 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-PAINT = os.path.join(ROOT, "Source", "GUI", "PanelPaint.h")
 TEXT = os.path.join(ROOT, "Source", "GUI", "PanelText.h")
 CONTAINERS = os.path.join(ROOT, "Source", "GUI", "PanelContainers.h")
 TABLE = os.path.join(ROOT, "Source", "ParameterTable.cpp")
 PROCESSOR = os.path.join(ROOT, "Source", "PluginProcessor.cpp")
 PATH = os.path.join(ROOT, "Source", "ProcessorSignalPath.cpp")
-CORE = os.path.join(ROOT, "Source", "DSP", "SaturationCore.h")
-METERS = os.path.join(ROOT, "Source", "GUI", "EditorMeters.cpp")
-TIMER = os.path.join(ROOT, "Source", "GUI", "EditorTimer.cpp")
 SETUP = os.path.join(ROOT, "Source", "GUI", "EditorSetup.cpp")
 V4SHELL = os.path.join(ROOT, "Source", "GUI", "EditorV4Shell.cpp")
+
+FLAVORS = [
+    "valve", "pentode", "triode", "transistor",
+    "transformer", "fold", "glass", "digital",
+]
 
 problems = []
 
@@ -71,103 +44,21 @@ def fail(what):
     problems.append(what)
 
 
-paint = read(PAINT)
 text = read(TEXT)
 containers = read(CONTAINERS)
 table = read(TABLE)
 processor = read(PROCESSOR)
 path = read(PATH)
-core = read(CORE)
-meters = read(METERS)
-timer = read(TIMER)
 setup = read(SETUP)
 v4shell = read(V4SHELL)
 
-# ---------------------------------------------------------------------------
-# 1. The order, stated once.
-# ---------------------------------------------------------------------------
-count_match = re.search(r"principleCount\s*=\s*(\d+)", paint)
-if not count_match:
-    sys.exit("check_mix_wiring: principleCount not found in PanelPaint.h")
-
-principle_count = int(count_match.group(1))
-
-ids_match = re.search(r"principleParameterIds\s*\{(.*?)\}", paint, re.S)
-if not ids_match:
-    sys.exit("check_mix_wiring: principleParameterIds not found in PanelPaint.h")
-
-principle_ids = re.findall(r'"([a-z_]+)"', ids_match.group(1))
-
-if len(principle_ids) != principle_count:
-    fail("principleParameterIds lists %d ids, principleCount says %d"
-         % (len(principle_ids), principle_count))
-
-if len(set(principle_ids)) != len(principle_ids):
-    fail("principleParameterIds repeats an id")
-
-machines = [name[: -len("_source")] if name.endswith("_source") else name
-            for name in principle_ids]
-
-if any(not name.endswith("_source") for name in principle_ids):
-    fail("every principle id must be a *_source parameter")
-
-# ---------------------------------------------------------------------------
-# 2. The core takes them in that order, and stores each one where it says.
-# ---------------------------------------------------------------------------
-weights_match = re.search(r"void setWeights\s*\((.*?)\)\s*noexcept", core, re.S)
-if not weights_match:
-    sys.exit("check_mix_wiring: SaturationCore::setWeights not found")
-
-weights_args = re.findall(r"float\s+([a-zA-Z]+)\s*Amount", weights_match.group(1))
-
-if weights_args != machines:
-    fail("setWeights takes (%s) but the principle order is (%s)"
-         % (", ".join(weights_args), ", ".join(machines)))
-
-for machine in machines:
-    stored = re.search(r"%sWeight\s*=\s*juce::jlimit\s*\([^;]*?%sAmount" % (machine, machine),
-                       core, re.S)
-    if stored is None:
-        fail("setWeights stores %sWeight from the wrong argument (or not at all)" % machine)
-
-# ---------------------------------------------------------------------------
-# 3. The audio thread fetches one raw pointer per id, and the signal path hands
-#    the smoothers over in that same order.
-# ---------------------------------------------------------------------------
-#  The processor caches its handles through ONE id-to-member table rather than one
-#  `xxxParam = parameters.getRawParameterValue ("xxx")` line per control, so a row of
-#  that table is the fetch: `{ "tape_source", &FirstAudioProcessor::tapeSourceParam }`
-#  names the same pair the call-site spelling used to make explicit.
-for machine, parameter in zip(machines, principle_ids):
-    by_call = re.search(r"%sSourceParam\s*=\s*parameters\.getRawParameterValue\s*\(\s*\"%s\"\s*\)"
-                        % (machine, parameter), processor)
-    by_table = re.search(r"\{\s*\"%s\"\s*,\s*&FirstAudioProcessor::%sSourceParam\s*\}"
-                         % (parameter, machine), processor)
-    if not (by_call or by_table):
-        fail("%sSourceParam is never fetched from \"%s\" - the knob would move nothing"
-             % (machine, parameter))
-
-call_match = re.search(r"saturation\.setWeights\s*\((.*?)\);", path, re.S)
-if not call_match:
-    sys.exit("check_mix_wiring: the signal path's setWeights call not found")
-
-call_args = re.findall(r"([a-zA-Z]+)SourceSmoothed\.getCurrentValue\s*\(\s*\)",
-                       call_match.group(1))
-
-if call_args != machines:
-    fail("ProcessorSignalPath passes (%s) to setWeights, the principle order is (%s)"
-         % (", ".join(call_args), ", ".join(machines)))
-
-# ---------------------------------------------------------------------------
-# 4. The panel states the same defaults the parameter table does, in 0..1.
-# ---------------------------------------------------------------------------
+# 1. PanelText controlSpecs matches controlCount with no duplicate ids.
 specs_block = re.search(r"controlSpecs\s*\{(.*?)\n    \} \};", text, re.S)
 if not specs_block:
     sys.exit("check_mix_wiring: controlSpecs not found in PanelText.h")
 
 specs = re.findall(r'\{\s*"([a-z_0-9]+)",\s*"([^"]*)",\s*(-?[0-9.]+)', specs_block.group(1))
 spec_index = {spec[0]: index for index, spec in enumerate(specs)}
-
 if len(spec_index) != len(specs):
     fail("controlSpecs repeats an id")
 
@@ -176,126 +67,73 @@ if control_count_match and int(control_count_match.group(1)) != len(specs):
     fail("controlSpecs holds %d rows, controlCount says %s"
          % (len(specs), control_count_match.group(1)))
 
-defaults = {}
+# 2. Every modular saturation flavor has drive/bias/tone registered + in PanelText + mix param.
+expected_defaults = {"drive": 0.35, "bias": 0.50, "tone": 0.50}
+for flavor in FLAVORS:
+    for suffix, expected_default in expected_defaults.items():
+        pid = f"sat_{flavor}_{suffix}"
+        if pid not in spec_index:
+            fail(f"PanelText.h is missing control {pid}")
+        else:
+            panel_default = float(specs[spec_index[pid]][2])
+            if abs(panel_default - expected_default) > 1.0e-6:
+                fail(f"{pid} defaults to {panel_default} in PanelText.h, expected {expected_default}")
+        reg = re.search(
+            r'ParameterID\s*\{\s*"%s"\s*,\s*\d+\s*\}.*?percentageRange\s*\(\s*[0-9.]+f\s*\)\s*,\s*([0-9.]+)f' % pid,
+            table, re.S)
+        if reg is None:
+            fail(f"{pid} is not registered as a percentageRange AudioParameterFloat in ParameterTable.cpp")
+        elif abs(float(reg.group(1)) - expected_default) > 1.0e-6:
+            fail(f"{pid} defaults to {reg.group(1)} in ParameterTable.cpp, expected {expected_default}")
 
-for parameter in principle_ids:
-    if parameter not in spec_index:
-        fail("PanelText has no control for %s" % parameter)
-        continue
+    mix_id = f"core_sat_{flavor}_mix"
+    if f'"{mix_id}"' not in table:
+        fail(f"{mix_id} is not registered in ParameterTable.cpp")
+    if f'"{mix_id}"' not in processor:
+        fail(f"{mix_id} is not cached in PluginProcessor.cpp")
+    if f'"{mix_id}"' not in v4shell:
+        fail(f"{mix_id} is not mapped in EditorV4Shell.cpp")
+    if f'"sat_{flavor}"' not in containers:
+        fail(f"PanelContainers.h is missing dedicated container sat_{flavor}")
 
-    defaults[parameter] = float(specs[spec_index[parameter]][2])
+# 3. Dedicated PREAMP, DI BOX, and merged AMP / NEURAL containers and parameters.
+for extra_container in ("preamp", "di_box", "amp_cab"):
+    if f'"{extra_container}"' not in containers:
+        fail(f"PanelContainers.h is missing container {extra_container}")
+for extra_mix in ("core_preamp_mix", "core_di_box_mix", "core_amp_cab_mix"):
+    if f'"{extra_mix}"' not in table or f'"{extra_mix}"' not in processor or f'"{extra_mix}"' not in v4shell:
+        fail(f"{extra_mix} is not wired across ParameterTable / PluginProcessor / EditorV4Shell")
+if "neural_drive" not in spec_index:
+    fail("PanelText.h is missing neural_drive")
 
-    registered = re.search(
-        r'AudioParameterFloat>\s*\(\s*juce::ParameterID\s*\{\s*"%s"\s*,\s*\d+\s*\}'
-        r'.*?percentageRange\s*\(\s*[0-9.]+f\s*\)\s*,\s*(-?[0-9.]+)f' % parameter,
-        table, re.S)
+# 4. Pure tape in ProcessorSignalPath and modular satStages loop.
+if "saturation.setWeights (1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);" not in path:
+    fail("ProcessorSignalPath.cpp must run 02 TAPE as pure magnetic tape")
+if "stage.processSample (channel, voicedCore, sDrive, sBias, sTone, slotMix)" not in path:
+    fail("ProcessorSignalPath.cpp must run dedicated satStages[i].processSample()")
 
-    if registered is None:
-        fail("\"%s\" is not registered as a percentageRange AudioParameterFloat" % parameter)
-        continue
-
-    if abs(float(registered.group(1)) - defaults[parameter]) > 1.0e-6:
-        fail("\"%s\" defaults to %s on the panel and %s in the table"
-             % (parameter, defaults[parameter], registered.group(1)))
-
-# ---------------------------------------------------------------------------
-# 5. The SATURATION container's CORE sub-view includes all nine SOURCE knobs in order.
-# ---------------------------------------------------------------------------
-core_entry = re.search(r'\{\s*"core"\s*,\s*"CORE"\s*,\s*(\d+)\s*,\s*\{\s*([^}]*)\}\s*\}',
-                       containers, re.S)
-if not core_entry:
-    sys.exit("check_mix_wiring: the SATURATION CORE sub-view is not in PanelContainers.h")
-
-core_indices = [int(value) for value in re.findall(r"\d+", core_entry.group(2))]
-mix_expected = [spec_index[parameter] for parameter in principle_ids if parameter in spec_index]
-mix_present = [idx for idx in core_indices if idx in mix_expected]
-
-if mix_present != mix_expected:
-    fail("the SATURATION CORE sub-view shows SOURCE controls %s, expected %s"
-         % (mix_present, mix_expected))
-
-if int(core_entry.group(1)) != len(core_indices):
-    fail("the SATURATION CORE sub-view declares %s knobs but lists %d"
-         % (core_entry.group(1), len(core_indices)))
-
-# ---------------------------------------------------------------------------
-# 6. The knobs on the page are the table's knobs: the editor builds its control
-#    list from controlSpecs, attaches each slider to that id, and double-clicks
-#    back to the spec's default.
-# ---------------------------------------------------------------------------
+# 5. Editor attaches every slider from controlSpecs.
 if "controlIds.add(controlSpecs[i].id)" not in setup:
-    fail("the editor's control ids are not built from controlSpecs")
-
+    fail("EditorSetup.cpp does not build controlIds from controlSpecs")
 if not re.search(r"SliderAttachment>\(\s*audioProcessor\.parameters,\s*controlIds", setup):
-    fail("the editor's sliders are not attached to their controlSpecs ids")
-
+    fail("EditorSetup.cpp does not attach sliders to controlIds")
 if "setDoubleClickReturnValue(true, defaultValues[i])" not in setup:
-    fail("double-click does not return a knob to the default the spec states")
+    fail("EditorSetup.cpp does not set double-click reset from defaultValues")
 
-# ---------------------------------------------------------------------------
-# 7. The strip reads those ids and prints those names.
-# ---------------------------------------------------------------------------
-if "principleParameterIds" not in timer:
-    fail("EditorTimer does not read the principle ids - the strip would guess")
-
-names_match = re.search(r"principleNames\[principleCount\]\s*\{(.*?)\}", meters, re.S)
-if not names_match:
-    sys.exit("check_mix_wiring: the strip's principleNames not found in EditorMeters.cpp")
-
-strip_names = [name.upper() for name in re.findall(r'"([^"]+)"', names_match.group(1))]
-expected_names = [name.upper() for name in machines]
-
-if strip_names != expected_names:
-    fail("the strip paints (%s), the principle order is (%s)"
-         % (", ".join(strip_names), ", ".join(expected_names)))
-
-if "shares[static_cast<std::size_t> (p)]" not in meters:
-    fail("the strip does not index its shares by principle")
-
-if "nine machines' shares" not in meters:
-    fail("the strip's note still counts the machines wrong")
-
-# The whole strip is the same nine cells: one per principle, no fixed seven.
-if "principleCount - 1" not in meters:
-    fail("the strip's cell arithmetic does not span every principle")
-
-# ---------------------------------------------------------------------------
-# 8. The seven voice/speed selectors are attached and placed inside V4 containers.
-# ---------------------------------------------------------------------------
-selectors = {
-    "tapeTypeBox": "tape_type",
-    "valveTypeBox": "valve_type",
-    "transformerTypeBox": "transformer_type",
-    "digitalTypeBox": "digital_type",
-    "vinylTypeBox": "vinyl_type",
-    "speedBox": "speed",
-    "vinylSpeedBox": "vinyl_speed",
-}
-
-for widget, parameter in selectors.items():
-    if not re.search(r'audioProcessor\.parameters\s*,\s*"%s"\s*,\s*%s\s*\)' % (parameter, widget),
-                     setup):
-        fail("%s is not attached to \"%s\" - the selector would do nothing"
-             % (widget, parameter))
-
-    if not re.search(r'juce::ParameterID\s*\{\s*"%s"\s*,\s*\d+\s*\}' % parameter, table):
-        fail("\"%s\" is attached in the editor but never registered" % parameter)
-
-    label = widget[: -len("Box")] + "Label"
-
-    if not re.search(r"\{\s*&%s\s*,\s*&%s\s*\}" % (label, widget), v4shell):
-        fail("%s is attached but never placed in EditorV4Shell.cpp" % widget)
-
-print("SATURATION CORE and selector wiring: %d principles, %d SOURCE knobs, %d voice/speed selectors"
-      % (principle_count, len(mix_present), len(selectors)))
+# 6. No legacy *_source, core_saturation_mix, retired IN/OUT EQ, or split input/output/neural mix remain.
+for legacy in ("tape_source", "valve_source", "pentode_source", "triode_source",
+               "transistor_source", "fold_source", "glass_source",
+               "transformer_source", "digital_source", "core_saturation_mix",
+               "core_input_mix", "core_output_mix", "core_neural_mix",
+               "in_low", "in_mid", "in_high", "out_low", "out_mid", "out_high"):
+    if f'"{legacy}"' in table:
+        fail(f"legacy parameter {legacy} still registered in ParameterTable.cpp")
+    if f'"{legacy}"' in text:
+        fail(f"legacy control {legacy} still listed in PanelText.h")
 
 if problems:
-    print("")
-    for problem in problems:
-        print("  - " + problem)
-    print("\nCHECK MIX WIRING FAILED (%d problem(s))" % len(problems))
+    for p in problems:
+        print(f"check_mix_wiring: {p}", file=sys.stderr)
     sys.exit(1)
 
-print("CHECK MIX WIRING PASSED - the nine SOURCE knobs, the parameter table, the "
-      "smoothers, the core's weights and the strip all name the same machines in "
-      "the same order, and every MACHINE-page selector is attached and placed")
+print(f"check_mix_wiring: PASSED - {len(FLAVORS)} modular saturation flavors + preamp + di_box + amp_cab (amp/neural) + pure tape wired across DSP and UI")

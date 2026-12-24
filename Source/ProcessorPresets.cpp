@@ -184,6 +184,7 @@ namespace FactoryPresets
         juce::StringArray tags;
         bool usesInserts = false;
         bool usesCustomOrder = false;
+        juce::StringArray activeModules;
         std::map<juce::String, float> values;
     };
 
@@ -253,6 +254,9 @@ namespace FactoryPresets
                             preset.usesInserts = hasAny ("pre") || hasAny ("mid") || hasAny ("post");
                             const auto* orderArr = chainObj->getProperty ("coreOrder").getArray();
                             preset.usesCustomOrder = orderArr != nullptr && ! orderArr->isEmpty();
+                            if (const auto* activeArr = chainObj->getProperty ("activeModules").getArray())
+                                for (const auto& m : *activeArr)
+                                    preset.activeModules.add (m.toString());
                         }
                     }
 
@@ -456,7 +460,18 @@ void FirstAudioProcessor::applyFactoryPreset (int index)
 
     if (auto existing = target.getChildWithName (mibox::chainRootId); existing.isValid())
         target.removeChild (existing, nullptr);
-    target.addChild (mibox::chainStateToTree (mibox::ChainState {}), -1, nullptr);
+    {
+        auto chain = mibox::makeDefaultChainState();
+        const auto& presetList = FactoryPresets::all();
+        for (const auto& moduleName : presetList[static_cast<std::size_t> (clampedIndex)].activeModules)
+        {
+            mibox::ModuleKind kind = mibox::ModuleKind::tape;
+            if (mibox::parseModuleKind (moduleName.toRawUTF8(), kind))
+                chain.removedCore.erase (std::remove (chain.removedCore.begin(), chain.removedCore.end(), kind),
+                                         chain.removedCore.end());
+        }
+        target.addChild (mibox::chainStateToTree (chain), -1, nullptr);
+    }
 
     applyStateWithUndo (target, "Preset: " + getPresetNames()[clampedIndex]);
     lastPresetIndex.store (clampedIndex, std::memory_order_relaxed);

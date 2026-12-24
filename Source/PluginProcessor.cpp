@@ -91,9 +91,14 @@ namespace
             "delay_pingpong", "delay_tone", "delay_lowcut", "delay_damp",
             "st_offset", "noise", "noise_lvl", "transport", "spindown",
             "ui_sounds", "language", "anti_phase_guard", "osc_on",
-            "tape_source", "valve_source", "pentode_source", "triode_source",
-            "transistor_source", "fold_source", "glass_source",
-            "transformer_source", "digital_source",
+            "sat_valve_drive", "sat_valve_bias", "sat_valve_tone",
+            "sat_pentode_drive", "sat_pentode_bias", "sat_pentode_tone",
+            "sat_triode_drive", "sat_triode_bias", "sat_triode_tone",
+            "sat_transistor_drive", "sat_transistor_bias", "sat_transistor_tone",
+            "sat_transformer_drive", "sat_transformer_bias", "sat_transformer_tone",
+            "sat_fold_drive", "sat_fold_bias", "sat_fold_tone",
+            "sat_glass_drive", "sat_glass_bias", "sat_glass_tone",
+            "sat_digital_drive", "sat_digital_bias", "sat_digital_tone",
             "sag", "presence", "cabinet", "amp_bias",
             "preamp", "flux", "wear", "mechanics", "reverb", "reverb_size",
             "reverb_predelay", "reverb_damp", "reverb_width", "reverb_lowcut",
@@ -102,12 +107,6 @@ namespace
             "vinyl", "vinyl_crackle", "vinyl_rumble", "vinyl_speed",
             "vinyl_dust", "vinyl_scratch", "vinyl_warp", "vinyl_electrical",
             "vinyl_clicks", "vinyl_generation", "vinyl_turntable", "vinyl_cartridge",
-            "in_low", "in_mid", "in_high",
-            "in_hp_freq", "in_lp_freq", "in_eq_order", "in_eq_q",
-            "in_hp_on", "in_lp_on",
-            "out_low", "out_mid", "out_high",
-            "out_hp_freq", "out_lp_freq", "out_eq_order", "out_eq_q",
-            "out_hp_on", "out_lp_on",
             "st_link",
             "valve_type", "pentode_type", "triode_type", "transistor_type",
             "transformer_type",
@@ -116,7 +115,7 @@ namespace
             "autotune_speed", "autotune_range", "autotune_octave", "autotune_tolerance", "autotune_gate",
             "comp_threshold", "comp_ratio", "comp_attack", "comp_release", "comp_makeup", "comp_mix",
             "transient_attack", "transient_sustain", "transient_mix",
-            "transient_attack_time", "transient_release_time", "neural_mix", "ir_mix",
+            "transient_attack_time", "transient_release_time", "neural_drive", "neural_mix", "ir_mix",
             "glue_on",
             "fx_wah", "fx_anti_spike", "fx_gate", "fx_overdrive", "fx_fuzz",
             "fx_wavefolder", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
@@ -124,9 +123,13 @@ namespace
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
             "fx_rotary", "fx_vocoder", "fx_granular", "fx_spectral", "fx_stutter", "fx_speed",
             "comp_upward",
-            "core_input_mix", "core_tape_mix", "core_saturation_mix", "core_delay_mix",
+            "core_tape_mix", "core_delay_mix",
             "core_dynamics_mix", "core_rack_mix", "core_autotune_mix", "core_space_mix",
-            "core_vinyl_mix", "core_output_mix", "ins_comp1_thresh", "ins_comp1_ratio",
+            "core_vinyl_mix", "core_preamp_mix", "core_di_box_mix",
+            "core_sat_valve_mix", "core_sat_pentode_mix", "core_sat_triode_mix",
+            "core_sat_transistor_mix", "core_sat_transformer_mix", "core_sat_fold_mix",
+            "core_sat_glass_mix", "core_sat_digital_mix",
+            "core_amp_cab_mix", "ins_comp1_thresh", "ins_comp1_ratio",
             "ins_comp1_attack", "ins_comp1_release", "ins_comp1_makeup", "ins_comp1_mix",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
             "ins_comp2_makeup", "ins_comp2_mix", "ins_drive1_drive", "ins_drive1_tone",
@@ -256,6 +259,7 @@ FirstAudioProcessor::FirstAudioProcessor()
     // meter read of zero, never a dereference of a bad pointer.
     cacheRawParameterPointers();
     insertRackEngine.bindParameters (parameters);
+    setChainState (mibox::makeDefaultChainState());
 
     spindownHeld.store (spindownParam != nullptr && spindownParam->load() >= 0.5f,
                         std::memory_order_relaxed);
@@ -364,15 +368,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "language", &FirstAudioProcessor::languageParam },
         { "anti_phase_guard", &FirstAudioProcessor::antiPhaseGuardParam },
         { "osc_on", &FirstAudioProcessor::oscOnParam },
-        { "tape_source", &FirstAudioProcessor::tapeSourceParam },
-        { "valve_source", &FirstAudioProcessor::valveSourceParam },
-        { "pentode_source", &FirstAudioProcessor::pentodeSourceParam },
-        { "triode_source", &FirstAudioProcessor::triodeSourceParam },
-        { "transistor_source", &FirstAudioProcessor::transistorSourceParam },
-        { "fold_source", &FirstAudioProcessor::foldSourceParam },
-        { "glass_source", &FirstAudioProcessor::glassSourceParam },
-        { "transformer_source", &FirstAudioProcessor::transformerSourceParam },
-        { "digital_source", &FirstAudioProcessor::digitalSourceParam },
         { "sag", &FirstAudioProcessor::sagParam },
         { "presence", &FirstAudioProcessor::presenceParam },
         { "cabinet", &FirstAudioProcessor::cabinetParam },
@@ -407,24 +402,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "vinyl_generation", &FirstAudioProcessor::vinylGenerationParam },
         { "vinyl_turntable", &FirstAudioProcessor::vinylTurntableParam },
         { "vinyl_cartridge", &FirstAudioProcessor::vinylCartridgeParam },
-        { "in_low", &FirstAudioProcessor::inputEqLowParam },
-        { "in_mid", &FirstAudioProcessor::inputEqMidParam },
-        { "in_high", &FirstAudioProcessor::inputEqHighParam },
-        { "in_hp_freq", &FirstAudioProcessor::inputEqHpFreqParam },
-        { "in_lp_freq", &FirstAudioProcessor::inputEqLpFreqParam },
-        { "in_eq_order", &FirstAudioProcessor::inputEqOrderParam },
-        { "in_eq_q", &FirstAudioProcessor::inputEqQParam },
-        { "in_hp_on", &FirstAudioProcessor::inputEqHpOnParam },
-        { "in_lp_on", &FirstAudioProcessor::inputEqLpOnParam },
-        { "out_low", &FirstAudioProcessor::outputEqLowParam },
-        { "out_mid", &FirstAudioProcessor::outputEqMidParam },
-        { "out_high", &FirstAudioProcessor::outputEqHighParam },
-        { "out_hp_freq", &FirstAudioProcessor::outputEqHpFreqParam },
-        { "out_lp_freq", &FirstAudioProcessor::outputEqLpFreqParam },
-        { "out_eq_order", &FirstAudioProcessor::outputEqOrderParam },
-        { "out_eq_q", &FirstAudioProcessor::outputEqQParam },
-        { "out_hp_on", &FirstAudioProcessor::outputEqHpOnParam },
-        { "out_lp_on", &FirstAudioProcessor::outputEqLpOnParam },
         { "st_link", &FirstAudioProcessor::stLinkParam },
         { "valve_type", &FirstAudioProcessor::valveTypeParam },
         { "pentode_type", &FirstAudioProcessor::pentodeTypeParam },
@@ -454,6 +431,7 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "transient_mix", &FirstAudioProcessor::transientMixParam },
         { "transient_attack_time", &FirstAudioProcessor::transientAttackTimeParam },
         { "transient_release_time", &FirstAudioProcessor::transientReleaseTimeParam },
+        { "neural_drive", &FirstAudioProcessor::neuralDriveParam },
         { "neural_mix", &FirstAudioProcessor::neuralMixParam },
         { "ir_mix", &FirstAudioProcessor::irMixParam },
         { "glue_on", &FirstAudioProcessor::glueOnParam },
@@ -484,16 +462,16 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "fx_stutter", &FirstAudioProcessor::fxStutterParam },
         { "fx_speed", &FirstAudioProcessor::fxSpeedParam },
         { "comp_upward", &FirstAudioProcessor::compUpwardParam },
-        { "core_input_mix", &FirstAudioProcessor::coreInputMixParam },
         { "core_tape_mix", &FirstAudioProcessor::coreTapeMixParam },
-        { "core_saturation_mix", &FirstAudioProcessor::coreSaturationMixParam },
         { "core_delay_mix", &FirstAudioProcessor::coreDelayMixParam },
         { "core_dynamics_mix", &FirstAudioProcessor::coreDynamicsMixParam },
         { "core_rack_mix", &FirstAudioProcessor::coreRackMixParam },
         { "core_autotune_mix", &FirstAudioProcessor::coreAutotuneMixParam },
         { "core_space_mix", &FirstAudioProcessor::coreSpaceMixParam },
         { "core_vinyl_mix", &FirstAudioProcessor::coreVinylMixParam },
-        { "core_output_mix", &FirstAudioProcessor::coreOutputMixParam },
+        { "core_preamp_mix", &FirstAudioProcessor::corePreampMixParam },
+        { "core_di_box_mix", &FirstAudioProcessor::coreDiBoxMixParam },
+        { "core_amp_cab_mix", &FirstAudioProcessor::coreAmpCabMixParam },
     };
 
     for (const auto& entry : entries)
@@ -502,6 +480,26 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         this->*entry.member = value;
 
         jassert (value != nullptr); // cache table names a parameter that is not registered
+    }
+
+    static constexpr std::array<const char*, mibox::saturationFlavorCount> satPrefixes {
+        "sat_valve", "sat_pentode", "sat_triode", "sat_transistor",
+        "sat_transformer", "sat_fold", "sat_glass", "sat_digital"
+    };
+    static constexpr std::array<const char*, mibox::saturationFlavorCount> satMixIds {
+        "core_sat_valve_mix", "core_sat_pentode_mix", "core_sat_triode_mix",
+        "core_sat_transistor_mix", "core_sat_transformer_mix", "core_sat_fold_mix",
+        "core_sat_glass_mix", "core_sat_digital_mix"
+    };
+    for (std::size_t i = 0; i < mibox::saturationFlavorCount; ++i)
+    {
+        const juce::String pfx (satPrefixes[i]);
+        satDriveParams[i] = parameters.getRawParameterValue (pfx + "_drive");
+        satBiasParams[i]  = parameters.getRawParameterValue (pfx + "_bias");
+        satToneParams[i]  = parameters.getRawParameterValue (pfx + "_tone");
+        coreSatMixParams[i] = parameters.getRawParameterValue (satMixIds[i]);
+        jassert (satDriveParams[i] != nullptr && satBiasParams[i] != nullptr
+                 && satToneParams[i] != nullptr && coreSatMixParams[i] != nullptr);
     }
 }
 
@@ -1093,26 +1091,6 @@ void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
     antiPhaseGuard.prepare (activeEngineRate);
     antiPhaseGuard.reset();
 
-    // The two equalisers start clean, so the first block after a rate change is
-    // not coloured by a stale filter state from the previous rate.
-    inputEq.reset();
-    outputEq.reset();
-
-    // And their six band gains start at the values the parameters restore, so a
-    // session saved with a boost does not spend its first 20 ms gliding into it.
-    inputEqLowSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (inputEqLowParam != nullptr ? inputEqLowParam->load() : 0.0f));
-    inputEqMidSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (inputEqMidParam != nullptr ? inputEqMidParam->load() : 0.0f));
-    inputEqHighSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (inputEqHighParam != nullptr ? inputEqHighParam->load() : 0.0f));
-    outputEqLowSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputEqLowParam != nullptr ? outputEqLowParam->load() : 0.0f));
-    outputEqMidSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputEqMidParam != nullptr ? outputEqMidParam->load() : 0.0f));
-    outputEqHighSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputEqHighParam != nullptr ? outputEqHighParam->load() : 0.0f));
-
     harmonicAnalyser.reset();
     evenHarmonicRatio.store (0.0f, std::memory_order_relaxed);
     oddHarmonicRatio.store (0.0f, std::memory_order_relaxed);
@@ -1291,15 +1269,6 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &pingPongSmoothed, controlRampSeconds },
         { &stOffsetSamplesSmoothed, controlRampSeconds },
         { &noiseTrimSmoothed, controlRampSeconds },
-        { &tapeSourceSmoothed, controlRampSeconds },
-        { &valveSourceSmoothed, controlRampSeconds },
-        { &pentodeSourceSmoothed, controlRampSeconds },
-        { &triodeSourceSmoothed, controlRampSeconds },
-        { &transistorSourceSmoothed, controlRampSeconds },
-        { &foldSourceSmoothed, controlRampSeconds },
-        { &glassSourceSmoothed, controlRampSeconds },
-        { &transformerSourceSmoothed, controlRampSeconds },
-        { &digitalSourceSmoothed, controlRampSeconds },
         { &stLinkSmoothed, controlRampSeconds },
         { &sagSmoothed, controlRampSeconds },
         { &presenceSmoothed, controlRampSeconds },
@@ -1315,12 +1284,6 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &mechanicsSmoothed, controlRampSeconds },
         { &reverbMixSmoothed, controlRampSeconds },
         { &reverbSizeSmoothed, controlRampSeconds },
-        { &inputEqLowSmoothed, controlRampSeconds },
-        { &inputEqMidSmoothed, controlRampSeconds },
-        { &inputEqHighSmoothed, controlRampSeconds },
-        { &outputEqLowSmoothed, controlRampSeconds },
-        { &outputEqMidSmoothed, controlRampSeconds },
-        { &outputEqHighSmoothed, controlRampSeconds },
         { &vinylSmoothed, controlRampSeconds },
         { &noiseLvlSmoothed, controlRampSeconds },
         { &vinylCrackleSmoothed, controlRampSeconds },
@@ -1330,6 +1293,7 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &transientMixSmoothed, controlRampSeconds },
         { &transientAttackTimeSmoothed, controlRampSeconds },
         { &transientReleaseTimeSmoothed, controlRampSeconds },
+        { &neuralDriveSmoothed, controlRampSeconds },
         { &neuralMixSmoothed, controlRampSeconds },
         { &irMixSmoothed, controlRampSeconds },
     };
@@ -1368,19 +1332,6 @@ void FirstAudioProcessor::seedControlSmoothers()
     diTransformerSmoothed.setCurrentAndTargetValue (diTransformerParam != nullptr
                                                         ? diTransformerParam->load() : 0.0f);
 
-    inputEqLowSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (inputEqLowParam != nullptr ? inputEqLowParam->load() : 0.0f));
-    inputEqMidSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (inputEqMidParam != nullptr ? inputEqMidParam->load() : 0.0f));
-    inputEqHighSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (inputEqHighParam != nullptr ? inputEqHighParam->load() : 0.0f));
-    outputEqLowSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputEqLowParam != nullptr ? outputEqLowParam->load() : 0.0f));
-    outputEqMidSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputEqMidParam != nullptr ? outputEqMidParam->load() : 0.0f));
-    outputEqHighSmoothed.setCurrentAndTargetValue (
-        juce::Decibels::decibelsToGain (outputEqHighParam != nullptr ? outputEqHighParam->load() : 0.0f));
-
     subFundamentalSmoothed.setCurrentAndTargetValue (
         subFundamentalParam != nullptr ? subFundamentalParam->load() : 0.0f);
     transientAttackSmoothed.setCurrentAndTargetValue (
@@ -1393,6 +1344,8 @@ void FirstAudioProcessor::seedControlSmoothers()
         transientAttackTimeParam != nullptr ? transientAttackTimeParam->load() : 2.0f);
     transientReleaseTimeSmoothed.setCurrentAndTargetValue (
         transientReleaseTimeParam != nullptr ? transientReleaseTimeParam->load() : 120.0f);
+    neuralDriveSmoothed.setCurrentAndTargetValue (
+        neuralDriveParam != nullptr ? neuralDriveParam->load() : 0.5f);
     neuralMixSmoothed.setCurrentAndTargetValue (
         neuralMixParam != nullptr ? neuralMixParam->load() : 0.0f);
     irMixSmoothed.setCurrentAndTargetValue (
@@ -1461,6 +1414,8 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     multibandCompressor.prepare (engineRate);
     insertRackEngine.prepare (engineRate, juce::jmax (1, lastBlockSize * 8), 2);
     resetCoreMixSmoothers (engineRate, false);
+    for (auto& s : satStages)
+        s.prepare (engineRateFloat);
     coreAutotuneDryRing.setSize (2, juce::jmax (64, static_cast<int> (engineRate * 0.25)), false, true, true);
     coreAutotuneDryRing.clear();
     coreAutotuneDryWritePos = 0;
@@ -1550,6 +1505,8 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     // automating OVERSAMPLING does not step audio parameters.
     resetControlSmoothers (engineRate, true);
     resetCoreMixSmoothers (engineRate, true);
+    for (auto& s : satStages)
+        s.prepare (static_cast<float> (engineRate));
 
     // Force the tone filter cache to rebuild at the new engine rate.
     previousToneSampleRate = -1.0f;

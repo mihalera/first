@@ -67,19 +67,24 @@ namespace mibox::ui
 
             switch (kind)
             {
-                case ModuleKind::input:
+                case ModuleKind::preamp:
                 {
-                    // Symmetric studio waveform bars
-                    constexpr float heights[9] { 0.25f, 0.55f, 0.85f, 0.45f, 1.0f, 0.60f, 0.82f, 0.42f, 0.22f };
-                    const float spacing = juce::jmin (4.2f, w / 10.5f);
-                    const float startX = cx - spacing * 4.0f;
+                    // Clean gain-stage triangle amplifier symbol
+                    const float tw = juce::jmin (w * 0.44f, h * 0.85f);
+                    const float th = tw * 0.82f;
+                    juce::Path tri;
+                    tri.startNewSubPath (cx - tw * 0.5f, cy - th * 0.5f);
+                    tri.lineTo (cx + tw * 0.5f, cy);
+                    tri.lineTo (cx - tw * 0.5f, cy + th * 0.5f);
+                    tri.closeSubPath();
+                    g.setColour (col.withAlpha (active ? 0.16f : 0.08f));
+                    g.fillPath (tri);
                     g.setColour (col);
-                    for (int i = 0; i < 9; ++i)
-                    {
-                        const float bh = h * 0.82f * heights[i];
-                        g.fillRoundedRectangle (startX + static_cast<float> (i) * spacing - 1.0f,
-                                                cy - bh * 0.5f, 2.0f, bh, 1.0f);
-                    }
+                    g.strokePath (tri, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved,
+                                                             juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    g.drawLine (cx - tw * 0.82f, cy, cx - tw * 0.5f, cy, 1.3f);
+                    g.drawLine (cx + tw * 0.5f, cy, cx + tw * 0.82f, cy, 1.3f);
                     break;
                 }
                 case ModuleKind::tape:
@@ -111,7 +116,7 @@ namespace mibox::ui
                     g.drawRoundedRectangle (cx - 4.0f, ry + r - 0.5f, 8.0f, 3.6f, 1.2f, 1.1f);
                     break;
                 }
-                case ModuleKind::saturation:
+                case ModuleKind::satValve:
                 case ModuleKind::insertDrive:
                 {
                     // Zero axis + clipped S-curve sine transfer
@@ -258,16 +263,20 @@ namespace mibox::ui
                     g.fillEllipse (cx - sw * 0.16f - 2.3f, cy - sh * 0.35f - 2.3f, 4.6f, 4.6f);
                     break;
                 }
-                case ModuleKind::output:
+                case ModuleKind::diBox:
                 {
-                    // Stereo limiter output columns + ceiling line
-                    const float ow = 26.0f;
-                    const float oh = juce::jmin (h * 0.78f, 20.0f);
-                    g.setColour (accentSoft.withAlpha (0.6f));
-                    g.drawHorizontalLine (juce::roundToInt (cy - oh * 0.45f), cx - ow * 0.55f, cx + ow * 0.55f);
+                    // Balanced DI transformer coils with core bars
+                    const float r = juce::jmin (h * 0.22f, w * 0.09f);
                     g.setColour (col);
-                    g.fillRoundedRectangle (cx - 7.5f, cy - oh * 0.25f, 5.5f, oh * 0.72f, 1.5f);
-                    g.fillRoundedRectangle (cx + 2.0f, cy - oh * 0.36f, 5.5f, oh * 0.83f, 1.5f);
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        const float dy = (static_cast<float> (i) - 1.0f) * r * 1.45f;
+                        g.drawEllipse (cx - r * 2.6f, cy + dy - r * 0.7f, r * 1.8f, r * 1.4f, 1.2f);
+                        g.drawEllipse (cx + r * 0.8f, cy + dy - r * 0.7f, r * 1.8f, r * 1.4f, 1.2f);
+                    }
+                    g.setColour (accentSoft);
+                    g.drawLine (cx - r * 0.25f, cy - r * 2.1f, cx - r * 0.25f, cy + r * 2.1f, 1.3f);
+                    g.drawLine (cx + r * 0.25f, cy - r * 2.1f, cx + r * 0.25f, cy + r * 2.1f, 1.3f);
                     break;
                 }
                 case ModuleKind::insertEq:
@@ -314,9 +323,54 @@ namespace mibox::ui
                 case ModuleKind::satFold:
                 case ModuleKind::satGlass:
                 case ModuleKind::satDigital:
-                case ModuleKind::ampCab:
-                case ModuleKind::neural:
+                {
+                    // Each saturation module draws its own transfer curve.
+                    g.setColour (neutral.withAlpha (0.25f));
+                    g.drawHorizontalLine (juce::roundToInt (cy), cx - w * 0.38f, cx + w * 0.38f);
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float amp = h * 0.38f;
+                    const auto curve = [kind] (float x) -> float
+                    {
+                        if (kind == ModuleKind::satPentode) return std::tanh (3.4f * x);
+                        if (kind == ModuleKind::satTriode)  return std::tanh (1.3f * (x + 0.12f)) - std::tanh (0.156f);
+                        if (kind == ModuleKind::satTransistor)
+                        {
+                            const float m = std::max (0.0f, std::abs (x) - 0.12f) * (x < 0.0f ? -1.0f : 1.0f);
+                            return std::tanh (2.6f * m);
+                        }
+                        if (kind == ModuleKind::satTransformer) return std::tanh (1.7f * x) + 0.18f * x * x * x;
+                        if (kind == ModuleKind::satFold)  return std::sin (x * 3.9f);
+                        if (kind == ModuleKind::satGlass) return (x + 0.45f * x * std::abs (x)) / 1.45f;
+                        return std::round (x * 4.0f) / 4.0f;
+                    };
+                    juce::Path wave;
+                    for (int i = 0; i <= 40; ++i)
+                    {
+                        const float u = static_cast<float> (i) / 40.0f;
+                        const float s = juce::jlimit (-1.0f, 1.0f, curve (u * 2.0f - 1.0f));
+                        const float px = x0 + u * span;
+                        const float py = cy - s * amp;
+                        if (i == 0) wave.startNewSubPath (px, py);
+                        else wave.lineTo (px, py);
+                    }
+                    g.setColour (col);
+                    g.strokePath (wave, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
                     break;
+                }
+                case ModuleKind::ampCab:
+                {
+                    // Speaker cabinet + neural core dot
+                    const float bw = juce::jmin (w * 0.62f, h * 0.9f);
+                    const auto cab = juce::Rectangle<float> (cx - bw * 0.5f, cy - bw * 0.5f, bw, bw);
+                    g.setColour (col);
+                    g.drawRoundedRectangle (cab, 2.5f, 1.35f);
+                    g.drawEllipse (cx - bw * 0.30f, cy - bw * 0.30f, bw * 0.60f, bw * 0.60f, 1.25f);
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx - bw * 0.08f, cy - bw * 0.08f, bw * 0.16f, bw * 0.16f);
+                    break;
+                }
             }
         }
     }

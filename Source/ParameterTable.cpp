@@ -130,133 +130,6 @@ namespace
                                                                 "Glue Compressors", true));
     }
 
-    /** The two equalisers, IN and OUT, each with its three bands and the
-        high-/low-pass filter pair that follows them.
-    */
-    void addEqualiserControls (ParamLayout& layout)
-    {
-        // =========================================================================
-        //  THE TWO EQUALISERS.
-        //
-        //  One at each end of the machine, and the positions are the point:
-        //
-        //    IN EQ   sits immediately after the input trim and BEFORE everything
-        //            else. What it shapes is what the tape HEARS, so lifting the low
-        //            end here is not the same thing as lifting it at the output: the
-        //            tape's own saturation, its glue compressors and its hysteresis
-        //            all respond to what arrives, so an input EQ changes the
-        //            CHARACTER of the processing rather than merely its balance.
-        //            This is the EQ you use to feed the machine what it wants.
-        //
-        //    OUT EQ  sits after the machine and before the output trim. It shapes
-        //            what leaves, so it corrects the RESULT rather than the input -
-        //            the EQ you use to place the finished sound.
-        //
-        //  Both are the same three bands (low shelf at 200 Hz, bell at 1 kHz in a
-        //  200 Hz - 4 kHz band, high shelf above 4 kHz) and both are bit-for-bit
-        //  transparent at 0 dB on all three, so a fresh instance is untouched and
-        //  the two controls cannot colour the signal by merely existing.
-        //
-        //  The band gains are in dB, -12 .. +12, because that is the unit an EQ is
-        //  read in. The taper is deliberately linear rather than skewed: an EQ's
-        //  travel should be a straight line between cut and boost.
-        // =========================================================================
-        const auto eqBandRange = juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f);
-        const auto eqBandAttributes = juce::AudioParameterFloatAttributes().withLabel ("dB");
-
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "in_low", 1 },
-                                                                "In EQ Low", eqBandRange, 0.0f, eqBandAttributes));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "in_mid", 1 },
-                                                                "In EQ Mid", eqBandRange, 0.0f, eqBandAttributes));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "in_high", 1 },
-                                                                "In EQ High", eqBandRange, 0.0f, eqBandAttributes));
-
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "out_low", 1 },
-                                                                "Out EQ Low", eqBandRange, 0.0f, eqBandAttributes));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "out_mid", 1 },
-                                                                "Out EQ Mid", eqBandRange, 0.0f, eqBandAttributes));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "out_high", 1 },
-                                                                "Out EQ High", eqBandRange, 0.0f, eqBandAttributes));
-
-        // -------------------------------------------------------------------------
-        //  The EQ's two FILTERS, one pair per equaliser.
-        //
-        //  Separate from the three bands above because they are a different kind of
-        //  control. A shelf shapes a band and leaves everything else at unity; a
-        //  FILTER removes everything outside its passband. That is what you reach
-        //  for to take the rumble off a turntable, the hum off a bad earth loop, or
-        //  the hiss off before printing - none of which a shelf can do, because a
-        //  shelf can never reach zero.
-        //
-        //  ORDER is in dB per octave, which is the unit a filter is specified in: 6
-        //  is one pole, 12 is two, up to 48. The engine implements each pole as the
-        //  one-pole section the rest of the plugin already uses, so the number on
-        //  the panel is the slope you get.
-        //
-        //  FREQUENCY's floors and ceilings are chosen so that both ends of each
-        //  control's travel are REAL bypasses: HP at 20 Hz and LP at 20 kHz are not
-        //  filters, and the engine treats them as such, so a neutral EQ is bit-for-
-        //  bit transparent rather than "transparent to within a gentle filter".
-        //
-        //  Q is shared between the two filters of one EQ, because a per-filter Q
-        //  would be two more knobs for a parameter that matters far less than the
-        //  corner and the slope. It is capped at 1.5 - a resonant filter ringing on
-        //  a tape emulation is a fault, not a feature.
-        // -------------------------------------------------------------------------
-        auto hpFreqRange = juce::NormalisableRange<float> (20.0f, 500.0f, 1.0f);
-        hpFreqRange.setSkewForCentre (100.0f);
-        auto lpFreqRange = juce::NormalisableRange<float> (2000.0f, 20000.0f, 10.0f);
-        lpFreqRange.setSkewForCentre (8000.0f);
-        // The two ORDER parameters are choices, so they carry their own dB/octave
-        // list rather than a numeric range - there is no eqOrderRange here, and the
-        // one that used to sit here was never read.
-        const auto eqQRange = juce::NormalisableRange<float> (0.5f, 1.5f, 0.01f);
-
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "in_hp_freq", 1 },
-                                                                "In EQ HP Freq", hpFreqRange, 20.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "in_lp_freq", 1 },
-                                                                "In EQ LP Freq", lpFreqRange, 20000.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-
-        // The high-pass / low-pass switches. The corner knobs already bypass
-        // themselves at their travel's ends, but an explicit switch is the control a
-        // user means by "turn the EQ's HP off": the corner stays where it was and the
-        // filter is removed outright. Default ON, and the default corners ARE
-        // bypasses (20 Hz / 20 kHz), so the default sound does not move.
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "in_hp_on", 1 },
-                                                                "In EQ HP On", true));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "in_lp_on", 1 },
-                                                                "In EQ LP On", true));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "in_eq_order", 1 },
-                                                                "In EQ Order",
-                                                                juce::StringArray { "6 dB/oct", "12 dB/oct", "18 dB/oct",
-                                                                                     "24 dB/oct", "36 dB/oct", "48 dB/oct" },
-                                                                0));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "in_eq_q", 1 },
-                                                                "In EQ Q", eqQRange, 0.7f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("Q")));
-
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "out_hp_freq", 1 },
-                                                                "Out EQ HP Freq", hpFreqRange, 20.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "out_lp_freq", 1 },
-                                                                "Out EQ LP Freq", lpFreqRange, 20000.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "out_hp_on", 1 },
-                                                                "Out EQ HP On", true));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "out_lp_on", 1 },
-                                                                "Out EQ LP On", true));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "out_eq_order", 1 },
-                                                                "Out EQ Order",
-                                                                juce::StringArray { "6 dB/oct", "12 dB/oct", "18 dB/oct",
-                                                                                     "24 dB/oct", "36 dB/oct", "48 dB/oct" },
-                                                                0));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "out_eq_q", 1 },
-                                                                "Out EQ Q", eqQRange, 0.7f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("Q")));
-    }
-
     /** The subharmonic generator, the stereo width control and the anti-phase
         guard's switch.
     */
@@ -849,33 +722,39 @@ namespace
     */
     void addSaturationMixControls (ParamLayout& layout)
     {
-        auto addSatTriple = [&layout] (const char* idPrefix, const char* namePrefix)
-        {
-            layout.add (std::make_unique<juce::AudioParameterFloat> (
-                juce::ParameterID { juce::String (idPrefix) + "_drive", 1 },
-                juce::String (namePrefix) + " Drive",
-                percentageRange (0.35f), 0.35f,
-                juce::AudioParameterFloatAttributes().withLabel ("%")));
-            layout.add (std::make_unique<juce::AudioParameterFloat> (
-                juce::ParameterID { juce::String (idPrefix) + "_bias", 1 },
-                juce::String (namePrefix) + " Bias",
-                percentageRange (0.50f), 0.50f,
-                juce::AudioParameterFloatAttributes().withLabel ("%")));
-            layout.add (std::make_unique<juce::AudioParameterFloat> (
-                juce::ParameterID { juce::String (idPrefix) + "_tone", 1 },
-                juce::String (namePrefix) + " Tone",
-                percentageRange (0.50f), 0.50f,
-                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        };
+        const auto pct = juce::AudioParameterFloatAttributes().withLabel ("%");
 
-        addSatTriple ("sat_valve",       "Valve");
-        addSatTriple ("sat_pentode",     "Pentode");
-        addSatTriple ("sat_triode",      "Triode");
-        addSatTriple ("sat_transistor",  "Transistor");
-        addSatTriple ("sat_transformer", "Transformer");
-        addSatTriple ("sat_fold",        "Fold");
-        addSatTriple ("sat_glass",       "Glass");
-        addSatTriple ("sat_digital",     "Digital");
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_valve_drive", 1 }, "Valve Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_valve_bias", 1 }, "Valve Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_valve_tone", 1 }, "Valve Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_pentode_drive", 1 }, "Pentode Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_pentode_bias", 1 }, "Pentode Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_pentode_tone", 1 }, "Pentode Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_triode_drive", 1 }, "Triode Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_triode_bias", 1 }, "Triode Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_triode_tone", 1 }, "Triode Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_transistor_drive", 1 }, "Transistor Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_transistor_bias", 1 }, "Transistor Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_transistor_tone", 1 }, "Transistor Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_transformer_drive", 1 }, "Transformer Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_transformer_bias", 1 }, "Transformer Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_transformer_tone", 1 }, "Transformer Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_fold_drive", 1 }, "Fold Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_fold_bias", 1 }, "Fold Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_fold_tone", 1 }, "Fold Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_glass_drive", 1 }, "Glass Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_glass_bias", 1 }, "Glass Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_glass_tone", 1 }, "Glass Tone", percentageRange (0.50f), 0.50f, pct));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_digital_drive", 1 }, "Digital Drive", percentageRange (0.35f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_digital_bias", 1 }, "Digital Bias", percentageRange (0.50f), 0.50f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "sat_digital_tone", 1 }, "Digital Tone", percentageRange (0.50f), 0.50f, pct));
     }
 
     /** The guitar-amplifier features - SAG, PRESENCE, CABINET and AMP BIAS.
@@ -1678,70 +1557,26 @@ namespace
 
     void addCoreMixControls (ParamLayout& layout)
     {
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_input_mix", 1 }, "Core Input Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_tape_mix", 1 }, "Core Tape Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_delay_mix", 1 }, "Core Delay Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_dynamics_mix", 1 }, "Core Dynamics Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_rack_mix", 1 }, "Core Rack Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_autotune_mix", 1 }, "Core Autotune Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_space_mix", 1 }, "Core Space Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_vinyl_mix", 1 }, "Core Vinyl Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "core_output_mix", 1 }, "Core Output Mix",
-            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-
-        auto addOptionalCoreMix = [&layout] (const char* id, const char* name)
-        {
-            layout.add (std::make_unique<juce::AudioParameterFloat> (
-                juce::ParameterID { id, 1 }, name,
-                juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-                100.0f,
-                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        };
-        addOptionalCoreMix ("core_sat_valve_mix",       "Core Valve Mix");
-        addOptionalCoreMix ("core_sat_pentode_mix",     "Core Pentode Mix");
-        addOptionalCoreMix ("core_sat_triode_mix",      "Core Triode Mix");
-        addOptionalCoreMix ("core_sat_transistor_mix",  "Core Transistor Mix");
-        addOptionalCoreMix ("core_sat_transformer_mix", "Core Transformer Mix");
-        addOptionalCoreMix ("core_sat_fold_mix",        "Core Fold Mix");
-        addOptionalCoreMix ("core_sat_glass_mix",       "Core Glass Mix");
-        addOptionalCoreMix ("core_sat_digital_mix",     "Core Digital Mix");
-        addOptionalCoreMix ("core_amp_cab_mix",         "Core Amp Cab Mix");
-        addOptionalCoreMix ("core_neural_mix",          "Core Neural Mix");
+        const auto mixRange = juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f);
+        const auto mixPct = juce::AudioParameterFloatAttributes().withLabel ("%");
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_tape_mix", 1 }, "Core Tape Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_delay_mix", 1 }, "Core Delay Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_dynamics_mix", 1 }, "Core Dynamics Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_rack_mix", 1 }, "Core Rack Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_autotune_mix", 1 }, "Core Autotune Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_space_mix", 1 }, "Core Space Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vinyl_mix", 1 }, "Core Vinyl Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_preamp_mix", 1 }, "Core Preamp Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_di_box_mix", 1 }, "Core DI Box Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_valve_mix", 1 }, "Core Valve Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_pentode_mix", 1 }, "Core Pentode Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_triode_mix", 1 }, "Core Triode Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_transistor_mix", 1 }, "Core Transistor Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_transformer_mix", 1 }, "Core Transformer Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_fold_mix", 1 }, "Core Fold Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_glass_mix", 1 }, "Core Glass Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_digital_mix", 1 }, "Core Digital Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_amp_cab_mix", 1 }, "Core Amp / Neural Mix", mixRange, 100.0f, mixPct));
     }
 
     void addInsertEffectControls (ParamLayout& layout)
@@ -2465,7 +2300,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout FirstAudioProcessor::createP
     // split - the order IS the table, so it cannot be shuffled without changing what
     // a saved session and a preset mean.
     addMonitorControls (layout);
-    addEqualiserControls (layout);
     addSubFundAndWidthControls (layout);
     addDeckControls (layout);
     addTapeDelayControls (layout);

@@ -101,7 +101,7 @@ namespace mibox::ui
                 b.showModuleCanvas = false;
                 if (pickerOpen)
                 {
-                    const int pickH = std::min (88, bodyH / 3);
+                    const int pickH = std::min (156, bodyH / 2);
                     b.pickerBar = { b.outer.x, bodyBottom - pickH, b.outer.w, pickH };
                     b.rackStrip = { b.outer.x, y, b.outer.w, std::max (48, bodyH - pickH - gap) };
                 }
@@ -132,7 +132,7 @@ namespace mibox::ui
             int canvasH = bodyH;
             if (pickerOpen)
             {
-                const int pickH = 34;
+                const int pickH = 68;
                 b.pickerBar = { canvasX, canvasY, canvasW, pickH };
                 canvasY += pickH + gap;
                 canvasH = std::max (1, bodyBottom - canvasY);
@@ -152,7 +152,7 @@ namespace mibox::ui
 
             if (pickerOpen)
             {
-                const int pickH = 34;
+                const int pickH = 78;
                 b.pickerBar = { b.outer.x, y, b.outer.w, pickH };
                 y = b.pickerBar.bottom() + gap;
             }

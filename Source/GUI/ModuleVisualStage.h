@@ -187,9 +187,9 @@ namespace mibox::ui
             const auto plot = frame.reduced (12.0f, 10.0f);
             switch (state.kind)
             {
-                case mibox::ModuleKind::saturation:
-                    paintSaturationStage (g, frame, plot);
-                    break;
+                case mibox::ModuleKind::preamp:
+                case mibox::ModuleKind::diBox:
+                case mibox::ModuleKind::satValve:
                 case mibox::ModuleKind::satPentode:
                 case mibox::ModuleKind::satTriode:
                 case mibox::ModuleKind::satTransistor:
@@ -198,14 +198,10 @@ namespace mibox::ui
                 case mibox::ModuleKind::satGlass:
                 case mibox::ModuleKind::satDigital:
                 case mibox::ModuleKind::ampCab:
-                case mibox::ModuleKind::neural:
+                    paintSaturationStage (g, frame, plot);
                     break;
                 case mibox::ModuleKind::vinyl:
                     paintVinylStage (g, frame, plot);
-                    break;
-                case mibox::ModuleKind::input:
-                case mibox::ModuleKind::output:
-                    paintToneEqStage (g, plot);
                     break;
                 case mibox::ModuleKind::delay:
                 case mibox::ModuleKind::insertDelay:
@@ -305,19 +301,63 @@ namespace mibox::ui
             g.setColour (state.muted.withAlpha (0.22f));
             g.strokePath (ref, juce::PathStrokeType (1.0f));
 
-            // Nonlinear transfer curve y = tanh(gain * (x + bias))
+            // Per-module transfer curve: each saturation flavour draws its own shape.
             const float gain = 1.0f + juce::jlimit (0.0f, 1.0f, driveAmt) * 4.5f;
             const float asym = juce::jlimit (-0.45f, 0.45f, biasAmt * 0.45f);
-            const float normScale = 1.0f / juce::jmax (0.2f, std::tanh (gain));
+            const auto shape = [this, gain, asym, driveAmt] (float x) -> float
+            {
+                using K = mibox::ModuleKind;
+                const auto k = state.kind;
+                const float d01 = juce::jlimit (0.0f, 1.0f, driveAmt);
+                if (k == K::satPentode)
+                    return std::tanh (gain * 1.35f * (x + asym * 0.4f)) / std::tanh (gain * 1.35f);
+                if (k == K::satTransistor)
+                {
+                    const float dz = 0.07f + 0.05f * d01;
+                    const float xs = x + asym;
+                    const float m = std::max (0.0f, std::abs (xs) - dz) * (xs < 0.0f ? -1.0f : 1.0f);
+                    return juce::jlimit (-1.0f, 1.0f, std::tanh (gain * m * 1.2f) / std::tanh (gain * 0.9f));
+                }
+                if (k == K::satTransformer)
+                {
+                    const float y = std::tanh (gain * 0.85f * x);
+                    return juce::jlimit (-1.0f, 1.0f, (y + 0.18f * y * y * y) / 1.18f);
+                }
+                if (k == K::satFold)
+                    return std::sin (x * juce::MathConstants<float>::halfPi * (1.0f + d01 * 3.0f));
+                if (k == K::satGlass)
+                {
+                    const float q = 0.18f + 0.5f * d01;
+                    return juce::jlimit (-1.0f, 1.0f, (x + q * x * std::abs (x)) / (1.0f + q));
+                }
+                if (k == K::satDigital)
+                {
+                    const float levels = 32.0f - 28.0f * d01;
+                    return juce::jlimit (-1.0f, 1.0f, std::round (x * levels) / levels);
+                }
+                if (k == K::preamp)
+                    return juce::jlimit (-1.0f, 1.0f, std::tanh (gain * 1.15f * (x + asym * 0.25f)) / std::tanh (gain * 1.15f));
+                if (k == K::diBox)
+                {
+                    const float y = std::tanh ((0.85f + d01 * 1.6f) * x);
+                    return juce::jlimit (-1.0f, 1.0f, (y + 0.14f * y * y * y) / 1.14f);
+                }
+                if (k == K::ampCab)
+                {
+                    if (state.subView == 1)
+                        return juce::jlimit (-1.0f, 1.0f, std::tanh (gain * x) * 0.85f + 0.15f * std::sin (gain * 2.3f * x));
+                    return std::tanh (gain * 0.9f * x) / std::tanh (gain * 0.9f);
+                }
+                return (std::tanh (gain * (x + asym)) - std::tanh (gain * asym)) / juce::jmax (0.2f, std::tanh (gain));
+            };
 
             juce::Path curve;
-            constexpr int pts = 48;
+            constexpr int pts = 96;
             for (int i = 0; i <= pts; ++i)
             {
                 const float t = static_cast<float> (i) / static_cast<float> (pts);
                 const float xIn = t * 2.0f - 1.0f;
-                const float yOut = juce::jlimit (
-                    -1.0f, 1.0f, (std::tanh (gain * (xIn + asym)) - std::tanh (gain * asym)) * normScale);
+                const float yOut = juce::jlimit (-1.0f, 1.0f, shape (xIn));
                 const float px = inner.getX() + t * inner.getWidth();
                 const float py = inner.getCentreY() - yOut * (inner.getHeight() * 0.46f);
                 if (i == 0)
@@ -337,10 +377,15 @@ namespace mibox::ui
                                    juce::Rectangle<float>) const
         {
             // Symmetrically centered studio pair: 3D vacuum tubes + live nonlinear transfer curve
-            const auto& tubesArt = j37panel::assets::cachedImage ("saturation_tubes_hero_png");
-            const bool hasArt = tubesArt.isValid() && tubesArt.getWidth() >= 256;
+            const auto& tubesArt = j37panel::assets::cachedImage (
+                state.darkTheme ? "saturation_tubes_hero_png" : "saturation_tubes_hero_light_png");
+            const bool tubeKind = state.kind == mibox::ModuleKind::satValve
+                                  || state.kind == mibox::ModuleKind::satPentode
+                                  || state.kind == mibox::ModuleKind::satTriode;
+            const bool hasArt = tubeKind && tubesArt.isValid() && tubesArt.getWidth() >= 256;
             const auto stageRow = frame.withTrimmedBottom (22.0f).reduced (16.0f, 6.0f);
-            const float curveW = juce::jlimit (96.0f, 148.0f, stageRow.getWidth() * 0.22f);
+            const float curveW = hasArt ? juce::jlimit (96.0f, 148.0f, stageRow.getWidth() * 0.22f)
+                                        : juce::jlimit (120.0f, 230.0f, stageRow.getWidth() * 0.5f);
             const float curveH = juce::jlimit (64.0f, 112.0f, stageRow.getHeight() - 8.0f);
             const float artW = hasArt
                                    ? juce::jmin (stageRow.getWidth() - curveW - 18.0f,
@@ -353,14 +398,17 @@ namespace mibox::ui
             {
                 const auto artBox = juce::Rectangle<float> (
                     startX, stageRow.getY(), artW, stageRow.getHeight());
-                const float warmAmt = 0.08f + juce::jlimit (0.0f, 1.0f, state.drive) * 0.14f;
-                juce::ColourGradient warmGlow (
-                    juce::Colour (0xffff7b1c).withAlpha (warmAmt),
-                    artBox.getCentreX(), artBox.getCentreY(),
-                    juce::Colours::transparentBlack,
-                    artBox.getCentreX(), artBox.getBottom() * 1.1f, true);
-                g.setGradientFill (warmGlow);
-                g.fillEllipse (artBox.reduced (artBox.getWidth() * 0.14f, 4.0f));
+                if (state.darkTheme)
+                {
+                    const float warmAmt = 0.08f + juce::jlimit (0.0f, 1.0f, state.drive) * 0.14f;
+                    juce::ColourGradient warmGlow (
+                        juce::Colour (0xffff7b1c).withAlpha (warmAmt),
+                        artBox.getCentreX(), artBox.getCentreY(),
+                        juce::Colours::transparentBlack,
+                        artBox.getCentreX(), artBox.getBottom() * 1.1f, true);
+                    g.setGradientFill (warmGlow);
+                    g.fillEllipse (artBox.reduced (artBox.getWidth() * 0.14f, 4.0f));
+                }
 
                 j37panel::drawSmoothImage (g, tubesArt, artBox, juce::RectanglePlacement::centred);
             }
@@ -375,7 +423,8 @@ namespace mibox::ui
         void paintVinylStage (juce::Graphics& g, juce::Rectangle<float> frame,
                               juce::Rectangle<float> plot) const
         {
-            const auto& vinylArt = j37panel::assets::cachedImage ("vinyl_deck_hero_png");
+            const auto& vinylArt = j37panel::assets::cachedImage (
+                state.darkTheme ? "vinyl_deck_hero_png" : "vinyl_deck_hero_light_png");
             if (vinylArt.isValid() && vinylArt.getWidth() >= 256)
             {
                 const auto artBox = frame.withTrimmedBottom (20.0f).reduced (6.0f, 2.0f);

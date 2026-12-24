@@ -227,9 +227,9 @@ std::vector<Scenario> scenarios()
         // tolerance a gate can honestly hold, so this leg locks the EQ
         // bands and the tape path they feed, and the vinyl stage stays
         // with its own harnesses (tests/vinyl).
-        { "eq",     { { "bypass", 0.0f }, { "mix", 100.0f }, { "transport", 1.0f },
-                        { "oversampling", 0.0f }, { "osc_on", 0.0f }, { "vinyl", 0.0f },
-                        { "in_low", 0.4f }, { "in_mid", -0.3f }, { "in_high", 0.5f } }, 0.097337, 0.243356 },
+        { "tape_char", { { "bypass", 0.0f }, { "mix", 100.0f }, { "transport", 1.0f },
+                         { "oversampling", 0.0f }, { "osc_on", 0.0f }, { "vinyl", 0.0f },
+                         { "character", 0.72f }, { "tone", 0.35f } }, 0.089255, 0.221691 },
     };
 }
 } // namespace

@@ -272,10 +272,11 @@ namespace
                                juce::Colour (0xff34d399) });
         strip.setCards (std::move (cards), 1);
         strip.setBounds (0, 0, 1180, 84);
-        expect (strip.getCardCount() == 10 && strip.getSelectedIndex() == 1,
-                "RackStrip holds 10 core cards with TAPE selected");
+        const int expectedCards = static_cast<int> (j37panel::numContainers);
+        expect (strip.getCardCount() == expectedCards && strip.getSelectedIndex() == 1,
+                "RackStrip holds all core cards with TAPE selected");
         strip.setBounds (0, 0, 390, 520); // vertical portrait mode
-        expect (strip.getCardCount() == 10, "RackStrip adapts cleanly to vertical phone bounds");
+        expect (strip.getCardCount() == expectedCards, "RackStrip adapts cleanly to vertical phone bounds");
     }
 
     void testLiveProcessorInsertZonesAndBypassBitExact()
@@ -343,14 +344,18 @@ namespace
 
     void testP11FreeChain32PermutationsAndSessionRoundTrip()
     {
-        // P11 (§11.4): 32 seeded permutations of the 10 core blocks stay finite,
+        // P11 (§11.4): 32 seeded permutations of all 18 core blocks stay finite,
         // under the soft-clip ceiling, and round-trip cleanly through getStateInformation / setStateInformation.
         std::array<mibox::ModuleKind, mibox::coreKindCount> kinds {
-            mibox::ModuleKind::input,      mibox::ModuleKind::tape,
-            mibox::ModuleKind::saturation, mibox::ModuleKind::delay,
-            mibox::ModuleKind::space,      mibox::ModuleKind::vinyl,
-            mibox::ModuleKind::dynamics,   mibox::ModuleKind::rack,
-            mibox::ModuleKind::autotune,   mibox::ModuleKind::output
+            mibox::ModuleKind::tape,           mibox::ModuleKind::delay,
+            mibox::ModuleKind::space,          mibox::ModuleKind::vinyl,
+            mibox::ModuleKind::dynamics,       mibox::ModuleKind::rack,
+            mibox::ModuleKind::autotune,       mibox::ModuleKind::preamp,
+            mibox::ModuleKind::diBox,          mibox::ModuleKind::satValve,
+            mibox::ModuleKind::satPentode,     mibox::ModuleKind::satTriode,
+            mibox::ModuleKind::satTransistor,  mibox::ModuleKind::satTransformer,
+            mibox::ModuleKind::satFold,        mibox::ModuleKind::satGlass,
+            mibox::ModuleKind::satDigital,     mibox::ModuleKind::ampCab
         };
 
         std::uint32_t rng = 0x51a7c0deu;

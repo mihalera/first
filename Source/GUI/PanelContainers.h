@@ -1,11 +1,8 @@
 // =============================================================================
-//  The Mix Box container table: the single source of truth for the ten core
-//  containers, their sub-views, true DSP stage badges, P11 atomic-block links,
-//  and exact partition of all 102 rotary controls in PanelText.h::controlSpecs.
-//
-//  Compile-time proof (`containersCoverAllControls<controlCount>`) guarantees
-//  every control index `0..101` belongs to exactly one container with zero gaps
-//  and zero duplicates.
+//  The Mix Box container table: the single source of truth for the eighteen
+//  core containers (7 base + 11 optional), their sub-views, stage badges, and
+//  exact partition (with globalControlIndices) of all 106 rotary controls
+//  in PanelText.h::controlSpecs.
 // =============================================================================
 #pragma once
 
@@ -15,22 +12,28 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 10;
+    inline constexpr std::size_t numContainers = 18;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
+    inline constexpr std::size_t globalControlCount = 5;
+
+    // Controls owned permanently by the bottom Master Strip (input, mix, output,
+    // stereo_width) and the ENGINE drawer (st_link).
+    inline constexpr std::array<std::size_t, globalControlCount> globalControlIndices {
+        0, 7, 8, 9, 39
+    };
 
     enum class ContainerAccent : int
     {
-        amber = 0,       // INPUT
-        brass = 1,       // TAPE
-        orange = 2,      // SATURATION
-        teal = 3,        // DELAY
-        blue = 4,        // SPACE
-        rose = 5,        // VINYL
-        olive = 6,       // DYNAMICS
-        burntOrange = 7, // RACK
-        violet = 8,      // AUTOTUNE
-        neutral = 9      // OUTPUT
+        brass = 0,       // TAPE
+        teal = 1,        // DELAY
+        blue = 2,        // SPACE
+        rose = 3,        // VINYL
+        olive = 4,       // DYNAMICS
+        burntOrange = 5, // RACK
+        violet = 6,      // AUTOTUNE
+        amber = 7,       // PREAMP / DI BOX
+        orange = 8       // VALVE .. AMP / NEURAL
     };
 
     struct SubViewSpec
@@ -49,7 +52,7 @@ namespace j37panel
         const char* hint;
         ContainerAccent accent;
         int primaryControlIndex; // -1 when none or external (AUTOTUNE / RACK)
-        int p11Block;            // -1 when grouped inside TapeNode (until P12)
+        int p11Block;            // -1 when grouped inside TapeNode
         std::size_t subViewCount;
         SubViewSpec subViews[maxContainerSubViews];
         std::size_t count;
@@ -58,84 +61,45 @@ namespace j37panel
 
     inline constexpr std::array<ContainerSpec, numContainers> containerSpecs { {
         {
-            "input",
-            "INPUT",
-            "1-5",
-            "Input trim, input glue, preamp, distortion, DI loading, and input 3-band EQ.",
-            ContainerAccent::amber,
-            0,
-            0,
-            2,
-            {
-                { "gain",  "GAIN",  6, { 0, 28, 29, 51, 52, 53 } },
-                { "in_eq", "IN EQ", 6, { 45, 46, 47, 54, 55, 56 } },
-                {},
-                {}
-            },
-            12,
-            { 0, 28, 29, 51, 52, 53, 45, 46, 47, 54, 55, 56 }
-        },
-        {
             "tape",
             "TAPE",
-            "6-21",
-            "Tape stock, transport speed, metallic 3D deck, wow, flutter, flux, wear, mechanics, and tone.",
+            "TAPE",
+            "Magnetic tape: drive, bias, brightness, tone, wow, flutter, flux, wear, and mechanics.",
             ContainerAccent::brass,
-            4,
+            1,
             1,
             0,
             {},
-            7,
-            { 3, 4, 5, 6, 30, 31, 32 }
-        },
-        {
-            "saturation",
-            "SATURATION",
-            "7-9, 23, 36",
-            "Drive, bias, nine saturation principles, sub-fundamental, amp voicing, neural models, and IR cabinet.",
-            ContainerAccent::orange,
-            1,
-            -1,
-            3,
-            {
-                { "core",   "CORE",   12, { 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 27 } },
-                { "amp",    "AMP",     4, { 19, 20, 21, 22 } },
-                { "models", "MODELS",  2, { 64, 65 } },
-                {}
-            },
-            18,
-            { 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 27, 19, 20, 21, 22, 64, 65 }
+            9, { 1, 2, 3, 4, 5, 6, 30, 31, 32 }
         },
         {
             "delay",
             "DELAY",
-            "14-15",
+            "DLY",
             "Playback head delay, stereo offset, ping-pong routing, and feedback voicing.",
             ContainerAccent::teal,
             24,
             -1,
             0,
             {},
-            7,
-            { 23, 24, 25, 60, 69, 70, 71 }
+            7, { 23, 24, 25, 48, 57, 58, 59 }
         },
         {
             "space",
             "SPACE",
-            "37",
+            "RVB",
             "Dattorro plate room reverb: level, size, pre-delay, damping, width, and low cut.",
             ContainerAccent::blue,
             33,
             9,
             0,
             {},
-            6,
-            { 33, 34, 66, 67, 68, 72 }
+            6, { 33, 34, 54, 55, 56, 60 }
         },
         {
             "vinyl",
             "VINYL",
-            "38",
+            "VNL",
             "Surface noise, custom noise print, crackle, rumble, dust, scratches, warp, electrical hum, and clicks.",
             ContainerAccent::rose,
             35,
@@ -147,54 +111,46 @@ namespace j37panel
                 { "faults", "FAULTS", 5, { 40, 41, 42, 43, 44 } },
                 {}
             },
-            10,
-            { 26, 38, 35, 36, 37, 40, 41, 42, 43, 44 }
+            10, { 26, 38, 35, 36, 37, 40, 41, 42, 43, 44 }
         },
         {
             "dynamics",
             "DYNAMICS",
-            "24, 26",
+            "DYN",
             "Transient shaper and three-band compressor with upward lift.",
             ContainerAccent::olive,
-            63,
+            51,
             4,
             2,
             {
-                { "transient", "TRANSIENT", 5, { 61, 62, 63, 100, 101 } },
-                { "comp",      "COMP",      1, { 98 } },
+                { "transient", "TRANSIENT", 5, { 49, 50, 51, 88, 89 } },
+                { "comp",      "COMP",      1, { 86 } },
                 {},
                 {}
             },
-            6,
-            { 61, 62, 63, 100, 101, 98 }
+            6, { 49, 50, 51, 88, 89, 86 }
         },
         {
             "rack",
             "RACK",
-            "24.5",
-            "Twenty-six creative effects stages grouped into Drive, Shape, Motion, and Pitch.",
+            "FX",
+            "Creative effects stages grouped into Drive, Shape, Motion, and Pitch, plus sub-fundamental.",
             ContainerAccent::burntOrange,
             -1,
             5,
             4,
             {
-                { "drive",  "DRIVE",  7, { 74, 75, 76, 77, 78, 79, 80 } },
-                { "shape",  "SHAPE",  7, { 73, 81, 84, 85, 86, 87, 96 } },
-                { "motion", "MOTION", 7, { 88, 89, 90, 91, 92, 93, 94 } },
-                { "pitch",  "PITCH",  5, { 82, 83, 95, 97, 99 } }
+                { "drive",  "DRIVE",  7, { 62, 63, 64, 65, 66, 67, 68 } },
+                { "shape",  "SHAPE",  7, { 61, 69, 72, 73, 74, 75, 84 } },
+                { "motion", "MOTION", 7, { 76, 77, 78, 79, 80, 81, 82 } },
+                { "pitch",  "PITCH",  6, { 70, 71, 83, 87, 85, 27 } }
             },
-            26,
-            {
-                74, 75, 76, 77, 78, 79, 80,
-                73, 81, 84, 85, 86, 87, 96,
-                88, 89, 90, 91, 92, 93, 94,
-                82, 83, 95, 97, 99
-            }
+            27, { 62, 63, 64, 65, 66, 67, 68, 61, 69, 72, 73, 74, 75, 84, 76, 77, 78, 79, 80, 81, 82, 70, 71, 83, 87, 85, 27 }
         },
         {
             "autotune",
             "AUTOTUNE",
-            "25",
+            "TUNE",
             "Real-time scale pitch detector and phase-locked shifter.",
             ContainerAccent::violet,
             -1,
@@ -205,22 +161,141 @@ namespace j37panel
             {}
         },
         {
-            "output",
-            "OUTPUT",
-            "22, 27-35",
-            "Master mix, output trim, stereo width, stereo link, output 3-band EQ, and protection.",
-            ContainerAccent::neutral,
-            8,
-            7,
+            "preamp",
+            "PREAMP",
+            "PRE",
+            "Analog preamp gain stage and diode clipper ahead of the tape deck.",
+            ContainerAccent::amber,
+            28,
+            -1,
+            0,
+            {},
+            2, { 28, 29 }
+        },
+        {
+            "di_box",
+            "DI BOX",
+            "DI",
+            "Direct injection box: input engagement, load impedance, transformer colour, and pad.",
+            ContainerAccent::amber,
+            45,
+            -1,
+            0,
+            {},
+            3, { 45, 46, 47 }
+        },
+        {
+            "sat_valve",
+            "VALVE",
+            "SAT",
+            "Dedicated thermionic valve stage: drive, bias, and tone.",
+            ContainerAccent::orange,
+            10,
+            -1,
+            0,
+            {},
+            3, { 10, 11, 12 }
+        },
+        {
+            "sat_pentode",
+            "PENTODE",
+            "SAT",
+            "Dedicated sharp-cutoff pentode: drive, bias, and tone.",
+            ContainerAccent::orange,
+            13,
+            -1,
+            0,
+            {},
+            3, { 13, 14, 15 }
+        },
+        {
+            "sat_triode",
+            "TRIODE",
+            "SAT",
+            "Dedicated low-mu triode: drive, bias, and tone.",
+            ContainerAccent::orange,
+            16,
+            -1,
+            0,
+            {},
+            3, { 16, 17, 18 }
+        },
+        {
+            "sat_transistor",
+            "TRANSISTOR",
+            "SAT",
+            "Dedicated germanium transistor: drive, bias, and tone.",
+            ContainerAccent::orange,
+            90,
+            -1,
+            0,
+            {},
+            3, { 90, 91, 92 }
+        },
+        {
+            "sat_transformer",
+            "TRANSFORMER",
+            "SAT",
+            "Dedicated passive transformer: drive, bias, and tone.",
+            ContainerAccent::orange,
+            93,
+            -1,
+            0,
+            {},
+            3, { 93, 94, 95 }
+        },
+        {
+            "sat_fold",
+            "FOLD",
+            "SAT",
+            "Dedicated wavefolder: drive, bias, and tone.",
+            ContainerAccent::orange,
+            96,
+            -1,
+            0,
+            {},
+            3, { 96, 97, 98 }
+        },
+        {
+            "sat_glass",
+            "GLASS",
+            "SAT",
+            "Dedicated pure second-order glass: drive, bias, and tone.",
+            ContainerAccent::orange,
+            99,
+            -1,
+            0,
+            {},
+            3, { 99, 100, 101 }
+        },
+        {
+            "sat_digital",
+            "DIGITAL",
+            "SAT",
+            "Dedicated converter ceiling: drive, bias, and tone.",
+            ContainerAccent::orange,
+            102,
+            -1,
+            0,
+            {},
+            3, { 102, 103, 104 }
+        },
+        {
+            "amp_cab",
+            "AMP / NEURAL",
+            "AMP",
+            "Power-amp voicing, IR cabinet convolution, and neural model waveshaper.",
+            ContainerAccent::orange,
+            19,
+            -1,
             2,
             {
-                { "master", "MASTER", 4, { 7, 8, 9, 39 } },
-                { "out_eq", "OUT EQ", 6, { 48, 49, 50, 57, 58, 59 } },
+                { "amp",    "AMP & CAB", 5, { 19, 20, 21, 22, 53 } },
+                { "neural", "NEURAL",    2, { 105, 52 } },
                 {},
                 {}
             },
-            10,
-            { 7, 8, 9, 39, 48, 49, 50, 57, 58, 59 }
+            7, { 19, 20, 21, 22, 53, 105, 52 }
         }
     } };
 
@@ -229,6 +304,13 @@ namespace j37panel
         const std::array<ContainerSpec, numContainers>& containers) noexcept
     {
         std::array<int, total> seen {};
+
+        for (const auto idx : globalControlIndices)
+        {
+            if (idx >= seen.size())
+                return false;
+            ++seen[idx];
+        }
 
         for (const auto& c : containers)
         {

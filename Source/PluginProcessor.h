@@ -175,6 +175,7 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 // cabinet and the bias shift. Moved out of this file, prose and all: Source/DSP/
 // is where its code and the note explaining it now live together.
 #include "DSP/AmpVoicing.h"
+#include "DSP/SaturationModuleStage.h"
 
 // The transient designer. Moved out of this file; measured on signal by
 // tests/dsp/subfund_test.cpp, which includes the header directly.
@@ -450,8 +451,6 @@ public:
             float wearWowCoupling = 0.0f;
             float wowDepth = 0.0f;
             float wowFreq = 0.0f;
-            float inputEqMidCoefficient = 0.0f;
-            float outputEqMidCoefficient = 0.0f;
         };
 
         struct MeterState
@@ -527,13 +526,14 @@ public:
         j37dsp::TapeTransportFrame transport {};
         float glueShare = 1.0f;
         float linkNow = 1.0f;
-        float coreInputMix = 1.0f;
         float coreTapeMix = 1.0f;
-        float coreSaturationMix = 1.0f;
+        float corePreampMix = 1.0f;
+        float coreDiBoxMix = 1.0f;
+        std::array<float, mibox::saturationFlavorCount> coreSatMix { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+        float coreAmpCabMix = 1.0f;
         float coreDelayMix = 1.0f;
         float coreDynamicsMix = 1.0f;
         float coreRackMix = 1.0f;
-        float coreOutputMix = 1.0f;
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -767,10 +767,10 @@ public:
 
     void resetCoreOrder()
     {
-        auto next = insertRackEngine.getChainState();
-        next.order.clear();
-        next.removedCore.clear();
-        next.bypassedCore.clear();
+        auto next = mibox::makeDefaultChainState();
+        next.pre = insertRackEngine.getChainState().pre;
+        next.mid = insertRackEngine.getChainState().mid;
+        next.post = insertRackEngine.getChainState().post;
         setChainState (next);
     }
 
@@ -1559,18 +1559,10 @@ private:
     std::atomic<float>* compressorReleaseParam = nullptr;
     std::atomic<float>* compressorMakeupParam = nullptr;
     std::atomic<float>* compressorMixParam = nullptr;
-    // The seven SOURCE knobs - the shares of the six saturation principles.
-    // (The old blend/shape sweep pair was removed: the user asked for the
-    // machines to be dialled by name.)
-    std::atomic<float>* tapeSourceParam = nullptr;
-    std::atomic<float>* valveSourceParam = nullptr;
-    std::atomic<float>* pentodeSourceParam = nullptr;
-    std::atomic<float>* triodeSourceParam = nullptr;
-    std::atomic<float>* transistorSourceParam = nullptr;
-    std::atomic<float>* foldSourceParam = nullptr;
-    std::atomic<float>* glassSourceParam = nullptr;
-    std::atomic<float>* transformerSourceParam = nullptr;
-    std::atomic<float>* digitalSourceParam = nullptr;
+    // Dedicated modular saturation parameters (8 flavors: DRIVE, BIAS, TONE).
+    std::array<std::atomic<float>*, mibox::saturationFlavorCount> satDriveParams {};
+    std::array<std::atomic<float>*, mibox::saturationFlavorCount> satBiasParams {};
+    std::array<std::atomic<float>*, mibox::saturationFlavorCount> satToneParams {};
     std::atomic<float>* sagParam = nullptr;
     std::atomic<float>* presenceParam = nullptr;
     std::atomic<float>* cabinetParam = nullptr;
@@ -1621,30 +1613,6 @@ private:
     std::atomic<float>* vinylTurntableParam = nullptr;
     std::atomic<float>* vinylCartridgeParam = nullptr;
 
-    // The two equalisers' six bands. Read once per block like every other
-    // control, so the per-sample EQ loop branches on plain floats.
-    std::atomic<float>* inputEqLowParam = nullptr;
-    std::atomic<float>* inputEqMidParam = nullptr;
-    std::atomic<float>* inputEqHighParam = nullptr;
-    std::atomic<float>* outputEqLowParam = nullptr;
-    std::atomic<float>* outputEqMidParam = nullptr;
-    std::atomic<float>* outputEqHighParam = nullptr;
-
-    // The EQ filters: corner, order (as a choice index into the dB/octave list)
-    // and Q, per equaliser.
-    std::atomic<float>* inputEqHpFreqParam = nullptr;
-    std::atomic<float>* inputEqHpOnParam = nullptr;
-    std::atomic<float>* inputEqLpOnParam = nullptr;
-    std::atomic<float>* inputEqLpFreqParam = nullptr;
-    std::atomic<float>* inputEqOrderParam = nullptr;
-    std::atomic<float>* inputEqQParam = nullptr;
-    std::atomic<float>* outputEqHpFreqParam = nullptr;
-    std::atomic<float>* outputEqHpOnParam = nullptr;
-    std::atomic<float>* outputEqLpOnParam = nullptr;
-    std::atomic<float>* outputEqLpFreqParam = nullptr;
-    std::atomic<float>* outputEqOrderParam = nullptr;
-    std::atomic<float>* outputEqQParam = nullptr;
-
     // The five type switches. Read once per block like every other choice, so the
     // per-sample loops branch on plain ints rather than on atomics.
     std::atomic<float>* valveTypeParam = nullptr;
@@ -1666,6 +1634,7 @@ private:
     std::atomic<float>* transientMixParam = nullptr;
     std::atomic<float>* transientAttackTimeParam = nullptr;
     std::atomic<float>* transientReleaseTimeParam = nullptr;
+    std::atomic<float>* neuralDriveParam = nullptr;
     std::atomic<float>* neuralMixParam = nullptr;
     // The IR stage's wet/dry. Read once per block like every other control.
     std::atomic<float>* irMixParam = nullptr;
@@ -1702,16 +1671,17 @@ private:
     std::atomic<float>* fxStutterParam = nullptr;
     std::atomic<float>* fxSpeedParam = nullptr;
     std::atomic<float>* compUpwardParam = nullptr;
-    std::atomic<float>* coreInputMixParam = nullptr;
     std::atomic<float>* coreTapeMixParam = nullptr;
-    std::atomic<float>* coreSaturationMixParam = nullptr;
     std::atomic<float>* coreDelayMixParam = nullptr;
     std::atomic<float>* coreDynamicsMixParam = nullptr;
     std::atomic<float>* coreRackMixParam = nullptr;
     std::atomic<float>* coreAutotuneMixParam = nullptr;
     std::atomic<float>* coreSpaceMixParam = nullptr;
     std::atomic<float>* coreVinylMixParam = nullptr;
-    std::atomic<float>* coreOutputMixParam = nullptr;
+    std::atomic<float>* corePreampMixParam = nullptr;
+    std::atomic<float>* coreDiBoxMixParam = nullptr;
+    std::array<std::atomic<float>*, mibox::saturationFlavorCount> coreSatMixParams {};
+    std::atomic<float>* coreAmpCabMixParam = nullptr;
     // The two glue compressors' own switch, read once per block and turned into
     // a smoothed SHARE so switching them out is a fade of the squeeze rather
     // than a step in the level. See the note on addMonitorControls.
@@ -2112,17 +2082,18 @@ private:
     mibox::InsertRackEngine insertRackEngine;
     juce::String chainCompatibilityWarning;
 
-    // P6c: 10 per-container outer dry/wet smoothers (20 ms ramp, bit-exact at 100%).
-    juce::LinearSmoothedValue<float> coreInputMixSmoothed { 1.0f };
+    // Per-container outer dry/wet smoothers (20 ms ramp, bit-exact at 100%).
     juce::LinearSmoothedValue<float> coreTapeMixSmoothed { 1.0f };
-    juce::LinearSmoothedValue<float> coreSaturationMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreDelayMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreDynamicsMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreRackMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreAutotuneMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreSpaceMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreVinylMixSmoothed { 1.0f };
-    juce::LinearSmoothedValue<float> coreOutputMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> corePreampMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreDiBoxMixSmoothed { 1.0f };
+    std::array<juce::LinearSmoothedValue<float>, mibox::saturationFlavorCount> coreSatMixSmoothers {};
+    juce::LinearSmoothedValue<float> coreAmpCabMixSmoothed { 1.0f };
     juce::AudioBuffer<float> coreAutotuneDryRing;
     int coreAutotuneDryWritePos = 0;
 
@@ -2141,12 +2112,11 @@ private:
             return;
         }
 
-        // Default audio order: input(0), tape(1), saturation(2), delay(3), dynamics(6),
-        // rack(7), autotune(8), output(9), space(4), vinyl(5) — or canonical 0..9 UI order.
+        // Default audio order across all 18 core kinds.
         std::size_t slot = 0;
         bool differsFromDefault = false;
         constexpr std::array<int, mibox::coreKindCount> canonicalAudioOrder {
-            0, 1, 2, 3, 6, 7, 8, 9, 4, 5
+            7, 8, 0, 9, 10, 11, 12, 13, 14, 15, 16, 17, 1, 4, 5, 6, 2, 3
         };
         for (const auto& entry : order)
         {
@@ -2164,26 +2134,37 @@ private:
 
     void resetCoreMixSmoothers (double engineRate, bool preserveCurrent) noexcept
     {
-        auto resetOne = [engineRate, preserveCurrent] (juce::LinearSmoothedValue<float>& s,
-                                                       const std::atomic<float>* p) noexcept
+        const auto muted = mutedCoreMask.load (std::memory_order_acquire);
+        auto resetOne = [engineRate, preserveCurrent, muted] (juce::LinearSmoothedValue<float>& s,
+                                                              const std::atomic<float>* p,
+                                                              mibox::ModuleKind kind) noexcept
         {
+            const bool isMuted = (muted & (1u << static_cast<unsigned> (kind))) != 0u;
             const float current = preserveCurrent
                                       ? s.getCurrentValue()
-                                      : (p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
-                                                      : 1.0f);
+                                      : (isMuted ? 0.0f
+                                                 : (p != nullptr
+                                                        ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
+                                                        : 1.0f));
             s.reset (engineRate > 0.0 ? engineRate : 48000.0, 0.02);
             s.setCurrentAndTargetValue (current);
         };
-        resetOne (coreInputMixSmoothed, coreInputMixParam);
-        resetOne (coreTapeMixSmoothed, coreTapeMixParam);
-        resetOne (coreSaturationMixSmoothed, coreSaturationMixParam);
-        resetOne (coreDelayMixSmoothed, coreDelayMixParam);
-        resetOne (coreDynamicsMixSmoothed, coreDynamicsMixParam);
-        resetOne (coreRackMixSmoothed, coreRackMixParam);
-        resetOne (coreAutotuneMixSmoothed, coreAutotuneMixParam);
-        resetOne (coreSpaceMixSmoothed, coreSpaceMixParam);
-        resetOne (coreVinylMixSmoothed, coreVinylMixParam);
-        resetOne (coreOutputMixSmoothed, coreOutputMixParam);
+        resetOne (coreTapeMixSmoothed, coreTapeMixParam, mibox::ModuleKind::tape);
+        resetOne (coreDelayMixSmoothed, coreDelayMixParam, mibox::ModuleKind::delay);
+        resetOne (coreDynamicsMixSmoothed, coreDynamicsMixParam, mibox::ModuleKind::dynamics);
+        resetOne (coreRackMixSmoothed, coreRackMixParam, mibox::ModuleKind::rack);
+        resetOne (coreAutotuneMixSmoothed, coreAutotuneMixParam, mibox::ModuleKind::autotune);
+        resetOne (coreSpaceMixSmoothed, coreSpaceMixParam, mibox::ModuleKind::space);
+        resetOne (coreVinylMixSmoothed, coreVinylMixParam, mibox::ModuleKind::vinyl);
+        resetOne (corePreampMixSmoothed, corePreampMixParam, mibox::ModuleKind::preamp);
+        resetOne (coreDiBoxMixSmoothed, coreDiBoxMixParam, mibox::ModuleKind::diBox);
+        for (std::size_t i = 0; i < mibox::saturationFlavorCount; ++i)
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (
+                static_cast<int> (mibox::ModuleKind::satValve) + static_cast<int> (i));
+            resetOne (coreSatMixSmoothers[i], coreSatMixParams[i], kind);
+        }
+        resetOne (coreAmpCabMixSmoothed, coreAmpCabMixParam, mibox::ModuleKind::ampCab);
     }
 
     // K-weighted loudness, run on the plugin output and on the reference point so the
@@ -2431,21 +2412,16 @@ private:
     SaturationCore saturationR;
     AmpVoicing ampL;
     AmpVoicing ampR;
-
-    // The two blend controls, ramped so moving either one morphs the harmonics
-    // continuously instead of stepping the curve on a block boundary.
-    // The SOURCE shares ride the same kind of smoother every other control
-    // does, so a mix change cannot step the weights either. Two are paired on
-    // one smoother only in the sense that setWeights consumes them together.
-    SampleSmoother tapeSourceSmoothed { sampleClock, false, false, 1.0f };
-    SampleSmoother valveSourceSmoothed { sampleClock };
-    SampleSmoother pentodeSourceSmoothed { sampleClock };
-    SampleSmoother triodeSourceSmoothed { sampleClock };
-    SampleSmoother transistorSourceSmoothed { sampleClock };
-    SampleSmoother foldSourceSmoothed { sampleClock };
-    SampleSmoother glassSourceSmoothed { sampleClock };
-    SampleSmoother transformerSourceSmoothed { sampleClock };
-    SampleSmoother digitalSourceSmoothed { sampleClock };
+    std::array<mibox::SaturationModuleStage, mibox::saturationFlavorCount> satStages {
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::valve),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::pentode),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::triode),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::transistor),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::transformer),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::fold),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::glass),
+        mibox::SaturationModuleStage (mibox::SaturationFlavor::digital)
+    };
 
     // ST LINK, ramped like every other control-derived coefficient: it scales the
     // gain difference between the linked and unlinked paths, and a step there is a
@@ -2580,25 +2556,6 @@ private:
     // -----------------------------------------------------------------------
     //  The two equalisers.
     //
-    //  One instance each, at the two ends of the chain - see the parameter
-    //  layout for why the POSITION is the point. Each holds its own filter
-    //  state, so the input EQ's splits and the output EQ's are independent and
-    //  neither can be disturbed by the other.
-    // -----------------------------------------------------------------------
-    ThreeBandEq inputEq;
-    ThreeBandEq outputEq;
-
-    // The EQ band gains, smoothed so dragging one glides rather than steps. Six
-    // smoothies, one per band per EQ, all on the shared sample clock so they
-    // advance exactly once per frame. They start at 1.0 (unity), which is what
-    // makes a fresh instance bit-for-bit transparent.
-    SampleSmoother inputEqLowSmoothed { sampleClock, false, false, 1.0f };
-    SampleSmoother inputEqMidSmoothed { sampleClock, false, false, 1.0f };
-    SampleSmoother inputEqHighSmoothed { sampleClock, false, false, 1.0f };
-    SampleSmoother outputEqLowSmoothed { sampleClock, false, false, 1.0f };
-    SampleSmoother outputEqMidSmoothed { sampleClock, false, false, 1.0f };
-    SampleSmoother outputEqHighSmoothed { sampleClock, false, false, 1.0f };
-
     SampleSmoother vinylSmoothed { sampleClock };
     SampleSmoother noiseLvlSmoothed { sampleClock, false, false, 1.0f };
     SampleSmoother vinylCrackleSmoothed { sampleClock, false, false, 0.5f };
@@ -2735,6 +2692,7 @@ private:
     // -----------------------------------------------------------------------
     NeuralStage neuralL;
     NeuralStage neuralR;
+    SampleSmoother neuralDriveSmoothed { sampleClock, false, false, 0.5f };
     SampleSmoother neuralMixSmoothed { sampleClock, false, false, 0.0f };
 
     //  The rate the loaded model was trained at, and the rate the engine runs at.

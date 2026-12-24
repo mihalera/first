@@ -624,9 +624,9 @@ inline juce::Colour principleColour(int principle, bool darkTheme) noexcept {
 // order. The MIX page's bar reads them in this order too, so a re-order
 // here moves a colour with its machine rather than orphaning one.
 inline constexpr std::array<const char *, principleCount> principleParameterIds{
-    "tape_source",   "valve_source",      "pentode_source", "triode_source",
-    "transistor_source", "fold_source",   "glass_source",   "transformer_source",
-    "digital_source"};
+    "drive",        "sat_valve_drive",   "sat_pentode_drive", "sat_triode_drive",
+    "sat_transistor_drive", "sat_fold_drive", "sat_glass_drive", "sat_transformer_drive",
+    "sat_digital_drive"};
 
 /** The principle index of a parameter id, or -1 if it is not one of the
     nine SOURCE knobs. Used once, where the sliders are built, to stamp the

@@ -246,24 +246,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
         std::chrono::steady_clock::time_point lastUpdate{};
     };
 
-    class MixBar final : public juce::Component
-    {
-      public:
-        MixBar() = default;
-        void setShares (const std::array<float, principleCount>& newShares, float newTotal);
-        void setDarkTheme (bool shouldUseDarkTheme) noexcept
-        {
-            darkTheme = shouldUseDarkTheme;
-            repaint();
-        }
-        void paint (juce::Graphics&) override;
-
-      private:
-        std::array<float, principleCount> shares{ 1.0f };
-        float total = 1.0f;
-        bool darkTheme = false;
-    };
-
     class SpindownButton final : public juce::TextButton
     {
       public:
@@ -480,7 +462,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void setUpSettingsSwitches();
     void setUpModelButtons();
     void setUpInlineLists();
-    void setUpEqCornerSwitches();
     void setUpWorkflowButtons();
     void setUpSceneAndMeters();
     void setUpV4Shell();
@@ -756,25 +737,11 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     juce::ComboBox diPadBox;
     juce::ComboBox tracksBox;
-    juce::ComboBox inputEqOrderBox;
-    juce::ComboBox outputEqOrderBox;
     juce::Label diPadLabel;
     juce::Label tracksLabel;
-    juce::Label inputEqOrderLabel;
-    juce::Label outputEqOrderLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> diPadAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> tracksAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> inputEqOrderAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> outputEqOrderAttachment;
 
-    juce::ToggleButton inputEqHpButton{ "HP" };
-    juce::ToggleButton inputEqLpButton{ "LP" };
-    juce::ToggleButton outputEqHpButton{ "HP" };
-    juce::ToggleButton outputEqLpButton{ "LP" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> inputEqHpAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> inputEqLpAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> outputEqHpAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> outputEqLpAttachment;
 
     juce::TextButton transportStopButton{ "STOP" };
     juce::TextButton transportPlayButton{ "PLAY" };
@@ -877,7 +844,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     LevelMeter outputMeter{ "OUTPUT", "" };
     CompressorMeter compressorMeterIn{ "COMP IN", "after input trim" };
     CompressorMeter compressorMeterOut{ "COMP OUT", "before output trim" };
-    MixBar mixBar;
 
     float glowAmount = 0.0f;
     float driftAmount = 0.5f;

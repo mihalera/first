@@ -561,17 +561,20 @@ void TapeScene::paint(juce::Graphics &g) {
     const float stageH = height - hudReserve;
 
     // Photorealistic brushed-aluminum twin-reel hero render (falls back to 144-wedge procedural deck if absent)
-    const auto& heroArt = j37panel::assets::cachedImage("deck_studio_hero_png");
+    const auto& heroArt = j37panel::assets::cachedImage(
+        isLightBg ? "deck_studio_hero_light_png" : "deck_studio_hero_png");
     const bool drewHeroArt = heroArt.isValid() && heroArt.getWidth() >= 256 && heroArt.getHeight() >= 128;
     if (drewHeroArt) {
-        // Soft grounded elliptical floor shadow directly beneath the twin reels & headblock
-        juce::ColourGradient floorShadow(
-            juce::Colours::black.withAlpha(isLightBg ? 0.14f : 0.36f),
-            width * 0.5f, stageH * 0.56f,
-            juce::Colours::transparentBlack,
-            width * 0.5f, stageH * 1.05f, true);
-        g.setGradientFill(floorShadow);
-        g.fillEllipse(width * 0.10f, stageH * 0.06f, width * 0.80f, stageH * 0.92f);
+        if (! isLightBg) {
+            // Soft grounded elliptical floor shadow directly beneath the twin reels & headblock
+            juce::ColourGradient floorShadow(
+                juce::Colours::black.withAlpha(0.36f),
+                width * 0.5f, stageH * 0.56f,
+                juce::Colours::transparentBlack,
+                width * 0.5f, stageH * 1.05f, true);
+            g.setGradientFill(floorShadow);
+            g.fillEllipse(width * 0.10f, stageH * 0.06f, width * 0.80f, stageH * 0.92f);
+        }
 
         const auto artBox = juce::Rectangle<float>(2.0f, 0.0f, width - 4.0f, juce::jmax(32.0f, stageH + 6.0f));
         j37panel::drawSmoothImage(g, heroArt, artBox, juce::RectanglePlacement::centred);

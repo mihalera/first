@@ -601,16 +601,20 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
             {
                 runAutotuneStage();
             }
-            else if (kind == mibox::ModuleKind::saturation)
+            else if (kind == mibox::ModuleKind::ampCab)
             {
-                if (processIrStage (block, channels, samples, irMix))
+                const float ampCabMix = coreAmpCabMixParam != nullptr
+                    ? juce::jlimit (0.0f, 1.0f, coreAmpCabMixParam->load (std::memory_order_relaxed) * 0.01f)
+                    : 1.0f;
+                const float effectiveIrMix = irMix * ampCabMix;
+                if (effectiveIrMix > 1.0e-5f && processIrStage (block, channels, samples, effectiveIrMix))
                 {
                     const auto frameWidth = juce::jmin (2, channels);
                     for (int i = 0; i < samples; ++i)
                         for (int c = 0; c < frameWidth; ++c)
                         {
                             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
-                            data[i] += (postFxScratch.getSample (c, i) - data[i]) * irMix;
+                            data[i] += (postFxScratch.getSample (c, i) - data[i]) * effectiveIrMix;
                         }
                 }
             }
@@ -1597,16 +1601,22 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
         return p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
                             : 1.0f;
     };
-    coreInputMixSmoothed.setTargetValue (loadCoreMix (coreInputMixParam, mibox::ModuleKind::input));
+    corePreampMixSmoothed.setTargetValue (loadCoreMix (corePreampMixParam, mibox::ModuleKind::preamp));
+    coreDiBoxMixSmoothed.setTargetValue (loadCoreMix (coreDiBoxMixParam, mibox::ModuleKind::diBox));
+    for (std::size_t i = 0; i < mibox::saturationFlavorCount; ++i)
+    {
+        const auto kind = static_cast<mibox::ModuleKind> (
+            static_cast<int> (mibox::ModuleKind::satValve) + static_cast<int> (i));
+        coreSatMixSmoothers[i].setTargetValue (loadCoreMix (coreSatMixParams[i], kind));
+    }
+    coreAmpCabMixSmoothed.setTargetValue (loadCoreMix (coreAmpCabMixParam, mibox::ModuleKind::ampCab));
     coreTapeMixSmoothed.setTargetValue (loadCoreMix (coreTapeMixParam, mibox::ModuleKind::tape));
-    coreSaturationMixSmoothed.setTargetValue (loadCoreMix (coreSaturationMixParam, mibox::ModuleKind::saturation));
     coreDelayMixSmoothed.setTargetValue (loadCoreMix (coreDelayMixParam, mibox::ModuleKind::delay));
     coreDynamicsMixSmoothed.setTargetValue (loadCoreMix (coreDynamicsMixParam, mibox::ModuleKind::dynamics));
     coreRackMixSmoothed.setTargetValue (loadCoreMix (coreRackMixParam, mibox::ModuleKind::rack));
     coreAutotuneMixSmoothed.setTargetValue (loadCoreMix (coreAutotuneMixParam, mibox::ModuleKind::autotune));
     coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam, mibox::ModuleKind::space));
     coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam, mibox::ModuleKind::vinyl));
-    coreOutputMixSmoothed.setTargetValue (loadCoreMix (coreOutputMixParam, mibox::ModuleKind::output));
 
     if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
     {
@@ -1874,17 +1884,14 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // carries the prose these sections used to hold, and a harness hands it values and
     // checks every clamp, so a target cannot drift from its control without a failure.
     const auto targets = j37targets::readSmootherTargets ({
-        .tapeSource = tapeSourceParam,             .valveSource = valveSourceParam,
-        .pentodeSource = pentodeSourceParam,       .triodeSource = triodeSourceParam,
-        .transistorSource = transistorSourceParam, .foldSource = foldSourceParam,
-        .glassSource = glassSourceParam,           .transformerSource = transformerSourceParam,
-        .digitalSource = digitalSourceParam,       .sag = sagParam,
+        .sag = sagParam,
         .presence = presenceParam,                 .cabinet = cabinetParam,
         .ampBias = ampBiasParam,                   .transientAttack = transientAttackParam,
         .transientSustain = transientSustainParam, .transientMix = transientMixParam,
         .transientAttackTime = transientAttackTimeParam,
         .transientReleaseTime = transientReleaseTimeParam,
-        .neuralMix = neuralMixParam,               .irMix = irMixParam,
+        .neuralDrive = neuralDriveParam,           .neuralMix = neuralMixParam,
+        .irMix = irMixParam,
         .preamp = preampParam,                     .distortion = distortionParam,
         .flux = fluxParam,                         .wear = wearParam,
         .mechanics = mechanicsParam,               .reverbMix = reverbParam,
@@ -1892,21 +1899,9 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .vinylCrackle = vinylCrackleParam,         .vinylRumble = vinylRumbleParam,
         .di = diParam,                             .diLoad = diLoadParam,
         .diTransformer = diTransformerParam,
-        .inputEqLow = inputEqLowParam,             .inputEqMid = inputEqMidParam,
-        .inputEqHigh = inputEqHighParam,           .outputEqLow = outputEqLowParam,
-        .outputEqMid = outputEqMidParam,           .outputEqHigh = outputEqHighParam,
         .noise = noiseParam,                       .noiseLevel = noiseLvlParam,
         .stLink = stLinkParam });
 
-    tapeSourceSmoothed.setTargetValue (targets.tapeSource);
-    valveSourceSmoothed.setTargetValue (targets.valveSource);
-    pentodeSourceSmoothed.setTargetValue (targets.pentodeSource);
-    triodeSourceSmoothed.setTargetValue (targets.triodeSource);
-    transistorSourceSmoothed.setTargetValue (targets.transistorSource);
-    foldSourceSmoothed.setTargetValue (targets.foldSource);
-    glassSourceSmoothed.setTargetValue (targets.glassSource);
-    transformerSourceSmoothed.setTargetValue (targets.transformerSource);
-    digitalSourceSmoothed.setTargetValue (targets.digitalSource);
     sagSmoothed.setTargetValue (targets.sag);
     presenceSmoothed.setTargetValue (targets.presence);
     cabinetSmoothed.setTargetValue (targets.cabinet);
@@ -1926,6 +1921,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     transientMixSmoothed.setTargetValue (targets.transientMix);
     transientAttackTimeSmoothed.setTargetValue (targets.transientAttackTime);
     transientReleaseTimeSmoothed.setTargetValue (targets.transientReleaseTime);
+    neuralDriveSmoothed.setTargetValue (targets.neuralDrive);
     neuralMixSmoothed.setTargetValue (targets.neuralMix);
     irMixSmoothed.setTargetValue (targets.irMix);
 
@@ -2076,27 +2072,6 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  can change with oversampling without prepareToPlay running again.
     //
     //  The band gains come from the parameters, converted from dB to linear,
-    //  and are fed to the smoothies so a drag glides. 0 dB converts to exactly
-    //  1.0, which is what keeps a neutral EQ bit-for-bit transparent.
-    // -------------------------------------------------------------------------
-    // The two equalisers' setup, as one stage: the split coefficients and the two
-    // switches, with the slopes table and the prose that used to live here, are
-    // Source/DSP/EqSetup.h. What is left at the call site is the block's own job -
-    // handing it this build's parameters.
-    state.machine.inputEqMidCoefficient = j37eq::applyEqSetup (inputEq, state.engineSampleRate,
-        j37eq::paramsFrom (inputEqHpFreqParam, inputEqLpFreqParam, inputEqOrderParam, inputEqQParam,
-                  inputEqHpOnParam, inputEqLpOnParam));
-    state.machine.outputEqMidCoefficient = j37eq::applyEqSetup (outputEq, state.engineSampleRate,
-        j37eq::paramsFrom (outputEqHpFreqParam, outputEqLpFreqParam, outputEqOrderParam, outputEqQParam,
-                  outputEqHpOnParam, outputEqLpOnParam));
-
-    inputEqLowSmoothed.setTargetValue (targets.inputEqLow);
-    inputEqMidSmoothed.setTargetValue (targets.inputEqMid);
-    inputEqHighSmoothed.setTargetValue (targets.inputEqHigh);
-    outputEqLowSmoothed.setTargetValue (targets.outputEqLow);
-    outputEqMidSmoothed.setTargetValue (targets.outputEqMid);
-    outputEqHighSmoothed.setTargetValue (targets.outputEqHigh);
-
     // -----------------------------------------------------------------------
     //  MODERN mode: the machine re-voiced for a well-maintained 1990s deck.
     //
@@ -2606,13 +2581,15 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
 
     frame.glueShare = glueShareSmoothed.getCurrentValue();
     frame.linkNow = stLinkSmoothed.getCurrentValue();
-    frame.coreInputMix = coreInputMixSmoothed.getNextValue();
+    frame.corePreampMix = corePreampMixSmoothed.getNextValue();
+    frame.coreDiBoxMix = coreDiBoxMixSmoothed.getNextValue();
     frame.coreTapeMix = coreTapeMixSmoothed.getNextValue();
-    frame.coreSaturationMix = coreSaturationMixSmoothed.getNextValue();
+    for (std::size_t i = 0; i < mibox::saturationFlavorCount; ++i)
+        frame.coreSatMix[i] = coreSatMixSmoothers[i].getNextValue();
+    frame.coreAmpCabMix = coreAmpCabMixSmoothed.getNextValue();
     frame.coreDelayMix = coreDelayMixSmoothed.getNextValue();
     frame.coreDynamicsMix = coreDynamicsMixSmoothed.getNextValue();
     frame.coreRackMix = coreRackMixSmoothed.getNextValue();
-    frame.coreOutputMix = coreOutputMixSmoothed.getNextValue();
     return frame;
 }
 
@@ -2688,32 +2665,34 @@ float FirstAudioProcessor::processChannelFrontEnd (
     float x = inputTrimmed * inputCompressionGainThisChannel;
     auto& inputStage = channel == 0 ? inputStageL : inputStageR;
 
-    if (frame.diNow > 1.0e-5f)
+    if (frame.coreDiBoxMix > 1.0e-5f && frame.diNow > 1.0e-5f)
     {
-        x = inputStage.processDiBox (x, frame.diNow, frame.diLoadNow,
-                                     diPadDb, frame.diTransformerNow,
-                                     diLoadCoefficient, diTransformerCoefficient,
-                                     diHumIncrement);
+        const float preDi = x;
+        const float diOut = inputStage.processDiBox (x, frame.diNow, frame.diLoadNow,
+                                                     diPadDb, frame.diTransformerNow,
+                                                     diLoadCoefficient, diTransformerCoefficient,
+                                                     diHumIncrement);
+        x = (frame.coreDiBoxMix < 0.999999f)
+            ? (preDi + (diOut - preDi) * frame.coreDiBoxMix)
+            : diOut;
     }
 
-    if (frame.distortionNow > 1.0e-5f)
-        x = inputStage.processDistortion (x, frame.distortionNow);
-
-    if (frame.preampNow > 1.0e-5f)
-        x = inputStage.processPreamp (x, frame.preampNow, preampLowCutCoefficient);
+    if (frame.corePreampMix > 1.0e-5f
+        && (frame.distortionNow > 1.0e-5f || frame.preampNow > 1.0e-5f))
+    {
+        const float preAmp = x;
+        float ampOut = x;
+        if (frame.distortionNow > 1.0e-5f)
+            ampOut = inputStage.processDistortion (ampOut, frame.distortionNow);
+        if (frame.preampNow > 1.0e-5f)
+            ampOut = inputStage.processPreamp (ampOut, frame.preampNow, preampLowCutCoefficient);
+        x = (frame.corePreampMix < 0.999999f)
+            ? (preAmp + (ampOut - preAmp) * frame.corePreampMix)
+            : ampOut;
+    }
 
     outMachineDryInput = x;
-
-    inputEq.lowGain = inputEqLowSmoothed.getCurrentValue();
-    inputEq.midGain = inputEqMidSmoothed.getCurrentValue();
-    inputEq.highGain = inputEqHighSmoothed.getCurrentValue();
-    const float eqOut = inputEq.process (x, channel, state.machine.inputEqMidCoefficient);
-    if (frame.coreInputMix < 0.999999f)
-    {
-        outMachineDryInput = rawInput + (outMachineDryInput - rawInput) * frame.coreInputMix;
-        return rawInput + (eqOut - rawInput) * frame.coreInputMix;
-    }
-    return eqOut;
+    return x;
 }
 
 float FirstAudioProcessor::processChannelModulationAndSaturation (
@@ -2762,22 +2741,8 @@ float FirstAudioProcessor::processChannelModulationAndSaturation (
     auto& saturation = channel == 0 ? saturationL : saturationR;
     auto& amp = channel == 0 ? ampL : ampR;
 
-    saturation.setWeights (tapeSourceSmoothed.getCurrentValue(),
-                           valveSourceSmoothed.getCurrentValue(),
-                           pentodeSourceSmoothed.getCurrentValue(),
-                           triodeSourceSmoothed.getCurrentValue(),
-                           transistorSourceSmoothed.getCurrentValue(),
-                           foldSourceSmoothed.getCurrentValue(),
-                           glassSourceSmoothed.getCurrentValue(),
-                           transformerSourceSmoothed.getCurrentValue(),
-                           digitalSourceSmoothed.getCurrentValue());
-
-    saturation.setValveVoice (valveTypeCached);
-    saturation.setPentodeVoice (pentodeTypeCached);
-    saturation.setTriodeVoice (triodeTypeCached);
-    saturation.setTransistorVoice (transistorTypeCached);
-    saturation.setTransformerVoice (transformerTypeCached);
-    saturation.setDigitalVoice (digitalTypeCached);
+    // Pure magnetic tape inside 02 - TAPE.
+    saturation.setWeights (1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     saturation.setAmpBiasAmount (ampBiasSmoothed.getCurrentValue());
 
     const float sagAmountNow = sagSmoothed.getCurrentValue();
@@ -2785,27 +2750,59 @@ float FirstAudioProcessor::processChannelModulationAndSaturation (
     const float sagCoefficient = demand > amp.sagEnvelope ? sagAttackCoefficient
                                                           : sagReleaseCoefficient;
     amp.sagEnvelope += (demand - amp.sagEnvelope) * sagCoefficient;
-    amp.sagGain = j37dsp::tapeSagGain (sagAmountNow, amp.sagEnvelope);
+    amp.sagGain = (frame.coreAmpCabMix > 1.0e-5f)
+        ? j37dsp::tapeSagGain (sagAmountNow * frame.coreAmpCabMix, amp.sagEnvelope)
+        : 1.0f;
 
     const float driveWithSag = frame.driveNow * amp.sagGain;
-    const float shapedCore = saturation.process (preDrive, driveWithSag, frame.asymmetryNow);
+    float voicedCore = saturation.process (preDrive, driveWithSag, frame.asymmetryNow);
 
-    const float ampShare = juce::jlimit (0.0f, 1.0f, saturation.valveWeight);
-    float voicedCore = shapedCore;
-    if (ampShare > 1.0e-4f)
+    // Dedicated modular saturation stages (zero CPU when removed/bypassed/idle).
+    const std::array<int, mibox::saturationFlavorCount> voiceChoices {
+        valveTypeCached, pentodeTypeCached, triodeTypeCached, transistorTypeCached,
+        transformerTypeCached, 0, 0, digitalTypeCached
+    };
+    for (std::size_t i = 0; i < mibox::saturationFlavorCount; ++i)
     {
-        const float voiced = amp.process (shapedCore,
-                                          cabinetLowCoefficient,
-                                          cabinetPeakCoefficient,
-                                          presenceCoefficient,
-                                          (presenceSmoothed.getCurrentValue() - 0.5f) * 2.0f
-                                              * 0.6f);
-        voicedCore = shapedCore + (voiced - shapedCore)
-                                  * ampShare * cabinetSmoothed.getCurrentValue();
+        const float slotMix = frame.coreSatMix[i];
+        if (slotMix <= 1.0e-5f)
+            continue;
+        const float sDrive = satDriveParams[i] != nullptr ? satDriveParams[i]->load (std::memory_order_relaxed) : 0.35f;
+        if (sDrive <= 1.0e-5f)
+            continue;
+        const float sBias = satBiasParams[i] != nullptr ? satBiasParams[i]->load (std::memory_order_relaxed) : 0.50f;
+        const float sTone = satToneParams[i] != nullptr ? satToneParams[i]->load (std::memory_order_relaxed) : 0.50f;
+        auto& stage = satStages[i];
+        stage.setVoice (voiceChoices[i]);
+        voicedCore = stage.processSample (channel, voicedCore, sDrive, sBias, sTone, slotMix);
     }
 
-    if (frame.coreSaturationMix < 0.999999f)
-        voicedCore = preDrive + (voicedCore - preDrive) * frame.coreSaturationMix;
+    // Power-amp voicing, bias, presence & cabinet (gated on AMP CAB module).
+    if (frame.coreAmpCabMix > 1.0e-5f)
+    {
+        const float ampBiasDelta = ampBiasSmoothed.getCurrentValue() - 0.5f;
+        if (std::abs (ampBiasDelta) > 1.0e-4f)
+        {
+            const float biasOff = ampBiasDelta * 0.30f;
+            const float slope = 1.25f;
+            const float shaped = (j37Tanh ((voicedCore + biasOff) * slope)
+                                  - j37Tanh (biasOff * slope)) / slope;
+            voicedCore = voicedCore + (shaped - voicedCore) * frame.coreAmpCabMix;
+        }
+
+        const float cabAmt = cabinetSmoothed.getCurrentValue();
+        const float presAmt = (presenceSmoothed.getCurrentValue() - 0.5f) * 2.0f * 0.6f;
+        if (cabAmt > 1.0e-4f || std::abs (presAmt) > 1.0e-4f)
+        {
+            const float voiced = amp.process (voicedCore,
+                                              cabinetLowCoefficient,
+                                              cabinetPeakCoefficient,
+                                              presenceCoefficient,
+                                              presAmt);
+            const float voiceMix = juce::jmax (cabAmt, std::abs (presAmt)) * frame.coreAmpCabMix;
+            voicedCore = voicedCore + (voiced - voicedCore) * voiceMix;
+        }
+    }
 
     hysteresisMemory[2] = hysteresisMemory[1];
     hysteresisMemory[1] = hysteresisMemory[0];
@@ -3332,36 +3329,19 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
     EngineBlockContext& state, int sample, const SampleFrameControls& frame,
     std::array<float, 2>& outputSignal, const std::array<float, 2>& machineDry) noexcept
 {
-    const auto runOutEq = [&]() noexcept
-    {
-        for (int channel = 0; channel < state.activeChannels; ++channel)
-        {
-            const auto idx = static_cast<std::size_t> (channel);
-            const float dryEq = outputSignal[idx];
-            outputEq.lowGain = outputEqLowSmoothed.getCurrentValue();
-            outputEq.midGain = outputEqMidSmoothed.getCurrentValue();
-            outputEq.highGain = outputEqHighSmoothed.getCurrentValue();
-            const float wetEq = outputEq.process (dryEq, channel, state.machine.outputEqMidCoefficient);
-            outputSignal[idx] = (frame.coreOutputMix < 0.999999f)
-                ? (dryEq + (wetEq - dryEq) * frame.coreOutputMix)
-                : wetEq;
-        }
-    };
-
     const auto runNeural = [&]() noexcept
     {
-        const float neuralMixNow = neuralMixSmoothed.getCurrentValue();
+        const float neuralMixNow = neuralMixSmoothed.getCurrentValue() * frame.coreAmpCabMix;
         if (neuralMixNow > 1.0e-5f)
         {
+            const float driveGain = 0.25f + neuralDriveSmoothed.getCurrentValue() * 2.75f;
             for (int channel = 0; channel < state.activeChannels; ++channel)
             {
                 const auto idx = static_cast<std::size_t> (channel);
                 const float dryN = outputSignal[idx];
                 auto& neural = channel == 0 ? neuralL : neuralR;
-                const float wetN = neural.process (dryN, neuralMixNow);
-                outputSignal[idx] = (frame.coreSaturationMix < 0.999999f)
-                    ? (dryN + (wetN - dryN) * frame.coreSaturationMix)
-                    : wetN;
+                if (neural.isActive())
+                    outputSignal[idx] = neural.process (dryN * driveGain, neuralMixNow);
             }
         }
     };
@@ -3504,18 +3484,10 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
 
         for (int channel = 0; channel < state.activeChannels; ++channel)
             outputSignal[static_cast<std::size_t> (channel)] *= frame.outputGain;
-
-        if (frame.coreOutputMix < 0.999999f)
-            for (int c = 0; c < state.activeChannels; ++c)
-            {
-                const auto idx = static_cast<std::size_t> (c);
-                outputSignal[idx] = dryOut[idx] + (outputSignal[idx] - dryOut[idx]) * frame.coreOutputMix;
-            }
     };
 
     if (! customCoreOrderActive.load (std::memory_order_acquire))
     {
-        runOutEq();
         runNeural();
         runTransient();
         runFxRack();
@@ -3532,7 +3504,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 coreOrderKinds[slot].load (std::memory_order_relaxed));
             switch (kind)
             {
-                case mibox::ModuleKind::saturation:
+                case mibox::ModuleKind::ampCab:
                     runNeural();
                     break;
                 case mibox::ModuleKind::dynamics:
@@ -3542,22 +3514,14 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::rack:
                     runFxRack();
                     break;
-                case mibox::ModuleKind::output:
-                    runOutEq();
-                    runOutputTrimStage();
-                    break;
-                case mibox::ModuleKind::input:
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:
                 case mibox::ModuleKind::space:
                 case mibox::ModuleKind::vinyl:
                 case mibox::ModuleKind::autotune:
-                case mibox::ModuleKind::insertEq:
-                case mibox::ModuleKind::insertComp:
-                case mibox::ModuleKind::insertDrive:
-                case mibox::ModuleKind::insertFilter:
-                case mibox::ModuleKind::insertDelay:
-                case mibox::ModuleKind::insertSpace:
+                case mibox::ModuleKind::preamp:
+                case mibox::ModuleKind::diBox:
+                case mibox::ModuleKind::satValve:
                 case mibox::ModuleKind::satPentode:
                 case mibox::ModuleKind::satTriode:
                 case mibox::ModuleKind::satTransistor:
@@ -3565,11 +3529,16 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::satFold:
                 case mibox::ModuleKind::satGlass:
                 case mibox::ModuleKind::satDigital:
-                case mibox::ModuleKind::ampCab:
-                case mibox::ModuleKind::neural:
+                case mibox::ModuleKind::insertEq:
+                case mibox::ModuleKind::insertComp:
+                case mibox::ModuleKind::insertDrive:
+                case mibox::ModuleKind::insertFilter:
+                case mibox::ModuleKind::insertDelay:
+                case mibox::ModuleKind::insertSpace:
                     break;
             }
         }
+        runOutputTrimStage();
     }
 
     float framePeak = 0.0f;

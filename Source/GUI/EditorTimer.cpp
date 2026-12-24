@@ -14,7 +14,6 @@
 #include <cmath>
 
 using j37panel::paletteFor;
-using j37panel::principleParameterIds;
 
 void FirstAudioProcessorEditor::refreshNeuralStatus()
 {
@@ -258,31 +257,6 @@ void FirstAudioProcessorEditor::timerCallback()
         if (! v4Bounds.ioPanel.empty())
             repaint (v4Bounds.ioPanel.x, v4Bounds.ioPanel.bottom() - 60,
                      v4Bounds.ioPanel.w, 60);
-    }
-
-    if (mixBar.isVisible() && ! panelCovered)
-    {
-        std::array<float, principleCount> shares{};
-        float shareSum = 0.0f;
-
-        for (int p = 0; p < principleCount; ++p)
-        {
-            if (const auto* parameter = audioProcessor.parameters.getParameter (
-                    juce::String (principleParameterIds[static_cast<std::size_t> (p)])))
-            {
-                shares[static_cast<std::size_t> (p)]
-                    = juce::jlimit (0.0f, 1.0f, static_cast<float> (parameter->getValue()));
-            }
-            shareSum += shares[static_cast<std::size_t> (p)];
-        }
-
-        if (shareSum > 1.0e-6f)
-            for (auto& share : shares)
-                share /= shareSum;
-        else
-            shares.fill (1.0f / static_cast<float> (principleCount));
-
-        mixBar.setShares (shares, juce::jlimit (0.0f, 1.0f, shareSum));
     }
 
     const auto reduction = telemetry.inputGainReductionDb + telemetry.outputGainReductionDb;

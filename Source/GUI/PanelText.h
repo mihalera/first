@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 102;
+inline constexpr std::size_t controlCount = 106;
 
 namespace j37panel
 {
@@ -115,15 +115,15 @@ namespace j37panel
         { "stereo_width",    "WIDTH",      0.5 },
         // The nine SOURCE knobs, where the old BLEND/SHAPE pair sat: each is
         // its own machine's share of the saturation mix, dialled by name.
-        { "tape_source",     "TAPE",       1.0 },
-        { "valve_source",    "VALVE",      0.0 },
-        { "pentode_source",  "PENTODE",    0.0 },
-        { "triode_source",   "TRIODE",     0.0 },
-        { "transistor_source","TRANSISTOR",0.0 },
-        { "fold_source",     "FOLD",       0.0 },
-        { "glass_source",    "GLASS",      0.0 },
-        { "transformer_source","TRANSFORMER",0.0 },
-        { "digital_source",  "DIGITAL",    0.0 },
+        { "sat_valve_drive", "DRIVE", 0.35 },
+        { "sat_valve_bias", "BIAS", 0.5 },
+        { "sat_valve_tone", "TONE", 0.5 },
+        { "sat_pentode_drive", "DRIVE", 0.35 },
+        { "sat_pentode_bias", "BIAS", 0.5 },
+        { "sat_pentode_tone", "TONE", 0.5 },
+        { "sat_triode_drive", "DRIVE", 0.35 },
+        { "sat_triode_bias", "BIAS", 0.5 },
+        { "sat_triode_tone", "TONE", 0.5 },
         { "amp_bias",        "AMP BIAS",   0.50 },
         { "sag",             "SAG",        0.0 },
         { "presence",        "PRESENCE",   0.50 },
@@ -150,21 +150,9 @@ namespace j37panel
         { "vinyl_warp",      "WARP",       0.0 },
         { "vinyl_electrical","ELECTRICAL", 0.0 },
         { "vinyl_clicks",    "CLICKS",     0.0 },
-        { "in_low",          "IN LO",      0.0 },
-        { "in_mid",          "IN MID",     0.0 },
-        { "in_high",         "IN HI",      0.0 },
-        { "out_low",         "OUT LO",     0.0 },
-        { "out_mid",         "OUT MID",    0.0 },
-        { "out_high",        "OUT HI",     0.0 },
         { "di",              "DI",         0.0 },
         { "di_load",         "DI LOAD",    0.0 },
         { "di_transformer",  "DI XFMR",    0.0 },
-        { "in_hp_freq",      "IN HP",      20.0 },
-        { "in_lp_freq",      "IN LP",      20000.0 },
-        { "in_eq_q",         "IN Q",       0.7 },
-        { "out_hp_freq",     "OUT HP",     20.0 },
-        { "out_lp_freq",     "OUT LP",     20000.0 },
-        { "out_eq_q",        "OUT Q",      0.7 },
         { "delay_pingpong",  "PING-PONG",  0.0 },
         { "transient_attack","ATK",        0.0 },
         { "transient_sustain","SUS",       0.0 },
@@ -228,7 +216,23 @@ namespace j37panel
         // moves. Defaults are the shipping detector (2 ms / 120 ms), matching
         // the parameter defaults two views away.
         { "transient_attack_time", "ATK TIME", 2.0 },
-        { "transient_release_time", "REL TIME", 120.0 }
+        { "transient_release_time", "REL TIME", 120.0 },
+        { "sat_transistor_drive", "DRIVE", 0.35 },
+        { "sat_transistor_bias", "BIAS", 0.5 },
+        { "sat_transistor_tone", "TONE", 0.5 },
+        { "sat_transformer_drive", "DRIVE", 0.35 },
+        { "sat_transformer_bias", "BIAS", 0.5 },
+        { "sat_transformer_tone", "TONE", 0.5 },
+        { "sat_fold_drive", "DRIVE", 0.35 },
+        { "sat_fold_bias", "BIAS", 0.5 },
+        { "sat_fold_tone", "TONE", 0.5 },
+        { "sat_glass_drive", "DRIVE", 0.35 },
+        { "sat_glass_bias", "BIAS", 0.5 },
+        { "sat_glass_tone", "TONE", 0.5 },
+        { "sat_digital_drive", "DRIVE", 0.35 },
+        { "sat_digital_bias", "BIAS", 0.5 },
+        { "sat_digital_tone", "TONE", 0.5 },
+        { "neural_drive", "DRIVE", 0.5 }
     } };
 
     // A tooltip for EVERY parameter - this is what shows when the user hovers.
@@ -252,7 +256,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 152> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 150> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -331,39 +335,31 @@ namespace j37panel
           "the machine makes, including the vinyl ones the old NOISE control "
           "never reached. 100 percent is the calibrated level the formulas "
           "and the record types were voiced at. Default 100 percent." },
-        ParameterTooltip{ "tape_source", "TAPE - how much of the mix is the magnetic tape "
-          "machine: hysteresis with memory, gentle and warm, the principle "
-          "this plugin was calibrated as. Default 100 percent." },
-        ParameterTooltip{ "valve_source", "VALVE - how much of the mix is the thermionic "
-          "stage: soft asymmetric compression, even-harmonic warmth. Shares "
-          "the mix with the other sources - the shares are normalised, so "
-          "the character changes without the level moving. Default 0 percent." },
-        ParameterTooltip{ "pentode_source", "PENTODE - how much of the mix is a sharp-cutoff "
-          "pentode: the tight end of a valve amp, an early knee and an "
-          "odd-dominant edge. Shares the mix with the other sources and does "
-          "not change the level. Default 0 percent." },
-        ParameterTooltip{ "triode_source", "TRIODE - how much of the mix is a low-mu triode: "
-          "the softest knee here, even-harmonic warmth at any level. Pair it "
-          "with PENTODE for the two stages of a guitar amp. Default 0 "
-          "percent." },
-        ParameterTooltip{ "transistor_source", "TRANSISTOR - how much of the mix is a "
-          "germanium stage: asymmetric conduction with a crossover notch "
-          "around zero, which puts even harmonics and a grain on the low "
-          "orders. Default 0 percent." },
-        ParameterTooltip{ "fold_source", "FOLD - how much of the mix is the wavefolder: the "
-          "curve turns back instead of flattening, so it folds the signal "
-          "rather than clipping it. Odd-dominant and level-dependent in a "
-          "way no tanh curve is. Default 0 percent." },
-        ParameterTooltip{ "glass_source", "GLASS - how much of the mix is the pure "
-          "second-order term: it adds the second harmonic and nothing else, "
-          "so it thickens the sound without adding any edge. Default 0 "
-          "percent." },
-        ParameterTooltip{ "transformer_source", "TRANSFORMER - how much of the mix is the "
-          "passive input transformer: pure analogue but no machine, the only "
-          "principle that bends the low end first. Default 0 percent." },
-        ParameterTooltip{ "digital_source", "DIGITAL - how much of the mix is the converter: "
-          "a hard ceiling with a held code, where the machines stop and the "
-          "conversion begins. Default 0 percent." },
+        ParameterTooltip{ "sat_valve_drive", "VALVE DRIVE - how hard the VALVE module is driven (a thermionic valve stage: soft asymmetric compression and even-harmonic warmth). Default 35 percent." },
+        ParameterTooltip{ "sat_valve_bias", "VALVE BIAS - the operating-point offset of the VALVE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_valve_tone", "VALVE TONE - tilts the highs of the VALVE module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_pentode_drive", "PENTODE DRIVE - how hard the PENTODE module is driven (a sharp-cutoff pentode: an early knee and an odd-dominant edge). Default 35 percent." },
+        ParameterTooltip{ "sat_pentode_bias", "PENTODE BIAS - the operating-point offset of the PENTODE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_pentode_tone", "PENTODE TONE - tilts the highs of the PENTODE module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_triode_drive", "TRIODE DRIVE - how hard the TRIODE module is driven (a low-mu triode: the softest knee, even-harmonic warmth at any level). Default 35 percent." },
+        ParameterTooltip{ "sat_triode_bias", "TRIODE BIAS - the operating-point offset of the TRIODE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_triode_tone", "TRIODE TONE - tilts the highs of the TRIODE module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_transistor_drive", "TRANSISTOR DRIVE - how hard the TRANSISTOR module is driven (a germanium transistor: asymmetric conduction with a crossover grain). Default 35 percent." },
+        ParameterTooltip{ "sat_transistor_bias", "TRANSISTOR BIAS - the operating-point offset of the TRANSISTOR module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_transistor_tone", "TRANSISTOR TONE - tilts the highs of the TRANSISTOR module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_transformer_drive", "TRANSFORMER DRIVE - how hard the TRANSFORMER module is driven (a passive transformer: the low end bends first). Default 35 percent." },
+        ParameterTooltip{ "sat_transformer_bias", "TRANSFORMER BIAS - the operating-point offset of the TRANSFORMER module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_transformer_tone", "TRANSFORMER TONE - tilts the highs of the TRANSFORMER module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_fold_drive", "FOLD DRIVE - how hard the FOLD module is driven (a wavefolder: the curve turns back instead of flattening). Default 35 percent." },
+        ParameterTooltip{ "sat_fold_bias", "FOLD BIAS - the operating-point offset of the FOLD module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_fold_tone", "FOLD TONE - tilts the highs of the FOLD module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_glass_drive", "GLASS DRIVE - how hard the GLASS module is driven (pure second-order glass: thickens with the second harmonic only). Default 35 percent." },
+        ParameterTooltip{ "sat_glass_bias", "GLASS BIAS - the operating-point offset of the GLASS module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_glass_tone", "GLASS TONE - tilts the highs of the GLASS module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "sat_digital_drive", "DIGITAL DRIVE - how hard the DIGITAL module is driven (a converter: a hard ceiling with a held code). Default 35 percent." },
+        ParameterTooltip{ "sat_digital_bias", "DIGITAL BIAS - the operating-point offset of the DIGITAL module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." },
+        ParameterTooltip{ "sat_digital_tone", "DIGITAL TONE - tilts the highs of the DIGITAL module after saturation: down darkens, up brightens. Default 50 percent." },
+        ParameterTooltip{ "neural_drive", "NEURAL DRIVE - how hard the signal is pushed into the loaded neural model. Default 50 percent." },
         ParameterTooltip{ "amp_bias", "AMP BIAS - the input valve's DC operating point, which "
           "is the single most effective control on a real amp's character. "
           "Cold (low) is tight and slightly crossover-distorted; hot (high) "
@@ -503,30 +499,6 @@ namespace j37panel
           "deliberately not identical - the second harmonic is in anti-phase "
           "across the pair - which is exactly how a real earth loop behaves. "
           "Default 0 percent." },
-        ParameterTooltip{ "in_low", "IN LO - the input equaliser's low shelf, a low-pass "
-          "split at 200 Hz with the bottom band gained. Because it sits "
-          "BEFORE the tape, lifting it drives the saturation curve and the "
-          "glue compressors harder, so it changes what the machine DOES "
-          "rather than merely the balance. Range -12 to +12 dB, flat at 0 dB." },
-        ParameterTooltip{ "in_mid", "IN MID - the input equaliser's bell, centred at 1 kHz "
-          "inside the 200 Hz - 4 kHz band. A bell rather than a shelf, so it "
-          "acts on its own pass band and leaves the two ends where they "
-          "were. Range -12 to +12 dB, flat at 0 dB." },
-        ParameterTooltip{ "in_high", "IN HI - the input equaliser's high shelf, everything "
-          "above 4 kHz. Feed the machine the top end you want it to saturate "
-          "on, rather than fixing it afterwards. Range -12 to +12 dB, flat "
-          "at 0 dB." },
-        ParameterTooltip{ "out_low", "OUT LO - the output equaliser's low shelf at 200 Hz. It "
-          "sits AFTER everything the machine does and before the output "
-          "trim, so nothing downstream responds to it: this is the neutral "
-          "EQ you use to place the finished sound. Range -12 to +12 dB, flat "
-          "at 0 dB." },
-        ParameterTooltip{ "out_mid", "OUT MID - the output equaliser's bell at 1 kHz. "
-          "Presence or hollow, depending which way you go, with both ends "
-          "left alone. Range -12 to +12 dB, flat at 0 dB." },
-        ParameterTooltip{ "out_high", "OUT HI - the output equaliser's high shelf above 4 "
-          "kHz. Air, or the lack of it, applied to the finished machine. "
-          "Range -12 to +12 dB, flat at 0 dB." },
         ParameterTooltip{ "vinyl_clicks", "CLICKS - the sharp, discrete groove faults. "
           "CRACKLE is fine surface texture and DUST is grit in the groove; a "
           "CLICK is an actual ridge or pit that the stylus hits as a single "
@@ -612,30 +584,6 @@ namespace j37panel
           "repeat settles instead of stacking into a metallic ring, while "
           "the first repeat keeps the tone DLY TONE set. 0 is fully open; "
           "100 is a dark, tape-like decay. Default 0 percent." },
-        ParameterTooltip{ "in_eq_q", "IN Q - the input equaliser's corner resonance, shared "
-          "by its bell and the shoulders of its shelves. 0.7 is the flat "
-          "Butterworth corner; higher sharpens the bell's shoulder and rings "
-          "slightly at the corner frequency. Default 0.7." },
-        ParameterTooltip{ "out_eq_q", "OUT Q - the output equaliser's corner resonance, "
-          "shared by its bell and the shoulders of its shelves. Same curve "
-          "as the input Q, applied AFTER the machine, where it shapes the "
-          "result rather than the drive. Default 0.7." },
-        ParameterTooltip{ "in_hp_freq", "IN HP - the input equaliser's high-pass corner. "
-          "Everything below it is removed BEFORE the machine, so a "
-          "bass-heavy source can be kept from flapping the tape's low end. "
-          "20 Hz is effectively out of the way." },
-        ParameterTooltip{ "in_lp_freq", "IN LP - the input equaliser's low-pass corner. "
-          "Everything above it is removed BEFORE the machine, the way a "
-          "deck's record electronics roll the top off. 20 kHz is effectively "
-          "out of the way." },
-        ParameterTooltip{ "out_hp_freq", "OUT HP - the output equaliser's high-pass corner. "
-          "Everything below it is removed AFTER the machine, on the finished "
-          "sound, where nothing downstream responds to it. 20 Hz is "
-          "effectively out of the way." },
-        ParameterTooltip{ "out_lp_freq", "OUT LP - the output equaliser's low-pass corner. "
-          "Everything above it is removed AFTER the machine, on the finished "
-          "sound, where nothing downstream responds to it. 20 kHz is "
-          "effectively out of the way." },
         ParameterTooltip{ "bypass", "BYPASS - hard bypass: the tape engine and both glue "
           "compressors are switched out of the path. The switch is ramped, "
           "so toggling it never clicks." },
@@ -650,24 +598,6 @@ namespace j37panel
         ParameterTooltip{ "auto_gain", "AUTO GAIN - lets the slow programme compensator "
           "restore the level the INPUT trim dialled in. Off keeps the output "
           "exactly at the level the chain produced." },
-        ParameterTooltip{ "in_hp_on", "IN HP ON - switches the input equaliser's high-pass in "
-          "or out without moving its corner: off passes everything below it, "
-          "and the frequency stays where you set it for next time." },
-        ParameterTooltip{ "in_lp_on", "IN LP ON - switches the input equaliser's low-pass in "
-          "or out without moving its corner. Off lets the full top end reach "
-          "the machine." },
-        ParameterTooltip{ "out_hp_on", "OUT HP ON - switches the output equaliser's high-pass "
-          "in or out without moving its corner. Off lets the machine's own "
-          "low end out untouched." },
-        ParameterTooltip{ "out_lp_on", "OUT LP ON - switches the output equaliser's low-pass "
-          "in or out without moving its corner. Off lets everything above "
-          "the corner through to the host." },
-        ParameterTooltip{ "in_eq_order", "IN EQ ORDER - the slope of the input equaliser's "
-          "corners, from 6 dB/oct (a soft shoulder) to 48 dB/oct (a hard "
-          "fence). The bell keeps the same shape at every order." },
-        ParameterTooltip{ "out_eq_order", "OUT EQ ORDER - the slope of the output equaliser's "
-          "corners, from 6 dB/oct (a soft shoulder) to 48 dB/oct (a hard "
-          "fence). Applied after the machine, so it fences off the result." },
         ParameterTooltip{ "anti_phase_guard", "ANTI-PHASE GUARD - watches the stereo pair for "
           "content that will cancel when the host folds the mix to mono, and "
           "corrects it before the output. Off, the panel only reports the "

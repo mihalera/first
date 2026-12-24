@@ -56,11 +56,6 @@ inline constexpr Slot slots[] = {
      "The title-bar and taskbar icon of the USER THEME window. Square, and it "
      "should read at 16 px."},
 
-    {"principle_icons", "principle_icons.png", "principle_icons_png", 576, 64,
-     "Nine monochrome alpha glyphs for the MIX bar, ordered TAPE, VALVE, "
-     "PENTODE, TRIODE, TRANSISTOR, FOLD, GLASS, TRANSFORMER, DIGITAL. Tinted "
-     "by the active palette."},
-
     {"factory_preset_art", "factory_preset_art.png", "factory_preset_art_png", 2240, 64,
      "Thirty-five 64 px preset artwork tiles in the exact FACTORY_PRESET_FILES "
      "order from CMakeLists.txt; selected in the deck's current-preset badge."},
@@ -69,7 +64,7 @@ inline constexpr Slot slots[] = {
      "One hundred four named, alpha-masked navigation, control, workflow, file, "
      "status, audio and platform glyphs; indices are in asset_catalog.json."},
 
-    {"parameter_glyphs", "parameter_glyphs.png", "parameter_glyphs_png", 512, 832,
+    {"parameter_glyphs", "parameter_glyphs.png", "parameter_glyphs_png", 512, 896,
      "One hundred alpha glyphs in controlSpecs order, one for every plugin control; "
      "all are tintable for active, disabled and high-contrast states."},
 
@@ -158,7 +153,19 @@ inline constexpr Slot slots[] = {
 
     {"vinyl_deck_hero", "vinyl_deck_hero.png", "vinyl_deck_hero_png", 1280, 440,
      "Photorealistic brushed-aluminum direct-drive turntable platter and titanium tonearm "
-     "studio render composited inside 06 VINYL ModuleVisualStage."},
+     "studio render composited inside VINYL ModuleVisualStage."},
+
+    {"deck_studio_hero_light", "deck_studio_hero_light.png", "deck_studio_hero_light_png", 1280, 500,
+     "Daylight Scandinavian brushed-aluminum twin-reel tape deck studio render "
+     "composited in TapeScene for light themes (Ivory and White Monster)."},
+
+    {"saturation_tubes_hero_light", "saturation_tubes_hero_light.png", "saturation_tubes_hero_light_png", 1280, 440,
+     "Daylight Scandinavian triple vacuum-tube studio render composited inside "
+     "tube saturation ModuleVisualStage for light themes."},
+
+    {"vinyl_deck_hero_light", "vinyl_deck_hero_light.png", "vinyl_deck_hero_light_png", 1280, 440,
+     "Daylight Scandinavian brushed-aluminum direct-drive turntable studio render "
+     "composited inside VINYL ModuleVisualStage for light themes."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

@@ -30,18 +30,19 @@ namespace mibox
 
     enum class ModuleKind : int
     {
-        // Nine default-on base core containers
-        input = 0,
-        tape = 1,
-        delay = 2,
-        space = 3,
-        vinyl = 4,
-        dynamics = 5,
-        rack = 6,
-        autotune = 7,
-        output = 8,
+        // Seven default-on base core containers (freely reorderable & removable;
+        // global INPUT/MIX/OUTPUT/WIDTH live permanently on the bottom Master Strip)
+        tape = 0,
+        delay = 1,
+        space = 2,
+        vinyl = 3,
+        dynamics = 4,
+        rack = 5,
+        autotune = 6,
 
-        // Ten dedicated modular saturation, amp/cab, and neural containers (added via '+')
+        // Eleven dedicated optional core containers (added via '+')
+        preamp = 7,
+        diBox = 8,
         satValve = 9,
         satPentode = 10,
         satTriode = 11,
@@ -50,25 +51,19 @@ namespace mibox
         satFold = 14,
         satGlass = 15,
         satDigital = 16,
-        ampCab = 17,
-        neural = 18,
+        ampCab = 17, // Merged AMP / NEURAL module (Amp & Cab + Neural sub-views)
 
         // Six modular insert types (2 instances at launch, 4 designed)
-        insertEq = 19,
-        insertComp = 20,
-        insertDrive = 21,
-        insertFilter = 22,
-        insertDelay = 23,
-        insertSpace = 24,
-
-        // Retained source-level compatibility name for older code that still
-        // addresses the legacy monolithic saturation core. New chain entries
-        // use satValve and the dedicated modular kinds above.
-        saturation = satValve
+        insertEq = 18,
+        insertComp = 19,
+        insertDrive = 20,
+        insertFilter = 21,
+        insertDelay = 22,
+        insertSpace = 23
     };
 
-    inline constexpr std::size_t baseCoreKindCount = 9;
-    inline constexpr std::size_t coreKindCount = 19;
+    inline constexpr std::size_t baseCoreKindCount = 7;
+    inline constexpr std::size_t coreKindCount = 18;
     inline constexpr std::size_t insertTypeCount = 6;
     inline constexpr int maxLaunchInsertInstances = 2;
     inline constexpr int maxDesignedInsertInstances = 4;
@@ -82,8 +77,8 @@ namespace mibox
     constexpr bool isOptionalCoreKind (ModuleKind kind) noexcept
     {
         const auto v = static_cast<int> (kind);
-        return v >= static_cast<int> (ModuleKind::satValve)
-               && v <= static_cast<int> (ModuleKind::neural);
+        return v >= static_cast<int> (baseCoreKindCount)
+               && v < static_cast<int> (coreKindCount);
     }
 
     constexpr bool isSaturationFlavorKind (ModuleKind kind) noexcept
@@ -171,7 +166,6 @@ namespace mibox
     {
         switch (kind)
         {
-            case ModuleKind::input:          return "input";
             case ModuleKind::tape:           return "tape";
             case ModuleKind::delay:          return "delay";
             case ModuleKind::space:          return "space";
@@ -179,7 +173,8 @@ namespace mibox
             case ModuleKind::dynamics:       return "dynamics";
             case ModuleKind::rack:           return "rack";
             case ModuleKind::autotune:       return "autotune";
-            case ModuleKind::output:         return "output";
+            case ModuleKind::preamp:         return "preamp";
+            case ModuleKind::diBox:          return "di_box";
             case ModuleKind::satValve:       return "sat_valve";
             case ModuleKind::satPentode:     return "sat_pentode";
             case ModuleKind::satTriode:      return "sat_triode";
@@ -189,7 +184,6 @@ namespace mibox
             case ModuleKind::satGlass:       return "sat_glass";
             case ModuleKind::satDigital:     return "sat_digital";
             case ModuleKind::ampCab:         return "amp_cab";
-            case ModuleKind::neural:         return "neural";
             case ModuleKind::insertEq:       return "ins_eq";
             case ModuleKind::insertComp:     return "ins_comp";
             case ModuleKind::insertDrive:    return "ins_drive";
@@ -205,23 +199,32 @@ namespace mibox
         if (name == nullptr)
             return false;
 
-        // Legacy saved-state alias from format <= 7
+        // Legacy saved-state aliases
         if (std::strcmp (name, "saturation") == 0)
         {
             out = ModuleKind::satValve;
             return true;
         }
+        if (std::strcmp (name, "neural") == 0)
+        {
+            out = ModuleKind::ampCab;
+            return true;
+        }
+        if (std::strcmp (name, "input") == 0)
+        {
+            out = ModuleKind::preamp;
+            return true;
+        }
 
-        constexpr std::array<ModuleKind, 25> all {
-            ModuleKind::input,          ModuleKind::tape,           ModuleKind::delay,
-            ModuleKind::space,          ModuleKind::vinyl,          ModuleKind::dynamics,
-            ModuleKind::rack,           ModuleKind::autotune,       ModuleKind::output,
+        constexpr std::array<ModuleKind, 24> all {
+            ModuleKind::tape,           ModuleKind::delay,          ModuleKind::space,
+            ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::rack,
+            ModuleKind::autotune,       ModuleKind::preamp,         ModuleKind::diBox,
             ModuleKind::satValve,       ModuleKind::satPentode,     ModuleKind::satTriode,
             ModuleKind::satTransistor,  ModuleKind::satTransformer, ModuleKind::satFold,
             ModuleKind::satGlass,       ModuleKind::satDigital,     ModuleKind::ampCab,
-            ModuleKind::neural,         ModuleKind::insertEq,       ModuleKind::insertComp,
-            ModuleKind::insertDrive,    ModuleKind::insertFilter,   ModuleKind::insertDelay,
-            ModuleKind::insertSpace
+            ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertDrive,
+            ModuleKind::insertFilter,   ModuleKind::insertDelay,    ModuleKind::insertSpace
         };
 
         for (const auto kind : all)

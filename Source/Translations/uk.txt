@@ -112,7 +112,6 @@
 "BACKEND - which renderer draws the panel's 3D transport. AUTO runs the renderer this build was configured for. Other available renderers are listed here; CPU uses JUCE's software painter and can help when a graphics driver, remote session or VM has problems. The choice is remembered for this machine, not saved in the session." = "BACKEND — який рендерер малює 3D-транспорт панелі. AUTO запускає рендерер, для якого налаштовано цю збірку. Тут перелічено інші доступні рендерери; CPU використовує програмний рушій JUCE і може допомогти, якщо виникають проблеми з графічним драйвером, віддаленим сеансом або віртуальною машиною. Вибір запам’ятовується для цього комп’ютера, а не зберігається в сеансі.";
 
 // -- EQ corner switch -----------------------------------------------------------
-" ON/OFF. The corner frequency beside it sets where the filter turns; this says whether the filter is in the signal at all. With the switch off the corner keeps its setting, so turning the filter back on does not make the user find the frequency again - which is the difference between a switch and parking the knob at its end stop." = " ON/OFF. Кутова частота поруч задає, де фільтр повертає; це каже, чи фільтр узагалі в сигналі. Із вимкненим перемикачем кут зберігає значення, тож повторне увімкнення не змушує користувача знову шукати частоту — у цьому різниця між перемикачем і крутилкою, залишеною на упорі.";
 
 // -- Presets ---------------------------------------------------------------------
 
@@ -163,12 +162,6 @@
 "SCRATCH - a deep groove wound, not dust. Where a dust tick is random, a scratch is PERIODIC: the stylus crosses the same damage every turn, so it arrives at the platter rate and is heard as a repeating thud rather than as a hiss. The rate follows VINYL SPEED, so the same scratch repeats faster on a 45 than on a 33. Default 0 percent." = "SCRATCH — глибока подряпина витку, а не пил. Де клік пилу випадковий, подряпина ПЕРІОДИЧНА: голка перетинає те саме пошкодження щоразу, тож вона приходить у темпі платівки і чується як глухий удар, що повторюється, а не як шипіння. Темп іде за VINYL SPEED, та сама подряпина повторюється швидше на 45, ніж на 33. Типове 0 відсотків.";
 "WARP - the record is not flat. A warped disc makes the stylus ride up and down once per revolution, so the tracking force - and therefore the output level - breathes at the platter rate. It is a slow, cyclic throb, which is what makes a warped record sound like it is struggling rather than merely noisy. It modulates what the stage passes rather than what it adds, so at 0 percent it is exactly unity. Default 0 percent." = "WARP — платівка не пласка. Зігнутий диск змушує голку підійматись і опускатись раз за оберт, тож сила притиску — а отже і рівень виходу — дихає в темп платівки. Це повільна циклічна пульсація, саме тому зігнута платівка звучить як та, що борониться, а не просто шумить. Вона модулює те, що стадія пропускає, а не те, що додає, тож на 0 відсотків — точна одиниця. Типове 0 відсотків.";
 "ELECTRICAL - the cartridge, the cable and the earth loop. Two faults at once: MAINS HUM at the supply frequency plus its second harmonic, which is what an unearthed cartridge picks up from the motor and the transformer; and EARTH STATIC, the broadband crackle of a bad ground. The hum's two sides are deliberately not identical - the second harmonic is in anti-phase across the pair - which is exactly how a real earth loop behaves. Default 0 percent." = "ELECTRICAL — картридж, кабель і земляна петля. Дві вади разом: МЕРЕЖЕВИЙ ГУМ на частоті живлення плюс друга гармоніка — те, що незаземлений картридж підбирає від мотора й трансформатора; і ЗЕМЛЯНА СТАТИКА — широкосмуговий тріск поганого заземлення. Дві сторони гуму навмисно не ідентичні — друга гармоніка у протифазі між каналами — і саме так поводиться справжня земляна петля. Типове 0 відсотків.";
-"IN LO - the input equaliser's low shelf, a low-pass split at 200 Hz with the bottom band gained. Because it sits BEFORE the tape, lifting it drives the saturation curve and the glue compressors harder, so it changes what the machine DOES rather than merely the balance. Range -12 to +12 dB, flat at 0 dB." = "IN LO — низька полиця вхідного еквалайзера, спліт на 200 Гц з підйомом нижньої смуги. Оскільки він стоїть ПЕРЕД стрічкою, підйом жене криву сатурації й клейові компресори сильніше, тож змінює те, що машина РОБИТЬ, а не лише баланс. Діапазон від -12 до +12 дБ, плоско на 0 дБ.";
-"IN MID - the input equaliser's bell, centred at 1 kHz inside the 200 Hz - 4 kHz band. A bell rather than a shelf, so it acts on its own pass band and leaves the two ends where they were. Range -12 to +12 dB, flat at 0 dB." = "IN MID — дзвін вхідного еквалайзера, центрований на 1 кГц у смузі 200 Гц - 4 кГц. Дзвін, а не полиця, тож діє лише у своїй смузі й лишає обидва кінці там, де вони були. Діапазон від -12 до +12 дБ, плоско на 0 дБ.";
-"IN HI - the input equaliser's high shelf, everything above 4 kHz. Feed the machine the top end you want it to saturate on, rather than fixing it afterwards. Range -12 to +12 dB, flat at 0 dB." = "IN HI — верхня полиця вхідного еквалайзера, все вище 4 кГц. Годуйте машину верхом, на якому хочете сатурувати, а не лагодьте потім. Діапазон від -12 до +12 дБ, плоско на 0 дБ.";
-"OUT LO - the output equaliser's low shelf at 200 Hz. It sits AFTER everything the machine does and before the output trim, so nothing downstream responds to it: this is the neutral EQ you use to place the finished sound. Range -12 to +12 dB, flat at 0 dB." = "OUT LO — низька полиця вихідного еквалайзера на 200 Гц. Вона стоїть ПІСЛЯ всього, що робить машина, і перед вихідним тримом, тож ніщо далі на неї не реагує: це нейтральний EQ, яким розміщують готовий звук. Діапазон від -12 до +12 дБ, плоско на 0 дБ.";
-"OUT MID - the output equaliser's bell at 1 kHz. Presence or hollow, depending which way you go, with both ends left alone. Range -12 to +12 dB, flat at 0 dB." = "OUT MID — дзвін вихідного еквалайзера на 1 кГц. Присутність чи провалля, залежно куди крутити, з обома кінцями недоторканими. Діапазон від -12 до +12 дБ, плоско на 0 дБ.";
-"OUT HI - the output equaliser's high shelf above 4 kHz. Air, or the lack of it, applied to the finished machine. Range -12 to +12 dB, flat at 0 dB." = "OUT HI — верхня полиця вихідного еквалайзера вище 4 кГц. Повітря, чи його відсутність, на готовій машині. Діапазон від -12 до +12 дБ, плоско на 0 дБ.";
 "CLICKS - the sharp, discrete groove faults. CRACKLE is fine surface texture and DUST is grit in the groove; a CLICK is an actual ridge or pit that the stylus hits as a single hard transient - a fast bipolar impact with almost no ring, which is why it reads as a click rather than as more crackle. Above half the travel a fraction of the clicks becomes PERIODIC, locked to the platter, so a badly pressed record ticks in time rather than at random. Default 0 percent." = "CLICKS — різкі дискретні вади канавки. CRACKLE — дрібна текстура поверхні, DUST — шорсткість у канавці; CLICK — справжній гребінь чи ямка, які голка зустрічає як один твердий транзієнт — швидкий двополярний удар майже без дзвону, тому чується як клік, а не як ще один тріск. Після половини ходу частина кліків стає ПЕРІОДИЧНОЮ, прив’язаною до платівки, тож погано пресована платівка тікає в час, а не навмання. Типове 0 відсотків.";
 
 // -- The eleven knobs that previously fell through to a bare hint ----------------
@@ -177,12 +170,6 @@
 "DI XFMR - the DI's output transformer. OFF is a clean electronic path; the transformer adds its iron colour, a gentle low cut and the slight phase smear a real direct box gives. Default 0 percent - off." = "DI XFMR — вихідний трансформатор DI. OFF — чистий електронний шлях; трансформатор додає своє залізне забарвлення, м’який низький зріз і легке розмиття фази, як у справжнього direct box. Типове 0 відсотків — вимкнено.";
 "ST LINK - gangs the stereo pair's shared controls so one knob sets both channels. Off splits the machine into two independent sides for separate left/right settings. Default linked." = "ST LINK — зчіплює спільні контролі стереопари, тож одна крутилка задає обидва канали. Вимкнений ділить машину на дві незалежні сторони для окремих налаштувань лівого/правого. Типово зчеплено.";
 "PING-PONG - bounces the second head's repeats between the left and right output instead of doubling them in both channels. Off, every repeat lands centred. Default 0 percent - off." = "PING-PONG — перекидає повтори другої головки між лівим і правим виходом, замість дублювати їх в обох каналах. Вимкнено — кожен повтор падає в центр. Типове 0 відсотків — вимкнено.";
-"IN Q - the input equaliser's corner resonance, shared by its bell and the shoulders of its shelves. 0.7 is the flat Butterworth corner; higher sharpens the bell's shoulder and rings slightly at the corner frequency. Default 0.7." = "IN Q — резонанс кута вхідного еквалайзера, спільний для дзвона й плечей полиць. 0,7 — плоский кут Баттерворта; вище — загострює плече дзвона і трохи дзвенить на кутовій частоті. Типове 0,7.";
-"OUT Q - the output equaliser's corner resonance, shared by its bell and the shoulders of its shelves. Same curve as the input Q, applied AFTER the machine, where it shapes the result rather than the drive. Default 0.7." = "OUT Q — резонанс кута вихідного еквалайзера, спільний для дзвона й плечей полиць. Та сама крива, що й у вхідного Q, але ПІСЛЯ машини — формує результат, а не драйв. Типове 0,7.";
-"IN HP - the input equaliser's high-pass corner. Everything below it is removed BEFORE the machine, so a bass-heavy source can be kept from flapping the tape's low end. 20 Hz is effectively out of the way." = "IN HP — кут ФВЧ вхідного еквалайзера. Усе нижче видаляється ПЕРЕД машиною, тож басовите джерело не хльостава низ стрічки. 20 Гц — фактично поза дорогою.";
-"IN LP - the input equaliser's low-pass corner. Everything above it is removed BEFORE the machine, the way a deck's record electronics roll the top off. 20 kHz is effectively out of the way." = "IN LP — кут ФНЧ вхідного еквалайзера. Усе вище видаляється ПЕРЕД машиною, як зрізає верх записувальна електроніка деки. 20 кГц — фактично поза дорогою.";
-"OUT HP - the output equaliser's high-pass corner. Everything below it is removed AFTER the machine, on the finished sound, where nothing downstream responds to it. 20 Hz is effectively out of the way." = "OUT HP — кут ФВЧ вихідного еквалайзера. Усе нижче видаляється ПІСЛЯ машини, на готовому звуці, на який далі ніщо не реагує. 20 Гц — фактично поза дорогою.";
-"OUT LP - the output equaliser's low-pass corner. Everything above it is removed AFTER the machine, on the finished sound, where nothing downstream responds to it. 20 kHz is effectively out of the way." = "OUT LP — кут ФНЧ вихідного еквалайзера. Усе вище видаляється ПІСЛЯ машини, на готовому звуці, на який далі ніщо не реагує. 20 кГц — фактично поза дорогою.";
 
 // -- Neural picker state words and the tab menu ----------------------------------
 "NO MODEL" = "НЕМАЄ МОДЕЛІ";
@@ -195,14 +182,11 @@
 "DRIVE" = "DRIVE";
 "NOISE" = "NOISE";
 "VINYL" = "VINYL";
-"IN EQ" = "IN EQ";
-"OUT EQ" = "OUT EQ";
 "SETTINGS" = "SETTINGS";
 "PARAMETERS" = "ПАРАМЕТРИ";
 "OPEN" = "ВІДКРИТИ";
 "CLOSE" = "ЗАКРИТИ";
 "every control the plugin exposes, grouped as the processor declares it - rest the pointer on a row for what it does" = "кожен параметр, який відкриває плагін, згрупований так, як їх оголошує процесор — затримайте вказівник на рядку, щоб побачити пояснення";
-"MODELS" = "MODELS";
 "AUTOTUNE" = "AUTOTUNE";
 
 // -- AUTOTUNE page: the two key controls and the six knobs ---------------------
@@ -251,24 +235,6 @@
 "Delta Listen" = "Дельта: різниця";
 "Polarity Invert" = "Інверсія полярності";
 "Auto Gain" = "Автогейн";
-"In EQ Low" = "Вхід EQ: низькі";
-"In EQ Mid" = "Вхід EQ: середні";
-"In EQ High" = "Вхід EQ: високі";
-"Out EQ Low" = "Вихід EQ: низькі";
-"Out EQ Mid" = "Вихід EQ: середні";
-"Out EQ High" = "Вихід EQ: високі";
-"In EQ HP Freq" = "Вхід EQ: частота ФВЧ";
-"In EQ LP Freq" = "Вхід EQ: частота ФНЧ";
-"In EQ HP On" = "Вхід EQ: ФВЧ";
-"In EQ LP On" = "Вхід EQ: ФНЧ";
-"In EQ Order" = "Вхід EQ: порядок";
-"In EQ Q" = "Вхід EQ: добротність";
-"Out EQ HP Freq" = "Вихід EQ: частота ФВЧ";
-"Out EQ LP Freq" = "Вихід EQ: частота ФНЧ";
-"Out EQ HP On" = "Вихід EQ: ФВЧ";
-"Out EQ LP On" = "Вихід EQ: ФНЧ";
-"Out EQ Order" = "Вихід EQ: порядок";
-"Out EQ Q" = "Вихід EQ: добротність";
 "Sub-Fundamental" = "Субгармоніка";
 "Stereo Width" = "Стереоширина";
 "Anti-Phase Guard" = "Захист від протифази";
@@ -305,14 +271,6 @@
 "Language" = "Мова";
 "Tape" = "Стрічка";
 "Vinyl" = "Платівка";
-"Digital" = "Цифра";
-"Valve" = "Лампа";
-"Pentode" = "Пентод";
-"Triode" = "Тріод";
-"Transistor" = "Транзистор";
-"Fold" = "Згортка";
-"Glass" = "Скло";
-"Transformer" = "Трансформатор";
 "Sag" = "Просадка";
 "Presence" = "Присънс";
 "Cabinet" = "Кабінет";
@@ -376,25 +334,10 @@
 //  those sentences byte for byte, the same rule every other entry in this file
 //  follows.
 // -----------------------------------------------------------------------------
-"TAPE - how much of the mix is the magnetic tape machine: hysteresis with memory, gentle and warm, the principle this plugin was calibrated as. Default 100 percent." = "TAPE — скільки в міксі дає магнітна стрічка: гістерезис із пам’яттю, м’який і теплий, той принцип, під який цей плагін калібрували. Типове 100 відсотків.";
-"VALVE - how much of the mix is the thermionic stage: soft asymmetric compression, even-harmonic warmth. Shares the mix with the other sources - the shares are normalised, so the character changes without the level moving. Default 0 percent." = "VALVE — скільки в міксі дає термоелектронний каскад: м’яке асиметричне стиснення, тепло парних гармонік. Частка ділиться з іншими джерелами, і частки нормалізуються, тож характер змінюється, а рівень ні. Типове 0 відсотків.";
-"PENTODE - how much of the mix is a sharp-cutoff pentode: the tight end of a valve amp, an early knee and an odd-dominant edge. Shares the mix with the other sources and does not change the level. Default 0 percent." = "PENTODE — скільки в міксі дає пентод із гострою відсічкою: тугий край лампового підсилювача, ранній злам і непарний край. Частка ділиться з іншими джерелами і не змінює рівень. Типове 0 відсотків.";
-"TRIODE - how much of the mix is a low-mu triode: the softest knee here, even-harmonic warmth at any level. Pair it with PENTODE for the two stages of a guitar amp. Default 0 percent." = "TRIODE — скільки в міксі дає тріод із низьким підсиленням: найлагідніший злам тут, тепло парних гармонік на будь-якому рівні. У парі з PENTODE — два каскади гітарного підсилювача. Типове 0 відсотків.";
-"TRANSISTOR - how much of the mix is a germanium stage: asymmetric conduction with a crossover notch around zero, which puts even harmonics and a grain on the low orders. Default 0 percent." = "TRANSISTOR — скільки в міксі дає германієвий каскад: асиметрична провідність із провалом біля нуля, звідси парні гармоніки й зерно на низьких порядках. Типове 0 відсотків.";
-"FOLD - how much of the mix is the wavefolder: the curve turns back instead of flattening, so it folds the signal rather than clipping it. Odd-dominant and level-dependent in a way no tanh curve is. Default 0 percent." = "FOLD — скільки в міксі дає хвильовий згинач: крива повертає назад, а не сплощується, тож сигнал згортається, а не обрізається. Непарний і залежний від рівня так, як жодна tanh-крива. Типове 0 відсотків.";
-"GLASS - how much of the mix is the pure second-order term: it adds the second harmonic and nothing else, so it thickens the sound without adding any edge. Default 0 percent." = "GLASS — скільки в міксі дає чистий квадратичний член: він додає другу гармоніку й нічого більше, тож звук густішає без жодного краю. Типове 0 відсотків.";
-"TRANSFORMER - how much of the mix is the passive input transformer: pure analogue but no machine, the only principle that bends the low end first. Default 0 percent." = "TRANSFORMER — скільки в міксі дає пасивний вхідний трансформатор: чиста аналогова ланка без машини, єдиний принцип, що першим гне низ. Типове 0 відсотків.";
-"DIGITAL - how much of the mix is the converter: a hard ceiling with a held code, where the machines stop and the conversion begins. Default 0 percent." = "DIGITAL — скільки в міксі дає перетворювач: тверда стеля з утриманим кодом, там, де машини закінчуються і починається перетворення. Типове 0 відсотків.";
 "BYPASS - hard bypass: the tape engine and both glue compressors are switched out of the path. The switch is ramped, so toggling it never clicks." = "BYPASS — жорсткий байпас: рушій стрічки й обидва клейові компресори виводяться з тракту. Перемикач згладжений, тож переключення ніколи не клацає.";
 "DELTA - listen to the difference: the output becomes the finished signal minus the machine's own dry signal, so you hear only what the machine adds - harmonics, glue, transport wander. Turn it off before you print." = "DELTA — слухати різницю: на виході готовий сигнал мінус власний сухий сигнал машини, тож чути лише те, що машина додає — гармоніки, клей, блукання транспорту. Вимкніть перед печаттю.";
 "POLARITY - inverts the output polarity (a 180-degree phase flip), after the protection chain and the meters' magnitude path. Use it to correct an inverted source or to align two machines feeding one bus." = "POLARITY — перевертає полярність виходу (зсув фази на 180 градусів), після ланцюга захисту й амплітудного тракту індикаторів. Використовуйте, щоб виправити інвертоване джерело або узгодити дві машини на одній шині.";
 "AUTO GAIN - lets the slow programme compensator restore the level the INPUT trim dialled in. Off keeps the output exactly at the level the chain produced." = "AUTO GAIN — дозволяє повільному програмному компенсатору повернути рівень, який виставив трим INPUT. Вимкнено — вихід лишається точно на рівні, який дала обробка.";
-"IN HP ON - switches the input equaliser's high-pass in or out without moving its corner: off passes everything below it, and the frequency stays where you set it for next time." = "IN HP ON — вмикає або вимикає ФВЧ вхідного еквалайзера, не рухаючи його частоту: вимкнено — усе нижче проходить, а частота лишається там, де ви її поставили, на наступний раз.";
-"IN LP ON - switches the input equaliser's low-pass in or out without moving its corner. Off lets the full top end reach the machine." = "IN LP ON — вмикає або вимикає ФНЧ вхідного еквалайзера, не рухаючи його частоту. Вимкнено — увесь верх доходить до машини.";
-"OUT HP ON - switches the output equaliser's high-pass in or out without moving its corner. Off lets the machine's own low end out untouched." = "OUT HP ON — вмикає або вимикає ФВЧ вихідного еквалайзера, не рухаючи його частоту. Вимкнено — власний низ машини виходить недоторканим.";
-"OUT LP ON - switches the output equaliser's low-pass in or out without moving its corner. Off lets everything above the corner through to the host." = "OUT LP ON — вмикає або вимикає ФНЧ вихідного еквалайзера, не рухаючи його частоту. Вимкнено — усе вище частоти проходить до хоста.";
-"IN EQ ORDER - the slope of the input equaliser's corners, from 6 dB/oct (a soft shoulder) to 48 dB/oct (a hard fence). The bell keeps the same shape at every order." = "IN EQ ORDER — крутість зрізів вхідного еквалайзера: від 6 дБ/окт (м’яке плече) до 48 дБ/окт (твердий паркан). Дзвін зберігає форму за будь-якого порядку.";
-"OUT EQ ORDER - the slope of the output equaliser's corners, from 6 dB/oct (a soft shoulder) to 48 dB/oct (a hard fence). Applied after the machine, so it fences off the result." = "OUT EQ ORDER — крутість зрізів вихідного еквалайзера: від 6 дБ/окт (м’яке плече) до 48 дБ/окт (твердий паркан). Діє після машини, тож відгороджує вже результат.";
 "ANTI-PHASE GUARD - watches the stereo pair for content that will cancel when the host folds the mix to mono, and corrects it before the output. Off, the panel only reports the risk in the ANTI-PHASE readout." = "ANTI-PHASE GUARD — стежить за стереопарою на вміст, який скасується, коли хост зведе мікс у моно, і виправляє його до виходу. Вимкнено — панель лише показує ризик в індикаторі ANTI-PHASE.";
 "TAPE TYPE - the formula the machine's saturation is built from: how hard the tape bends, how much top end survives and how the glue compressors time. J37 is soft and classic, Ampex and Studer are hotter, Chrome and Type 111 are cleaner, GP9 and 499 are dense modern formulas." = "TAPE TYPE — формула, з якої побудована сатурація машини: наскільки гнеться стрічка, скільки верху виживає і як таймляться клейові компресори. J37 м’яка й класична, Ampex і Studer гарячіші, Chrome і Type 111 чистіші, GP9 і 499 — щільні сучасні формули.";
 "SPEED - the transport speed: 7.5 ips is dark and loose, 15 ips is the classic studio speed, 30 ips keeps the most top end and the tightest glue. It also shapes the glue timing and how long the deck's own gestures take. OFF models no speed at all: the machine keeps its reference response whatever the capstan is doing." = "SPEED — швидкість транспорту: 7,5 ips темно й розхлаблено, 15 ips — класична студійна швидкість, 30 ips бере найбільше верху й найщільніший клей. Вона також формує таймінг клею і те, скільки тривають власні жести деки. OFF не моделює швидкість узагалі: машина тримає еталонну реакцію, що б не робив капстан.";
@@ -442,8 +385,6 @@
 "PARAMETERS - this build has no parameter sheet: the foleys_gui_magic dependency was not fetched, so the sheet was compiled out." = "PARAMETERS — у цій збірці немає списку параметрів: залежність foleys_gui_magic не була завантажена, тож список виключено з компіляції.";
 "The DI box's input pad, applied BEFORE its transformer. A pad is a switch rather than a level trim because that is the decision it makes: a hot source (an active synth, a boosted pedal) can be plugged in without driving the box's own core into saturation. 0 dB is no pad." = "Вхідний атенюатор DI-боксу, застосований ПЕРЕД його трансформатором. Атенюатор — це перемикач, а не трим рівня, бо це рішення, яке він ухвалює: гаряче джерело (активний синтезатор, підсилений педальний сигнал) можна підключити, не заводячи власне осердя боксу в насичення. 0 дБ — без атенюатора.";
 "The machine's track layout, which is geometry rather than taste. 2 is a stereo deck: two tracks each with half the tape, the most low end per channel and no adjacent track to leak from. 2+3 is a four-track deck used as two on tracks 2 and 3: a whole track's worth of tape between the channels, so the widest spacing and the least crosstalk. 3 is a three-track deck: narrower tracks, so less low end and a higher noise floor for the same tape, with the most bleed between the heads. OFF does not model the geometry at all - the reference state for hearing what it contributes." = "Розкладка доріжок машини — це геометрія, а не смак. 2 — стереодека: дві доріжки, кожна на половині стрічки, найбільше низу на канал і відсутність сусідньої доріжки, з якої протікає. 2+3 — чотиридоріжкова дека, що використовується як дві на доріжках 2 і 3: ціла доріжка стрічки між каналами, тож найширший проміжок і найменший перехресний вплив. 3 — тридоріжкова дека: вужчі доріжки, тож менше низу й вища шумова підлога для тієї самої стрічки, зате найбільше протікання між головками. OFF зовсім не моделює геометрію — еталонний стан, щоб почути, що вона додає.";
-"The slope of the input EQ's high-pass and low-pass, in dB per octave. 6 is one pole, 12 is two, up to 48 for a filter that gets out of the way completely. The number on the panel is the slope you get: the engine stacks one-pole sections, one per 6 dB." = "Крутизна зрізів вхідного еквалайзера в дБ на октаву. 6 — один полюс, 12 — два, до 48 для фільтра, який повністю йде з дороги. Число на панелі — це та крутизна, яку ви отримуєте: рушій складає однополюсні секції, по одній на кожні 6 дБ.";
-"The slope of the output EQ's high-pass and low-pass, in dB per octave. Separate from the input EQ's because the two equalisers make different decisions: the input one shapes what the machine hears, the output one corrects what it produced." = "Крутизна зрізів вихідного еквалайзера в дБ на октаву. Окрема від вхідного, бо два еквалайзери ухвалюють різні рішення: вхідний формує те, що чує машина, вихідний виправляє те, що вона дала.";
 
 "START - the engagement gesture: the capstan comes up over about a second, the way a deck sounds when you hit play on a take, and the control settles on PLAY when the platter reaches speed. It is a spin-up and nothing else - catching the machine mid-coast it brings it back up, and on a machine already running there is nothing left to engage, so it lands on PLAY. Its timing follows the deck: tape speed, turntable speed for the run-down, and the session's tempo.\n\nPressed while the DAW is not rolling it is ARMED instead: the machine winds down and waits, and the take engages the moment the host rolls - so pressing START before the DAW starts does not spend the spin-up on a pause. Press PLAY or STOP to take the key back." = "START - жест входу в роботу: капстан розганяється приблизно за секунду, так, як звучить дечка, коли натискаєш play на дублі, і клавіша осідає на PLAY, коли диск набирає швидкість. Це лише розгін і більше нічого - якщо застати машину на вибігу, він повертає її на швидкість, а на машині, що вже працює, зачіпати нічого, тож він стає на PLAY. Його час іде за декою: швидкість стрічки, швидкість диска для вибігу й темп сесії. Натиснутий, коли DAW не котиться, він стає ARMED: машина вибігає й чекає, і дубль входить тієї миті, коли хост покотиться - тож натискання START до старту DAW не витрачає розгін на паузу. Натисніть PLAY або STOP, щоб забрати клавішу назад.";
 // -- machine type selectors and effects rack (batch 1) --
@@ -545,7 +486,6 @@
 "signal path diagram unavailable" = "схема шляху сигналу недоступна";
 "the signal path, A/B comparison, the preset workflow and loading a model or impulse response" = "шлях сигналу, порівняння A/B, роботу з пресетами та завантаження моделі чи імпульсної характеристики";
 "this build exposes no parameters" = "ця збірка не містить параметрів";
-"nine machines' shares" = "частки дев'яти машин";
 "start from a preset, then click any colour to edit it" = "почніть із пресету, а потім клацніть будь-який колір для редагування";
 "ON  ·  subtle chassis wear" = "УВІМК.  ·  легкий знос корпусу";
 "OFF  ·  original clean finish" = "ВИМК.  ·  чисте заводське покриття";
@@ -584,16 +524,13 @@
 "This build has neither RTNeural nor NAM Core, so no .nam file can be played - rebuild with the vendored libraries, or with -DJ37_NAMCORE=ON." = "У цій збірці немає ні RTNeural, ні NAM Core, тож .nam-файли не відтворюються — перезберіть із вбудованими бібліотеками або з -DJ37_NAMCORE=ON.";
 "JUCE's basic formats read this file and found no audio frames: it is not a WAV or AIFF this build can decode, or it is empty." = "Базові формати JUCE прочитали цей файл і не знайшли аудіокадрів: це не WAV/AIFF, який збірка вміє декодувати, або файл порожній.";
 "Open the unified preset browser with categories, tags and instant search." = "Відкрити єдиний браузер пресетів із категоріями, тегами та миттєвим пошуком.";
-"Core Input Mix" = "Мікс ядра: Вхід";
 "Core Tape Mix" = "Мікс ядра: Стрічка";
-"Core Saturation Mix" = "Мікс ядра: Сатурація";
 "Core Delay Mix" = "Мікс ядра: Дилей";
 "Core Dynamics Mix" = "Мікс ядра: Динаміка";
 "Core Rack Mix" = "Мікс ядра: Рек FX";
 "Core Autotune Mix" = "Мікс ядра: Автотюн";
 "Core Space Mix" = "Мікс ядра: Простір";
 "Core Vinyl Mix" = "Мікс ядра: Вініл";
-"Core Output Mix" = "Мікс ядра: Вихід";
 "BELL" = "Дзвін";
 "LOW SHELF" = "Низька полиця";
 "HIGH SHELF" = "Висока полиця";
@@ -780,3 +717,66 @@
 "Next preset" = "Наступний пресет";
 "PING-PONG" = "ПІНГ-ПОНГ";
 "RESTORE DEFAULT CHAIN" = "ВІДНОВИТИ ЛАНЦЮГ";
+
+"Neural Drive" = "Нейро драйв";
+"VALVE DRIVE - how hard the VALVE module is driven (a thermionic valve stage: soft asymmetric compression and even-harmonic warmth). Default 35 percent." = "VALVE DRIVE — наскільки сильно навантажено модуль VALVE. Типове 35 відсотків.";
+"VALVE BIAS - the operating-point offset of the VALVE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "VALVE BIAS — зсув робочої точки модуля VALVE: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"VALVE TONE - tilts the highs of the VALVE module after saturation: down darkens, up brightens. Default 50 percent." = "VALVE TONE — нахил верхів модуля VALVE після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"PENTODE DRIVE - how hard the PENTODE module is driven (a sharp-cutoff pentode: an early knee and an odd-dominant edge). Default 35 percent." = "PENTODE DRIVE — наскільки сильно навантажено модуль PENTODE. Типове 35 відсотків.";
+"PENTODE BIAS - the operating-point offset of the PENTODE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "PENTODE BIAS — зсув робочої точки модуля PENTODE: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"PENTODE TONE - tilts the highs of the PENTODE module after saturation: down darkens, up brightens. Default 50 percent." = "PENTODE TONE — нахил верхів модуля PENTODE після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"TRIODE DRIVE - how hard the TRIODE module is driven (a low-mu triode: the softest knee, even-harmonic warmth at any level). Default 35 percent." = "TRIODE DRIVE — наскільки сильно навантажено модуль TRIODE. Типове 35 відсотків.";
+"TRIODE BIAS - the operating-point offset of the TRIODE module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "TRIODE BIAS — зсув робочої точки модуля TRIODE: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"TRIODE TONE - tilts the highs of the TRIODE module after saturation: down darkens, up brightens. Default 50 percent." = "TRIODE TONE — нахил верхів модуля TRIODE після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"TRANSISTOR DRIVE - how hard the TRANSISTOR module is driven (a germanium transistor: asymmetric conduction with a crossover grain). Default 35 percent." = "TRANSISTOR DRIVE — наскільки сильно навантажено модуль TRANSISTOR. Типове 35 відсотків.";
+"TRANSISTOR BIAS - the operating-point offset of the TRANSISTOR module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "TRANSISTOR BIAS — зсув робочої точки модуля TRANSISTOR: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"TRANSISTOR TONE - tilts the highs of the TRANSISTOR module after saturation: down darkens, up brightens. Default 50 percent." = "TRANSISTOR TONE — нахил верхів модуля TRANSISTOR після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"TRANSFORMER DRIVE - how hard the TRANSFORMER module is driven (a passive transformer: the low end bends first). Default 35 percent." = "TRANSFORMER DRIVE — наскільки сильно навантажено модуль TRANSFORMER. Типове 35 відсотків.";
+"TRANSFORMER BIAS - the operating-point offset of the TRANSFORMER module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "TRANSFORMER BIAS — зсув робочої точки модуля TRANSFORMER: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"TRANSFORMER TONE - tilts the highs of the TRANSFORMER module after saturation: down darkens, up brightens. Default 50 percent." = "TRANSFORMER TONE — нахил верхів модуля TRANSFORMER після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"FOLD DRIVE - how hard the FOLD module is driven (a wavefolder: the curve turns back instead of flattening). Default 35 percent." = "FOLD DRIVE — наскільки сильно навантажено модуль FOLD. Типове 35 відсотків.";
+"FOLD BIAS - the operating-point offset of the FOLD module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "FOLD BIAS — зсув робочої точки модуля FOLD: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"FOLD TONE - tilts the highs of the FOLD module after saturation: down darkens, up brightens. Default 50 percent." = "FOLD TONE — нахил верхів модуля FOLD після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"GLASS DRIVE - how hard the GLASS module is driven (pure second-order glass: thickens with the second harmonic only). Default 35 percent." = "GLASS DRIVE — наскільки сильно навантажено модуль GLASS. Типове 35 відсотків.";
+"GLASS BIAS - the operating-point offset of the GLASS module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "GLASS BIAS — зсув робочої точки модуля GLASS: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"GLASS TONE - tilts the highs of the GLASS module after saturation: down darkens, up brightens. Default 50 percent." = "GLASS TONE — нахил верхів модуля GLASS після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"DIGITAL DRIVE - how hard the DIGITAL module is driven (a converter: a hard ceiling with a held code). Default 35 percent." = "DIGITAL DRIVE — наскільки сильно навантажено модуль DIGITAL. Типове 35 відсотків.";
+"DIGITAL BIAS - the operating-point offset of the DIGITAL module: centre is symmetric, away from centre adds even harmonics. Default 50 percent." = "DIGITAL BIAS — зсув робочої точки модуля DIGITAL: центр — симетрично, убік — більше парних гармонік. Типове 50 відсотків.";
+"DIGITAL TONE - tilts the highs of the DIGITAL module after saturation: down darkens, up brightens. Default 50 percent." = "DIGITAL TONE — нахил верхів модуля DIGITAL після насичення: вниз темнішає, вгору яскравішає. Типове 50 відсотків.";
+"NEURAL DRIVE - how hard the signal is pushed into the loaded neural model. Default 50 percent." = "NEURAL DRIVE — наскільки сильно сигнал штовхається в завантажену нейромодель. Типове 50 відсотків.";
+
+"Valve Drive" = "Лампа драйв";
+"Valve Bias" = "Лампа зсув";
+"Valve Tone" = "Лампа тембр";
+"Core Valve Mix" = "Мікс модуля Лампа";
+"Pentode Drive" = "Пентод драйв";
+"Pentode Bias" = "Пентод зсув";
+"Pentode Tone" = "Пентод тембр";
+"Core Pentode Mix" = "Мікс модуля Пентод";
+"Triode Drive" = "Тріод драйв";
+"Triode Bias" = "Тріод зсув";
+"Triode Tone" = "Тріод тембр";
+"Core Triode Mix" = "Мікс модуля Тріод";
+"Transistor Drive" = "Транзистор драйв";
+"Transistor Bias" = "Транзистор зсув";
+"Transistor Tone" = "Транзистор тембр";
+"Core Transistor Mix" = "Мікс модуля Транзистор";
+"Transformer Drive" = "Трансформатор драйв";
+"Transformer Bias" = "Трансформатор зсув";
+"Transformer Tone" = "Трансформатор тембр";
+"Core Transformer Mix" = "Мікс модуля Трансформатор";
+"Fold Drive" = "Згортка драйв";
+"Fold Bias" = "Згортка зсув";
+"Fold Tone" = "Згортка тембр";
+"Core Fold Mix" = "Мікс модуля Згортка";
+"Glass Drive" = "Скло драйв";
+"Glass Bias" = "Скло зсув";
+"Glass Tone" = "Скло тембр";
+"Core Glass Mix" = "Мікс модуля Скло";
+"Digital Drive" = "Цифра драйв";
+"Digital Bias" = "Цифра зсув";
+"Digital Tone" = "Цифра тембр";
+"Core Digital Mix" = "Мікс модуля Цифра";
+"Core Amp / Neural Mix" = "Мікс модулів Amp / Neural";
+"Core DI Box Mix" = "Мікс модуля DI Box";
+"Core Preamp Mix" = "Мікс модуля Preamp";

@@ -31,7 +31,6 @@ void FirstAudioProcessorEditor::applyTheme()
     compressorMeterOut.setDarkTheme (darkTheme);
     oscRing.setDarkTheme (darkTheme);
     oscRing.repaint();
-    mixBar.setDarkTheme (darkTheme);
 
     tapeScene.setPalette(j37panel::panelFaceTop(palette), palette.raised, palette.accent,
                          palette.knobFace.brighter(0.28f).withSaturation(0.55f));
@@ -69,8 +68,6 @@ void FirstAudioProcessorEditor::applyTheme()
     digitalTypeLabel.setColour (juce::Label::textColourId, palette.secondary);
     diPadLabel.setColour (juce::Label::textColourId, palette.secondary);
     tracksLabel.setColour (juce::Label::textColourId, palette.secondary);
-    inputEqOrderLabel.setColour (juce::Label::textColourId, palette.secondary);
-    outputEqOrderLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylGenerationLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylTurntableLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylCartridgeLabel.setColour (juce::Label::textColourId, palette.secondary);
@@ -182,8 +179,6 @@ void FirstAudioProcessorEditor::applyTheme()
     };
     styleInlineListValue (diPadBox);
     styleInlineListValue (tracksBox);
-    styleInlineListValue (inputEqOrderBox);
-    styleInlineListValue (outputEqOrderBox);
     styleInlineListValue (vinylGenerationBox);
     styleInlineListValue (vinylTurntableBox);
     styleInlineListValue (vinylCartridgeBox);

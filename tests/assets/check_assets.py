@@ -130,11 +130,6 @@ def main() -> int:
           > editor_theme.find("rebuildPanelTextureLayers();")):
         problems.append("applyTheme must set the live theme before rebuilding the material surface")
 
-    if ("principle_icons_png" not in editor_meters
-            or not re.search(r"drawImage\s*\(\s*icons,.*?p\s*\*\s*64,\s*0,\s*64,\s*64,\s*true",
-                             editor_meters, re.DOTALL)):
-        problems.append("MixBar must draw and tint the matching 64 px principle icon cell")
-
     preset_block = re.search(r"set\(FACTORY_PRESET_FILES\s*(.*?)\)", cmake, re.DOTALL)
     preset_order = ([] if preset_block is None else
                     re.findall(r"\$\{FACTORY_PRESET_DIR\}/([a-z0-9_]+)\.json",

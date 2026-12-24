@@ -81,7 +81,6 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
                || id == "out_mid" || id == "out_high") {
         slider.setRange(-12.0, 12.0, 0.1);
         slider.setNumDecimalPlacesToDisplay(1);
-        slider.setTextValueSuffix(" dB");
         slider.textFromValueFunction = [] (double value) { return juce::String(value, 1) + " dB"; };
         slider.valueFromTextFunction = [] (const juce::String& text)
         { return juce::jlimit(-12.0, 12.0, text.getDoubleValue()); };
@@ -102,18 +101,6 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         { return juce::String(juce::roundToInt(value * 100.0)) + " %"; };
         slider.valueFromTextFunction = [] (const juce::String& text)
         { return juce::jlimit(-1.0, 1.0, text.getDoubleValue() / 100.0); };
-    } else if (id == "in_hp_freq" || id == "out_hp_freq" || id == "in_lp_freq"
-               || id == "out_lp_freq") {
-        const auto highPass = id == "in_hp_freq" || id == "out_hp_freq";
-        slider.setSkewFactorFromMidPoint(highPass ? 100.0 : 8000.0);
-        slider.setRange(highPass ? 20.0 : 2000.0, highPass ? 500.0 : 20000.0,
-                        highPass ? 1.0 : 10.0);
-        slider.setNumDecimalPlacesToDisplay(0);
-        slider.setTextValueSuffix(" Hz");
-    } else if (id == "in_eq_q" || id == "out_eq_q") {
-        slider.setRange(0.5, 1.5, 0.01);
-        slider.setNumDecimalPlacesToDisplay(2);
-        slider.setTextValueSuffix(" Q");
     } else {
         slider.setRange(0.0, 1.0, 0.001);
         slider.textFromValueFunction = [] (double value)
@@ -635,7 +622,6 @@ void FirstAudioProcessorEditor::stylePanelLabels() {
     addAndMakeVisible(vinylTypeLabel);
     addAndMakeVisible(vinylSpeedLabel);
     addAndMakeVisible(speedLabel);
-    addAndMakeVisible(mixBar);
     addAndMakeVisible(harmonicsReadout);
     addAndMakeVisible(bpmReadout);
     addAndMakeVisible(subfundLabel);
@@ -2024,21 +2010,6 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
                     "between the heads. OFF does not model the geometry at all - "
                     "the reference state for hearing what it contributes.");
 
-    const juce::StringArray eqOrderItems{"6 dB/oct",  "12 dB/oct", "18 dB/oct",
-                                         "24 dB/oct", "36 dB/oct", "48 dB/oct"};
-    setUpInlineList(inputEqOrderLabel, inputEqOrderBox, "ORDER", eqOrderItems,
-                    "The slope of the input EQ's high-pass and low-pass, in dB "
-                    "per octave. 6 is one pole, 12 is two, up to 48 for a filter "
-                    "that gets out of the way completely. The number on the panel "
-                    "is the slope you get: the engine stacks one-pole sections, "
-                    "one per 6 dB.");
-
-    setUpInlineList(outputEqOrderLabel, outputEqOrderBox, "ORDER", eqOrderItems,
-                    "The slope of the output EQ's high-pass and low-pass, in dB "
-                    "per octave. Separate from the input EQ's because the two "
-                    "equalisers make different decisions: the input one shapes "
-                    "what the machine hears, the output one corrects what it "
-                    "produced.");
 
     const std::array<const char *, 6> compressorIds{"comp_threshold", "comp_ratio",  "comp_attack",
                                                     "comp_release",   "comp_makeup", "comp_mix"};
@@ -2080,12 +2051,6 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
         audioProcessor.parameters, "di_pad", diPadBox);
     tracksAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, "tracks", tracksBox);
-    inputEqOrderAttachment =
-        std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-            audioProcessor.parameters, "in_eq_order", inputEqOrderBox);
-    outputEqOrderAttachment =
-        std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-            audioProcessor.parameters, "out_eq_order", outputEqOrderBox);
 
     //  The four corner switches. The corner knobs already bypass themselves at
     //  the ends of their travel, but that is a fallback rather than a control:
@@ -2095,36 +2060,6 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
     //  because they are state, like the mode button.
 }
 
-void FirstAudioProcessorEditor::setUpEqCornerSwitches() {
-    const auto setUpEqCornerSwitch = [this](juce::ToggleButton &button, const juce::String &which,
-                                            const juce::String &corner) {
-        button.setClickingTogglesState(true);
-        setTip(button, which.toUpperCase() + " " + corner.toUpperCase() +
-                           " ON/OFF. "
-                           "The corner frequency beside it sets where the filter "
-                           "turns; this says whether the filter is in the signal at "
-                           "all. With the switch off the corner keeps its setting, "
-                           "so turning the filter back on does not make the user "
-                           "find the frequency again - which is the difference "
-                           "between a switch and parking the knob at its end stop.");
-        button.setLookAndFeel(&inlineLookAndFeel);
-        addAndMakeVisible(button);
-    };
-
-    setUpEqCornerSwitch(inputEqHpButton, "Input EQ", "HP");
-    setUpEqCornerSwitch(inputEqLpButton, "Input EQ", "LP");
-    setUpEqCornerSwitch(outputEqHpButton, "Output EQ", "HP");
-    setUpEqCornerSwitch(outputEqLpButton, "Output EQ", "LP");
-
-    inputEqHpAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, "in_hp_on", inputEqHpButton);
-    inputEqLpAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, "in_lp_on", inputEqLpButton);
-    outputEqHpAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, "out_hp_on", outputEqHpButton);
-    outputEqLpAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, "out_lp_on", outputEqLpButton);
-}
 
 void FirstAudioProcessorEditor::setUpWorkflowButtons() {
     const auto workflowButtonSetup = [&](juce::TextButton &button, const juce::String &tip) {

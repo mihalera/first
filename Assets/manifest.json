@@ -43,16 +43,6 @@
       "author": "OpenAI Codex"
     },
     {
-      "name": "principle_icons",
-      "file": "principle_icons.png",
-      "width": 576,
-      "height": 64,
-      "used_by": "Source/GUI/EditorMeters.cpp (MixBar::paint)",
-      "licence": "CC0-1.0",
-      "source": "Original nine-symbol sprite sheet created for the MiBoX project; drawn procedurally with Python and Pillow.",
-      "author": "OpenAI Codex"
-    },
-    {
       "name": "factory_preset_art",
       "file": "factory_preset_art.png",
       "width": 2240,
@@ -115,11 +105,11 @@
       "name": "parameter_glyphs",
       "file": "parameter_glyphs.png",
       "width": 512,
-      "height": 832,
+      "height": 896,
       "used_by": "Source/GUI/J37LookAndFeel.cpp (control caption glyphs via drawLabel; LnF set on controlLabels in EditorSetup)",
       "catalog": "asset_catalog.json",
       "licence": "CC0-1.0",
-      "source": "Original 102-glyph atlas generated from the current Source/GUI/PanelText.h controlSpecs using Assets/generate_asset_pack.py.",
+      "source": "Original 106-glyph atlas generated from the current Source/GUI/PanelText.h controlSpecs using Assets/generate_asset_pack.py.",
       "author": "OpenAI Codex"
     },
     {
@@ -431,9 +421,39 @@
       "file": "vinyl_deck_hero.png",
       "width": 1280,
       "height": 440,
-      "used_by": "Source/GUI/ModuleVisualStage.h (06 VINYL photorealistic direct-drive turntable centerpiece)",
+      "used_by": "Source/GUI/ModuleVisualStage.h (VINYL photorealistic direct-drive turntable centerpiece)",
       "licence": "CC0-1.0",
       "source": "Original photorealistic direct-drive audiophile turntable studio hardware render created for MiBoX.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "deck_studio_hero_light",
+      "file": "deck_studio_hero_light.png",
+      "width": 1280,
+      "height": 500,
+      "used_by": "Source/GUI/TapeScene.cpp (daylight twin-reel tape deck hero render for light themes)",
+      "licence": "CC0-1.0",
+      "source": "Original daylight Scandinavian brushed-aluminum twin-reel studio hardware render created for MiBoX.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "saturation_tubes_hero_light",
+      "file": "saturation_tubes_hero_light.png",
+      "width": 1280,
+      "height": 440,
+      "used_by": "Source/GUI/ModuleVisualStage.h (daylight triple vacuum-tube hero render for light themes)",
+      "licence": "CC0-1.0",
+      "source": "Original daylight Scandinavian triple vacuum-tube studio hardware render created for MiBoX.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "vinyl_deck_hero_light",
+      "file": "vinyl_deck_hero_light.png",
+      "width": 1280,
+      "height": 440,
+      "used_by": "Source/GUI/ModuleVisualStage.h (daylight direct-drive turntable hero render for light themes)",
+      "licence": "CC0-1.0",
+      "source": "Original daylight Scandinavian brushed-aluminum direct-drive turntable studio hardware render created for MiBoX.",
       "author": "MiBoX Project"
     }
   ]

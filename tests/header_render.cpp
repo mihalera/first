@@ -318,13 +318,17 @@ int main()
 
     probe.useTheme (j37panel::ThemeChoice::darkMetal);
     editor->setSize (1180, 760);
-    probe.selectEntry (1); // 02 · TAPE
+    probe.selectEntry (0); // 01 · TAPE
 
-    expect (probe.isTapeSceneVisible(), "02 · TAPE shows 3D TapeScene inside module canvas");
-    expect (! probe.isEqViewVisible(), "02 · TAPE does NOT show Graph EQ");
+    expect (probe.isTapeSceneVisible(), "01 · TAPE shows 3D TapeScene inside module canvas");
+    expect (! probe.isEqViewVisible(), "01 · TAPE does NOT show Graph EQ");
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-tape.png", renderComponent (*editor));
 
-    for (int c = 0; c < static_cast<int> (j37panel::numContainers); ++c)
+    // Default chain boots cleanly with the 7 base core modules (optional front-end/sat/amp+neural added via '+').
+    expect (probe.rackEntryCount() == static_cast<int> (mibox::baseCoreKindCount),
+            "default chain starts with the 7 base core modules");
+
+    for (int c = 0; c < static_cast<int> (mibox::baseCoreKindCount); ++c)
     {
         probe.selectEntry (c);
         const auto& spec = j37panel::containerSpecs[static_cast<std::size_t> (c)];
@@ -339,15 +343,54 @@ int main()
             const auto rendered = renderComponent (*editor);
             expect (imageHasContent (rendered),
                     juce::String ("container ") + spec.name + " sub " + juce::String (s) + " renders");
-            if (s == 0 && (c == 2 || c == 3 || c == 4 || c == 5 || c == 6 || c == 8))
+            if (s == 0 && (c == 1 || c == 2 || c == 3 || c == 4 || c == 6))
             {
                 saveEvidence (evidenceDir,
                               "v4-module-" + juce::String (spec.id) + ".png", rendered);
             }
-            if (c == 5 && s == 1)
+            if (c == 3 && s == 1)
                 saveEvidence (evidenceDir, "v4-module-vinyl-deck.png", rendered);
         }
     }
+
+    // 3b. Open '+' picker showing all 11 optional front-end/saturation/amp+neural modules + inserts
+    probe.togglePicker (true);
+    expect (probe.isPickerSearchVisible(), "insert picker opens search field");
+    saveEvidence (evidenceDir, "v4-picker-open.png", renderComponent (*editor));
+    probe.togglePicker (false);
+
+    // 3c. Mount & verify every dedicated optional module (PREAMP, DI BOX, sat_*, AMP / NEURAL both tabs)
+    for (int k = static_cast<int> (mibox::baseCoreKindCount);
+         k < static_cast<int> (mibox::coreKindCount); ++k)
+    {
+        const auto kind = static_cast<mibox::ModuleKind> (k);
+        const auto& spec = j37panel::containerSpecs[static_cast<std::size_t> (k)];
+        probe.restoreCoreModule (kind);
+        const int addedIdx = probe.rackEntryCount() - 1;
+        probe.selectEntry (addedIdx);
+        const int subCount = juce::jmax (1, static_cast<int> (spec.subViewCount));
+        for (int s = 0; s < subCount; ++s)
+        {
+            if (spec.subViewCount > 0)
+                probe.setSubView (k, s);
+            const auto rendered = renderComponent (*editor);
+            expect (imageHasContent (rendered),
+                    juce::String ("optional module ") + spec.name + " sub " + juce::String (s) + " renders cleanly");
+            if (kind == mibox::ModuleKind::preamp
+                || kind == mibox::ModuleKind::diBox
+                || kind == mibox::ModuleKind::satValve
+                || kind == mibox::ModuleKind::satTransformer
+                || kind == mibox::ModuleKind::satFold
+                || kind == mibox::ModuleKind::satDigital
+                || kind == mibox::ModuleKind::ampCab)
+            {
+                const auto suffix = (kind == mibox::ModuleKind::ampCab && s == 1) ? "-neural" : "";
+                saveEvidence (evidenceDir, "v4-module-" + juce::String (spec.id) + suffix + ".png", rendered);
+            }
+        }
+        probe.removeModuleAt (addedIdx);
+    }
+    probe.selectEntry (0); // back to 01 · TAPE
 
     // 4. Add Parametric EQ + Filter inserts, verify Graph EQ & 3D Insert knobs render
     probe.addInsert (mibox::ModuleKind::insertFilter);
@@ -369,11 +412,11 @@ int main()
     // Clean up insert before drawer checks
     probe.selectEntry (probe.rackEntryCount() - 1);
     probe.removeSelectedInsert();
-    probe.selectEntry (1); // back to 02 · TAPE
+    probe.selectEntry (0); // back to 01 · TAPE
 
-    // 4b. Universal module removal & restore on core containers (e.g. VINYL)
+    // 4b. Universal module removal & restore on core containers (e.g. VINYL at index 3)
     const int baseCount = probe.rackEntryCount();
-    probe.removeModuleAt (5); // remove 06 · VINYL
+    probe.removeModuleAt (3); // remove VINYL
     expect (probe.rackEntryCount() == baseCount - 1,
             "removing a core container shrinks the active rack strip");
     expect (processor.hasRemovedCoreModules(),
@@ -381,15 +424,15 @@ int main()
     probe.restoreCoreModule (mibox::ModuleKind::vinyl);
     expect (probe.rackEntryCount() == baseCount && ! processor.hasRemovedCoreModules(),
             "restoring removed core container returns it to the rack strip");
-    probe.selectEntry (1); // back to 02 · TAPE
+    probe.selectEntry (0); // back to 01 · TAPE
 
     // 5. ALL grid expansion, keyboard navigation & searchable insert picker
-    probe.selectEntry (1);
+    probe.selectEntry (0);
     expect (probe.sendRackKey (juce::KeyPress (juce::KeyPress::rightKey)),
             "RackStrip Right arrow key handled");
-    expect (probe.selectedRackIndex() == 2,
-            "RackStrip Right arrow advances selection from slot 1 to slot 2");
-    probe.selectEntry (1);
+    expect (probe.selectedRackIndex() == 1,
+            "RackStrip Right arrow advances selection from slot 0 to slot 1");
+    probe.selectEntry (0);
 
     probe.toggleAll (true);
     expect (imageHasContent (renderComponent (*editor)), "ALL expanded grid renders");
@@ -423,21 +466,23 @@ int main()
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-settings.png", setImg);
     probe.toggleDrawer (0);
 
-    // 6b. Light-theme & Ukrainian worst-case visual verification captures
+    // 6b. Light-theme sunlit studio backdrop & daylight 3D hero verification captures
     probe.useTheme (j37panel::ThemeChoice::whiteMonster);
-    probe.selectEntry (1);
+    probe.selectEntry (0);
     saveEvidence (evidenceDir, "v4-light-whiteMonster-tape.png", renderComponent (*editor));
-    probe.selectEntry (2);
-    saveEvidence (evidenceDir, "v4-light-whiteMonster-saturation.png", renderComponent (*editor));
+    probe.restoreCoreModule (mibox::ModuleKind::satValve);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-light-whiteMonster-valve.png", renderComponent (*editor));
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
 
     probe.useTheme (j37panel::ThemeChoice::ivory);
-    probe.selectEntry (5);
-    probe.setSubView (5, 1);
+    probe.selectEntry (3);
+    probe.setSubView (3, 1);
     saveEvidence (evidenceDir, "v4-light-ivory-vinyl.png", renderComponent (*editor));
 
     probe.useTheme (j37panel::ThemeChoice::darkMetal);
     probe.useLanguage (1); // Ukrainian
-    probe.selectEntry (1);
+    probe.selectEntry (0);
     saveEvidence (evidenceDir, "v4-uk-darkMetal-tape.png", renderComponent (*editor));
     probe.toggleDrawer (1);
     saveEvidence (evidenceDir, "v4-uk-darkMetal-engine.png", renderComponent (*editor));
@@ -466,7 +511,7 @@ int main()
         auto cleanTree = processor.parameters.copyState().createCopy();
         if (auto existing = cleanTree.getChildWithName (mibox::chainRootId); existing.isValid())
             cleanTree.removeChild (existing, nullptr);
-        cleanTree.addChild (mibox::chainStateToTree (mibox::ChainState {}), -1, nullptr);
+        cleanTree.addChild (mibox::chainStateToTree (mibox::makeDefaultChainState()), -1, nullptr);
         processor.restoreChainStateFromTree (cleanTree);
         probe.refreshStatus();
     }
