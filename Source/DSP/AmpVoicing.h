@@ -77,29 +77,24 @@ struct AmpVoicing
                    float cabinetLowCoefficient,
                    float cabinetPeakCoefficient,
                    float presenceCoefficient,
-                   float presenceAmount) noexcept
+                   float presenceAmount,
+                   float cabinetAmount = 1.0f) noexcept
     {
-        // -- Cabinet: a resonant low-pass ------------------------------------
-        // Two cascaded one-poles give the roll-off; the peak term adds the
-        // cabinet's own resonance on top by feeding back a little of the
-        // difference between the two poles, which is where the low-mid thump
-        // comes from.
-        cabinetLow1 += (x - cabinetLow1) * cabinetLowCoefficient;
-        cabinetLow2 += (cabinetLow1 - cabinetLow2) * cabinetLowCoefficient;
+        if (! std::isfinite (x))
+            return 0.0f;
 
-        // The resonance is the difference between the two pole outputs: it is
-        // near zero for slow signals and rises where the cabinet's tuning sits.
+        auto flush = [] (float v) noexcept { return (std::abs (v) < 1.0e-18f) ? 0.0f : v; };
+
+        // -- Cabinet: a resonant low-pass (blended independently by cabinetAmount) --
+        cabinetLow1 = flush (cabinetLow1 + (x - cabinetLow1) * cabinetLowCoefficient);
+        cabinetLow2 = flush (cabinetLow2 + (cabinetLow1 - cabinetLow2) * cabinetLowCoefficient);
         const float resonance = (cabinetLow1 - cabinetLow2);
-        cabinetPeak += (resonance - cabinetPeak) * cabinetPeakCoefficient;
-
-        const float cabinetOut = cabinetLow2 + cabinetPeak * 0.85f;
+        cabinetPeak = flush (cabinetPeak + (resonance - cabinetPeak) * cabinetPeakCoefficient);
+        const float cabinetRaw = cabinetLow2 + cabinetPeak * 0.85f;
+        const float cabinetOut = x + (cabinetRaw - x) * cabinetAmount;
 
         // -- Presence: the feedback network's top-end lift ---------------------
-        // A one-pole high-pass: the difference between the signal and its own
-        // low-passed copy. Adding it back with gain is exactly what a presence
-        // control does, and because it sits after the clipping it sharpens the
-        // harmonics already present rather than generating new ones.
-        presenceHighState += (cabinetOut - presenceHighState) * presenceCoefficient;
+        presenceHighState = flush (presenceHighState + (cabinetOut - presenceHighState) * presenceCoefficient);
         const float highBand = cabinetOut - presenceHighState;
 
         return cabinetOut + highBand * presenceAmount;

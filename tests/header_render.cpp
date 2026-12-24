@@ -401,8 +401,6 @@ int main()
             }
             if (c == 3 && s == 1)
                 saveEvidence (evidenceDir, "v4-module-vinyl-deck.png", rendered);
-            if (c == 4 && s == 2)
-                saveEvidence (evidenceDir, "v4-module-dynamics-cleanup.png", rendered);
         }
     }
 
@@ -426,6 +424,25 @@ int main()
         const int addedIdx = probe.rackEntryCount() - 1;
         probe.selectEntry (addedIdx);
         const int subCount = juce::jmax (1, static_cast<int> (spec.subViewCount));
+        auto setParamDenorm = [&] (const char* id, float denorm)
+        {
+            if (auto* p = processor.parameters.getParameter (id))
+                p->setValueNotifyingHost (p->convertTo0to1 (denorm));
+        };
+        if (kind == mibox::ModuleKind::limiter)
+        {
+            setParamDenorm ("limiter_gain", 6.0f);
+            setParamDenorm ("limiter_ceiling", -1.0f);
+            probe.selectEntry (addedIdx);
+        }
+        else if (kind == mibox::ModuleKind::clipper)
+        {
+            setParamDenorm ("clipper_soft_mode", 1.0f);
+            setParamDenorm ("clipper_drive", 6.0f);
+            setParamDenorm ("clipper_ceiling", -3.0f);
+            setParamDenorm ("clipper_knee", 0.65f);
+            probe.selectEntry (addedIdx);
+        }
         for (int s = 0; s < subCount; ++s)
         {
             if (spec.subViewCount > 0)
@@ -444,7 +461,10 @@ int main()
                 || kind == mibox::ModuleKind::fxPitch
                 || kind == mibox::ModuleKind::fxGranular
                 || kind == mibox::ModuleKind::fxVocoder
-                || kind == mibox::ModuleKind::rider)
+                || kind == mibox::ModuleKind::rider
+                || kind == mibox::ModuleKind::cleanup
+                || kind == mibox::ModuleKind::limiter
+                || kind == mibox::ModuleKind::clipper)
             {
                 const auto suffix = (kind == mibox::ModuleKind::ampCab && s == 1) ? "-neural" : "";
                 saveEvidence (evidenceDir, "v4-module-" + juce::String (spec.id) + suffix + ".png", rendered);
@@ -522,12 +542,26 @@ int main()
         probe.selectEntry (0);
     }
 
-    // 4. Add Parametric EQ + Filter inserts, verify Graph EQ & 3D Insert knobs render
+    // 4. Add Parametric EQ, COMP, & Filter inserts, verify Graph EQ & 3D Insert knobs render
     probe.addInsert (mibox::ModuleKind::insertFilter);
     saveEvidence (evidenceDir, "v4-module-insert-filter.png", renderComponent (*editor));
     probe.removeSelectedInsert();
 
+    probe.addInsert (mibox::ModuleKind::insertComp);
+    saveEvidence (evidenceDir, "v4-module-ins_comp.png", renderComponent (*editor));
+    probe.removeSelectedInsert();
+
+    // Capture pure DYNAMICS (Transient Shaper, 0 sub-tabs)
+    probe.selectEntry (4);
+    saveEvidence (evidenceDir, "v4-module-dynamics.png", renderComponent (*editor));
+    probe.selectEntry (0);
+
     probe.addInsert (mibox::ModuleKind::insertEq);
+    if (auto* b2g = processor.parameters.getRawParameterValue ("ins_eq1_b2_gain")) b2g->store (3.5f);
+    if (auto* b2d = processor.parameters.getRawParameterValue ("ins_eq1_b2_dyn_range")) b2d->store (-9.0f);
+    if (auto* b3g = processor.parameters.getRawParameterValue ("ins_eq1_b3_gain")) b3g->store (-2.0f);
+    if (auto* b3d = processor.parameters.getRawParameterValue ("ins_eq1_b3_dyn_range")) b3d->store (8.5f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
     expect (probe.isEqViewVisible(), "EQ insert opens ParametricEqComponent");
     expect (probe.isEqDockedVisible(), "EQ insert shows docked band controls");
     const auto eqImg = renderComponent (*editor);

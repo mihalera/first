@@ -187,7 +187,10 @@ namespace
         targets.pitch = 0.6f;
         targets.comb = 0.6f;
         targets.formant = 0.6f;
-        targets.dynamicEq = 0.6f;
+        targets.deHarsh = 0.6f;
+        targets.deBox = 0.6f;
+        targets.mouthDeClick = 0.6f;
+        targets.antiSpike = 0.6f;
         targets.deEsser = 0.6f;
         targets.chorus = 0.6f;
         targets.flanger = 0.6f;
@@ -684,7 +687,9 @@ void checkMappedStageDispatch()
         &j37dsp::FxRack::Amounts::bitcrusher, &j37dsp::FxRack::Amounts::rateCrusher,
         &j37dsp::FxRack::Amounts::ringMod, &j37dsp::FxRack::Amounts::octaver,
         &j37dsp::FxRack::Amounts::pitch, &j37dsp::FxRack::Amounts::comb,
-        &j37dsp::FxRack::Amounts::formant, &j37dsp::FxRack::Amounts::dynamicEq,
+        &j37dsp::FxRack::Amounts::formant, &j37dsp::FxRack::Amounts::deHarsh,
+        &j37dsp::FxRack::Amounts::deBox, &j37dsp::FxRack::Amounts::mouthDeClick,
+        &j37dsp::FxRack::Amounts::antiSpike,
         &j37dsp::FxRack::Amounts::deEsser, &j37dsp::FxRack::Amounts::chorus,
         &j37dsp::FxRack::Amounts::flanger, &j37dsp::FxRack::Amounts::phaser,
         &j37dsp::FxRack::Amounts::tremolo, &j37dsp::FxRack::Amounts::vibrato,
@@ -699,7 +704,8 @@ void checkMappedStageDispatch()
     targets.wah = targets.gate = 1.0f;
     targets.bitcrusher = targets.rateCrusher = 1.0f;
     targets.ringMod = targets.octaver = targets.pitch = targets.comb = 1.0f;
-    targets.formant = targets.dynamicEq = targets.deEsser = targets.chorus = 1.0f;
+    targets.formant = targets.deHarsh = targets.deBox = 1.0f;
+    targets.mouthDeClick = targets.antiSpike = targets.deEsser = targets.chorus = 1.0f;
     targets.flanger = targets.phaser = targets.tremolo = targets.vibrato = 1.0f;
     targets.rotary = targets.vocoder = targets.granular = targets.spectral = 1.0f;
     targets.stutter = 1.0f;

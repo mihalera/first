@@ -163,6 +163,69 @@ namespace
         }
     }
 
+    void testDynamicEqPerBand()
+    {
+        for (const double sr : { 48000.0, 96000.0, 192000.0 })
+        {
+            const auto runRmsDb = [sr] (mibox::EqBandParams b, float amp) -> std::pair<double, float>
+            {
+                mibox::ParametricEq eq;
+                eq.prepare (sr);
+                auto p = mibox::ParametricEqParams::makeDefault();
+                p.bands[2] = b;
+                eq.setParams (p, true);
+
+                constexpr int blockSize = 256;
+                const int totalBlocks = static_cast<int> (sr / 256.0 * 0.25); // ~250 ms
+                std::vector<float> l (blockSize), r (blockSize);
+                float* chans[2] { l.data(), r.data() };
+                double phase = 0.0;
+                const double inc = 6.283185307179586 * 1000.0 / sr;
+                double outPow = 0.0, inPow = 0.0;
+                for (int blk = 0; blk < totalBlocks; ++blk)
+                {
+                    for (int i = 0; i < blockSize; ++i)
+                    {
+                        const float s = amp * static_cast<float> (std::sin (phase));
+                        l[static_cast<std::size_t> (i)] = s;
+                        r[static_cast<std::size_t> (i)] = s;
+                        if (blk >= totalBlocks / 2)
+                            inPow += static_cast<double> (s) * s;
+                        phase += inc;
+                    }
+                    eq.processBlock (chans, 2, blockSize);
+                    if (blk >= totalBlocks / 2)
+                        for (int i = 0; i < blockSize; ++i)
+                            outPow += static_cast<double> (l[static_cast<std::size_t> (i)]) * l[static_cast<std::size_t> (i)];
+                }
+                const double gainDb = 10.0 * std::log10 (std::max (outPow, 1.0e-18) / std::max (inPow, 1.0e-18));
+                return { gainDb, eq.getLiveDynGainDb (2) };
+            };
+
+            mibox::EqBandParams cutBand { 1000.0f, 0.0f, 1.4f, mibox::EqBandType::bell, true, -12.0f, -24.0f };
+            const auto [cutLoud, cutDyn] = runRmsDb (cutBand, 0.5f);
+            const auto [cutQuiet, cutQuietDyn] = runRmsDb (cutBand, 0.01f);
+            expect (cutLoud < -2.0 && cutDyn < -2.0f, "Dynamic EQ cuts loud signal above threshold");
+            expect (std::abs (cutQuiet) < 0.25 && std::abs (cutQuietDyn) < 0.25f,
+                    "Dynamic EQ stays transparent below threshold");
+
+            mibox::EqBandParams boostBand { 1000.0f, 0.0f, 1.4f, mibox::EqBandType::bell, true, 12.0f, -24.0f };
+            const auto [boostLoud, boostDyn] = runRmsDb (boostBand, 0.5f);
+            expect (boostLoud > 2.0 && boostDyn > 2.0f, "Dynamic EQ boosts loud signal above threshold");
+
+            // HP ignores dynRangeDb
+            mibox::ParametricEq hpEq;
+            hpEq.prepare (sr);
+            auto hpP = mibox::ParametricEqParams::makeDefault();
+            hpP.bands[0] = { 100.0f, 0.0f, 0.707f, mibox::EqBandType::highPass, true, -12.0f, -24.0f };
+            hpEq.setParams (hpP, true);
+            std::vector<float> l (256, 0.5f), r (256, 0.5f);
+            float* ch[2] { l.data(), r.data() };
+            hpEq.processBlock (ch, 2, 256);
+            expect (std::abs (hpEq.getLiveDynGainDb (0)) < 1.0e-5f, "HP band ignores dynRangeDb");
+        }
+    }
+
     void testChainModelAndFormFactor()
     {
         mibox::ModuleKind parsed = mibox::ModuleKind::tape;
@@ -205,6 +268,7 @@ int main()
     testParametricEqFlatBitExact();
     testParametricEqResponseMatchesCurve();
     testTwelveBandsHighQStability();
+    testDynamicEqPerBand();
     testChainModelAndFormFactor();
 
     if (failures != 0)

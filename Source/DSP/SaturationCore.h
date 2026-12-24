@@ -225,12 +225,19 @@ struct SaturationCore
         nine live at once, and the normalisation below is what keeps the mix
         level-stable while amounts move.
     */
-    /** Scales the germanium stage's bias servo to the engine rate. Called once per
-    block from the engine's rate, like ThreeBandEq::prepare. */
+    float rateScale = 1.0f;
+
+    static float flushDenorm (float v) noexcept
+    {
+        return (std::abs (v) < 1.0e-18f) ? 0.0f : v;
+    }
+
+    /** Scales rate-dependent one-pole coefficients to the engine rate. */
     void prepare (float sampleRate) noexcept
     {
         const auto rate = sampleRate > 1.0f ? sampleRate : 48000.0f;
-        transistorBiasCoefficient = 0.002f * (48000.0f / rate);
+        rateScale = std::max (0.01f, std::min (4.0f, 48000.0f / rate));
+        transistorBiasCoefficient = std::min (0.99f, 0.002f * rateScale);
     }
 
     void setWeights (float tapeAmount, float valveAmount, float pentodeAmount,
@@ -446,7 +453,7 @@ struct SaturationCore
         // whatever it would have contributed to the remaining principles.
         // Returning the input unchanged is what makes that true rather than
         // merely quiet: a scaled-down curve would still add its own harmonics.
-        valveOff = (type >= valveTypeCount - 1);
+        valveOff = (type < 0 || type >= valveTypeCount - 1);
         if (valveOff)
             return;
 
@@ -468,7 +475,7 @@ struct SaturationCore
     {
         // OFF: see setValveVoice for what OFF means on a principle's own model
         // list - the principle is removed, not merely turned down.
-        pentodeOff = (type >= pentodeTypeCount - 1);
+        pentodeOff = (type < 0 || type >= pentodeTypeCount - 1);
         if (pentodeOff)
             return;
 
@@ -490,7 +497,8 @@ struct SaturationCore
         // one-pole rather than the instantaneous value, because the drift is a
         // thermal/electrical time constant in the real thing, not a waveform term.
         // The type sets how much of that drift there is.
-        valveBiasState += (x - valveBiasState) * (0.0004f + 0.0008f * valveSag);
+        const float valvePole = std::min (0.99f, (0.0004f + 0.0008f * valveSag) * rateScale);
+        valveBiasState = flushDenorm (valveBiasState + (x - valveBiasState) * valvePole);
         const float driftingBias = asymmetry
                                  + valveBiasState * 0.25f
                                  - valveColdness * 0.030f;
@@ -573,7 +581,7 @@ struct SaturationCore
     {
         // OFF: see setValveVoice for what OFF means on a principle's own model
         // list - the principle is removed, not merely turned down.
-        triodeOff = (type >= triodeTypeCount - 1);
+        triodeOff = (type < 0 || type >= triodeTypeCount - 1);
         if (triodeOff)
             return;
 
@@ -593,7 +601,8 @@ struct SaturationCore
     {
         // A slower drift than the valve's: a low-mu stage's bias is set by a
         // large cathode resistor, so the operating point moves gently.
-        triodeBiasState += (x - triodeBiasState) * (0.00025f + 0.0005f * triodeSag);
+        const float triodePole = std::min (0.99f, (0.00025f + 0.0005f * triodeSag) * rateScale);
+        triodeBiasState = flushDenorm (triodeBiasState + (x - triodeBiasState) * triodePole);
         const float driftingBias = asymmetry
                                  + triodeBiasState * 0.20f
                                  - triodeColdness * 0.020f
@@ -638,7 +647,7 @@ struct SaturationCore
     {
         // OFF: see setValveVoice for what OFF means on a principle's own model
         // list - the principle is removed, not merely turned down.
-        transistorOff = (type >= transistorTypeCount - 1);
+        transistorOff = (type < 0 || type >= transistorTypeCount - 1);
         if (transistorOff)
             return;
 
@@ -752,8 +761,9 @@ struct SaturationCore
 
         const float shaped = x + quadratic * x * x;
 
-        // The DC blocker, and the whole of this curve's state.
-        glassDrift += (shaped - glassDrift) * glassDcPole;
+        // The DC blocker, and the whole of this curve's state (rate-compensated).
+        const float glassPole = std::min (0.99f, glassDcPole * rateScale);
+        glassDrift = flushDenorm (glassDrift + (shaped - glassDrift) * glassPole);
         return shaped - glassDrift;
     }
 
@@ -776,7 +786,7 @@ struct SaturationCore
     {
         // OFF: see setValveVoice for what OFF means on a principle's own model
         // list - the principle is removed, not merely turned down.
-        transformerOff = (type >= transformerTypeCount - 1);
+        transformerOff = (type < 0 || type >= transformerTypeCount - 1);
         if (transformerOff)
             return;
 
@@ -826,7 +836,8 @@ struct SaturationCore
         // decoration: a saturating primary's added impedance is itself a
         // low-frequency effect, so low-passing the drive is the cheapest honest
         // model of the mechanism rather than a band-splitting shortcut around it.
-        transformerFlux += (x - transformerFlux) * transformerSpeed;
+        const float xfmrPole = std::min (0.99f, transformerSpeed * rateScale);
+        transformerFlux = flushDenorm (transformerFlux + (x - transformerFlux) * xfmrPole);
 
         const float core = transformerFlux;
         const float air  = x - core;      // the part the winding never carried
@@ -923,7 +934,7 @@ struct SaturationCore
     {
         // OFF: see setValveVoice for what OFF means on a principle's own model
         // list - the principle is removed, not merely turned down.
-        digitalOff = (type >= digitalTypeCount - 1);
+        digitalOff = (type < 0 || type >= digitalTypeCount - 1);
         if (digitalOff)
             return;
 
@@ -989,8 +1000,9 @@ struct SaturationCore
         // band instead of on the tape's low ones. The mix is a convex one, so the
         // output can never leave the range the two inputs already span.
         const float held = digitalHold;
-        const float out = clipped + (held - clipped) * engaged
-                                        * (drive * 0.35f + digitalHoldAmount * 1.6f);
+        const float holdMix = juce::jlimit (0.0f, 1.0f,
+                                            engaged * (drive * 0.35f + digitalHoldAmount * 1.6f));
+        const float out = clipped + (held - clipped) * holdMix;
         digitalHold = clipped;
 
         // The zero-point correction, the same rule as the other four, walked along

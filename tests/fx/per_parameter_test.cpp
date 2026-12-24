@@ -135,7 +135,10 @@ namespace
         { "fx_pitch", &j37dsp::FxTargets::pitch, 0.0f },
         { "fx_comb", &j37dsp::FxTargets::comb, 0.0f },
         { "fx_formant", &j37dsp::FxTargets::formant, 0.0f },
-        { "fx_dynamic_eq", &j37dsp::FxTargets::dynamicEq, 0.0f },
+        { "fx_de_harsh", &j37dsp::FxTargets::deHarsh, 0.0f },
+        { "fx_de_box", &j37dsp::FxTargets::deBox, 0.0f },
+        { "fx_mouth_declick", &j37dsp::FxTargets::mouthDeClick, 0.0f },
+        { "fx_anti_spike", &j37dsp::FxTargets::antiSpike, 0.0f },
         { "fx_de_esser", &j37dsp::FxTargets::deEsser, 0.0f },
         { "fx_chorus", &j37dsp::FxTargets::chorus, 0.0f },
         { "fx_flanger", &j37dsp::FxTargets::flanger, 0.0f },
@@ -193,7 +196,8 @@ int main()
         // control does nothing.
         const auto label2 = std::string (control.name);
         const auto needsLongInput = label2 == "fx_speed" || label2 == "fx_stutter";
-        const auto fullInput = needsLongInput ? tone (440.0f, 0.5f, 72000) : input;
+        const auto fullInput = needsLongInput ? tone (440.0f, 0.5f, 72000)
+                                              : (label2 == "fx_de_harsh" ? tone (3500.0f, 0.5f) : input);
 
         // ALONE: full amount, everything else neutral.
         j37dsp::FxTargets full;

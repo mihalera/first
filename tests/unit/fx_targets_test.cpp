@@ -19,7 +19,10 @@ TEST_CASE("FxTargets: missing parameters default all stages off except neutral s
     CHECK(targets.pitch == 0.0f);
     CHECK(targets.comb == 0.0f);
     CHECK(targets.formant == 0.0f);
-    CHECK(targets.dynamicEq == 0.0f);
+    CHECK(targets.deHarsh == 0.0f);
+    CHECK(targets.deBox == 0.0f);
+    CHECK(targets.mouthDeClick == 0.0f);
+    CHECK(targets.antiSpike == 0.0f);
     CHECK(targets.deEsser == 0.0f);
     CHECK(targets.chorus == 0.0f);
     CHECK(targets.flanger == 0.0f);
@@ -44,7 +47,10 @@ TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
     std::atomic<float> pitch{0.25f};
     std::atomic<float> comb{0.35f};
     std::atomic<float> formant{0.45f};
-    std::atomic<float> dynamicEq{0.55f};
+    std::atomic<float> deHarsh{0.55f};
+    std::atomic<float> deBox{0.56f};
+    std::atomic<float> mouthDeClick{0.57f};
+    std::atomic<float> antiSpike{0.58f};
     std::atomic<float> deEsser{0.65f};
     std::atomic<float> chorus{0.75f};
     std::atomic<float> flanger{0.85f};
@@ -68,7 +74,10 @@ TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
     handles.pitch = &pitch;
     handles.comb = &comb;
     handles.formant = &formant;
-    handles.dynamicEq = &dynamicEq;
+    handles.deHarsh = &deHarsh;
+    handles.deBox = &deBox;
+    handles.mouthDeClick = &mouthDeClick;
+    handles.antiSpike = &antiSpike;
     handles.deEsser = &deEsser;
     handles.chorus = &chorus;
     handles.flanger = &flanger;
@@ -92,7 +101,10 @@ TEST_CASE("FxTargets: all rack handles map independently and without scaling") {
     CHECK(targets.pitch == 0.25f);
     CHECK(targets.comb == 0.35f);
     CHECK(targets.formant == 0.45f);
-    CHECK(targets.dynamicEq == 0.55f);
+    CHECK(targets.deHarsh == 0.55f);
+    CHECK(targets.deBox == 0.56f);
+    CHECK(targets.mouthDeClick == 0.57f);
+    CHECK(targets.antiSpike == 0.58f);
     CHECK(targets.deEsser == 0.65f);
     CHECK(targets.chorus == 0.75f);
     CHECK(targets.flanger == 0.85f);

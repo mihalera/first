@@ -114,6 +114,33 @@ for rider_p in ("core_rider_mix", "rider_gain", "rider_target", "rider_speed", "
         fail(f"{rider_p} is not cached in PluginProcessor.cpp")
 if '"core_rider_mix"' not in v4shell:
     fail("core_rider_mix is not mapped in EditorV4Shell.cpp")
+if '"cleanup"' not in containers:
+    fail("PanelContainers.h is missing container cleanup")
+for cln_p in ("core_cleanup_mix", "fx_gate", "fx_de_esser", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike"):
+    if f'"{cln_p}"' not in table:
+        fail(f"{cln_p} is not registered in ParameterTable.cpp")
+    if f'"{cln_p}"' not in processor:
+        fail(f"{cln_p} is not cached in PluginProcessor.cpp")
+if '"core_cleanup_mix"' not in v4shell:
+    fail("core_cleanup_mix is not mapped in EditorV4Shell.cpp")
+if '"limiter"' not in containers:
+    fail("PanelContainers.h is missing container limiter")
+for lim_p in ("core_limiter_mix", "limiter_gain", "limiter_ceiling", "limiter_release", "limiter_lookahead", "limiter_mode"):
+    if f'"{lim_p}"' not in table:
+        fail(f"{lim_p} is not registered in ParameterTable.cpp")
+    if f'"{lim_p}"' not in processor:
+        fail(f"{lim_p} is not cached in PluginProcessor.cpp")
+if '"core_limiter_mix"' not in v4shell:
+    fail("core_limiter_mix is not mapped in EditorV4Shell.cpp")
+if '"clipper"' not in containers:
+    fail("PanelContainers.h is missing container clipper")
+for clip_p in ("core_clipper_mix", "clipper_drive", "clipper_ceiling", "clipper_knee", "clipper_out", "clipper_soft_mode", "clipper_curve"):
+    if f'"{clip_p}"' not in table:
+        fail(f"{clip_p} is not registered in ParameterTable.cpp")
+    if f'"{clip_p}"' not in processor:
+        fail(f"{clip_p} is not cached in PluginProcessor.cpp")
+if '"core_clipper_mix"' not in v4shell:
+    fail("core_clipper_mix is not mapped in EditorV4Shell.cpp")
 
 # 4. Pure tape in ProcessorSignalPath and modular satStages loop.
 if "saturation.setWeights (1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);" not in path:
@@ -152,7 +179,7 @@ for legacy in ("tape_source", "valve_source", "pentode_source", "triode_source",
                "transformer_source", "digital_source", "core_saturation_mix",
                "core_input_mix", "core_output_mix", "core_neural_mix",
                "in_low", "in_mid", "in_high", "out_low", "out_mid", "out_high",
-               "fx_anti_spike", "fx_overdrive", "fx_fuzz", "fx_wavefolder",
+               "fx_dynamic_eq", "fx_overdrive", "fx_fuzz", "fx_wavefolder",
                "core_rack_mix", "neural_drive"):
     if f'"{legacy}"' in table:
         fail(f"legacy parameter {legacy} still registered in ParameterTable.cpp")

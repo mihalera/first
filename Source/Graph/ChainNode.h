@@ -242,6 +242,7 @@ namespace mibox
         }
 
         std::size_t size() const noexcept { return nodes.size(); }
+        const std::vector<ChainNode*>& nodeList() const noexcept { return nodes; }
 
     private:
         std::vector<ChainNode*> nodes;

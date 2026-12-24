@@ -106,6 +106,12 @@ public:
         return invertOutput ? 1.0f - value : value;
     }
 
+    float getTargetValue() const noexcept
+    {
+        const auto value = smoother.getTargetValue();
+        return invertOutput ? 1.0f - value : value;
+    }
+
     bool isSmoothing() const noexcept
     {
         return smoother.isSmoothing();

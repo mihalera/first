@@ -269,9 +269,12 @@ struct DattorroRoom
         // The room hears a clear top and as much (or as little) sub-bass as RVB
         // LOW allows. This is before the tank's own pre-filter, which is a
         // low-pass, so the two form a band around the range a plate reflects.
+        // One-pole high-pass with (1 + R)/2 normalisation so Nyquist gain is unity.
         lowCutY = in - lowCutX + lowCutR * lowCutY;
+        if (std::abs (lowCutY) < 1.0e-18f || ! std::isfinite (lowCutY))
+            lowCutY = 0.0f;
         lowCutX = in;
-        in = lowCutY;
+        in = lowCutY * 0.5f * (1.0f + lowCutR);
 
         // Pre-delay, in the session domain. It is interpolated because the
         // control is smoothed and its read point is almost never a whole sample.
@@ -507,9 +510,9 @@ private:
         if (std::abs (currentLowCut - lastLowCut) >= 0.05f)
         {
             lastLowCut = currentLowCut;
-            lowCutR = juce::jlimit (0.5f, 0.9999f,
-                                    1.0f - (juce::MathConstants<float>::twoPi * currentLowCut)
-                                             / static_cast<float> (sessionRate));
+            lowCutR = juce::jlimit (0.5f, 0.99999f,
+                                    std::exp (-juce::MathConstants<float>::twoPi * currentLowCut
+                                              / static_cast<float> (sessionRate)));
         }
     }
 

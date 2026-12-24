@@ -85,8 +85,22 @@ namespace mibox
             const auto cIdx = static_cast<std::size_t> (ch == 0 ? 0 : 1);
             auto& sc = core[cIdx];
 
+            switch (flavor)
+            {
+                case SaturationFlavor::valve:       if (sc.valveOff)       return x; break;
+                case SaturationFlavor::pentode:     if (sc.pentodeOff)     return x; break;
+                case SaturationFlavor::triode:      if (sc.triodeOff)      return x; break;
+                case SaturationFlavor::transistor:  if (sc.transistorOff)  return x; break;
+                case SaturationFlavor::transformer: if (sc.transformerOff) return x; break;
+                case SaturationFlavor::digital:     if (sc.digitalOff)     return x; break;
+                case SaturationFlavor::fold:
+                case SaturationFlavor::glass:
+                    break;
+            }
+
             // Map normalized 0..1 drive & bias into SaturationCore's physical range
-            const float physDrive = juce::jlimit (0.0f, 1.0f, drive) * SaturationCore::shaperDriveRange;
+            const float clampedDrive = juce::jlimit (0.0f, 1.0f, drive);
+            const float physDrive = clampedDrive * SaturationCore::shaperDriveRange;
             const float asymmetry = (juce::jlimit (0.0f, 1.0f, bias) - 0.5f) * 0.55f;
 
             float wet = x;
@@ -115,7 +129,7 @@ namespace mibox
             }
             float& lp = toneLpState[cIdx];
             lp += cachedToneAlpha * (wet - lp);
-            if (! std::isfinite (lp))
+            if (! std::isfinite (lp) || std::abs (lp) < 1.0e-18f)
                 lp = 0.0f;
 
             float toned = wet;
@@ -130,7 +144,9 @@ namespace mibox
                 toned = wet + (wet - lp) * brightAmt;
             }
 
-            return x + (toned - x) * juce::jlimit (0.0f, 1.0f, mix);
+            // Smooth low-drive engage ramp avoids a step click crossing drive = 1e-5.
+            const float driveRamp = std::min (1.0f, clampedDrive * 20.0f);
+            return x + (toned - x) * juce::jlimit (0.0f, 1.0f, mix) * driveRamp;
         }
 
     private:

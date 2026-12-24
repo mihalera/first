@@ -55,6 +55,8 @@ using namespace juce;
 #include "DSP/Oversampler.h"
 #include "DSP/ParameterSnapshot.h"
 #include "DSP/RiderProcessor.h"
+#include "DSP/LimiterProcessor.h"
+#include "DSP/ClipperProcessor.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -496,6 +498,10 @@ public:
         j37glueop::GlueOperatingPoints gluePoints {};
         j37dsp::RiderProcessor::Settings riderSettings {};
         float riderAutoAlpha = 0.0f;
+        j37dsp::LimiterProcessor::Settings limiterSettings {};
+        j37dsp::LimiterProcessor::BlockCoeffs limiterCoeffs {};
+        j37dsp::ClipperProcessor::Settings clipperSettings {};
+        j37dsp::ClipperProcessor::BlockCoeffs clipperCoeffs {};
         j37out::Setup outputStage {};
         MeterState meters {};
     };
@@ -540,6 +546,9 @@ public:
             1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f
         };
         float coreRiderMix = 1.0f;
+        float coreCleanupMix = 1.0f;
+        float coreLimiterMix = 1.0f;
+        float coreClipperMix = 1.0f;
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -574,7 +583,8 @@ public:
                                   float& outMachineDryInput) noexcept;
     float processChannelModulationAndSaturation (EngineBlockContext& state, int channel, float input,
                                                  const SampleFrameControls& frame,
-                                                 float& outUndertone) noexcept;
+                                                 float& outUndertone,
+                                                 float& outAfterSatAndAmp) noexcept;
     float processChannelTapeLossesAndPlayback (EngineBlockContext& state, int channel,
                                                float voicedCore) noexcept;
     float processChannelDelayAndCrossfade (EngineBlockContext& state, int channel, float dcBlocked,
@@ -597,9 +607,9 @@ public:
     void updateSampleLoudnessMeters (EngineBlockContext& state, int sample) noexcept;
 
     bool processBypassedBlock (juce::dsp::AudioBlock<float>&, const BlockContext&);
-    void processPostMachineStages (juce::dsp::AudioBlock<float>&, const BlockContext&);
+    bool processPostMachineStages (juce::dsp::AudioBlock<float>&, const BlockContext&);
     bool processIrStage (juce::dsp::AudioBlock<float>&, int channels, int samples, float irMix);
-    void processReverbAndVinylStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
+    bool processReverbAndVinylStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
                                       float irMix, bool irActive);
     void processPostEffectsSafetyLimiter (juce::dsp::AudioBlock<float>&, int channels, int samples);
     void processAutoTuneSample (float* stereoSamples, int channels, float rate) noexcept;
@@ -810,6 +820,12 @@ public:
     /** The A/B side that is currently live (0 = A, 1 = B). */
     int getActiveCompareSlot() const noexcept { return activeSlot.load (std::memory_order_relaxed); }
 
+    /** Internal helper for undoable A/B compare swaps. */
+    void setActiveCompareSlotRaw (int slot) noexcept
+    {
+        activeSlot.store (juce::jlimit (0, 1, slot), std::memory_order_relaxed);
+    }
+
     /** True when the settings in the two slots differ (drives the edited dot). */
     bool isCompareDirty() const noexcept { return compareDirty.load (std::memory_order_relaxed); }
 
@@ -821,6 +837,12 @@ public:
         it from perform() / undo(); every other caller should go through the
         UndoManager instead. */
     void replaceParameterState (const juce::ValueTree& newState);
+
+    /** Applies a state tree as a single undoable transaction. */
+    void applyStateWithUndo (const juce::ValueTree& targetState, const juce::String& transactionName);
+
+    /** Rebuilds the A/B dirty flag from the two stored slot states. */
+    void updateCompareDirty();
 
     //==============================================================================
     //  Live telemetry published by the audio thread and consumed by the editor.
@@ -909,6 +931,17 @@ public:
     /** Harmonic weight of the last block, 0..1, used for UI colour animation. */
     float getHarmonicCharacter() const noexcept { return harmonicCharacter.load (std::memory_order_relaxed); }
 
+    /** Current gain reduction (dB, <= 0) for modular COMP insert 1 or 2. */
+    float getInsertCompGainReductionDb (int instance) const noexcept
+    {
+        return insertRackEngine.getCompGainReductionDb (instance);
+    }
+
+    std::array<float, mibox::maxEqBands> getInsertEqLiveDynGainDb (int instance) const noexcept
+    {
+        return insertRackEngine.getInsertEqLiveDynGainDb (instance);
+    }
+
     /** True when the last processed block was fully bypassed. */
     bool isBypassed() const noexcept { return bypassActive.load (std::memory_order_relaxed); }
 
@@ -995,6 +1028,26 @@ public:
     float getRiderGainDb() const noexcept
     {
         return riderGainDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getLimiterGrDb() const noexcept
+    {
+        return limiterModuleGrDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getLimiterOutDb() const noexcept
+    {
+        return limiterModuleOutDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getClipperClipDb() const noexcept
+    {
+        return clipperModuleClipDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getClipperInDb() const noexcept
+    {
+        return clipperModuleInDbPublished.load (std::memory_order_relaxed);
     }
 
     /** The output safety limiter's current gain, 0..1 (1 = not limiting).
@@ -1347,6 +1400,8 @@ public:
         float antiPhaseAmount = 0.0f;
         float transportRamp = 1.0f;
         float spindownRamp = 1.0f;
+        float autoTuneDetectedHz = 0.0f;
+        float autoTuneCentsOffset = 0.0f;
         bool  bypassActive = false;
     };
 
@@ -1428,23 +1483,18 @@ private:
     void applyParameterValues (const std::map<juce::String, float>& values,
                                const juce::String& undoTransactionName);
 
-    /** Applies a state tree as a single undoable transaction. */
-    void applyStateWithUndo (const juce::ValueTree& targetState, const juce::String& transactionName);
-
     /** The directory user presets are read from and written to (created on demand). */
     static juce::File getUserPresetDirectory();
 
-    /** Restores the badge to a clean, named preset state and snapshots parameters. */
+    /** Restores the badge to a clean, named preset state and snapshots parameters and chain. */
     void markPresetClean (const juce::String& name)
     {
         currentPresetName = name;
         for (std::size_t i = 0; i < dirtyBadgeParameters.size(); ++i)
             presetParameterSnapshot[i] = dirtyBadgeParameters[i]->load (std::memory_order_relaxed);
+        cleanChainSignature = mibox::chainStateToTree (getChainState()).toXmlString();
         presetDirty.store (false, std::memory_order_relaxed);
     }
-
-    /** Rebuilds the A/B dirty flag from the two stored slot states. */
-    void updateCompareDirty();
 
     // Cached parameter pointers: avoids repeated string lookups on the audio thread.
     std::atomic<float>* inputDbParam = nullptr;
@@ -1670,7 +1720,10 @@ private:
     std::atomic<float>* fxPitchParam = nullptr;
     std::atomic<float>* fxCombParam = nullptr;
     std::atomic<float>* fxFormantParam = nullptr;
-    std::atomic<float>* fxDynamicEqParam = nullptr;
+    std::atomic<float>* fxDeHarshParam = nullptr;
+    std::atomic<float>* fxDeBoxParam = nullptr;
+    std::atomic<float>* fxMouthDeClickParam = nullptr;
+    std::atomic<float>* fxAntiSpikeParam = nullptr;
     std::atomic<float>* fxDeEsserParam = nullptr;
     std::atomic<float>* fxChorusParam = nullptr;
     std::atomic<float>* fxFlangerParam = nullptr;
@@ -1695,6 +1748,20 @@ private:
     std::array<std::atomic<float>*, mibox::saturationFlavorCount> coreSatMixParams {};
     std::atomic<float>* coreAmpCabMixParam = nullptr;
     std::atomic<float>* coreRiderMixParam = nullptr;
+    std::atomic<float>* coreCleanupMixParam = nullptr;
+    std::atomic<float>* coreLimiterMixParam = nullptr;
+    std::atomic<float>* coreClipperMixParam = nullptr;
+    std::atomic<float>* limiterGainParam = nullptr;
+    std::atomic<float>* limiterCeilingParam = nullptr;
+    std::atomic<float>* limiterReleaseParam = nullptr;
+    std::atomic<float>* limiterLookaheadParam = nullptr;
+    std::atomic<float>* limiterModeParam = nullptr;
+    std::atomic<float>* clipperDriveParam = nullptr;
+    std::atomic<float>* clipperCeilingParam = nullptr;
+    std::atomic<float>* clipperKneeParam = nullptr;
+    std::atomic<float>* clipperOutParam = nullptr;
+    std::atomic<float>* clipperSoftModeParam = nullptr;
+    std::atomic<float>* clipperCurveParam = nullptr;
     // The two glue compressors' own switch, read once per block and turned into
     // a smoothed SHARE so switching them out is a fade of the squeeze rather
     // than a step in the level. See the note on addMonitorControls.
@@ -1806,14 +1873,10 @@ private:
     // rebuild anything on the audio thread.
     int lastBlockSize = 512;
     float oversamplingRateFactor = 1.0f;
+    std::atomic<float> publishedOversamplingFactor { 1.0f };
 
-    // Latency reported to the host, in two parts. The oversampler's is fixed for a
-    // factor; the corrector's is zero while AUTOTUNE is off and one block of
-    // lookahead while it is on, because the phase vocoder is handed whole blocks.
-    // The two are published together by publishReportedLatency(), so the host is
-    // only ever told a number that matches what the audio path is actually doing.
-    int oversamplerLatencySamples = 0;
-    int publishedCorrectorLatencySamples = 0;
+    std::atomic<int> oversamplerLatencySamples { 0 };
+    std::atomic<int> publishedCorrectorLatencySamples { 0 };
     std::atomic<int> requestedLatencySamples { 0 };
     void publishReportedLatency();
 
@@ -1836,6 +1899,7 @@ private:
     // parameter atomics with the clean snapshot, avoiding APVTS listeners on the
     // host's parameter-automation path.
     juce::String currentPresetName;
+    juce::String cleanChainSignature;
     std::vector<std::atomic<float>*> dirtyBadgeParameters;
     std::vector<float> presetParameterSnapshot;
     std::atomic<bool> presetDirty { false };
@@ -2081,6 +2145,7 @@ private:
     // Keeping the detector and the gain separate is what gives the classic brick-wall
     // shape: instant catch, musical release.
     j37dsp::SafetyLimiter limiter;
+    j37dsp::SafetyLimiter postEffectsLimiter;
 
     // Final gain compensation. The compensator holds the slow, programme-level
     // correction applied after the last compressor, driven by comparing the
@@ -2108,8 +2173,23 @@ private:
     std::array<juce::LinearSmoothedValue<float>, mibox::saturationFlavorCount> coreSatMixSmoothers {};
     juce::LinearSmoothedValue<float> coreAmpCabMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreRiderMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreCleanupMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreLimiterMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreClipperMixSmoothed { 1.0f };
     juce::AudioBuffer<float> coreAutotuneDryRing;
     int coreAutotuneDryWritePos = 0;
+    juce::AudioBuffer<float> bypassDryScratch;
+    juce::AudioBuffer<float> machineDryScratch;
+    juce::LinearSmoothedValue<float> irMixPostSmoothed { 0.0f };
+    juce::LinearSmoothedValue<float> reverbMixPostSmoothed { 0.0f };
+    juce::LinearSmoothedValue<float> reverbSizePostSmoothed { 0.40f };
+    juce::LinearSmoothedValue<float> vinylMixPostSmoothed { 0.0f };
+    juce::LinearSmoothedValue<float> vinylCracklePostSmoothed { 0.50f };
+    juce::LinearSmoothedValue<float> vinylRumblePostSmoothed { 0.35f };
+    juce::LinearSmoothedValue<float> bypassPostSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> deltaPostSmoothed { 0.0f };
+    std::atomic<float> autoTuneDetectedHzPublished { 0.0f };
+    std::atomic<float> autoTuneCentsPublished { 0.0f };
 
     // P11: lock-free atomic core order snapshot for custom free-chain routing.
     std::array<std::atomic<int>, mibox::coreKindCount> coreOrderKinds {};
@@ -2126,21 +2206,16 @@ private:
             return;
         }
 
-        // Default audio order across all 33 core kinds.
+        // Default audio order across all 33 core kinds (shared with ChainModel.h).
         std::size_t slot = 0;
         bool differsFromDefault = false;
-        constexpr std::array<int, mibox::coreKindCount> canonicalAudioOrder {
-            6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 4,
-            17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-            32, 5, 2, 3
-        };
         for (const auto& entry : order)
         {
             if (mibox::isCoreKind (entry.kind) && slot < mibox::coreKindCount)
             {
                 const int k = static_cast<int> (entry.kind);
                 coreOrderKinds[slot].store (k, std::memory_order_relaxed);
-                if (k != canonicalAudioOrder[slot])
+                if (k != mibox::canonicalAudioOrder[slot])
                     differsFromDefault = true;
                 ++slot;
             }
@@ -2187,6 +2262,9 @@ private:
         }
         resetOne (coreAmpCabMixSmoothed, coreAmpCabMixParam, mibox::ModuleKind::ampCab);
         resetOne (coreRiderMixSmoothed, coreRiderMixParam, mibox::ModuleKind::rider);
+        resetOne (coreCleanupMixSmoothed, coreCleanupMixParam, mibox::ModuleKind::cleanup);
+        resetOne (coreLimiterMixSmoothed, coreLimiterMixParam, mibox::ModuleKind::limiter);
+        resetOne (coreClipperMixSmoothed, coreClipperMixParam, mibox::ModuleKind::clipper);
     }
 
     // K-weighted loudness, run on the plugin output and on the reference point so the
@@ -2410,6 +2488,10 @@ private:
     std::atomic<float> limiterGainPublished { 1.0f };
     std::atomic<float> riderMeasuredDbPublished { -70.0f };
     std::atomic<float> riderGainDbPublished { 0.0f };
+    std::atomic<float> limiterModuleGrDbPublished { 0.0f };
+    std::atomic<float> limiterModuleOutDbPublished { -70.0f };
+    std::atomic<float> clipperModuleClipDbPublished { 0.0f };
+    std::atomic<float> clipperModuleInDbPublished { -70.0f };
 
     // True while the START key is armed against the host (see the arm in
     // TransportRig). Written once per block by the audio thread, beside the
@@ -2721,6 +2803,18 @@ private:
     j37dsp::RiderProcessor& activeRiderProcessor() noexcept
     {
         return riderProcessors[oversamplingSlot (currentOversampling)];
+    }
+
+    std::array<j37dsp::LimiterProcessor, oversamplingFactorCount> limiterProcessors;
+    j37dsp::LimiterProcessor& activeLimiterProcessor() noexcept
+    {
+        return limiterProcessors[oversamplingSlot (currentOversampling)];
+    }
+
+    std::array<j37dsp::ClipperProcessor, oversamplingFactorCount> clipperProcessors;
+    j37dsp::ClipperProcessor& activeClipperProcessor() noexcept
+    {
+        return clipperProcessors[oversamplingSlot (currentOversampling)];
     }
 
     //  The rate the loaded model was trained at, and the rate the engine runs at.

@@ -39,6 +39,12 @@
 #include <string>
 #include <vector>
 
+#include "Graph/ChainModel.h"
+namespace mibox
+{
+inline juce::ValueTree chainStateToTree (const ChainState&) { return juce::ValueTree ("miboxChain"); }
+}
+
 #include "extracted_preamble.inc"
 
 /** The stand-in for the plugin processor: only the members the extracted
@@ -56,9 +62,12 @@ struct FirstAudioProcessor : public juce::AudioProcessor
     std::atomic<bool> compareDirty { false };
     std::atomic<int> lastPresetIndex { -1 };
     juce::String currentPresetName;
+    juce::String cleanChainSignature;
     std::atomic<bool> presetDirty { false };
     std::vector<std::atomic<float>*> dirtyBadgeParameters;
     std::vector<float> presetParameterSnapshot;
+
+    mibox::ChainState getChainState() const { return {}; }
 
     void copyToCompareSlot (int slot);
     void updateCompareDirty();

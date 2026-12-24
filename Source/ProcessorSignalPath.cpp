@@ -460,7 +460,9 @@ bool FirstAudioProcessor::processBypassedBlock (juce::dsp::AudioBlock<float>& bl
     // it, bypass would arrive a block early against every other track in the
     // session. With the stage off the delay is zero and none of this costs
     // anything: the loop below advances no ring at all.
-    if (autoTuneAmountParam != nullptr && autoTuneAmountParam->load() > 1.0e-5f)
+    const auto autotuneMuted = (mutedCoreMask.load (std::memory_order_acquire)
+                                & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::autotune))) != 0u;
+    if (! autotuneMuted && autoTuneAmountParam != nullptr && autoTuneAmountParam->load() > 1.0e-5f)
         applyBypassAutoTuneDelay (block, context, activeCorrector(),
                                   activeAutoTuneInputDelay());
 
@@ -498,45 +500,56 @@ bool FirstAudioProcessor::processBypassedBlock (juce::dsp::AudioBlock<float>& bl
     return true;
 }
 
-void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>& block,
+bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>& block,
                                                     const BlockContext& context)
 {
     const auto channels = context.channels;
     const auto samples = context.samples;
-    const auto irMix = irMixSmoothed.getCurrentValue();
-    if (channels <= 0 || samples <= 0) return;
+    if (channels <= 0 || samples <= 0)
+        return false;
 
-    // -----------------------------------------------------------------------
-    //  AUTOTUNE - the corrector's audio path, on the finished block.
-    //
-    //  The stage is driven one frame at a time here, exactly as it was inside the
-    //  per-sample loop, but the LOOP around it is this block rather than the
-    //  engine's, and that is the whole of the move: the phase vocoder behind
-    //  CorrectorStage.h is handed blocks, so the stage has to be handed a block's
-    //  worth of frames somewhere the engine can afford to wait for them. This is
-    //  that place, and it is the same place - and the same reasoning - the IR
-    //  cabinet, the reverb and the vinyl stage below are processed in.
-    //
-    //  It runs BEFORE the IR and the room on purpose. Both of those hear the
-    //  corrected performance rather than the raw one, which is what the chain said
-    //  when the stage was inside the loop, so moving it here changes the ORDER of
-    //  the protection stages and not of the effects: what the corrector is fed is
-    //  still the tape machine's output, and what the reverb is fed is still the
-    //  corrected signal.
-    //
-    //  The lookahead the stage costs is reported to the host (see
-    //  publishReportedLatency) and is zero while TUNE AMOUNT is zero, so a session
-    //  that does not use the stage pays nothing for it - no latency, no CPU, and
-    //  the bit-for-bit pass-through the panel's own documentation promises.
-    //  TUNE AMOUNT is also the only on/off: there is no switch to disagree with.
-    // -----------------------------------------------------------------------
-    const bool autoTuneEngaged = autoTuneAmountParam != nullptr
+    const auto mutedCore = mutedCoreMask.load (std::memory_order_acquire);
+    const bool autotuneMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::autotune))) != 0u;
+    const bool ampCabMuted   = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::ampCab))) != 0u;
+    const bool spaceMuted    = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::space))) != 0u;
+    const bool vinylMuted    = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::vinyl))) != 0u;
+
+    // Seed standalone per-sample post-machine smoothers from live parameters.
+    const float rawIrMix = juce::jlimit (0.0f, 1.0f, irMixParam != nullptr ? irMixParam->load (std::memory_order_relaxed) : 0.0f);
+    const float rawReverbMix = juce::jlimit (0.0f, 1.0f, reverbParam != nullptr ? reverbParam->load (std::memory_order_relaxed) : 0.0f);
+    const float rawReverbSize = juce::jlimit (0.0f, 1.0f, reverbSizeParam != nullptr ? reverbSizeParam->load (std::memory_order_relaxed) : 0.40f);
+    const float rawVinylMix = juce::jlimit (0.0f, 1.0f, vinylParam != nullptr ? vinylParam->load (std::memory_order_relaxed) : 0.0f);
+    const float rawCrackle = juce::jlimit (0.0f, 1.0f, vinylCrackleParam != nullptr ? vinylCrackleParam->load (std::memory_order_relaxed) : 0.50f);
+    const float rawRumble = juce::jlimit (0.0f, 1.0f, vinylRumbleParam != nullptr ? vinylRumbleParam->load (std::memory_order_relaxed) : 0.35f);
+    irMixPostSmoothed.setTargetValue (ampCabMuted ? 0.0f : rawIrMix);
+    reverbMixPostSmoothed.setTargetValue (spaceMuted ? 0.0f : rawReverbMix);
+    reverbSizePostSmoothed.setTargetValue (rawReverbSize);
+    vinylMixPostSmoothed.setTargetValue (vinylMuted ? 0.0f : rawVinylMix);
+    vinylCracklePostSmoothed.setTargetValue (rawCrackle);
+    vinylRumblePostSmoothed.setTargetValue (rawRumble);
+
+    const bool irPotentiallyActive = (irMixPostSmoothed.getCurrentValue() > 1.0e-5f
+                                      || irMixPostSmoothed.getTargetValue() > 1.0e-5f)
+                                     && activeIrStage().hasIr.load (std::memory_order_acquire);
+    const bool autoTuneEngaged = ! autotuneMuted
+                                 && autoTuneAmountParam != nullptr
                                  && autoTuneAmountParam->load() > 1.0e-5f;
+    bool anyStageRan = false;
+    bool ranAutotune = false;
+    bool ranSpace = false;
+    bool ranVinyl = false;
+    bool ranIr = false;
 
     const auto runAutotuneStage = [&]() noexcept
     {
         if (! autoTuneEngaged || ! activeCorrector().isPrepared())
+        {
+            autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
+            autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
             return;
+        }
+        ranAutotune = true;
+        anyStageRan = true;
 
         const auto frameChannels = juce::jmin (2, channels);
         const int ringLen = coreAutotuneDryRing.getNumSamples();
@@ -583,16 +596,29 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     };
 
+    const float irBlockMix = irPotentiallyActive
+                                 ? juce::jmax (irMixPostSmoothed.getCurrentValue(),
+                                               irMixPostSmoothed.getTargetValue())
+                                 : 0.0f;
+
     if (! customCoreOrderActive.load (std::memory_order_acquire))
     {
         runAutotuneStage();
-        const auto irActive = processIrStage (block, channels, samples, irMix);
-        processReverbAndVinylStages (block, context, irMix, irActive);
+        const float ampCabBlockMix = coreAmpCabMixSmoothed.getCurrentValue();
+        const float effectiveIrMix = irBlockMix * ampCabBlockMix;
+        const auto irActive = effectiveIrMix > 1.0e-5f
+                              && processIrStage (block, channels, samples, effectiveIrMix);
+        ranIr = irActive;
+        anyStageRan = anyStageRan || irActive;
+        if (processReverbAndVinylStages (block, context, effectiveIrMix, irActive))
+        {
+            ranSpace = true;
+            ranVinyl = true;
+            anyStageRan = true;
+        }
     }
     else
     {
-        // P11 custom free-chain order across post-machine atomic stages
-        // (AUTOTUNE, IR/SATURATION, SPACE, VINYL) while keeping POST & safety limiter last.
         for (std::size_t slot = 0; slot < mibox::coreKindCount; ++slot)
         {
             const auto kind = static_cast<mibox::ModuleKind> (
@@ -603,29 +629,32 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
             }
             else if (kind == mibox::ModuleKind::ampCab)
             {
-                const float ampCabMix = coreAmpCabMixParam != nullptr
-                    ? juce::jlimit (0.0f, 1.0f, coreAmpCabMixParam->load (std::memory_order_relaxed) * 0.01f)
-                    : 1.0f;
-                const float effectiveIrMix = irMix * ampCabMix;
+                const float ampCabMix = coreAmpCabMixSmoothed.getCurrentValue();
+                const float effectiveIrMix = irBlockMix * ampCabMix;
                 if (effectiveIrMix > 1.0e-5f && processIrStage (block, channels, samples, effectiveIrMix))
                 {
+                    ranIr = true;
+                    anyStageRan = true;
                     const auto frameWidth = juce::jmin (2, channels);
                     for (int i = 0; i < samples; ++i)
+                    {
+                        const float stepIrMix = irMixPostSmoothed.getNextValue() * ampCabMix;
                         for (int c = 0; c < frameWidth; ++c)
                         {
                             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
-                            data[i] += (postFxScratch.getSample (c, i) - data[i]) * effectiveIrMix;
+                            data[i] += (postFxScratch.getSample (c, i) - data[i]) * stepIrMix;
                         }
+                    }
                 }
             }
             else if (kind == mibox::ModuleKind::space)
             {
-                const auto reverbMix = reverbMixSmoothed.getCurrentValue();
-                if (reverbMix > 1.0e-5f)
+                if (reverbMixPostSmoothed.getCurrentValue() > 1.0e-5f
+                    || reverbMixPostSmoothed.getTargetValue() > 1.0e-5f)
                 {
+                    ranSpace = true;
+                    anyStageRan = true;
                     DattorroRoom::Settings reverbSettings;
-                    reverbSettings.size = reverbSizeSmoothed.getCurrentValue();
-                    reverbSettings.mix = reverbMix;
                     reverbSettings.preDelayMs = reverbPreDelayParam != nullptr ? reverbPreDelayParam->load() : 20.0f;
                     reverbSettings.damping = reverbDampParam != nullptr ? reverbDampParam->load() : 0.45f;
                     reverbSettings.width = reverbWidthParam != nullptr ? reverbWidthParam->load() : 1.0f;
@@ -636,12 +665,15 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
                     for (int i = 0; i < samples; ++i)
                     {
                         const float cSpaceMix = coreSpaceMixSmoothed.getNextValue();
+                        reverbSettings.mix = reverbMixPostSmoothed.getNextValue();
+                        reverbSettings.size = reverbSizePostSmoothed.getNextValue();
                         for (int c = 0; c < frameWidth; ++c)
                         {
                             frame[c] = block.getChannelPointer (static_cast<std::size_t> (c))[i];
                             preFrame[c] = frame[c];
                         }
-                        activeReverb().processFrame (frame, frameWidth, reverbSettings);
+                        if (reverbSettings.mix > 1.0e-5f)
+                            activeReverb().processFrame (frame, frameWidth, reverbSettings);
                         for (int c = 0; c < frameWidth; ++c)
                         {
                             const float outS = (cSpaceMix < 0.999999f)
@@ -654,9 +686,11 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
             }
             else if (kind == mibox::ModuleKind::vinyl)
             {
-                const auto vinylMix = vinylSmoothed.getCurrentValue();
-                if (vinylMix > 1.0e-5f)
+                if (vinylMixPostSmoothed.getCurrentValue() > 1.0e-5f
+                    || vinylMixPostSmoothed.getTargetValue() > 1.0e-5f)
                 {
+                    ranVinyl = true;
+                    anyStageRan = true;
                     const auto frameWidth = juce::jmin (2, channels);
                     const auto* noisePrint = noiseLoader.active();
                     vinylL.noisePrint = noisePrint;
@@ -670,17 +704,22 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
                     for (int i = 0; i < samples; ++i)
                     {
                         const float cVinylMix = coreVinylMixSmoothed.getNextValue();
+                        const float vinylMixNow = vinylMixPostSmoothed.getNextValue();
+                        const float crackleNow = vinylCracklePostSmoothed.getNextValue();
+                        const float rumbleNow = vinylRumblePostSmoothed.getNextValue();
                         for (int c = 0; c < frameWidth; ++c)
                         {
                             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
                             const float preV = data[i];
                             auto& stage = c == 0 ? vinylL : vinylR;
-                            const float wetV = stage.process (
-                                preV, c,
-                                vinylCrackleSmoothed.getCurrentValue() * vinylMix * noiseLevel,
-                                vinylRumbleSmoothed.getCurrentValue() * vinylMix * noiseLevel,
-                                vinylMix, vinylRumbleCoefficient, vinylWarmthCoefficient,
-                                vinylNoiseState, noiseLevel * vinylMix);
+                            const float wetV = vinylMixNow > 1.0e-5f
+                                ? stage.process (preV, c,
+                                                 crackleNow * vinylMixNow * noiseLevel,
+                                                 rumbleNow * vinylMixNow * noiseLevel,
+                                                 vinylMixNow, vinylRumbleCoefficient,
+                                                 vinylWarmthCoefficient, vinylNoiseState,
+                                                 noiseLevel * vinylMixNow)
+                                : preV;
                             data[i] = (cVinylMix < 0.999999f)
                                 ? (preV + (wetV - preV) * cVinylMix)
                                 : wetV;
@@ -691,8 +730,28 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     }
 
+    // Keep skipped smoothers advancing so muted/idle modules never freeze at 1.0.
+    if (! ranAutotune)
+        coreAutotuneMixSmoothed.skip (samples);
+    if (! ranIr)
+        irMixPostSmoothed.skip (samples);
+    if (! ranSpace)
+    {
+        coreSpaceMixSmoothed.skip (samples);
+        reverbMixPostSmoothed.skip (samples);
+        reverbSizePostSmoothed.skip (samples);
+    }
+    if (! ranVinyl)
+    {
+        coreVinylMixSmoothed.skip (samples);
+        vinylMixPostSmoothed.skip (samples);
+        vinylCracklePostSmoothed.skip (samples);
+        vinylRumblePostSmoothed.skip (samples);
+    }
+
     if (insertRackEngine.hasActivePost())
     {
+        anyStageRan = true;
         const int postCh = juce::jmin (2, channels);
         float* ptrs[2] {
             block.getChannelPointer (0),
@@ -705,100 +764,124 @@ void FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         insertRackEngine.processPost (postCtx);
     }
 
-    processPostEffectsSafetyLimiter (block, channels, samples);
+    // Apply BYPASS / DELTA after post-machine stages & POST inserts so bypassing
+    // or auditing delta covers the full chain with zero abrupt hard-cut clicks.
+    const bool bypassTarget = bypassParam != nullptr && bypassParam->load() >= 0.5f;
+    const bool deltaTarget = deltaParam != nullptr && deltaParam->load() >= 0.5f;
+    bypassPostSmoothed.setTargetValue (bypassTarget ? 0.0f : 1.0f);
+    deltaPostSmoothed.setTargetValue (deltaTarget ? 1.0f : 0.0f);
+    const bool needBypassDelta = bypassPostSmoothed.isSmoothing()
+                                 || bypassPostSmoothed.getCurrentValue() < 0.999999f
+                                 || deltaPostSmoothed.isSmoothing()
+                                 || deltaPostSmoothed.getCurrentValue() > 1.0e-6f;
+    if (needBypassDelta && bypassDryScratch.getNumSamples() >= samples
+        && machineDryScratch.getNumSamples() >= samples)
+    {
+        const int frameWidth = juce::jmin (2, channels);
+        for (int i = 0; i < samples; ++i)
+        {
+            const float bMix = bypassPostSmoothed.getNextValue();
+            const float dMix = deltaPostSmoothed.getNextValue();
+            for (int c = 0; c < frameWidth; ++c)
+            {
+                auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                const float dryRef = bypassDryScratch.getSample (c, i);
+                const float mDry = machineDryScratch.getSample (c, i);
+                const float wet = data[i];
+                const float delta = wet - mDry;
+                const float monitored = dryRef + (wet - dryRef) * bMix;
+                const float deltaMonitored = delta * bMix;
+                data[i] = monitored + (deltaMonitored - monitored) * dMix;
+            }
+        }
+    }
+    else
+    {
+        bypassPostSmoothed.skip (samples);
+        deltaPostSmoothed.skip (samples);
+    }
+
+    if (anyStageRan)
+        processPostEffectsSafetyLimiter (block, channels, samples);
+
+    return anyStageRan;
 }
 
 bool FirstAudioProcessor::processIrStage (juce::dsp::AudioBlock<float>& block,
                                          int channels, int samples, float irMix)
 {
     auto& irStage = activeIrStage();
-    if (irMix <= 1.0e-5f || ! irStage.hasIr
+    if (irMix <= 1.0e-5f || ! irStage.hasIr.load (std::memory_order_acquire)
         || channels > postFxScratch.getNumChannels()
         || samples > postFxScratch.getNumSamples())
         return false;
 
     for (int c = 0; c < channels; ++c)
-            // AudioBlock::getChannelPointer takes the channel as a size_t; the
-            // loops count channels as int because everything around them (frame
-            // widths, the stage APIs) does. The five casts in this function are
-            // that boundary and nothing else - -Wsign-conversion on both compilers.
-            postFxScratch.copyFrom (c, 0, block.getChannelPointer (static_cast<std::size_t> (c)),
-                                    samples);
-    // Process only this block's samples; unused scratch capacity contains old frames.
+        postFxScratch.copyFrom (c, 0, block.getChannelPointer (static_cast<std::size_t> (c)),
+                                samples);
     irStage.process (postFxScratch, channels, samples, true);
     return true;
 }
 
-void FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<float>& block,
+bool FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<float>& block,
                                                        const BlockContext& context,
                                                        float irMix, bool irActive)
 {
     const auto channels = context.channels;
     const auto samples = context.samples;
-    const auto reverbMix = reverbMixSmoothed.getCurrentValue();
-    const auto vinylMix = vinylSmoothed.getCurrentValue();
-    if (reverbMix <= 1.0e-5f && vinylMix <= 1.0e-5f && ! irActive) return;
+    const bool reverbActive = reverbMixPostSmoothed.getCurrentValue() > 1.0e-5f
+                              || reverbMixPostSmoothed.getTargetValue() > 1.0e-5f;
+    const bool vinylActive = vinylMixPostSmoothed.getCurrentValue() > 1.0e-5f
+                             || vinylMixPostSmoothed.getTargetValue() > 1.0e-5f;
+    if (! reverbActive && ! vinylActive && ! irActive)
+        return false;
 
     DattorroRoom::Settings reverbSettings;
-    reverbSettings.size = reverbSizeSmoothed.getCurrentValue();
-    reverbSettings.mix = reverbMix;
     reverbSettings.preDelayMs = reverbPreDelayParam != nullptr ? reverbPreDelayParam->load() : 20.0f;
     reverbSettings.damping = reverbDampParam != nullptr ? reverbDampParam->load() : 0.45f;
     reverbSettings.width = reverbWidthParam != nullptr ? reverbWidthParam->load() : 1.0f;
     reverbSettings.lowCutHz = reverbLowCutParam != nullptr ? reverbLowCutParam->load() : 120.0f;
 
-    // Reuse the processor-owned limiter so its detector and gain envelope persist
-    // across blocks, just as they do for the main safety stage.
-    // The room takes the WHOLE frame rather than one channel of it: Dattorro's
-    // network is fed one signal and its width comes from tapping the tank twice,
-    // so there is no per-channel reverb to call. That is what the two loops around
-    // it are for - the IR blend is per channel, the tank is one pass over the
-    // frame, and the vinyl stage after it is per channel again.
-    //
-    // The frame is a fixed pair because isBusesLayoutSupported allows a mono or a
-    // stereo bus and nothing else; the clamp is what a host that ignores that
-    // costs, which is a channel left out rather than a write past the pair.
     const auto frameWidth = juce::jmin (2, channels);
     float frame[2] {};
 
-    // The user's noise print, if one is loaded: ONE acquire load for the whole
-    // block, not one per sample. The pointer stays valid for the block even if
-    // the loader publishes another one mid-way through it, because a retired
-    // print is never freed until the audio thread is stopped - which is the
-    // whole reason Source/DSP/NoiseLoader.h keeps a retirement list instead of
-    // deleting at the swap. Null here is the ordinary case: the stage then
-    // synthesises its own surface, exactly as it did before prints existed.
     const auto* noisePrint = noiseLoader.active();
     vinylL.noisePrint = noisePrint;
     vinylR.noisePrint = noisePrint;
+    const double printStep = (noisePrint != nullptr && ! noisePrint->empty())
+        ? (1.0 / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor)))
+        : 1.0;
+    vinylL.noisePrintStep = printStep;
+    vinylR.noisePrintStep = printStep;
 
-    if (noisePrint != nullptr && ! noisePrint->empty())
-    {
-        const double printStep = 1.0 / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor));
-        vinylL.noisePrintStep = printStep;
-        vinylR.noisePrintStep = printStep;
-    }
-    else
-    {
-        vinylL.noisePrintStep = 1.0;
-        vinylR.noisePrintStep = 1.0;
-    }
+    const float ampCabScale = coreAmpCabMixSmoothed.getCurrentValue();
+    const float noiseLevel = noiseLvlSmoothed.getCurrentValue() * noiseTrimSmoothed.getCurrentValue();
 
     for (int i = 0; i < samples; ++i)
     {
         const float coreSpaceMixNow = coreSpaceMixSmoothed.getNextValue();
         const float coreVinylMixNow = coreVinylMixSmoothed.getNextValue();
+        const float irMixNow = irActive ? (irMixPostSmoothed.getNextValue() * ampCabScale) : 0.0f;
+        const float reverbMixNow = reverbMixPostSmoothed.getNextValue();
+        const float reverbSizeNow = reverbSizePostSmoothed.getNextValue();
+        const float vinylMixNow = vinylMixPostSmoothed.getNextValue();
+        const float crackleNow = vinylCracklePostSmoothed.getNextValue();
+        const float rumbleNow = vinylRumblePostSmoothed.getNextValue();
+        juce::ignoreUnused (irMix);
 
         for (int c = 0; c < frameWidth; ++c)
         {
             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
             auto value = data[i];
-            if (irActive) value += (postFxScratch.getSample (c, i) - value) * irMix;
+            if (irActive)
+                value += (postFxScratch.getSample (c, i) - value) * irMixNow;
             frame[c] = value;
         }
 
-        if (reverbMix > 1.0e-5f)
+        if (reverbMixNow > 1.0e-5f)
         {
+            reverbSettings.mix = reverbMixNow;
+            reverbSettings.size = reverbSizeNow;
             const float preSpace[2] { frame[0], frame[1] };
             activeReverb().processFrame (frame, frameWidth, reverbSettings);
             if (coreSpaceMixNow < 0.999999f)
@@ -810,34 +893,27 @@ void FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
         {
             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
             auto value = frame[c];
-            if (vinylMix > 1.0e-5f)
+            if (vinylMixNow > 1.0e-5f)
             {
                 const float preVinyl = value;
                 auto& stage = c == 0 ? vinylL : vinylR;
-                const auto noiseLevel = noiseLvlSmoothed.getCurrentValue() * noiseTrimSmoothed.getCurrentValue();
-
-                // The print's gain is the file's own level scaled by NOISE and by
-                // the vinyl mix, and nothing else: a print is a RECORDING of a
-                // surface, so attenuating or normalising it here would make two
-                // prints of the same surface at different levels sound identical.
-                value = stage.process (value, c, vinylCrackleSmoothed.getCurrentValue() * vinylMix * noiseLevel,
-                                       vinylRumbleSmoothed.getCurrentValue() * vinylMix * noiseLevel, vinylMix,
+                value = stage.process (value, c, crackleNow * vinylMixNow * noiseLevel,
+                                       rumbleNow * vinylMixNow * noiseLevel, vinylMixNow,
                                        vinylRumbleCoefficient, vinylWarmthCoefficient, vinylNoiseState,
-                                       noiseLevel * vinylMix);
+                                       noiseLevel * vinylMixNow);
                 if (coreVinylMixNow < 0.999999f)
                     value = preVinyl + (value - preVinyl) * coreVinylMixNow;
             }
             data[i] = value;
         }
     }
+    return true;
 }
 
 void FirstAudioProcessor::processPostEffectsSafetyLimiter (juce::dsp::AudioBlock<float>& block,
                                                            int channels, int samples)
 {
     const auto frameWidth = juce::jmin (2, channels);
-    // IR, reverb and vinyl can add peaks. Limit after them so their output also
-    // stays inside the output ceiling while normal material remains unchanged.
     for (int i = 0; i < samples; ++i)
     {
         float peak = 0.0f;
@@ -845,7 +921,7 @@ void FirstAudioProcessor::processPostEffectsSafetyLimiter (juce::dsp::AudioBlock
             peak = juce::jmax (peak,
                                std::abs (block.getChannelPointer (static_cast<std::size_t> (c))[i]));
 
-        const auto gain = limiter.process (peak);
+        const auto gain = postEffectsLimiter.process (peak);
         for (int c = 0; c < frameWidth; ++c)
         {
             auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
@@ -982,21 +1058,27 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
 
         if (! autoTuneReadingIsUsable (gateOpen, confidence, gateThreshold, detected))
         {
+            if (channel == 0)
+            {
+                autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
+                autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
+            }
             autoTuneCorrectionSmoothed[i] += (1.0f - autoTuneCorrectionSmoothed[i])
                                                * releaseGlide;
             autoTuneRatiosForFrame[i] = autoTuneCorrectionSmoothed[i];
-
-            // Hold the last trusted period through the release. Switching to
-            // the fallback grain the instant the gate shuts moves the splice
-            // while the ratio is still non-unity, which is a click on the last
-            // syllable; the grain can go once the ratio has actually arrived.
             autoTunePeriodHintsFor[i] = autoTuneLastPeriodHint[i];
             continue;
         }
 
-        // The target is the closest note in the selected scale, or the nearest
-        // semitone in chromatic mode. Keep that mapping separate from frame state.
         const auto targetHz = autoTuneTargetFrequency (detected, tonic, mode);
+        if (channel == 0)
+        {
+            const float cents = (detected > 20.0f && targetHz > 20.0f)
+                                    ? (1200.0f * std::log2 (detected / targetHz))
+                                    : 0.0f;
+            autoTuneDetectedHzPublished.store (detected, std::memory_order_relaxed);
+            autoTuneCentsPublished.store (juce::jlimit (-50.0f, 50.0f, cents), std::memory_order_relaxed);
+        }
 
         // The pull itself, with the rules that make it a corrector rather than a
         // quantiser: a reading within TOLERANCE of the target is left ALONE (the
@@ -1194,6 +1276,8 @@ void FirstAudioProcessor::publishTelemetryFrame (float inputPeakReductionDb,
     frame.antiPhaseAmount = antiPhaseCorrection;
     frame.transportRamp = transportRampPublished.load (std::memory_order_relaxed);
     frame.spindownRamp = spindownRampPublished.load (std::memory_order_relaxed);
+    frame.autoTuneDetectedHz = autoTuneDetectedHzPublished.load (std::memory_order_relaxed);
+    frame.autoTuneCentsOffset = autoTuneCentsPublished.load (std::memory_order_relaxed);
     frame.bypassActive = bypassActive.load (std::memory_order_relaxed);
 
 #if J37_HAS_RWQ
@@ -1229,6 +1313,7 @@ void FirstAudioProcessor::configureBlockRateCoefficients (float engineSampleRate
     limiterCoefficients.recoveryCoefficient = blockRate.limiterRecovery;
     limiterCoefficients.ceiling = blockRate.limiterCeiling;
     limiter.prepare (limiterCoefficients);
+    postEffectsLimiter.prepare (limiterCoefficients);
 
     antiPhaseCoefficient = blockRate.antiPhase;
 }
@@ -1496,7 +1581,9 @@ void FirstAudioProcessor::publishCorrectorLatencyIfChanged (float autoTuneStreng
     //  The alignment delay is part of that number for the same reason: it is
     //  real latency the wet path adds, and leaving it out would put every other
     //  track in the session a detector window early.
-    const auto correctorLatencyEngine = autoTuneStrength > 1.0e-5f
+    const auto autotuneMuted = (mutedCoreMask.load (std::memory_order_acquire)
+                                & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::autotune))) != 0u;
+    const auto correctorLatencyEngine = (! autotuneMuted && autoTuneStrength > 1.0e-5f)
                                             ? activeCorrector().latencyFrames()
                                                   + activeAutoTuneInputDelay().frames()
                                             : 0;
@@ -1504,9 +1591,9 @@ void FirstAudioProcessor::publishCorrectorLatencyIfChanged (float autoTuneStreng
         std::lround (static_cast<double> (correctorLatencyEngine)
                      / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))));
 
-    if (correctorLatency != publishedCorrectorLatencySamples)
+    if (correctorLatency != publishedCorrectorLatencySamples.load (std::memory_order_relaxed))
     {
-        publishedCorrectorLatencySamples = correctorLatency;
+        publishedCorrectorLatencySamples.store (correctorLatency, std::memory_order_release);
         publishReportedLatency();
     }
 }
@@ -1619,6 +1706,21 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam, mibox::ModuleKind::space));
     coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam, mibox::ModuleKind::vinyl));
     coreRiderMixSmoothed.setTargetValue (loadCoreMix (coreRiderMixParam, mibox::ModuleKind::rider));
+    coreCleanupMixSmoothed.setTargetValue (loadCoreMix (coreCleanupMixParam, mibox::ModuleKind::cleanup));
+    coreLimiterMixSmoothed.setTargetValue (loadCoreMix (coreLimiterMixParam, mibox::ModuleKind::limiter));
+    coreClipperMixSmoothed.setTargetValue (loadCoreMix (coreClipperMixParam, mibox::ModuleKind::clipper));
+
+    // Sync modular insert parameters ONCE per block (never per sample in MID zone).
+    insertRackEngine.syncFromParameters();
+
+    // Capture pre-machine dry input before PRE inserts for full-chain BYPASS/DELTA.
+    if (bypassDryScratch.getNumSamples() >= numSamples && state.activeChannels > 0)
+    {
+        const int dryCh = juce::jmin (2, state.activeChannels);
+        for (int c = 0; c < dryCh; ++c)
+            bypassDryScratch.copyFrom (c, 0, block.getChannelPointer (static_cast<std::size_t> (c)),
+                                       numSamples);
+    }
 
     if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
     {
@@ -1664,6 +1766,12 @@ void FirstAudioProcessor::finishTapeEngineBlock (EngineBlockContext& state,
     const auto& activeRider = activeRiderProcessor();
     riderMeasuredDbPublished.store (activeRider.getLastMeasuredDb(), std::memory_order_relaxed);
     riderGainDbPublished.store (activeRider.getLastAppliedGainDb(), std::memory_order_relaxed);
+    const auto& activeLim = activeLimiterProcessor();
+    limiterModuleGrDbPublished.store (activeLim.getLastGainReductionDb(), std::memory_order_relaxed);
+    limiterModuleOutDbPublished.store (activeLim.getLastOutputPeakDb(), std::memory_order_relaxed);
+    const auto& activeClip = activeClipperProcessor();
+    clipperModuleClipDbPublished.store (activeClip.getLastClipDb(), std::memory_order_relaxed);
+    clipperModuleInDbPublished.store (activeClip.getLastInputPeakDb(), std::memory_order_relaxed);
 
     publishBlockTelemetry (blockContext, state.meters.inputPeak, inputRms, state.meters.outputPeak, outputRms,
                            state.meters.inputPeakReductionDb, state.meters.peakReductionDb,
@@ -1725,6 +1833,46 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
             : 0);
     state.riderAutoAlpha = j37dsp::RiderProcessor::makeAutoAlpha (
         state.engineSampleRate, state.riderSettings.speed01);
+
+    state.limiterSettings.inputGainDb = limiterGainParam != nullptr
+                                            ? juce::jlimit (0.0f, 24.0f, limiterGainParam->load (std::memory_order_relaxed))
+                                            : 0.0f;
+    state.limiterSettings.ceilingDb = limiterCeilingParam != nullptr
+                                          ? juce::jlimit (-12.0f, 0.0f, limiterCeilingParam->load (std::memory_order_relaxed))
+                                          : -0.3f;
+    state.limiterSettings.releaseMs = limiterReleaseParam != nullptr
+                                          ? juce::jlimit (10.0f, 500.0f, limiterReleaseParam->load (std::memory_order_relaxed))
+                                          : 80.0f;
+    state.limiterSettings.lookaheadMs = limiterLookaheadParam != nullptr
+                                            ? juce::jlimit (0.0f, 5.0f, limiterLookaheadParam->load (std::memory_order_relaxed))
+                                            : 1.5f;
+    state.limiterSettings.mode = static_cast<j37dsp::LimiterProcessor::Mode> (
+        limiterModeParam != nullptr
+            ? juce::jlimit (0, 2, static_cast<int> (std::lround (limiterModeParam->load (std::memory_order_relaxed))))
+            : 0);
+    state.limiterCoeffs = j37dsp::LimiterProcessor::computeBlockCoeffs (
+        state.engineSampleRate, state.limiterSettings);
+
+    state.clipperSettings.driveDb = clipperDriveParam != nullptr
+                                        ? juce::jlimit (0.0f, 24.0f, clipperDriveParam->load (std::memory_order_relaxed))
+                                        : 0.0f;
+    state.clipperSettings.ceilingDb = clipperCeilingParam != nullptr
+                                          ? juce::jlimit (-18.0f, 0.0f, clipperCeilingParam->load (std::memory_order_relaxed))
+                                          : 0.0f;
+    state.clipperSettings.knee01 = clipperKneeParam != nullptr
+                                       ? juce::jlimit (0.0f, 1.0f, clipperKneeParam->load (std::memory_order_relaxed))
+                                       : 0.5f;
+    state.clipperSettings.outputDb = clipperOutParam != nullptr
+                                         ? juce::jlimit (-18.0f, 18.0f, clipperOutParam->load (std::memory_order_relaxed))
+                                         : 0.0f;
+    state.clipperSettings.softMode = clipperSoftModeParam != nullptr
+                                         && clipperSoftModeParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.clipperSettings.curve = static_cast<j37dsp::ClipperProcessor::SoftCurve> (
+        clipperCurveParam != nullptr
+            ? juce::jlimit (0, 3, static_cast<int> (std::lround (clipperCurveParam->load (std::memory_order_relaxed))))
+            : 0);
+    state.clipperCoeffs = j37dsp::ClipperProcessor::computeBlockCoeffs (
+        state.engineSampleRate, state.clipperSettings);
     state.autoTuneStrength = snapshot.autoTuneStrength;
     state.antiPhaseGuardOn = snapshot.antiPhaseGuardOn;
     state.polaritySign = snapshot.polaritySign;
@@ -1742,8 +1890,10 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .bitcrusher = fxBitcrusherParam, .rateCrusher = fxRateCrusherParam,
         .ringMod = fxRingModParam,     .octaver = fxOctaverParam,
         .pitch = fxPitchParam,         .comb = fxCombParam,
-        .formant = fxFormantParam,     .dynamicEq = fxDynamicEqParam,
-        .deEsser = fxDeEsserParam,     .chorus = fxChorusParam,
+        .formant = fxFormantParam,         .deHarsh = fxDeHarshParam,
+        .deBox = fxDeBoxParam,             .mouthDeClick = fxMouthDeClickParam,
+        .antiSpike = fxAntiSpikeParam,     .deEsser = fxDeEsserParam,
+        .chorus = fxChorusParam,
         .flanger = fxFlangerParam,     .phaser = fxPhaserParam,
         .tremolo = fxTremoloParam,     .vibrato = fxVibratoParam,
         .rotary = fxRotaryParam,       .vocoder = fxVocoderParam,
@@ -1847,8 +1997,10 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // scaled by the RATE note choice when synced. The note table, its clamp and the
     // tempo conversion are a pure function of four numbers, so they are
     // Source/DSP/DelayTime.h - a header the DSP harness calls directly.
-    const float effectiveDelayMs = j37delay::effectiveDelayMs (snapshot.delayMs, snapshot.delaySyncOn,
-                                                               snapshot.delayRateIndex, hostTempoBpm);
+    const float effectiveDelayMs = juce::jlimit (
+        0.0f, 1000.0f,
+        j37delay::effectiveDelayMs (snapshot.delayMs, snapshot.delaySyncOn,
+                                    snapshot.delayRateIndex, hostTempoBpm));
 
     delaySamplesSmoothed.setTargetValue (
         juce::jlimit (0.0f, static_cast<float> (juce::jmax (0, delayBufferLength - 1)),
@@ -2521,9 +2673,14 @@ void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sampl
         const auto index = static_cast<std::size_t> (channel);
         const float frontEnd = processChannelFrontEnd (state, channel, sample, frame,
                                                        inputGlue, machineDryInput[index]);
+        float afterSatAndAmp = frontEnd;
         const float motioned = processChannelModulationAndSaturation (
-            state, channel, frontEnd, frame, undertoneOutput[index]);
-        const float dcBlocked = processChannelTapeLossesAndPlayback (state, channel, motioned);
+            state, channel, frontEnd, frame, undertoneOutput[index], afterSatAndAmp);
+        float dcBlocked = processChannelTapeLossesAndPlayback (state, channel, motioned);
+        // Isolate core_tape_mix strictly to the magnetic tape core so removing/bypassing
+        // TAPE keeps satStages[0..7], ampCab, delay, stOffset, output glue & auto-gain alive.
+        if (frame.coreTapeMix < 0.999999f)
+            dcBlocked = afterSatAndAmp + (dcBlocked - afterSatAndAmp) * frame.coreTapeMix;
         tapeOutput[index] = processChannelDelayAndCrossfade (
             state, channel, dcBlocked, machineDryInput[index], frame,
             delayFeedbackWriteFrame, delayWriteFrame);
@@ -2534,16 +2691,6 @@ void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sampl
     processPostTapeSyncAndAutoGain (state, frame, inputGlue, tapeOutput,
                                     machineDryInput, undertoneOutput,
                                     outputSignal, machineDry);
-
-    // Honest 01 - TAPE bypass/remove: blend toward unattenuated dry input (machineDryInput),
-    // leaving coreTapeMix == 1.0f bit-identical to existing golden renders.
-    if (frame.coreTapeMix < 0.999999f)
-        for (int c = 0; c < state.activeChannels; ++c)
-        {
-            const auto idx = static_cast<std::size_t> (c);
-            outputSignal[idx] = machineDryInput[idx]
-                              + (outputSignal[idx] - machineDryInput[idx]) * frame.coreTapeMix;
-        }
 
     if (insertRackEngine.hasActiveMid() && state.activeChannels > 0)
     {
@@ -2611,6 +2758,9 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
     for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
         frame.coreFxMix[i] = coreFxMixSmoothers[i].getNextValue();
     frame.coreRiderMix = coreRiderMixSmoothed.getNextValue();
+    frame.coreCleanupMix = coreCleanupMixSmoothed.getNextValue();
+    frame.coreLimiterMix = coreLimiterMixSmoothed.getNextValue();
+    frame.coreClipperMix = coreClipperMixSmoothed.getNextValue();
     return frame;
 }
 
@@ -2690,9 +2840,9 @@ float FirstAudioProcessor::processChannelFrontEnd (
     {
         const float preDi = x;
         const float diOut = inputStage.processDiBox (x, frame.diNow, frame.diLoadNow,
-                                                     diPadDb, frame.diTransformerNow,
+                                                     diPadDb, 0.0f,
                                                      diLoadCoefficient, diTransformerCoefficient,
-                                                     diHumIncrement);
+                                                     diHumIncrement, frame.diTransformerNow);
         x = (frame.coreDiBoxMix < 0.999999f)
             ? (preDi + (diOut - preDi) * frame.coreDiBoxMix)
             : diOut;
@@ -2718,7 +2868,8 @@ float FirstAudioProcessor::processChannelFrontEnd (
 
 float FirstAudioProcessor::processChannelModulationAndSaturation (
     EngineBlockContext& state, int channel, float x,
-    const SampleFrameControls& frame, float& outUndertone) noexcept
+    const SampleFrameControls& frame, float& outUndertone,
+    float& outAfterSatAndAmp) noexcept
 {
     auto& wowPhase = channel == 0 ? wowPhaseL : wowPhaseR;
     auto& flutterPhase = channel == 0 ? flutterPhaseL : flutterPhaseR;
@@ -2777,6 +2928,8 @@ float FirstAudioProcessor::processChannelModulationAndSaturation (
 
     const float driveWithSag = frame.driveNow * amp.sagGain;
     float voicedCore = saturation.process (preDrive, driveWithSag, frame.asymmetryNow);
+    if (frame.coreTapeMix < 0.999999f)
+        voicedCore = x + (voicedCore - x) * frame.coreTapeMix;
 
     // Dedicated modular saturation stages (zero CPU when removed/bypassed/idle).
     const std::array<int, mibox::saturationFlavorCount> voiceChoices {
@@ -2819,12 +2972,16 @@ float FirstAudioProcessor::processChannelModulationAndSaturation (
                                               cabinetLowCoefficient,
                                               cabinetPeakCoefficient,
                                               presenceCoefficient,
-                                              presAmt);
-            const float voiceMix = juce::jmax (cabAmt, std::abs (presAmt)) * frame.coreAmpCabMix;
+                                              presAmt,
+                                              cabAmt);
+            const float voiceMix = (cabAmt > 1.0e-4f || std::abs (presAmt) > 1.0e-4f)
+                                       ? frame.coreAmpCabMix
+                                       : 0.0f;
             voicedCore = voicedCore + (voiced - voicedCore) * voiceMix;
         }
     }
 
+    outAfterSatAndAmp = voicedCore;
     hysteresisMemory[2] = hysteresisMemory[1];
     hysteresisMemory[1] = hysteresisMemory[0];
     hysteresisMemory[0] = voicedCore;
@@ -3144,8 +3301,10 @@ float FirstAudioProcessor::processChannelDelayAndCrossfade (
         bbdLow += (delayedLowCut - bbdLow) * bbdLowCoefficient;
 
         bbdNoise = bbdNoise * 1664525u + 1013904223u;
-        const float clockNoise = (static_cast<float> ((bbdNoise >> 8) & 0x00ffffffu)
-                                    * (1.0f / 8388608.0f) - 1.0f) * 0.006f;
+        const float clockNoise = delayEnabled
+            ? ((static_cast<float> ((bbdNoise >> 8) & 0x00ffffffu)
+                * (1.0f / 8388608.0f) - 1.0f) * 0.006f)
+            : 0.0f;
 
         delayCharacter = bbdLow + clockNoise;
         damp = bbdLow;
@@ -3322,6 +3481,7 @@ void FirstAudioProcessor::processPostTapeSyncAndAutoGain (
                               * stageGainPerChannel[static_cast<std::size_t> (channel)];
             postCompressorPower += signal * signal;
         }
+        postCompressorPower /= static_cast<float> (juce::jmax (1, state.activeChannels));
 
         compensationGain = autoGainCompensator.process (state.referenceBlockPower,
                                                        postCompressorPower,
@@ -3424,6 +3584,9 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::fxVocoder:  rack.processVocoder  (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxGranular: rack.processGranular (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::rider:
+            case mibox::ModuleKind::cleanup:
+            case mibox::ModuleKind::limiter:
+            case mibox::ModuleKind::clipper:
             case mibox::ModuleKind::tape:
             case mibox::ModuleKind::delay:
             case mibox::ModuleKind::space:
@@ -3443,10 +3606,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::ampCab:
             case mibox::ModuleKind::insertEq:
             case mibox::ModuleKind::insertComp:
-            case mibox::ModuleKind::insertDrive:
             case mibox::ModuleKind::insertFilter:
-            case mibox::ModuleKind::insertDelay:
-            case mibox::ModuleKind::insertSpace:
                 break;
         }
     };
@@ -3454,11 +3614,11 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
     const auto runCleanup = [&]() noexcept
     {
         auto& rack = activeFxRack();
-        if (! rack.isActive() || frame.coreDynamicsMix <= 1.0e-5f)
+        if (! rack.isActive() || frame.coreCleanupMix <= 1.0e-5f)
             return;
         float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
         float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
-        rack.processCleanup (outputSignal[0], outR, frame.coreDynamicsMix);
+        rack.processCleanup (outputSignal[0], outR, frame.coreCleanupMix);
     };
 
     const auto runRider = [&]() noexcept
@@ -3468,6 +3628,24 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         activeRiderProcessor().processFrame (outputSignal[0], outR, state.activeChannels,
                                              state.riderSettings, frame.coreRiderMix,
                                              state.riderAutoAlpha);
+    };
+
+    const auto runClipper = [&]() noexcept
+    {
+        float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
+        float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
+        activeClipperProcessor().processFrame (outputSignal[0], outR, state.activeChannels,
+                                               state.clipperSettings, frame.coreClipperMix,
+                                               state.clipperCoeffs);
+    };
+
+    const auto runLimiter = [&]() noexcept
+    {
+        float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
+        float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
+        activeLimiterProcessor().processFrame (outputSignal[0], outR, state.activeChannels,
+                                               state.limiterSettings, frame.coreLimiterMix,
+                                               state.limiterCoeffs);
     };
 
     const auto runOutputTrimStage = [&]() noexcept
@@ -3544,6 +3722,8 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             runFxModule (static_cast<mibox::ModuleKind> (
                 static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i)));
         runRider();
+        runClipper();
+        runLimiter();
         runOutputTrimStage();
     }
     else
@@ -3566,10 +3746,18 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                     break;
                 case mibox::ModuleKind::dynamics:
                     runTransient();
+                    break;
+                case mibox::ModuleKind::cleanup:
                     runCleanup();
                     break;
                 case mibox::ModuleKind::rider:
                     runRider();
+                    break;
+                case mibox::ModuleKind::clipper:
+                    runClipper();
+                    break;
+                case mibox::ModuleKind::limiter:
+                    runLimiter();
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:
@@ -3628,15 +3816,13 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         const auto index = static_cast<std::size_t> (channel);
         auto& destination = state.channelData[index][sample];
 
-        const auto delta = outputSignal[index] - machineDry[index];
-        const auto monitored = destination + (outputSignal[index] - destination) * frame.bypassMix;
-        const auto deltaMonitored = delta * frame.bypassMix;
-        const auto blended = monitored + (deltaMonitored - monitored) * frame.deltaMix;
+        if (machineDryScratch.getNumSamples() > sample && channel < 2)
+            machineDryScratch.setSample (channel, sample, machineDry[index] * state.polaritySign);
 
-        if (std::abs (blended) > 0.985f)
+        float modeProcessed = outputSignal[index];
+        if (std::abs (modeProcessed) > 0.985f)
             state.meters.clippingThisBlock = true;
 
-        float modeProcessed = blended;
         if (lofiMode)
         {
             auto& lofiLow = channel == 0 ? lofiLowL : lofiLowR;

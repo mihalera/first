@@ -523,6 +523,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void resetV4SelectedModule();
     void toggleV4Drawer (int drawerKind);
     void updateV4SelectionWidgets();
+    void syncV4ActiveControlsFromApvts();
     void loadV4EqFromApvts (int instance);
     void pushV4EqToApvts (const mibox::ParametricEqParams& next);
     void syncV4EqDockedControls();
@@ -597,8 +598,10 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     int v4PickerCategory = 0; // 0=ALL, 1=SAT, 2=MOD, 3=FILTER, 4=FX, 5=INS
     std::array<juce::TextButton, 3> v4PickerZoneButtons;
     mibox::InsertZone v4PickerTargetZone = mibox::InsertZone::post;
-    std::array<juce::TextButton, 6> v4PickerButtons;
+    std::array<juce::TextButton, 3> v4PickerButtons;
     std::array<juce::TextButton, j37panel::numContainers> v4CoreRestoreButtons;
+    juce::Viewport v4PickerViewport;
+    juce::Component v4PickerContent;
     juce::TextButton v4BackButton{ "< CHAIN" };
     std::array<juce::TextButton, j37panel::maxContainerSubViews> v4SubViewButtons;
     juce::Slider v4ModuleMixSlider;
@@ -615,10 +618,12 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton v4EqAddBandButton{ "+ BAND" };
     juce::TextButton v4EqRemoveBandButton{ "- BAND" };
     juce::TextButton v4EqFlatButton{ "FLAT" };
-    std::array<juce::Label, 4> v4EqControlLabels;
+    std::array<juce::Label, 6> v4EqControlLabels;
     juce::Slider v4EqFreqSlider;
     juce::Slider v4EqGainSlider;
     juce::Slider v4EqQSlider;
+    juce::Slider v4EqDynSlider;
+    juce::Slider v4EqThreshSlider;
     juce::Slider v4EqOutSlider;
     std::array<juce::Label, 6> v4InsertLabels;
     std::array<juce::Slider, 6> v4InsertSliders;
@@ -626,7 +631,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Label v4InsertModeLabel;
     juce::ComboBox v4InsertModeBox;
     juce::String v4InsertModeParamId;
-    juce::ToggleButton v4InsertToggleButton{ "PING-PONG" };
+    juce::ToggleButton v4InsertToggleButton{ "MULTIBAND" };
     juce::String v4InsertToggleParamId;
     std::array<juce::Label, 4> v4MasterLabels;
     std::array<juce::Slider, 4> v4MasterSliders;
@@ -652,11 +657,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::array<juce::Label, autoTuneControlCount> autoTuneControlLabels;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>,
                autoTuneControlCount> autoTuneAttachments;
-
-    std::array<juce::Slider, 6> compressorControls;
-    std::array<juce::Label, 6> compressorControlLabels;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 6>
-        compressorAttachments;
 
     std::array<juce::Slider, controlCount> controls;
     std::array<juce::Label, controlCount> controlLabels;
@@ -761,6 +761,17 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::ComboBox riderModeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> riderAutoAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> riderModeAttachment;
+
+    juce::Label limiterModeLabel;
+    juce::ComboBox limiterModeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> limiterModeAttachment;
+
+    juce::Label clipperSoftLabel;
+    juce::ToggleButton clipperSoftButton{ "SOFT MODE" };
+    juce::Label clipperCurveLabel;
+    juce::ComboBox clipperCurveBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> clipperSoftAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> clipperCurveAttachment;
 
 
     juce::TextButton transportStopButton{ "STOP" };

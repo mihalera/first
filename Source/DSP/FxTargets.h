@@ -49,7 +49,10 @@ struct FxTargets
     float pitch = 0.0f;
     float comb = 0.0f;
     float formant = 0.0f;
-    float dynamicEq = 0.0f;
+    float deHarsh = 0.0f;
+    float deBox = 0.0f;
+    float mouthDeClick = 0.0f;
+    float antiSpike = 0.0f;
     float deEsser = 0.0f;
     float chorus = 0.0f;
     float flanger = 0.0f;
@@ -82,7 +85,10 @@ struct FxHandles
     std::atomic<float>* pitch = nullptr;
     std::atomic<float>* comb = nullptr;
     std::atomic<float>* formant = nullptr;
-    std::atomic<float>* dynamicEq = nullptr;
+    std::atomic<float>* deHarsh = nullptr;
+    std::atomic<float>* deBox = nullptr;
+    std::atomic<float>* mouthDeClick = nullptr;
+    std::atomic<float>* antiSpike = nullptr;
     std::atomic<float>* deEsser = nullptr;
     std::atomic<float>* chorus = nullptr;
     std::atomic<float>* flanger = nullptr;
@@ -117,7 +123,10 @@ inline FxTargets readFxTargets (const FxHandles& handles) noexcept
     targets.pitch = load (handles.pitch, 0.0f);
     targets.comb = load (handles.comb, 0.0f);
     targets.formant = load (handles.formant, 0.0f);
-    targets.dynamicEq = load (handles.dynamicEq, 0.0f);
+    targets.deHarsh = load (handles.deHarsh, 0.0f);
+    targets.deBox = load (handles.deBox, 0.0f);
+    targets.mouthDeClick = load (handles.mouthDeClick, 0.0f);
+    targets.antiSpike = load (handles.antiSpike, 0.0f);
     targets.deEsser = load (handles.deEsser, 0.0f);
     targets.chorus = load (handles.chorus, 0.0f);
     targets.flanger = load (handles.flanger, 0.0f);

@@ -36,14 +36,16 @@ struct RateBaseline
     double maxAbsLevelDb;   // the largest broadband level difference
 };
 
-//  Windows, clang, Release, HIIR's SSE classes - the same build the figures in
-//  docs/oversampler-null-test.md come from.
+//  Re-recorded after fixing hiir_oversampling::Chain to allocate per-channel
+//  filter instances (channels * stages instead of sharing stage filters across
+//  L/R). Stereo null residuals improved by 21 to 57 dB across 44.1-192 kHz.
+//  Windows, clang, Release, HIIR's SSE classes.
 constexpr std::array<RateBaseline, 5> rateBaselines {{
-    { "44.1 kHz", -23.8, -12.9, 0.05 },
-    { "48 kHz",   -23.0, -13.0, 0.05 },
-    { "88.2 kHz", -20.8, -12.9, 0.05 },
-    { "96 kHz",   -21.2, -12.6, 0.05 },
-    { "192 kHz",  -23.8, -14.9, 0.03 },
+    { "44.1 kHz", -45.1, -15.3, 0.05 },
+    { "48 kHz",   -46.9, -15.3, 0.05 },
+    { "88.2 kHz", -61.3, -15.4, 0.05 },
+    { "96 kHz",   -63.4, -15.0, 0.05 },
+    { "192 kHz",  -80.9, -17.7, 0.03 },
 }};
 
 /** A null that moves by more than this is a change of sound, not rounding: the

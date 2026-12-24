@@ -53,6 +53,8 @@ public:
         // 2 ms attack / 250 ms release for Peak mode
         peakAttackAlpha = 1.0f - j37math::exp (-1.0f / (srF * 0.002f));
         peakReleaseAlpha = 1.0f - j37math::exp (-1.0f / (srF * 0.250f));
+        // 20 ms smoothing for manual gain fader to eliminate zipper noise
+        manualGainAlpha = 1.0f - j37math::exp (-1.0f / (srF * 0.020f));
 
         reset();
     }
@@ -64,6 +66,8 @@ public:
         vuEnv = 0.0f;
         peakEnv = 0.0f;
         appliedAutoGainDb = 0.0f;
+        smoothedManualGainDb = 0.0f;
+        manualPrimed = false;
         lastMeasuredDb = -70.0f;
         lastAppliedGainDb = 0.0f;
     }
@@ -86,48 +90,54 @@ public:
 
         if (! s.autoEnabled
             && std::abs (s.manualGainDb) < 1.0e-5f
+            && std::abs (smoothedManualGainDb) < 1.0e-4f
             && std::abs (appliedAutoGainDb) < 1.0e-4f)
             return;
+
+        if (! manualPrimed)
+        {
+            smoothedManualGainDb = s.manualGainDb;
+            manualPrimed = true;
+        }
+        else
+        {
+            smoothedManualGainDb += manualGainAlpha * (s.manualGainDb - smoothedManualGainDb);
+            if (std::abs (smoothedManualGainDb) < 1.0e-6f && std::abs (s.manualGainDb) < 1.0e-6f)
+                smoothedManualGainDb = 0.0f;
+        }
 
         const float dryL = std::isfinite (left) ? left : 0.0f;
         const float dryR = (numChannels >= 2)
                                ? (std::isfinite (right) ? right : 0.0f)
                                : dryL;
 
-        float measuredDb = -70.0f;
+        // Keep all 4 lightweight detectors warm so mode switches never jump.
+        const float framePow = 0.5f * (dryL * dryL + dryR * dryR);
+        rmsMeanSq = rmsCoeff * rmsMeanSq + (1.0f - rmsCoeff) * framePow;
+        const float rmsDb = juce::jmax (
+            -70.0f, 10.0f * j37math::log10 (juce::jmax (1.0e-12f, rmsMeanSq)));
+
+        const float lufsDb = lufsMeter.processFrame (dryL, dryR, lufsWinCoeff);
+
+        const float framePeak = juce::jmax (std::abs (dryL), std::abs (dryR));
+        const float pCoeff = (framePeak > peakEnv) ? peakAttackAlpha : peakReleaseAlpha;
+        peakEnv += pCoeff * (framePeak - peakEnv);
+        const float peakDb = juce::jmax (
+            -70.0f, 20.0f * j37math::log10 (juce::jmax (1.0e-6f, peakEnv)));
+
+        // 1.1107207 = pi / (2 * sqrt(2)) so full-wave rectified sine reads its RMS dB
+        const float frameRect = 0.5f * (std::abs (dryL) + std::abs (dryR)) * 1.1107207f;
+        vuEnv = vuCoeff * vuEnv + (1.0f - vuCoeff) * frameRect;
+        const float vuDb = juce::jmax (
+            -70.0f, 20.0f * j37math::log10 (juce::jmax (1.0e-6f, vuEnv)));
+
+        float measuredDb = rmsDb;
         switch (s.mode)
         {
-            case MeasureMode::rms:
-            {
-                const float framePow = 0.5f * (dryL * dryL + dryR * dryR);
-                rmsMeanSq = rmsCoeff * rmsMeanSq + (1.0f - rmsCoeff) * framePow;
-                measuredDb = juce::jmax (
-                    -70.0f, 10.0f * j37math::log10 (juce::jmax (1.0e-12f, rmsMeanSq)));
-                break;
-            }
-            case MeasureMode::lufs:
-            {
-                measuredDb = lufsMeter.processFrame (dryL, dryR, lufsWinCoeff);
-                break;
-            }
-            case MeasureMode::peak:
-            {
-                const float framePeak = juce::jmax (std::abs (dryL), std::abs (dryR));
-                const float coeff = (framePeak > peakEnv) ? peakAttackAlpha : peakReleaseAlpha;
-                peakEnv += coeff * (framePeak - peakEnv);
-                measuredDb = juce::jmax (
-                    -70.0f, 20.0f * j37math::log10 (juce::jmax (1.0e-6f, peakEnv)));
-                break;
-            }
-            case MeasureMode::vu:
-            {
-                // 1.1107207 = pi / (2 * sqrt(2)) so full-wave rectified sine reads its RMS dB
-                const float frameRect = 0.5f * (std::abs (dryL) + std::abs (dryR)) * 1.1107207f;
-                vuEnv = vuCoeff * vuEnv + (1.0f - vuCoeff) * frameRect;
-                measuredDb = juce::jmax (
-                    -70.0f, 20.0f * j37math::log10 (juce::jmax (1.0e-6f, vuEnv)));
-                break;
-            }
+            case MeasureMode::rms:  measuredDb = rmsDb;  break;
+            case MeasureMode::lufs: measuredDb = lufsDb; break;
+            case MeasureMode::peak: measuredDb = peakDb; break;
+            case MeasureMode::vu:   measuredDb = vuDb;   break;
         }
 
         const float clampedRange = juce::jlimit (0.0f, 24.0f, s.rangeDb);
@@ -140,7 +150,7 @@ public:
         if (! std::isfinite (appliedAutoGainDb))
             appliedAutoGainDb = 0.0f;
 
-        const float totalDb = juce::jlimit (-48.0f, 48.0f, s.manualGainDb + appliedAutoGainDb);
+        const float totalDb = juce::jlimit (-48.0f, 48.0f, smoothedManualGainDb + appliedAutoGainDb);
         // 10^(dB/20) = exp(dB * ln(10)/20)
         const float linGain = j37math::exp (totalDb * 0.11512925465f);
 
@@ -168,11 +178,14 @@ private:
     float vuCoeff = 0.9999f;
     float peakAttackAlpha = 0.01f;
     float peakReleaseAlpha = 0.0001f;
+    float manualGainAlpha = 0.001f;
 
     float rmsMeanSq = 0.0f;
     float vuEnv = 0.0f;
     float peakEnv = 0.0f;
     float appliedAutoGainDb = 0.0f;
+    float smoothedManualGainDb = 0.0f;
+    bool manualPrimed = false;
     float lastMeasuredDb = -70.0f;
     float lastAppliedGainDb = 0.0f;
 };

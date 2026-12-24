@@ -236,8 +236,8 @@ public:
         while ((static_cast<size_t> (1) << stages) < factor)
             ++stages;
 
-        ups.resize (stages);
-        downs.resize (stages);
+        ups.resize (channels * stages);
+        downs.resize (channels * stages);
 
         double totalLatency = 0.0;
         double divisor = 2.0;
@@ -256,21 +256,25 @@ public:
                 (stage == 0 ? 0.06 : 0.12));
             downCoefficients.resize (static_cast<size_t> (downOrder));
 
-            ups[stage] = detail::makeUpStage (upOrder);
-            downs[stage] = detail::makeDownStage (downOrder);
-
-            if (ups[stage] == nullptr || downs[stage] == nullptr)
+            for (size_t ch = 0; ch < channels; ++ch)
             {
-                // A designer order outside the dispatch is a bug in this file, not
-                // a property of the audio: say so and leave the chain unusable
-                // rather than process through a filter with no coefficients.
-                jassertfalse;
-                usable = false;
-                return;
-            }
+                const auto idx = ch * stages + stage;
+                ups[idx] = detail::makeUpStage (upOrder);
+                downs[idx] = detail::makeDownStage (downOrder);
 
-            ups[stage]->setCoefficients (upCoefficients.data());
-            downs[stage]->setCoefficients (downCoefficients.data());
+                if (ups[idx] == nullptr || downs[idx] == nullptr)
+                {
+                    // A designer order outside the dispatch is a bug in this file, not
+                    // a property of the audio: say so and leave the chain unusable
+                    // rather than process through a filter with no coefficients.
+                    jassertfalse;
+                    usable = false;
+                    return;
+                }
+
+                ups[idx]->setCoefficients (upCoefficients.data());
+                downs[idx]->setCoefficients (downCoefficients.data());
+            }
 
             const auto upDelay = hiir::PolyphaseIir2Designer::compute_phase_delay (
                 upCoefficients.data(), upOrder, 0.0001, false);
@@ -356,7 +360,7 @@ public:
                                  ? slice
                                  : (src == scratchA ? scratchB : scratchA);
 
-                ups[stage]->upsample (out, src, count);
+                ups[channel * stages + stage]->upsample (out, src, count);
                 count *= 2;
                 src = out;
             }
@@ -394,7 +398,7 @@ public:
                 const auto outSamples = count / 2;
                 float* out = (src == scratchA) ? scratchB : scratchA;
 
-                downs[stage]->downsample (out, src, outSamples);
+                downs[channel * stages + stage]->downsample (out, src, outSamples);
                 count = outSamples;
                 src = out;
             }

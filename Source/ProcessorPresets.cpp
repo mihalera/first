@@ -46,11 +46,32 @@ namespace
     public:
         StateSwapAction (FirstAudioProcessor& ownerIn,
                          const juce::ValueTree& stateBefore,
-                         const juce::ValueTree& stateAfter)
-            : owner (ownerIn), before (stateBefore), after (stateAfter) {}
+                         const juce::ValueTree& stateAfter,
+                         int slotBeforeIn = -1,
+                         int slotAfterIn = -1)
+            : owner (ownerIn), before (stateBefore), after (stateAfter),
+              slotBefore (slotBeforeIn), slotAfter (slotAfterIn) {}
 
-        bool perform() override { owner.replaceParameterState (after); return true; }
-        bool undo() override    { owner.replaceParameterState (before); return true; }
+        bool perform() override
+        {
+            owner.replaceParameterState (after);
+            if (slotAfter >= 0)
+            {
+                owner.setActiveCompareSlotRaw (slotAfter);
+                owner.updateCompareDirty();
+            }
+            return true;
+        }
+        bool undo() override
+        {
+            owner.replaceParameterState (before);
+            if (slotBefore >= 0)
+            {
+                owner.setActiveCompareSlotRaw (slotBefore);
+                owner.updateCompareDirty();
+            }
+            return true;
+        }
 
         int getSizeInUnits() override
         {
@@ -60,6 +81,8 @@ namespace
     private:
         FirstAudioProcessor& owner;
         juce::ValueTree before, after;
+        int slotBefore = -1;
+        int slotAfter = -1;
     };
 }
 
@@ -429,11 +452,31 @@ void FirstAudioProcessor::applyFactoryPreset (int index)
     if (values.empty())
         return;
 
-    // Build the target tree from the CURRENT state so anything the map does not
-    // list (nothing today, but future-proof) survives the preset change.
+    // Start from current state, reset all presettable parameters to default so
+    // unlisted fields (e.g. transient_attack_time / transient_release_time) never
+    // leak across factory presets, while preserving session-level preferences.
     auto target = parameters.copyState().createCopy();
     const auto idProperty = juce::Identifier ("id");
     const auto valueProperty = juce::Identifier ("value");
+
+    auto isSessionPref = [] (const juce::String& id) -> bool
+    {
+        return id == "ui_theme" || id == "ui_language" || id == "ui_scale"
+               || id == "ui_sounds" || id == "reduced_motion" || id == "oversampling"
+               || id == "bypass" || id == "delta" || id == "anti_phase_guard"
+               || id == "transport" || id == "osc_on" || id == "spindown";
+    };
+    for (int i = 0; i < target.getNumChildren(); ++i)
+    {
+        auto child = target.getChild (i);
+        if (! child.hasProperty (idProperty))
+            continue;
+        const auto pid = child.getProperty (idProperty).toString();
+        if (isSessionPref (pid) || pid.startsWith ("ins_"))
+            continue;
+        if (auto* p = parameters.getParameter (pid))
+            child.setProperty (valueProperty, p->convertFrom0to1 (p->getDefaultValue()), nullptr);
+    }
 
     for (const auto& valuePair : values)
     {
@@ -481,16 +524,23 @@ void FirstAudioProcessor::applyFactoryPreset (int index)
 void FirstAudioProcessor::copyToCompareSlot (int slot)
 {
     const auto slotIndex = juce::jlimit (0, 1, slot);
-    compareSlots[static_cast<std::size_t> (slotIndex)] = parameters.copyState().createCopy();
+    auto tree = parameters.copyState().createCopy();
+    attachChainStateToTree (tree);
+    compareSlots[static_cast<std::size_t> (slotIndex)] = tree;
     updateCompareDirty();
 }
 
 void FirstAudioProcessor::toggleCompare()
 {
-    const auto nextSlot = 1 - activeSlot.load (std::memory_order_relaxed);
-    applyStateWithUndo (compareSlots[static_cast<std::size_t> (nextSlot)],
-                        nextSlot == 0 ? "Recall A" : "Recall B");
-    activeSlot.store (nextSlot, std::memory_order_relaxed);
+    const auto prevSlot = activeSlot.load (std::memory_order_relaxed);
+    const auto nextSlot = 1 - prevSlot;
+    auto stateBefore = parameters.copyState().createCopy();
+    attachChainStateToTree (stateBefore);
+    auto stateAfter = compareSlots[static_cast<std::size_t> (nextSlot)].createCopy();
+    if (! stateAfter.getChildWithName (mibox::chainRootId).isValid())
+        attachChainStateToTree (stateAfter);
+    undoManager.beginNewTransaction (nextSlot == 0 ? "Recall A" : "Recall B");
+    undoManager.perform (new StateSwapAction (*this, stateBefore, stateAfter, prevSlot, nextSlot));
 }
 
 void FirstAudioProcessor::updateCompareDirty()
@@ -506,17 +556,12 @@ void FirstAudioProcessor::updateActiveCompareSlot()
     const auto slotIndex = static_cast<std::size_t> (
         juce::jlimit (0, 1, activeSlot.load (std::memory_order_relaxed)));
 
-    // One deep copy of the live parameter tree, then compare before storing. The old
-    // path called copyToCompareSlot, which made a SECOND full copy of the tree every
-    // call - and the editor was calling this on every timer frame, so dragging a knob
-    // piled two whole-tree copies per frame on top of the repaint. Skipping the second
-    // copy when the live state already matches the stored slot keeps the A/B mirroring
-    // cheap in the common case, where nothing has actually changed.
-    const auto liveState = parameters.copyState();
+    auto liveState = parameters.copyState().createCopy();
+    attachChainStateToTree (liveState);
     if (compareSlots[slotIndex].isEquivalentTo (liveState))
         return;
 
-    compareSlots[slotIndex] = liveState.createCopy();
+    compareSlots[slotIndex] = liveState;
     updateCompareDirty();
 }
 
@@ -608,17 +653,17 @@ void FirstAudioProcessor::getUserPresetFlags (const juce::String& name,
 
     const auto decoded = mibox::chainStateFromTree (chainTree);
     usesInserts = decoded.state.hasInserts();
-    int expectedCore = 0;
+    std::size_t expectedSlot = 0;
     for (const auto& entry : decoded.state.order)
     {
-        if (mibox::isCoreKind (entry.kind))
+        if (mibox::isCoreKind (entry.kind) && expectedSlot < mibox::coreKindCount)
         {
-            if (static_cast<int> (entry.kind) != expectedCore)
+            if (static_cast<int> (entry.kind) != mibox::canonicalAudioOrder[expectedSlot])
             {
                 usesCustomOrder = true;
                 break;
             }
-            ++expectedCore;
+            ++expectedSlot;
         }
     }
 }

@@ -54,11 +54,11 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         slider.setNumDecimalPlacesToDisplay(1);
         slider.setTextValueSuffix(" dB");
     } else if (id == "delay_time") {
-        slider.setRange(0.0, 250.0, 0.1);
+        slider.setRange(0.0, 1000.0, 0.1);
         slider.setNumDecimalPlacesToDisplay(1);
         slider.setTextValueSuffix(" ms");
     } else if (id == "delay_lowcut" || id == "reverb_lowcut") {
-        slider.setRange(20.0, 500.0, 1.0);
+        slider.setRange(20.0, 1000.0, 1.0);
         slider.setSkewFactorFromMidPoint(id == "delay_lowcut" ? 80.0 : 120.0);
         slider.setNumDecimalPlacesToDisplay(0);
         slider.setTextValueSuffix(" Hz");
@@ -73,17 +73,17 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         { return juce::String(juce::roundToInt(value * 100.0)) + " %"; };
         slider.valueFromTextFunction = [] (const juce::String& text)
         { return juce::jlimit(0.0, 2.0, text.getDoubleValue() / 100.0); };
+    } else if (id == "mix") {
+        slider.setRange(0.0, 100.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.textFromValueFunction = [] (double value)
+        { return juce::String(juce::roundToInt(value)) + " %"; };
+        slider.valueFromTextFunction = [] (const juce::String& text)
+        { return juce::jlimit(0.0, 100.0, text.getDoubleValue()); };
     } else if (id == "st_offset") {
         slider.setRange(-500.0, 500.0, 1.0);
         slider.setNumDecimalPlacesToDisplay(0);
         slider.setTextValueSuffix(" us");
-    } else if (id == "in_low" || id == "in_mid" || id == "in_high" || id == "out_low"
-               || id == "out_mid" || id == "out_high") {
-        slider.setRange(-12.0, 12.0, 0.1);
-        slider.setNumDecimalPlacesToDisplay(1);
-        slider.textFromValueFunction = [] (double value) { return juce::String(value, 1) + " dB"; };
-        slider.valueFromTextFunction = [] (const juce::String& text)
-        { return juce::jlimit(-12.0, 12.0, text.getDoubleValue()); };
     } else if (id == "transient_attack_time") {
         slider.setRange(0.1, 100.0, 0.1);
         slider.setSkewFactorFromMidPoint(2.0);
@@ -111,6 +111,31 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         slider.setTextValueSuffix(" dB");
     } else if (id == "rider_range") {
         slider.setRange(0.0, 24.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "limiter_gain" || id == "clipper_drive") {
+        slider.setRange(0.0, 24.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "limiter_ceiling") {
+        slider.setRange(-12.0, 0.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "limiter_release") {
+        slider.setRange(10.0, 500.0, 1.0);
+        slider.setSkewFactorFromMidPoint(100.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "limiter_lookahead") {
+        slider.setRange(0.0, 5.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "clipper_ceiling") {
+        slider.setRange(-18.0, 0.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "clipper_out") {
+        slider.setRange(-18.0, 18.0, 0.1);
         slider.setNumDecimalPlacesToDisplay(1);
         slider.setTextValueSuffix(" dB");
     } else {
@@ -274,8 +299,6 @@ void FirstAudioProcessorEditor::applyUiScaleToLabels()
     const auto knobFont = j37panel::panelFont (uiFontSize (10.0f), juce::Font::bold);
     for (auto &label : controlLabels)
         label.setFont (knobFont);
-    for (auto &label : compressorControlLabels)
-        label.setFont (knobFont);
 
     // The display face is deliberately not a styleLabel(): it keeps Georgia's
     // fallback chain. Its own base is 30 pt, with no one-point engraving offset.
@@ -301,8 +324,8 @@ void FirstAudioProcessorEditor::applyUiScale (int percent)
     if (uiScaleBox.getSelectedId() != selected + 1)
         uiScaleBox.setSelectedId (selected + 1, juce::dontSendNotification);
 
-    auto wantedWidth = juce::roundToInt (1060.0f * uiScale());
-    auto wantedHeight = juce::roundToInt (916.0f * uiScale());
+    auto wantedWidth = juce::roundToInt (1180.0f * uiScale());
+    auto wantedHeight = juce::roundToInt (760.0f * uiScale());
 
     // The same work-area clamp the opening size uses. A scale stop is a request,
     // not a promise that the host's display is large enough for it; opening a
@@ -1111,7 +1134,7 @@ void FirstAudioProcessorEditor::setUpOversamplingAndInstrument() {
                juce::Justification::left);
     addAndMakeVisible(oversamplingLabel);
     oversamplingBox.addItemList(juce::StringArray{"Off", "2x", "4x", "8x"}, 1);
-    setTip(oversamplingBox, "Internal rate of the tape engine. 2x and 4x reduce the "
+    setTip(oversamplingBox, "Internal rate of the tape engine. 2x, 4x and 8x reduce the "
                             "aliasing of the magnetic shaper; the added filter delay "
                             "is reported to the host, so DAW PDC compensates.");
     oversamplingBox.setLookAndFeel(&customLookAndFeel);
@@ -1525,8 +1548,8 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
            j37panel::ParameterSheet::available
                ? "PARAMETERS - opens the sheet: every parameter the plugin "
                  "exposes, grouped by the processor's own parameter tree, in one "
-                 "scrollable list. The panel shows twenty-two pages of hand-placed "
-                 "controls for playing the machine; the sheet is for finding a "
+                 "scrollable list. The panel shows modular rack cards and focused "
+                 "editors for playing the machine; the sheet is for finding a "
                  "control by name, and every row is a live attachment rather "
                  "than a copy of the value. Escape or CLOSE returns to the panel."
                : "PARAMETERS - this build has no parameter sheet: the "
@@ -1710,6 +1733,9 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
             lastShownUserPreset.clear();
             updateWorkflowButtons();
             refreshV4PresetPillCaption();
+            syncV4RackFromProcessor();
+            updateV4SelectionWidgets();
+            syncV4ActiveControlsFromApvts();
             if (presetBrowserOverlay != nullptr)
                 presetBrowserOverlay->setVisible(false);
         };
@@ -1718,6 +1744,9 @@ void FirstAudioProcessorEditor::togglePresetBrowser() {
                 lastShownUserPreset = name;
                 updateWorkflowButtons();
                 refreshV4PresetPillCaption();
+                syncV4RackFromProcessor();
+                updateV4SelectionWidgets();
+                syncV4ActiveControlsFromApvts();
                 if (presetBrowserOverlay != nullptr)
                     presetBrowserOverlay->setVisible(false);
             }
@@ -2037,42 +2066,6 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
                     "the reference state for hearing what it contributes.");
 
 
-    const std::array<const char *, 6> compressorIds{"comp_threshold", "comp_ratio",  "comp_attack",
-                                                    "comp_release",   "comp_makeup", "comp_mix"};
-    const std::array<const char *, 6> compressorNames{"THRESH",  "RATIO",  "ATTACK",
-                                                      "RELEASE", "MAKEUP", "MIX"};
-    for (std::size_t i = 0; i < compressorControls.size(); ++i) {
-        auto &slider = compressorControls[i];
-        slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        // 16 px for the readout, as on the deck's knobs - see the note there.
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 78, 16);
-        if (i == 0)
-            slider.setRange(-60.0, 0.0, 0.1);
-        else if (i == 1)
-            slider.setRange(1.0, 20.0, 0.1);
-        else if (i == 2)
-            slider.setRange(0.1, 100.0, 0.1);
-        else if (i == 3)
-            slider.setRange(10.0, 1000.0, 1.0);
-        else if (i == 4)
-            slider.setRange(0.0, 24.0, 0.1);
-        else
-            slider.setRange(0.0, 1.0, 0.001);
-        slider.setLookAndFeel(&customLookAndFeel);
-        slider.setName(compressorNames[i]);
-        compressorControlLabels[i].setText(compressorNames[i], juce::dontSendNotification);
-        // Same caption as every other page's knobs - the COMP page's strip is the
-        // common one now, so its labels must match it rather than the meters' type.
-        compressorControlLabels[i].setFont (j37panel::panelFont (9.5f, juce::Font::bold));
-        compressorControlLabels[i].setJustificationType(juce::Justification::centred);
-        compressorControlLabels[i].setInterceptsMouseClicks(false, false);
-        addAndMakeVisible(compressorControls[i]);
-        addAndMakeVisible(compressorControlLabels[i]);
-        compressorAttachments[i] =
-            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-                audioProcessor.parameters, compressorIds[i], compressorControls[i]);
-    }
-
     diPadAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, "di_pad", diPadBox);
     tracksAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
@@ -2100,6 +2093,34 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
                     parameterTooltipText("rider_mode"));
     riderModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, "rider_mode", riderModeBox);
+
+    setUpInlineList(limiterModeLabel, limiterModeBox, "MODE",
+                    juce::StringArray{"Transparent", "Punch", "True Peak"},
+                    parameterTooltipText("limiter_mode"));
+    limiterModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, "limiter_mode", limiterModeBox);
+
+    clipperSoftLabel.setFont(j37panel::panelFont(9.5f, juce::Font::bold));
+    clipperSoftLabel.setColour(juce::Label::textColourId, paletteFor(false).secondary);
+    clipperSoftLabel.setJustificationType(juce::Justification::centredLeft);
+    clipperSoftLabel.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(clipperSoftLabel);
+
+    clipperSoftButton.setButtonText("SOFT MODE");
+    clipperSoftButton.setClickingTogglesState(true);
+    clipperSoftButton.getProperties().set("mibox_capsule_toggle", true);
+    clipperSoftButton.setLookAndFeel(&customLookAndFeel);
+    clipperSoftButton.onClick = [this] { resized(); repaint(); };
+    setTip(clipperSoftButton, parameterTooltipText("clipper_soft_mode"));
+    addAndMakeVisible(clipperSoftButton);
+    clipperSoftAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, "clipper_soft_mode", clipperSoftButton);
+
+    setUpInlineList(clipperCurveLabel, clipperCurveBox, "CURVE",
+                    juce::StringArray{"Tanh", "Cubic", "Arctan", "Quintic"},
+                    parameterTooltipText("clipper_curve"));
+    clipperCurveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, "clipper_curve", clipperCurveBox);
 
     //  The four corner switches. The corner knobs already bypass themselves at
     //  the ends of their travel, but that is a fallback rather than a control:
@@ -2136,14 +2157,23 @@ void FirstAudioProcessorEditor::setUpWorkflowButtons() {
     compareButton.onClick = [this] {
         audioProcessor.toggleCompare();
         updateWorkflowButtons();
+        syncV4RackFromProcessor();
+        updateV4SelectionWidgets();
+        syncV4ActiveControlsFromApvts();
     };
     undoButton.onClick = [this] {
         audioProcessor.getUndoManager().undo();
         updateWorkflowButtons();
+        syncV4RackFromProcessor();
+        updateV4SelectionWidgets();
+        syncV4ActiveControlsFromApvts();
     };
     redoButton.onClick = [this] {
         audioProcessor.getUndoManager().redo();
         updateWorkflowButtons();
+        syncV4RackFromProcessor();
+        updateV4SelectionWidgets();
+        syncV4ActiveControlsFromApvts();
     };
 
     addAndMakeVisible(tapeTypeBox);
@@ -2552,18 +2582,22 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         };
         addChildComponent (v4PickerZoneButtons[z]);
     }
-    constexpr const char* pickerNames[6] { "EQ", "COMP", "DRIVE", "FILTER", "DELAY", "SPACE" };
-    constexpr mibox::ModuleKind pickerKinds[6] {
-        mibox::ModuleKind::insertEq,     mibox::ModuleKind::insertComp,
-        mibox::ModuleKind::insertDrive,  mibox::ModuleKind::insertFilter,
-        mibox::ModuleKind::insertDelay,  mibox::ModuleKind::insertSpace
+    constexpr const char* pickerNames[3] { "EQ", "COMP", "FILTER" };
+    constexpr mibox::ModuleKind pickerKinds[3] {
+        mibox::ModuleKind::insertEq,
+        mibox::ModuleKind::insertComp,
+        mibox::ModuleKind::insertFilter
     };
-    for (std::size_t i = 0; i < 6; ++i)
+    v4PickerViewport.setViewedComponent (&v4PickerContent, false);
+    v4PickerViewport.setScrollBarsShown (true, false);
+    v4PickerViewport.setScrollBarThickness (5);
+    addChildComponent (v4PickerViewport);
+    for (std::size_t i = 0; i < 3; ++i)
     {
         v4PickerButtons[i].setButtonText (juce::String ("+ ") + pickerNames[i]);
         v4PickerButtons[i].setLookAndFeel (&inlineLookAndFeel);
         v4PickerButtons[i].onClick = [this, k = pickerKinds[i]] { addV4Insert (k); };
-        addChildComponent (v4PickerButtons[i]);
+        v4PickerContent.addChildComponent (v4PickerButtons[i]);
     }
     for (std::size_t c = 0; c < j37panel::numContainers; ++c)
     {
@@ -2572,7 +2606,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             juce::String ("+ ") + xlat (j37panel::containerSpecs[c].name));
         v4CoreRestoreButtons[c].setLookAndFeel (&inlineLookAndFeel);
         v4CoreRestoreButtons[c].onClick = [this, kind] { restoreV4CoreModule (kind); };
-        addChildComponent (v4CoreRestoreButtons[c]);
+        v4PickerContent.addChildComponent (v4CoreRestoreButtons[c]);
     }
 
     // 4. Module Canvas header controls
@@ -2672,7 +2706,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4ResetOrderButton.setButtonText (xlat ("RESET ORDER"));
     v4ResetOrderButton.setLookAndFeel (&inlineLookAndFeel);
     v4ResetOrderButton.onClick = [this] { resetV4CoreOrder(); };
-    setTip (v4ResetOrderButton, "Restore the default 10-stage core chain order.");
+    setTip (v4ResetOrderButton, "Restore the default 33-module core chain order.");
     addChildComponent (v4ResetOrderButton);
 
     v4RestoreChainButton.setButtonText (xlat ("RESTORE DEFAULT CHAIN"));
@@ -2703,6 +2737,10 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         const auto bp = "ins_eq" + juce::String (inst) + "_b" + juce::String (band) + "_";
         v4EndGesture (bp + "freq");
         v4EndGesture (bp + "gain");
+    };
+    v4EqView->onSelectionChanged = [this] (int)
+    {
+        syncV4EqDockedControls();
     };
     v4EqView->onParamsChanged = [this] (const mibox::ParametricEqParams& next)
     {
@@ -2737,8 +2775,8 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     };
     addChildComponent (v4EqFlatButton);
 
-    constexpr const char* eqCaptionKeys[4] { "FREQ", "GAIN", "Q", "OUT" };
-    for (std::size_t i = 0; i < 4; ++i)
+    constexpr const char* eqCaptionKeys[6] { "FREQ", "GAIN", "Q", "DYN", "THR", "OUT" };
+    for (std::size_t i = 0; i < 6; ++i)
     {
         v4EqControlLabels[i].setText (xlat (eqCaptionKeys[i]), juce::dontSendNotification);
         v4EqControlLabels[i].setJustificationType (juce::Justification::centredLeft);
@@ -2761,25 +2799,61 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         s.setVelocityBasedMode (false);
         s.setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
     };
+    auto eqBandParam = [this] (const char* suffix) -> juce::String
+    {
+        if (! v4SelectedIsEq() || v4EqView == nullptr)
+            return {};
+        const int inst = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance;
+        const int band = v4EqView->getSelectedBand() + 1;
+        return "ins_eq" + juce::String (inst) + "_b" + juce::String (band) + "_" + suffix;
+    };
     initEqKnob (v4EqFreqSlider, 20.0, 20000.0, 1.0, " Hz");
     v4EqFreqSlider.setSkewFactorFromMidPoint (1000.0);
     v4EqFreqSlider.setDoubleClickReturnValue (true, 1000.0);
+    v4EqFreqSlider.onDragStart = [this, eqBandParam] { v4BeginGesture (eqBandParam ("freq")); };
+    v4EqFreqSlider.onDragEnd = [this, eqBandParam] { v4EndGesture (eqBandParam ("freq")); };
     v4EqFreqSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqFreqSlider);
 
     initEqKnob (v4EqGainSlider, -18.0, 18.0, 0.1, " dB");
     v4EqGainSlider.setDoubleClickReturnValue (true, 0.0);
+    v4EqGainSlider.onDragStart = [this, eqBandParam] { v4BeginGesture (eqBandParam ("gain")); };
+    v4EqGainSlider.onDragEnd = [this, eqBandParam] { v4EndGesture (eqBandParam ("gain")); };
     v4EqGainSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqGainSlider);
 
     initEqKnob (v4EqQSlider, 0.1, 18.0, 0.01, " Q");
     v4EqQSlider.setSkewFactorFromMidPoint (1.5);
     v4EqQSlider.setDoubleClickReturnValue (true, 1.0);
+    v4EqQSlider.onDragStart = [this, eqBandParam] { v4BeginGesture (eqBandParam ("q")); };
+    v4EqQSlider.onDragEnd = [this, eqBandParam] { v4EndGesture (eqBandParam ("q")); };
     v4EqQSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqQSlider);
 
+    initEqKnob (v4EqDynSlider, -18.0, 18.0, 0.1, " dB");
+    v4EqDynSlider.setDoubleClickReturnValue (true, 0.0);
+    v4EqDynSlider.onDragStart = [this, eqBandParam] { v4BeginGesture (eqBandParam ("dyn_range")); };
+    v4EqDynSlider.onDragEnd = [this, eqBandParam] { v4EndGesture (eqBandParam ("dyn_range")); };
+    v4EqDynSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
+    addChildComponent (v4EqDynSlider);
+
+    initEqKnob (v4EqThreshSlider, -60.0, 0.0, 0.5, " dB");
+    v4EqThreshSlider.setDoubleClickReturnValue (true, -18.0);
+    v4EqThreshSlider.onDragStart = [this, eqBandParam] { v4BeginGesture (eqBandParam ("dyn_thresh")); };
+    v4EqThreshSlider.onDragEnd = [this, eqBandParam] { v4EndGesture (eqBandParam ("dyn_thresh")); };
+    v4EqThreshSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
+    addChildComponent (v4EqThreshSlider);
+
     initEqKnob (v4EqOutSlider, -12.0, 12.0, 0.1, " dB");
     v4EqOutSlider.setDoubleClickReturnValue (true, 0.0);
+    v4EqOutSlider.onDragStart = [this] {
+        if (v4SelectedIsEq())
+            v4BeginGesture ("ins_eq" + juce::String (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance) + "_out_gain");
+    };
+    v4EqOutSlider.onDragEnd = [this] {
+        if (v4SelectedIsEq())
+            v4EndGesture ("ins_eq" + juce::String (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance) + "_out_gain");
+    };
     v4EqOutSlider.onValueChange = [this] { applyV4EqDockedControls(); repaint(); };
     addChildComponent (v4EqOutSlider);
 
@@ -2862,7 +2936,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     addChildComponent (v4InsertModeLabel);
 
     v4InsertModeBox.setLookAndFeel (&inlineLookAndFeel);
-    v4InsertModeBox.addItemList ({ "LP (Lowpass)", "BP (Bandpass)", "HP (Highpass)" }, 1);
+    v4InsertModeBox.addItemList ({ "LP (Lowpass)", "HP (Highpass)", "BP (Bandpass)" }, 1);
     v4InsertModeBox.onChange = [this] {
         if (v4InsertModeParamId.isNotEmpty() && v4InsertModeBox.getSelectedId() > 0)
             v4SetApvtsDenorm (v4InsertModeParamId,
@@ -2872,6 +2946,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     v4InsertToggleButton.setLookAndFeel (&customLookAndFeel);
     v4InsertToggleButton.setClickingTogglesState (true);
+    v4InsertToggleButton.getProperties().set ("mibox_capsule_toggle", true);
     v4InsertToggleButton.onClick = [this] {
         if (v4InsertToggleParamId.isNotEmpty())
             v4SetApvtsDenorm (v4InsertToggleParamId,
@@ -2897,6 +2972,8 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4MasterSliders[i].setMouseDragSensitivity (260);
         v4MasterSliders[i].setVelocityBasedMode (false);
         v4MasterSliders[i].setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+        setTippedSentence (v4MasterSliders[i], j37panel::parameterTooltipText (masterIds[i]),
+                           " Hold Shift for fine control, mouse wheel for small steps, double-click to reset.");
         addAndMakeVisible (v4MasterSliders[i]);
 
         v4MasterAttachments[i]

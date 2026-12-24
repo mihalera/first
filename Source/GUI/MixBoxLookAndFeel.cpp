@@ -636,17 +636,54 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
             return;
         }
 
+        auto barAccent = palette.accent;
+        if (slider.getProperties().contains ("mibox_accent"))
+        {
+            const auto raw = static_cast<juce::uint32> (
+                static_cast<juce::int64> (slider.getProperties()["mibox_accent"]));
+            if (raw != 0)
+                barAccent = juce::Colour (raw);
+        }
         g.setColour (palette.readout);
         g.fillRoundedRectangle (r, 4.0f);
-        const float fillW = juce::jlimit (0.0f, r.getWidth(), sliderPos - r.getX());
-        if (fillW > 1.0f)
+        const bool isBipolar = (slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0);
+        if (isBipolar)
         {
-            g.setColour (palette.accent.withAlpha (0.35f));
-            g.fillRoundedRectangle (r.withWidth (fillW), 4.0f);
+            const float normZero = static_cast<float> ((0.0 - slider.getMinimum())
+                                                       / (slider.getMaximum() - slider.getMinimum()));
+            const float zeroX = r.getX() + normZero * r.getWidth();
+            const float x0 = juce::jmin (zeroX, sliderPos);
+            const float x1 = juce::jmax (zeroX, sliderPos);
+            if (x1 - x0 > 1.0f)
+            {
+                g.setColour (barAccent.withAlpha (0.35f));
+                g.fillRect (x0, r.getY() + 1.0f, x1 - x0, r.getHeight() - 2.0f);
+            }
+            g.setColour (palette.text.withAlpha (0.28f));
+            g.fillRect (zeroX - 0.5f, r.getY() + 1.5f, 1.0f, 3.5f);
+            g.fillRect (zeroX - 0.5f, r.getBottom() - 5.0f, 1.0f, 3.5f);
         }
-        g.setColour (slider.hasKeyboardFocus (false) ? palette.accent : palette.border.withAlpha (0.55f));
+        else
+        {
+            const float fillW = juce::jlimit (0.0f, r.getWidth(), sliderPos - r.getX());
+            if (fillW > 1.0f)
+            {
+                g.setColour (barAccent.withAlpha (0.35f));
+                g.fillRoundedRectangle (r.withWidth (fillW), 4.0f);
+            }
+        }
+        g.setColour (slider.hasKeyboardFocus (false) ? barAccent : palette.border.withAlpha (0.55f));
         g.drawRoundedRectangle (r, 4.0f, slider.hasKeyboardFocus (false) ? 2.0f : 1.0f);
         return;
+    }
+
+    auto hAccent = palette.accent;
+    if (slider.getProperties().contains ("mibox_accent"))
+    {
+        const auto raw = static_cast<juce::uint32> (
+            static_cast<juce::int64> (slider.getProperties()["mibox_accent"]));
+        if (raw != 0)
+            hAccent = juce::Colour (raw);
     }
 
     const float cy = static_cast<float> (y) + static_cast<float> (height) * 0.5f;
@@ -660,9 +697,24 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
     g.fillRoundedRectangle (left, cy - trackH * 0.5f, juce::jmax (1.0f, right - left),
                             trackH, trackH * 0.5f);
 
-    if (clampedPos > left + 1.0f)
+    if (slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0)
     {
-        g.setColour (palette.accent);
+        const float normZero = static_cast<float> ((0.0 - slider.getMinimum())
+                                                   / (slider.getMaximum() - slider.getMinimum()));
+        const float zeroX = left + normZero * (right - left);
+        const float x0 = juce::jmin (zeroX, clampedPos);
+        const float x1 = juce::jmax (zeroX, clampedPos);
+        if (x1 - x0 > 1.0f)
+        {
+            g.setColour (hAccent);
+            g.fillRoundedRectangle (x0, cy - trackH * 0.5f, x1 - x0, trackH, trackH * 0.5f);
+        }
+        g.setColour (palette.text.withAlpha (0.35f));
+        g.fillRect (zeroX - 0.5f, cy - 5.0f, 1.0f, 10.0f);
+    }
+    else if (clampedPos > left + 1.0f)
+    {
+        g.setColour (hAccent);
         g.fillRoundedRectangle (left, cy - trackH * 0.5f, clampedPos - left,
                                 trackH, trackH * 0.5f);
     }

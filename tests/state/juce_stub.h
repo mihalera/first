@@ -92,6 +92,7 @@ public:
     String (const char* textIn) : text (textIn != nullptr ? textIn : "") {}
     String (const std::string& textIn) : text (textIn) {}
     String (CharPointer_UTF8 pointer) : text (pointer.getAddress()) {}
+    explicit String (int value) : text (std::to_string (value)) {}
     String (float value, int decimalPlaces) : text (std::to_string (value))
     {
         juce::ignoreUnused (decimalPlaces);
@@ -230,6 +231,7 @@ public:
     void removeAllChildren();
 
     std::unique_ptr<XmlElement> createXml() const;
+    String toXmlString() const { return getType(); }
     static ValueTree fromXml (const XmlElement& xml);
 
     /** The harness's own serializer hook. JUCE cannot enumerate a tree's

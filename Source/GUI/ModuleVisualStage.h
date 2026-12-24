@@ -13,9 +13,11 @@
 // =============================================================================
 #pragma once
 
+#include "DSP/ClipperProcessor.h"
 #include "Graph/ChainModel.h"
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelPaint.h"
+#include "ScaleDegrees.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -81,6 +83,8 @@ namespace mibox::ui
         // Dynamics / Compressor / Transient
         float compThreshDb = -18.0f;
         float compRatio = 4.0f;
+        float compUpward = 0.0f;
+        bool compMultiband = false;
         float transAttack = 0.0f;
         float transSustain = 0.0f;
 
@@ -116,6 +120,22 @@ namespace mibox::ui
         float riderRangeDb = 12.0f;
         bool riderAuto = false;
         int riderMode = 0;
+
+        // Limiter
+        float limiterGainDb = 0.0f;
+        float limiterCeilingDb = -0.3f;
+        float limiterGrDb = 0.0f;
+        float limiterOutDb = -70.0f;
+        int limiterMode = 0;
+
+        // Clipper
+        float clipperDriveDb = 0.0f;
+        float clipperCeilingDb = 0.0f;
+        float clipperKnee01 = 0.5f;
+        float clipperClipDb = 0.0f;
+        float clipperInDb = -70.0f;
+        bool clipperSoftMode = false;
+        int clipperCurve = 0;
     };
 
     class ModuleVisualStage final : public juce::Component
@@ -168,7 +188,33 @@ namespace mibox::ui
                            || std::abs (state.riderManualDb - next.riderManualDb) > 0.05f
                            || std::abs (state.riderRangeDb - next.riderRangeDb) > 0.05f
                            || state.riderAuto != next.riderAuto
-                           || state.riderMode != next.riderMode;
+                           || state.riderMode != next.riderMode
+                           || std::abs (state.limiterGainDb - next.limiterGainDb) > 0.05f
+                           || std::abs (state.limiterCeilingDb - next.limiterCeilingDb) > 0.05f
+                           || std::abs (state.limiterGrDb - next.limiterGrDb) > 0.05f
+                           || std::abs (state.limiterOutDb - next.limiterOutDb) > 0.08f
+                           || state.limiterMode != next.limiterMode
+                           || std::abs (state.clipperDriveDb - next.clipperDriveDb) > 0.05f
+                           || std::abs (state.clipperCeilingDb - next.clipperCeilingDb) > 0.05f
+                           || std::abs (state.clipperKnee01 - next.clipperKnee01) > 0.004f
+                           || std::abs (state.clipperClipDb - next.clipperClipDb) > 0.05f
+                           || std::abs (state.clipperInDb - next.clipperInDb) > 0.08f
+                           || state.clipperSoftMode != next.clipperSoftMode
+                           || state.clipperCurve != next.clipperCurve
+                           || state.compMultiband != next.compMultiband
+                           || std::abs (state.compUpward - next.compUpward) > 0.002f
+                           || std::abs (state.spacePreDelayMs - next.spacePreDelayMs) > 0.1f
+                           || std::abs (state.spaceWidth - next.spaceWidth) > 0.002f
+                           || std::abs (state.delayTone - next.delayTone) > 0.002f
+                           || std::abs (state.vinylWear - next.vinylWear) > 0.002f
+                           || std::abs (state.vinylCrackle - next.vinylCrackle) > 0.002f
+                           || std::abs (state.vinylWarp - next.vinylWarp) > 0.002f
+                           || state.detectedNote != next.detectedNote;
+
+            for (std::size_t i = 0; ! changed && i < state.activeRackStages.size(); ++i)
+                if (state.activeRackStages[i].name != next.activeRackStages[i].name
+                    || std::abs (state.activeRackStages[i].amount - next.activeRackStages[i].amount) > 0.002f)
+                    changed = true;
 
             for (std::size_t i = 0; ! changed && i < 24; ++i)
                 if (std::abs (state.spectrumDb[i] - next.spectrumDb[i]) > 0.35f)
@@ -217,19 +263,15 @@ namespace mibox::ui
                 case mibox::ModuleKind::satFold:
                 case mibox::ModuleKind::satGlass:
                 case mibox::ModuleKind::satDigital:
-                case mibox::ModuleKind::ampCab:
-                    if (state.subView == 0)
-                        paintSaturationStage (g, frame, plot);
+                    paintSaturationStage (g, frame, plot);
                     break;
                 case mibox::ModuleKind::vinyl:
                     paintVinylStage (g, frame, plot);
                     break;
                 case mibox::ModuleKind::delay:
-                case mibox::ModuleKind::insertDelay:
                     paintDelayStage (g, plot);
                     break;
                 case mibox::ModuleKind::space:
-                case mibox::ModuleKind::insertSpace:
                     paintSpaceStage (g, plot);
                     break;
                 case mibox::ModuleKind::dynamics:
@@ -256,16 +298,23 @@ namespace mibox::ui
                 case mibox::ModuleKind::autotune:
                     paintAutotuneStage (g, plot);
                     break;
-                case mibox::ModuleKind::insertDrive:
-                    paintDriveInsertStage (g, plot);
-                    break;
                 case mibox::ModuleKind::insertFilter:
                     paintFilterInsertStage (g, plot);
                     break;
                 case mibox::ModuleKind::rider:
                     paintRiderStage (g, plot);
                     break;
+                case mibox::ModuleKind::cleanup:
+                    paintDynamicsStage (g, plot);
+                    break;
+                case mibox::ModuleKind::limiter:
+                    paintLimiterStage (g, plot);
+                    break;
+                case mibox::ModuleKind::clipper:
+                    paintClipperStage (g, plot);
+                    break;
                 case mibox::ModuleKind::tape:
+                case mibox::ModuleKind::ampCab:
                 case mibox::ModuleKind::insertEq:
                 default:
                     break;
@@ -380,8 +429,6 @@ namespace mibox::ui
                     const float y = std::tanh ((0.85f + d01 * 1.6f) * x);
                     return juce::jlimit (-1.0f, 1.0f, (y + 0.14f * y * y * y) / 1.14f);
                 }
-                if (k == K::ampCab)
-                    return std::tanh (gain * 0.9f * x) / std::tanh (gain * 0.9f);
                 return (std::tanh (gain * (x + asym)) - std::tanh (gain * asym)) / juce::jmax (0.2f, std::tanh (gain));
             };
 
@@ -731,10 +778,10 @@ namespace mibox::ui
                 g.strokePath (wetP, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved,
                                                           juce::PathStrokeType::rounded));
             }
-            else if (state.subView == 2)
+            else if (state.kind == mibox::ModuleKind::cleanup)
             {
-                // CLEANUP view: Gate threshold curve + De-Esser & Dynamic EQ status badges
-                const auto sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.42f);
+                // Dedicated CLEANUP view: Gate threshold curve + 2x3 live restoration grid (6 tools)
+                const auto sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.28f);
                 const auto curveBox = juce::Rectangle<float> (
                     area.getX() + 10.0f, area.getCentreY() - sqSize * 0.5f, sqSize, sqSize);
                 g.setColour (state.muted.withAlpha (0.16f));
@@ -753,27 +800,38 @@ namespace mibox::ui
                 g.setColour (state.accent);
                 g.strokePath (gate, juce::PathStrokeType (2.0f));
 
-                const auto listArea = area.withTrimmedLeft (curveBox.getRight() + 18.0f);
-                const int count = juce::jmin (3, static_cast<int> (state.activeRackStages.size()));
-                if (count > 0 && listArea.getWidth() >= 100.0f)
+                const auto listArea = area.withTrimmedLeft (curveBox.getRight() + 14.0f).withTrimmedRight (6.0f);
+                const int count = juce::jmin (6, static_cast<int> (state.activeRackStages.size()));
+                if (count > 0 && listArea.getWidth() >= 140.0f)
                 {
-                    const float rowH = juce::jmin (26.0f, listArea.getHeight() / static_cast<float> (count) - 4.0f);
+                    const int cols = listArea.getWidth() >= 320.0f ? 2 : 1;
+                    const int rows = (count + cols - 1) / cols;
+                    const float gapX = 8.0f;
+                    const float gapY = 6.0f;
+                    const float cellW = (listArea.getWidth() - gapX * static_cast<float> (cols - 1)) / static_cast<float> (cols);
+                    const float rowH = juce::jlimit (18.0f, 28.0f,
+                                                     (listArea.getHeight() - gapY * static_cast<float> (rows - 1)) / static_cast<float> (rows));
+                    const float startY = listArea.getCentreY() - (rowH * static_cast<float> (rows) + gapY * static_cast<float> (rows - 1)) * 0.5f;
                     for (int i = 0; i < count; ++i)
                     {
+                        const int col = i % cols;
+                        const int row = i / cols;
                         const auto& st = state.activeRackStages[static_cast<std::size_t> (i)];
                         const auto rr = juce::Rectangle<float> (
-                            listArea.getX(), listArea.getY() + 6.0f + static_cast<float> (i) * (rowH + 6.0f),
-                            juce::jmin (260.0f, listArea.getWidth()), rowH);
+                            listArea.getX() + static_cast<float> (col) * (cellW + gapX),
+                            startY + static_cast<float> (row) * (rowH + gapY),
+                            cellW, rowH);
                         g.setColour (state.darkTheme ? juce::Colour (0xcc0d1118) : state.bg.darker (0.06f));
                         g.fillRoundedRectangle (rr, 5.0f);
                         g.setColour (state.accent.withAlpha (st.amount > 0.01f ? 0.55f : 0.18f));
                         g.drawRoundedRectangle (rr, 5.0f, 1.0f);
                         g.setColour (state.text);
-                        g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
-                        g.drawText (st.name, rr.reduced (8.0f, 0.0f).removeFromLeft (90.0f).toNearestInt(),
+                        g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+                        const float labelW = juce::jmin (84.0f, rr.getWidth() * 0.44f);
+                        g.drawText (st.name, rr.reduced (8.0f, 0.0f).removeFromLeft (labelW).toNearestInt(),
                                     juce::Justification::centredLeft, true);
-                        const auto bar = rr.reduced (8.0f, 0.0f).withTrimmedLeft (94.0f).withSizeKeepingCentre (
-                            juce::jmax (24.0f, rr.getWidth() - 118.0f), 5.0f);
+                        const auto bar = rr.reduced (8.0f, 0.0f).withTrimmedLeft (labelW + 4.0f).withSizeKeepingCentre (
+                            juce::jmax (18.0f, rr.getWidth() - labelW - 22.0f), 5.0f);
                         g.setColour (state.muted.withAlpha (0.20f));
                         g.fillRoundedRectangle (bar, 2.5f);
                         if (st.amount > 0.005f)
@@ -786,7 +844,7 @@ namespace mibox::ui
             }
             else
             {
-                // Compressor transfer curve (-48..0 dB) + live GR reduction bar on right
+                // Compressor transfer curve (-60..0 dB) with optional upward lift + live GR reduction bar
                 const float sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.55f);
                 const auto curveBox = juce::Rectangle<float> (
                     area.getCentreX() - sqSize * 0.72f, area.getCentreY() - sqSize * 0.5f,
@@ -796,19 +854,22 @@ namespace mibox::ui
                 g.drawRoundedRectangle (curveBox, 4.0f, 1.0f);
                 g.drawLine (curveBox.getX(), curveBox.getBottom(), curveBox.getRight(), curveBox.getY(), 1.0f);
 
-                const float thr = juce::jlimit (-48.0f, 0.0f, state.compThreshDb);
+                const float thr = juce::jlimit (-60.0f, 0.0f, state.compThreshDb);
                 const float ratio = juce::jmax (1.0f, state.compRatio);
+                const float upward = juce::jlimit (0.0f, 1.0f, state.compUpward);
 
                 juce::Path comp;
-                constexpr int pts = 48;
+                constexpr int pts = 60;
                 for (int i = 0; i <= pts; ++i)
                 {
                     const float t = static_cast<float> (i) / static_cast<float> (pts);
-                    const float inDb = -48.0f + t * 48.0f;
-                    const float outDb = (inDb > thr) ? (thr + (inDb - thr) / ratio) : inDb;
+                    const float inDb = -60.0f + t * 60.0f;
+                    float outDb = (inDb > thr) ? (thr + (inDb - thr) / ratio) : inDb;
+                    if (upward > 0.01f && outDb < -30.0f)
+                        outDb += juce::jlimit (0.0f, 18.0f, -30.0f - outDb) * upward;
                     const float px = curveBox.getX() + t * curveBox.getWidth();
                     const float py = curveBox.getBottom()
-                                     - juce::jlimit (0.0f, 1.0f, (outDb + 48.0f) / 48.0f) * curveBox.getHeight();
+                                     - juce::jlimit (0.0f, 1.0f, (outDb + 60.0f) / 60.0f) * curveBox.getHeight();
                     if (i == 0)
                         comp.startNewSubPath (px, py);
                     else
@@ -819,11 +880,22 @@ namespace mibox::ui
                                                           juce::PathStrokeType::rounded));
 
                 // Threshold knee marker dot
-                const float tn = (thr + 48.0f) / 48.0f;
+                const float tn = (thr + 60.0f) / 60.0f;
                 const float kx = curveBox.getX() + tn * curveBox.getWidth();
                 const float ky = curveBox.getBottom() - tn * curveBox.getHeight();
                 g.setColour (state.text);
                 g.fillEllipse (kx - 3.5f, ky - 3.5f, 7.0f, 7.0f);
+
+                // Subtle 3-BAND / SINGLE pill in top-left of curve box
+                if (state.compMultiband)
+                {
+                    const auto mbPill = juce::Rectangle<float> (curveBox.getX() + 5.0f, curveBox.getY() + 5.0f, 46.0f, 14.0f);
+                    g.setColour (state.accent.withAlpha (0.22f));
+                    g.fillRoundedRectangle (mbPill, 3.0f);
+                    g.setColour (state.accent);
+                    g.setFont (j37panel::panelFont (8.0f, juce::Font::bold));
+                    g.drawText ("3-BAND", mbPill.toNearestInt(), juce::Justification::centred, false);
+                }
 
                 // Right live GR meter capsule
                 const auto grBox = juce::Rectangle<float> (
@@ -1056,20 +1128,11 @@ namespace mibox::ui
             const auto keys = area.withTrimmedTop (topRow.getHeight() + 8.0f)
                                   .withHeight (juce::jmin (30.0f, area.getHeight() * 0.40f));
             constexpr const char* noteNames[12] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-            constexpr uint16_t modeMasks[6] {
-                0xFFF, // Chromatic
-                0xAD5, // Major (0,2,4,5,7,9,11)
-                0xB5A, // Minor (0,2,3,5,7,8,10)
-                0xB6A, // Dorian
-                0x952, // Pentatonic Major
-                0x969  // Pentatonic Minor
-            };
-            const uint16_t mask = modeMasks[static_cast<std::size_t> (juce::jlimit (0, 5, state.modeIndex))];
             const float kw = (keys.getWidth() - 33.0f) / 12.0f;
             for (int n = 0; n < 12; ++n)
             {
                 const int rel = (n - (state.tonicIndex % 12) + 12) % 12;
-                const bool inScale = ((mask >> rel) & 1u) != 0u;
+                const bool inScale = j37::scale::contains (state.modeIndex, rel);
                 const bool isTonic = (rel == 0);
                 const auto kr = juce::Rectangle<float> (
                     keys.getX() + static_cast<float> (n) * (kw + 3.0f), keys.getY(), kw, keys.getHeight());
@@ -1084,14 +1147,6 @@ namespace mibox::ui
                 g.setFont (j37panel::panelFont (10.0f, isTonic ? juce::Font::bold : juce::Font::plain));
                 g.drawText (noteNames[n], kr.toNearestInt(), juce::Justification::centred, false);
             }
-        }
-
-        void paintDriveInsertStage (juce::Graphics& g, juce::Rectangle<float> plot) const
-        {
-            const auto box = plot.withTrimmedBottom (20.0f)
-                                 .withSizeKeepingCentre (juce::jmin (260.0f, plot.getWidth() * 0.55f),
-                                                         juce::jmin (140.0f, plot.getHeight() - 24.0f));
-            drawTransferCurveBox (g, box, state.drive, (state.tone - 0.5f) * 0.5f);
         }
 
         void paintFilterInsertStage (juce::Graphics& g, juce::Rectangle<float> plot) const
@@ -1119,8 +1174,8 @@ namespace mibox::ui
                 const float denom = std::sqrt ((1.0f - r2) * (1.0f - r2) + (r / q) * (r / q));
                 float mag = 1.0f;
                 if (state.filterMode == 0)      mag = 1.0f / juce::jmax (1e-4f, denom);          // LP
-                else if (state.filterMode == 1) mag = (r / q) / juce::jmax (1e-4f, denom);       // BP
-                else                            mag = r2 / juce::jmax (1e-4f, denom);            // HP
+                else if (state.filterMode == 1) mag = r2 / juce::jmax (1e-4f, denom);            // HP
+                else                            mag = (r / q) / juce::jmax (1e-4f, denom);       // BP
                 const float db = juce::jlimit (-24.0f, 18.0f, 20.0f * std::log10 (juce::jmax (1e-4f, mag)));
                 const float px = area.getX() + t * area.getWidth();
                 const float py = zeroY - (db / 24.0f) * (area.getHeight() * 0.48f);
@@ -1235,6 +1290,184 @@ namespace mibox::ui
                         juce::Justification::centred, false);
             g.drawText ("+24", juce::Rectangle<float> (trackX + trackW - 28.0f, tickY, 28.0f, 12.0f).toNearestInt(),
                         juce::Justification::centredRight, false);
+        }
+
+        void paintLimiterStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (24.0f).reduced (12.0f, 8.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                return;
+
+            const float meterW = juce::jmin (44.0f, area.getWidth() * 0.14f);
+            const auto sqMax = juce::jmin (area.getHeight(), area.getWidth() - meterW - 28.0f);
+            const auto curveBox = juce::Rectangle<float> (
+                area.getCentreX() - (sqMax + meterW + 22.0f) * 0.5f,
+                area.getCentreY() - sqMax * 0.5f, sqMax, sqMax);
+
+            // Grid and -36..0 dB transfer frame
+            g.setColour (state.darkTheme ? juce::Colour (0x660b0f15) : state.bg.darker (0.04f));
+            g.fillRoundedRectangle (curveBox, 5.0f);
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.drawRoundedRectangle (curveBox, 5.0f, 1.0f);
+            for (int db : { -24, -12 })
+            {
+                const float u = static_cast<float> (db + 36) / 36.0f;
+                const float gx = curveBox.getX() + u * curveBox.getWidth();
+                const float gy = curveBox.getBottom() - u * curveBox.getHeight();
+                g.setColour (state.muted.withAlpha (0.10f));
+                g.drawLine (gx, curveBox.getY(), gx, curveBox.getBottom(), 1.0f);
+                g.drawLine (curveBox.getX(), gy, curveBox.getRight(), gy, 1.0f);
+            }
+
+            // Unity diagonal
+            g.setColour (state.muted.withAlpha (0.24f));
+            g.drawLine (curveBox.getX(), curveBox.getBottom(), curveBox.getRight(), curveBox.getY(), 1.0f);
+
+            // Ceiling region shading
+            const float ceilU = juce::jlimit (0.0f, 1.0f, (state.limiterCeilingDb + 36.0f) / 36.0f);
+            const float ceilY = curveBox.getBottom() - ceilU * curveBox.getHeight();
+            g.setColour (state.accent.withAlpha (0.10f));
+            g.fillRect (curveBox.getX(), curveBox.getY(), curveBox.getWidth(), ceilY - curveBox.getY());
+            const float dash[2] { 4.0f, 3.0f };
+            g.setColour (state.accent.withAlpha (0.72f));
+            g.drawDashedLine (juce::Line<float> (curveBox.getX(), ceilY, curveBox.getRight(), ceilY), dash, 2, 1.2f);
+
+            // Brickwall transfer curve shifted by input gain
+            juce::Path transfer;
+            constexpr int steps = 72;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float u = static_cast<float> (i) / static_cast<float> (steps);
+                const float inDb = -36.0f + u * 36.0f;
+                const float outDb = juce::jmin (state.limiterCeilingDb, inDb + state.limiterGainDb);
+                const float x = curveBox.getX() + u * curveBox.getWidth();
+                const float y = curveBox.getBottom() - juce::jlimit (0.0f, 1.0f, (outDb + 36.0f) / 36.0f) * curveBox.getHeight();
+                if (i == 0)
+                    transfer.startNewSubPath (x, y);
+                else
+                    transfer.lineTo (x, y);
+            }
+            g.setColour (state.accent);
+            g.strokePath (transfer, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+
+            // Live vertical GR reduction meter
+            const auto grBox = juce::Rectangle<float> (curveBox.getRight() + 22.0f, curveBox.getY(), meterW, curveBox.getHeight());
+            g.setColour (state.darkTheme ? juce::Colour (0x880b0f15) : state.bg.darker (0.06f));
+            g.fillRoundedRectangle (grBox, 4.0f);
+            const float grFrac = juce::jlimit (0.0f, 1.0f, state.limiterGrDb / 24.0f);
+            if (grFrac > 0.005f)
+            {
+                g.setColour (state.accent);
+                g.fillRoundedRectangle (grBox.withHeight (grBox.getHeight() * grFrac).reduced (2.0f, 1.0f), 3.0f);
+            }
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (grBox, 4.0f, 1.0f);
+
+            g.setFont (j37panel::numericFont (9.0f, juce::Font::bold));
+            g.setColour (state.muted);
+            g.drawText ("GR", grBox.withTrimmedTop (grBox.getHeight() - 16.0f).toNearestInt(),
+                        juce::Justification::centred, false);
+            g.setColour (state.text);
+            const float cleanGr = std::round (state.limiterGrDb * 10.0f) * 0.1f;
+            g.drawText (cleanGr > 0.05f ? ("-" + juce::String (cleanGr, 1)) : "0.0",
+                        grBox.withHeight (16.0f).toNearestInt(), juce::Justification::centred, false);
+        }
+
+        void paintClipperStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (24.0f).reduced (12.0f, 8.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                return;
+
+            const float meterW = juce::jmin (44.0f, area.getWidth() * 0.14f);
+            const auto sqMax = juce::jmin (area.getHeight(), area.getWidth() - meterW - 28.0f);
+            const auto curveBox = juce::Rectangle<float> (
+                area.getCentreX() - (sqMax + meterW + 22.0f) * 0.5f,
+                area.getCentreY() - sqMax * 0.5f, sqMax, sqMax);
+
+            g.setColour (state.darkTheme ? juce::Colour (0x660b0f15) : state.bg.darker (0.04f));
+            g.fillRoundedRectangle (curveBox, 5.0f);
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.drawRoundedRectangle (curveBox, 5.0f, 1.0f);
+
+            const float cx = curveBox.getCentreX();
+            const float cy = curveBox.getCentreY();
+            g.setColour (state.muted.withAlpha (0.14f));
+            g.drawLine (curveBox.getX(), cy, curveBox.getRight(), cy, 1.0f);
+            g.drawLine (cx, curveBox.getY(), cx, curveBox.getBottom(), 1.0f);
+
+            // Unity reference diagonal (-1.5 .. +1.5)
+            constexpr float range = 1.5f;
+            g.setColour (state.muted.withAlpha (0.22f));
+            g.drawLine (curveBox.getX(), curveBox.getBottom(), curveBox.getRight(), curveBox.getY(), 1.0f);
+
+            const float ceilLin = std::pow (10.0f, juce::jlimit (-18.0f, 0.0f, state.clipperCeilingDb) * 0.05f);
+            const float driveLin = std::pow (10.0f, juce::jlimit (0.0f, 24.0f, state.clipperDriveDb) * 0.05f);
+            const float ceilYPos = cy - (ceilLin / range) * (curveBox.getHeight() * 0.5f);
+            const float ceilYNeg = cy + (ceilLin / range) * (curveBox.getHeight() * 0.5f);
+            const float dash[2] { 4.0f, 3.0f };
+            g.setColour (state.accent.withAlpha (0.50f));
+            g.drawDashedLine (juce::Line<float> (curveBox.getX(), ceilYPos, curveBox.getRight(), ceilYPos), dash, 2, 1.0f);
+            g.drawDashedLine (juce::Line<float> (curveBox.getX(), ceilYNeg, curveBox.getRight(), ceilYNeg), dash, 2, 1.0f);
+
+            // Exact DSP transfer curve plotted via ClipperProcessor::shapeSample()
+            const auto curve = static_cast<j37dsp::ClipperProcessor::SoftCurve> (
+                juce::jlimit (0, 3, state.clipperCurve));
+            juce::Path path;
+            constexpr int steps = 96;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float u = static_cast<float> (i) / static_cast<float> (steps);
+                const float inX = (u * 2.0f - 1.0f) * range;
+                const float outY = j37dsp::ClipperProcessor::shapeSample (
+                    inX * driveLin, ceilLin, state.clipperSoftMode, state.clipperKnee01, curve);
+                const float px = curveBox.getX() + u * curveBox.getWidth();
+                const float py = cy - juce::jlimit (-range, range, outY) / range * (curveBox.getHeight() * 0.5f);
+                if (i == 0)
+                    path.startNewSubPath (px, py);
+                else
+                    path.lineTo (px, py);
+            }
+            g.setColour (state.accent);
+            g.strokePath (path, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+
+            // Highlight Soft Mode knee point
+            if (state.clipperSoftMode)
+            {
+                const float t = (1.0f - 0.85f * juce::jlimit (0.0f, 1.0f, state.clipperKnee01)) * ceilLin;
+                const float kneeIn = t / std::max (1.0e-3f, driveLin);
+                if (kneeIn <= range)
+                {
+                    const float kx = cx + (kneeIn / range) * (curveBox.getWidth() * 0.5f);
+                    const float ky = cy - (t / range) * (curveBox.getHeight() * 0.5f);
+                    g.setColour (state.accent.brighter (0.35f));
+                    g.fillEllipse (kx - 3.5f, ky - 3.5f, 7.0f, 7.0f);
+                }
+            }
+
+            // Live CLIP reduction meter
+            const auto clipBox = juce::Rectangle<float> (curveBox.getRight() + 22.0f, curveBox.getY(), meterW, curveBox.getHeight());
+            g.setColour (state.darkTheme ? juce::Colour (0x880b0f15) : state.bg.darker (0.06f));
+            g.fillRoundedRectangle (clipBox, 4.0f);
+            const float clipFrac = juce::jlimit (0.0f, 1.0f, state.clipperClipDb / 18.0f);
+            if (clipFrac > 0.005f)
+            {
+                g.setColour (state.accent);
+                g.fillRoundedRectangle (clipBox.withHeight (clipBox.getHeight() * clipFrac).reduced (2.0f, 1.0f), 3.0f);
+            }
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (clipBox, 4.0f, 1.0f);
+
+            g.setFont (j37panel::numericFont (8.5f, juce::Font::bold));
+            g.setColour (state.muted);
+            g.drawText ("CLIP", clipBox.withTrimmedTop (clipBox.getHeight() - 16.0f).toNearestInt(),
+                        juce::Justification::centred, false);
+            g.setColour (state.text);
+            const float cleanClip = std::round (state.clipperClipDb * 10.0f) * 0.1f;
+            g.drawText (cleanClip > 0.05f ? ("-" + juce::String (cleanClip, 1)) : "0.0",
+                        clipBox.withHeight (16.0f).toNearestInt(), juce::Justification::centred, false);
         }
 
         void paintHudCapsules (juce::Graphics& g, juce::Rectangle<float> frame) const

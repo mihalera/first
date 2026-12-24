@@ -85,12 +85,40 @@ namespace mibox
             const int numSamples = juce::jmin (ctx.audio.getNumSamples(), fadeScratch.getNumSamples());
             const int numChannels = juce::jmin (ctx.audio.getNumChannels(), fadeScratch.getNumChannels());
 
-            if (current != nullptr && numSamples > 0 && numChannels > 0)
+            bool sharesNode = false;
+            if (current != nullptr)
             {
-                for (int ch = 0; ch < numChannels; ++ch)
-                    fadeScratch.copyFrom (ch, 0, ctx.audio, ch, 0, numSamples);
+                const auto& curNodes = current->nodeList();
+                const auto& nextNodes = incoming->nodeList();
+                for (auto* a : curNodes)
+                {
+                    if (a == nullptr)
+                        continue;
+                    for (auto* b : nextNodes)
+                    {
+                        if (a == b)
+                        {
+                            sharesNode = true;
+                            break;
+                        }
+                    }
+                    if (sharesNode)
+                        break;
+                }
+            }
 
-                ProcessContext oldCtx { fadeScratch, ctx.midi, ctx.mod,
+            if (current != nullptr && ! sharesNode && numSamples > 1 && numChannels > 0)
+            {
+                float* oldPtrs[2] {};
+                const int viewCh = juce::jmin (2, numChannels);
+                for (int ch = 0; ch < viewCh; ++ch)
+                {
+                    fadeScratch.copyFrom (ch, 0, ctx.audio, ch, 0, numSamples);
+                    oldPtrs[ch] = fadeScratch.getWritePointer (ch);
+                }
+
+                juce::AudioBuffer<float> oldView (oldPtrs, viewCh, numSamples);
+                ProcessContext oldCtx { oldView, ctx.midi, ctx.mod,
                                         ctx.engineSampleRate, ctx.hostTempoBpm, ctx.hostRolling };
                 current->process (oldCtx);
                 incoming->process (ctx);
@@ -100,7 +128,7 @@ namespace mibox
                 {
                     const float w = static_cast<float> (i + 1) * invN;
                     const float invW = 1.0f - w;
-                    for (int ch = 0; ch < numChannels; ++ch)
+                    for (int ch = 0; ch < viewCh; ++ch)
                     {
                         auto* dst = ctx.audio.getWritePointer (ch);
                         dst[i] = fadeScratch.getSample (ch, i) * invW + dst[i] * w;
@@ -112,7 +140,7 @@ namespace mibox
                 incoming->process (ctx);
             }
 
-            activeGraph.store (incoming, std::memory_order_relaxed);
+            activeGraph.store (incoming, std::memory_order_release);
             if (current != nullptr)
                 pushRetired (current);
         }

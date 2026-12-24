@@ -39,6 +39,12 @@
 #include <utility>
 #include <vector>
 
+#include "Graph/ChainModel.h"
+namespace mibox
+{
+inline juce::ValueTree chainStateToTree (const ChainState&) { return juce::ValueTree ("miboxChain"); }
+}
+
 #include "extracted_preamble.inc"
 #include "expected_parameters.h"
 
@@ -58,12 +64,15 @@ struct FirstAudioProcessor : public juce::AudioProcessor
     std::atomic<bool> compareDirty { false };
     std::atomic<int> lastPresetIndex { -1 };
     juce::String currentPresetName;
+    juce::String cleanChainSignature;
     std::atomic<bool> presetDirty { false };
     // The clean-value snapshot markPresetClean() refreshes. The harness leaves the
     // list empty, so the refresh is a no-op here and the badge state it resets is
     // what the round trip measures.
     std::vector<std::atomic<float>*> dirtyBadgeParameters;
     std::vector<float> presetParameterSnapshot;
+
+    mibox::ChainState getChainState() const { return {}; }
 
     void copyToCompareSlot (int slot);
     void updateCompareDirty();
@@ -545,7 +554,7 @@ void checkTheRetiredSources()
                                      "amp_type", "tape_source", "valve_source",
                                      "in_low", "out_low", "core_input_mix",
                                      "core_output_mix", "core_neural_mix",
-                                     "core_rack_mix", "fx_anti_spike", "fx_overdrive",
+                                     "core_rack_mix", "fx_dynamic_eq", "fx_overdrive",
                                      "fx_fuzz", "fx_wavefolder", "neural_drive" })
             check (! written.getChildWithProperty ("id", juce::var (retired)).isValid(),
                    std::string ("the re-saved state carries no ") + retired);
@@ -575,11 +584,13 @@ void checkTheSessionLoad()
 
     processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
 
+    auto expectedLoaded = processor.parameters.copyState();
+    processor.attachChainStateToTree (expectedLoaded);
     check (processor.compareSlots[0].isValid(), "slot A is seeded by a load");
     check (processor.compareSlots[1].isValid(), "slot B is seeded by a load");
-    check (processor.compareSlots[0].isEquivalentTo (processor.parameters.copyState()),
+    check (processor.compareSlots[0].isEquivalentTo (expectedLoaded),
            "slot A holds the state that was loaded");
-    check (processor.compareSlots[1].isEquivalentTo (processor.parameters.copyState()),
+    check (processor.compareSlots[1].isEquivalentTo (expectedLoaded),
            "slot B holds the state that was loaded");
     check (! processor.compareDirty.load (std::memory_order_relaxed),
            "the A/B comparison starts clean rather than dirty");
@@ -618,9 +629,11 @@ void checkRefusal()
     // is harmless) and still clears the preset badge and the preset index. The
     // checks below pin that down: they are what the shipping code does today, and
     // the note in the report is that the tail is arguably outside the guard.
-    check (processor.compareSlots[0].isEquivalentTo (processor.parameters.copyState()),
+    auto expectedLive = processor.parameters.copyState();
+    processor.attachChainStateToTree (expectedLive);
+    check (processor.compareSlots[0].isEquivalentTo (expectedLive),
            "a rejected block still seeds slot A with the live state");
-    check (processor.compareSlots[1].isEquivalentTo (processor.parameters.copyState()),
+    check (processor.compareSlots[1].isEquivalentTo (expectedLive),
            "a rejected block still seeds slot B with the live state");
     check (processor.currentPresetName.isEmpty(),
            "a rejected block clears the preset badge (the tail is outside the guard)");

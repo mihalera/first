@@ -116,9 +116,11 @@ namespace
             "transient_attack", "transient_sustain", "transient_mix",
             "transient_attack_time", "transient_release_time", "neural_mix", "ir_mix",
             "rider_gain", "rider_target", "rider_speed", "rider_range", "rider_auto", "rider_mode",
+            "limiter_gain", "limiter_ceiling", "limiter_release", "limiter_lookahead", "limiter_mode",
+            "clipper_drive", "clipper_ceiling", "clipper_knee", "clipper_out", "clipper_soft_mode", "clipper_curve",
             "glue_on",
             "fx_wah", "fx_gate", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
-            "fx_pitch", "fx_comb", "fx_formant", "fx_dynamic_eq", "fx_de_esser",
+            "fx_pitch", "fx_comb", "fx_formant", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike", "fx_de_esser",
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
             "fx_rotary", "fx_vocoder", "fx_granular", "fx_spectral", "fx_stutter", "fx_speed",
             "core_tape_mix", "core_delay_mix",
@@ -133,21 +135,14 @@ namespace
             "core_fx_wah_mix", "core_fx_comb_mix", "core_fx_formant_mix",
             "core_fx_spectral_mix", "core_fx_crusher_mix", "core_fx_ring_mod_mix",
             "core_fx_pitch_mix", "core_fx_vocoder_mix", "core_fx_granular_mix",
-            "core_rider_mix",
-            "ins_comp1_thresh", "ins_comp1_ratio",
-            "ins_comp1_attack", "ins_comp1_release", "ins_comp1_makeup", "ins_comp1_mix",
+            "core_rider_mix", "core_cleanup_mix", "core_limiter_mix", "core_clipper_mix",
+            "ins_comp1_thresh", "ins_comp1_ratio", "ins_comp1_attack", "ins_comp1_release",
+            "ins_comp1_makeup", "ins_comp1_upward", "ins_comp1_multiband", "ins_comp1_mix",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
-            "ins_comp2_makeup", "ins_comp2_mix", "ins_drive1_drive", "ins_drive1_tone",
-            "ins_drive1_mix", "ins_drive2_drive", "ins_drive2_tone", "ins_drive2_mix",
+            "ins_comp2_makeup", "ins_comp2_upward", "ins_comp2_multiband", "ins_comp2_mix",
             "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
             "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
-            "ins_delay1_time", "ins_delay1_feedback", "ins_delay1_tone", "ins_delay1_low_cut",
-            "ins_delay1_damp", "ins_delay1_ping_pong", "ins_delay1_mix", "ins_delay2_time",
-            "ins_delay2_feedback", "ins_delay2_tone", "ins_delay2_low_cut", "ins_delay2_damp",
-            "ins_delay2_ping_pong", "ins_delay2_mix", "ins_space1_size", "ins_space1_pre_delay",
-            "ins_space1_damp", "ins_space1_width", "ins_space1_low_cut", "ins_space1_mix",
-            "ins_space2_size", "ins_space2_pre_delay", "ins_space2_damp", "ins_space2_width",
-            "ins_space2_low_cut", "ins_space2_mix", "ins_eq1_b1_freq", "ins_eq1_b1_gain",
+            "ins_eq1_b1_freq", "ins_eq1_b1_gain",
             "ins_eq1_b1_q", "ins_eq1_b1_type", "ins_eq1_b2_freq", "ins_eq1_b2_gain",
             "ins_eq1_b2_q", "ins_eq1_b2_type", "ins_eq1_b3_freq", "ins_eq1_b3_gain",
             "ins_eq1_b3_q", "ins_eq1_b3_type", "ins_eq1_b4_freq", "ins_eq1_b4_gain",
@@ -172,7 +167,31 @@ namespace
             "ins_eq2_b10_freq", "ins_eq2_b10_gain", "ins_eq2_b10_q", "ins_eq2_b10_type",
             "ins_eq2_b11_freq", "ins_eq2_b11_gain", "ins_eq2_b11_q", "ins_eq2_b11_type",
             "ins_eq2_b12_freq", "ins_eq2_b12_gain", "ins_eq2_b12_q", "ins_eq2_b12_type",
-            "ins_eq2_mix", "ins_eq2_out_gain"
+            "ins_eq2_mix", "ins_eq2_out_gain",
+            "ins_eq1_b1_dyn_range", "ins_eq1_b1_dyn_thresh",
+            "ins_eq1_b2_dyn_range", "ins_eq1_b2_dyn_thresh",
+            "ins_eq1_b3_dyn_range", "ins_eq1_b3_dyn_thresh",
+            "ins_eq1_b4_dyn_range", "ins_eq1_b4_dyn_thresh",
+            "ins_eq1_b5_dyn_range", "ins_eq1_b5_dyn_thresh",
+            "ins_eq1_b6_dyn_range", "ins_eq1_b6_dyn_thresh",
+            "ins_eq1_b7_dyn_range", "ins_eq1_b7_dyn_thresh",
+            "ins_eq1_b8_dyn_range", "ins_eq1_b8_dyn_thresh",
+            "ins_eq1_b9_dyn_range", "ins_eq1_b9_dyn_thresh",
+            "ins_eq1_b10_dyn_range", "ins_eq1_b10_dyn_thresh",
+            "ins_eq1_b11_dyn_range", "ins_eq1_b11_dyn_thresh",
+            "ins_eq1_b12_dyn_range", "ins_eq1_b12_dyn_thresh",
+            "ins_eq2_b1_dyn_range", "ins_eq2_b1_dyn_thresh",
+            "ins_eq2_b2_dyn_range", "ins_eq2_b2_dyn_thresh",
+            "ins_eq2_b3_dyn_range", "ins_eq2_b3_dyn_thresh",
+            "ins_eq2_b4_dyn_range", "ins_eq2_b4_dyn_thresh",
+            "ins_eq2_b5_dyn_range", "ins_eq2_b5_dyn_thresh",
+            "ins_eq2_b6_dyn_range", "ins_eq2_b6_dyn_thresh",
+            "ins_eq2_b7_dyn_range", "ins_eq2_b7_dyn_thresh",
+            "ins_eq2_b8_dyn_range", "ins_eq2_b8_dyn_thresh",
+            "ins_eq2_b9_dyn_range", "ins_eq2_b9_dyn_thresh",
+            "ins_eq2_b10_dyn_range", "ins_eq2_b10_dyn_thresh",
+            "ins_eq2_b11_dyn_range", "ins_eq2_b11_dyn_thresh",
+            "ins_eq2_b12_dyn_range", "ins_eq2_b12_dyn_thresh"
         }; 
 
         return ids;
@@ -297,9 +316,9 @@ FirstAudioProcessor::FirstAudioProcessor()
     for (auto& rack : fxRacks)
         rack = std::make_unique<j37dsp::FxRack>();
 
-    // The A/B slots start as copies of the default state so that toggling compare
-    // before anything is stored recalls the same settings rather than an empty tree.
+    // The A/B slots start as copies of the default state (including chain topology).
     compareSlots[0] = parameters.copyState().createCopy();
+    attachChainStateToTree (compareSlots[0]);
     compareSlots[1] = compareSlots[0].createCopy();
 
     // Cache the raw atomics used by the message-thread dirty-badge poll. APVTS
@@ -448,7 +467,10 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "fx_pitch", &FirstAudioProcessor::fxPitchParam },
         { "fx_comb", &FirstAudioProcessor::fxCombParam },
         { "fx_formant", &FirstAudioProcessor::fxFormantParam },
-        { "fx_dynamic_eq", &FirstAudioProcessor::fxDynamicEqParam },
+        { "fx_de_harsh", &FirstAudioProcessor::fxDeHarshParam },
+        { "fx_de_box", &FirstAudioProcessor::fxDeBoxParam },
+        { "fx_mouth_declick", &FirstAudioProcessor::fxMouthDeClickParam },
+        { "fx_anti_spike", &FirstAudioProcessor::fxAntiSpikeParam },
         { "fx_de_esser", &FirstAudioProcessor::fxDeEsserParam },
         { "fx_chorus", &FirstAudioProcessor::fxChorusParam },
         { "fx_flanger", &FirstAudioProcessor::fxFlangerParam },
@@ -471,6 +493,20 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "core_di_box_mix", &FirstAudioProcessor::coreDiBoxMixParam },
         { "core_amp_cab_mix", &FirstAudioProcessor::coreAmpCabMixParam },
         { "core_rider_mix", &FirstAudioProcessor::coreRiderMixParam },
+        { "core_cleanup_mix", &FirstAudioProcessor::coreCleanupMixParam },
+        { "core_limiter_mix", &FirstAudioProcessor::coreLimiterMixParam },
+        { "core_clipper_mix", &FirstAudioProcessor::coreClipperMixParam },
+        { "limiter_gain", &FirstAudioProcessor::limiterGainParam },
+        { "limiter_ceiling", &FirstAudioProcessor::limiterCeilingParam },
+        { "limiter_release", &FirstAudioProcessor::limiterReleaseParam },
+        { "limiter_lookahead", &FirstAudioProcessor::limiterLookaheadParam },
+        { "limiter_mode", &FirstAudioProcessor::limiterModeParam },
+        { "clipper_drive", &FirstAudioProcessor::clipperDriveParam },
+        { "clipper_ceiling", &FirstAudioProcessor::clipperCeilingParam },
+        { "clipper_knee", &FirstAudioProcessor::clipperKneeParam },
+        { "clipper_out", &FirstAudioProcessor::clipperOutParam },
+        { "clipper_soft_mode", &FirstAudioProcessor::clipperSoftModeParam },
+        { "clipper_curve", &FirstAudioProcessor::clipperCurveParam },
     };
 
     for (const auto& entry : entries)
@@ -712,6 +748,18 @@ void FirstAudioProcessor::auditFactoryPresets()
             "ins_eq2_b10_q", "ins_eq2_b10_type", "ins_eq2_b11_freq", "ins_eq2_b11_gain",
             "ins_eq2_b11_q", "ins_eq2_b11_type", "ins_eq2_b12_freq", "ins_eq2_b12_gain",
             "ins_eq2_b12_q", "ins_eq2_b12_type", "ins_eq2_mix", "ins_eq2_out_gain",
+            "ins_eq1_b1_dyn_range", "ins_eq1_b1_dyn_thresh", "ins_eq1_b2_dyn_range", "ins_eq1_b2_dyn_thresh",
+            "ins_eq1_b3_dyn_range", "ins_eq1_b3_dyn_thresh", "ins_eq1_b4_dyn_range", "ins_eq1_b4_dyn_thresh",
+            "ins_eq1_b5_dyn_range", "ins_eq1_b5_dyn_thresh", "ins_eq1_b6_dyn_range", "ins_eq1_b6_dyn_thresh",
+            "ins_eq1_b7_dyn_range", "ins_eq1_b7_dyn_thresh", "ins_eq1_b8_dyn_range", "ins_eq1_b8_dyn_thresh",
+            "ins_eq1_b9_dyn_range", "ins_eq1_b9_dyn_thresh", "ins_eq1_b10_dyn_range", "ins_eq1_b10_dyn_thresh",
+            "ins_eq1_b11_dyn_range", "ins_eq1_b11_dyn_thresh", "ins_eq1_b12_dyn_range", "ins_eq1_b12_dyn_thresh",
+            "ins_eq2_b1_dyn_range", "ins_eq2_b1_dyn_thresh", "ins_eq2_b2_dyn_range", "ins_eq2_b2_dyn_thresh",
+            "ins_eq2_b3_dyn_range", "ins_eq2_b3_dyn_thresh", "ins_eq2_b4_dyn_range", "ins_eq2_b4_dyn_thresh",
+            "ins_eq2_b5_dyn_range", "ins_eq2_b5_dyn_thresh", "ins_eq2_b6_dyn_range", "ins_eq2_b6_dyn_thresh",
+            "ins_eq2_b7_dyn_range", "ins_eq2_b7_dyn_thresh", "ins_eq2_b8_dyn_range", "ins_eq2_b8_dyn_thresh",
+            "ins_eq2_b9_dyn_range", "ins_eq2_b9_dyn_thresh", "ins_eq2_b10_dyn_range", "ins_eq2_b10_dyn_thresh",
+            "ins_eq2_b11_dyn_range", "ins_eq2_b11_dyn_thresh", "ins_eq2_b12_dyn_range", "ins_eq2_b12_dyn_thresh",
     };
 
         for (const auto& id : registered)
@@ -746,32 +794,25 @@ void FirstAudioProcessor::auditFactoryPresets()
                 return std::numeric_limits<float>::quiet_NaN();
             };
 
+            const auto initialState = parameters.copyState().createCopy();
+            const auto initialChain = getChainState();
+
             for (int i = 0; i < FactoryPresets::count(); ++i)
             {
                 applyFactoryPreset (i);
 
-                // A key whose value did not land exactly (a choice parameter
-                // clamped to a legal step, or a key the engine rounds) is PRINTED,
-                // not asserted: the constructor cannot know what state the host
-                // has already pushed, so equality here is a report rather than a
-                // contract. What makes it objective is that it names the key and
-                // the two numbers, from the real apply path.
                 for (const auto& entry : factoryPresetValues (i))
                 {
                     const auto landed = readBack (entry.first);
-
-                    // approximatelyEqual also catches a NaN read-back: a missing
-                    // key prints with "nan" as the value instead of silently
-                    // passing, and the float-equal warning flag stays happy.
                     if (! juce::approximatelyEqual (landed, entry.second))
                         DBG ("[presets] preset " << i << " key " << entry.first
                              << ": wanted " << entry.second << ", tree holds " << landed);
                 }
             }
 
-            // Back to the untouched "no preset loaded" state the session opens with,
-            // and no factory load left in the undo history: the audit's 29 swaps are
-            // bookkeeping, not something Ctrl+Z should walk a debug session through.
+            // Restore the untouched initial default state and chain after auditing.
+            parameters.replaceState (initialState);
+            setChainState (initialChain);
             lastPresetIndex.store (-1, std::memory_order_relaxed);
             markPresetClean ({});
             undoManager.clearUndoHistory();
@@ -1080,6 +1121,7 @@ void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
     // session would duck the first block audibly. It owns that state now -
     // Source/DSP/SafetyLimiter.h - so this is its own reset.
     limiter.reset();
+    postEffectsLimiter.reset();
 
     // The anti-phase guard starts neutral: no correction, and an energy floor that
     // keeps a silent opening passage from dividing by nothing.
@@ -1174,6 +1216,8 @@ void FirstAudioProcessor::prepareOversamplingStages (double sampleRateToUse, int
 
         reverbs[static_cast<std::size_t> (slot)].prepare (engineRate);
         riderProcessors[static_cast<std::size_t> (slot)].prepare (engineRate);
+        limiterProcessors[static_cast<std::size_t> (slot)].prepare (engineRate);
+        clipperProcessors[static_cast<std::size_t> (slot)].prepare (engineRate);
         if (fxRacks[static_cast<std::size_t> (slot)] != nullptr)
             fxRacks[static_cast<std::size_t> (slot)]->prepare (engineRate);
 
@@ -1203,6 +1247,10 @@ void FirstAudioProcessor::prepareRateDependentBuffers (double sampleRateToUse, i
     noiseLoader.prepare (sampleRateToUse);
     postFxScratch.setSize (2, juce::jmax (1, samplesPerBlock * 8), false, true, true);
     postFxScratch.clear();
+    bypassDryScratch.setSize (2, juce::jmax (1, samplesPerBlock * 8), false, true, true);
+    bypassDryScratch.clear();
+    machineDryScratch.setSize (2, juce::jmax (1, samplesPerBlock * 8), false, true, true);
+    machineDryScratch.clear();
 
     // Per-channel DC-blocker state: AC coupling restarts from zero after a rate
     // change, exactly like the analogue coupling capacitors do on power-up.
@@ -1415,9 +1463,28 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     resetCoreMixSmoothers (engineRate, false);
     for (auto& s : satStages)
         s.prepare (engineRateFloat);
-    coreAutotuneDryRing.setSize (2, juce::jmax (64, static_cast<int> (engineRate * 0.25)), false, true, true);
+    const double maxEngineRateForRing = juce::jmax (44100.0, static_cast<double> (sampleRate)) * 8.0;
+    coreAutotuneDryRing.setSize (2, juce::jmax (64, static_cast<int> (maxEngineRateForRing * 0.25)),
+                                 false, true, true);
     coreAutotuneDryRing.clear();
     coreAutotuneDryWritePos = 0;
+
+    irMixPostSmoothed.reset (engineRate, 0.005);
+    reverbMixPostSmoothed.reset (engineRate, 0.02);
+    reverbSizePostSmoothed.reset (engineRate, 0.02);
+    vinylMixPostSmoothed.reset (engineRate, 0.02);
+    vinylCracklePostSmoothed.reset (engineRate, 0.02);
+    vinylRumblePostSmoothed.reset (engineRate, 0.02);
+    bypassPostSmoothed.reset (engineRate, 0.01);
+    deltaPostSmoothed.reset (engineRate, 0.02);
+    irMixPostSmoothed.setCurrentAndTargetValue (irMixParam != nullptr ? irMixParam->load() : 0.0f);
+    reverbMixPostSmoothed.setCurrentAndTargetValue (reverbParam != nullptr ? reverbParam->load() : 0.0f);
+    reverbSizePostSmoothed.setCurrentAndTargetValue (reverbSizeParam != nullptr ? reverbSizeParam->load() : 0.40f);
+    vinylMixPostSmoothed.setCurrentAndTargetValue (vinylParam != nullptr ? vinylParam->load() : 0.0f);
+    vinylCracklePostSmoothed.setCurrentAndTargetValue (vinylCrackleParam != nullptr ? vinylCrackleParam->load() : 0.50f);
+    vinylRumblePostSmoothed.setCurrentAndTargetValue (vinylRumbleParam != nullptr ? vinylRumbleParam->load() : 0.35f);
+    bypassPostSmoothed.setCurrentAndTargetValue (bypassParam != nullptr && bypassParam->load() >= 0.5f ? 0.0f : 1.0f);
+    deltaPostSmoothed.setCurrentAndTargetValue (deltaParam != nullptr && deltaParam->load() >= 0.5f ? 1.0f : 0.0f);
 
     // The neural stage's recurrent state is let go of on a rate change for the same
     // reason the shaper's is: resuming a hidden state from a different rate would
@@ -1426,6 +1493,10 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     neuralR.reset();
     for (auto& rider : riderProcessors)
         rider.reset();
+    for (auto& lim : limiterProcessors)
+        lim.reset();
+    for (auto& clip : clipperProcessors)
+        clip.reset();
 
     // The oversampling filters hold per-rate state (their half-band coefficients are
     // tuned to the incoming rate), so they must be flushed on a rate change or the
@@ -1438,12 +1509,15 @@ void FirstAudioProcessor::resetSampleRateDependentState()
 void FirstAudioProcessor::publishReportedLatency()
 {
     const auto insertEngineLat = insertRackEngine.activeLatencySamples();
+    const auto factor = juce::jmax (1.0f, publishedOversamplingFactor.load (std::memory_order_acquire));
     const auto insertSessionLat = insertEngineLat > 0
                                       ? static_cast<int> (std::lround (
                                             static_cast<double> (insertEngineLat)
-                                            / static_cast<double> (juce::jmax (1.0f, oversamplingRateFactor))))
+                                            / static_cast<double> (factor)))
                                       : 0;
-    const auto total = oversamplerLatencySamples + publishedCorrectorLatencySamples + insertSessionLat;
+    const auto total = oversamplerLatencySamples.load (std::memory_order_acquire)
+                     + publishedCorrectorLatencySamples.load (std::memory_order_acquire)
+                     + insertSessionLat;
     requestedLatencySamples.store (total, std::memory_order_release);
 }
 
@@ -1472,6 +1546,9 @@ void FirstAudioProcessor::updatePresetDirty() noexcept
             return;
         }
     }
+
+    const auto currentChainSig = mibox::chainStateToTree (getChainState()).toXmlString();
+    presetDirty.store (currentChainSig != cleanChainSignature, std::memory_order_relaxed);
 }
 
 void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int samplesPerBlock)
@@ -1487,6 +1564,7 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     //  slot being selected has an empty one.
     const auto previousSlot = oversamplingSlot (currentOversampling);
 
+    const float oldFactor = juce::jmax (1.0f, oversamplingRateFactor);
     lastBlockSize = juce::jmax (1, samplesPerBlock);
     if (clamped == OversamplingFactor::x2)
         oversamplingRateFactor = 2.0f;
@@ -1496,18 +1574,48 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
         oversamplingRateFactor = 8.0f;
     else
         oversamplingRateFactor = 1.0f;
+    publishedOversamplingFactor.store (oversamplingRateFactor, std::memory_order_release);
 
     const auto engineRate = static_cast<double> (
         juce::jmax (1.0f, sampleRate * oversamplingRateFactor));
 
-    // Re-time all per-sample parameter smoothers for the new engine rate: they
-    // advance once per engine sample, so a factor change (1x -> 8x) must not
-    // leave 20 ms ramps sized for the old rate. Preserve live values so
-    // automating OVERSAMPLING does not step audio parameters.
     resetControlSmoothers (engineRate, true);
     resetCoreMixSmoothers (engineRate, true);
+    insertRackEngine.setSampleRate (engineRate);
     for (auto& s : satStages)
         s.prepare (static_cast<float> (engineRate));
+
+    if (std::abs (oversamplingRateFactor - oldFactor) > 0.01f)
+    {
+        const float ratio = oversamplingRateFactor / oldFactor;
+        delayBuffer.clear();
+        delayWritePosition = 0;
+        stOffsetBuffer.reset();
+        coreAutotuneDryRing.clear();
+        coreAutotuneDryWritePos = 0;
+        delaySamplesSmoothed.setCurrentAndTargetValue (
+            juce::jlimit (0.0f, static_cast<float> (juce::jmax (0, delayBufferLength - 1)),
+                          delaySamplesSmoothed.getTargetValue() * ratio));
+        stOffsetSamplesSmoothed.setCurrentAndTargetValue (
+            stOffsetSamplesSmoothed.getTargetValue() * ratio);
+    }
+
+    auto retimeLinear = [engineRate] (juce::LinearSmoothedValue<float>& s, double sec)
+    {
+        const float cur = s.getCurrentValue();
+        const float tgt = s.getTargetValue();
+        s.reset (engineRate, sec);
+        s.setCurrentAndTargetValue (cur);
+        s.setTargetValue (tgt);
+    };
+    retimeLinear (irMixPostSmoothed, 0.005);
+    retimeLinear (reverbMixPostSmoothed, 0.02);
+    retimeLinear (reverbSizePostSmoothed, 0.02);
+    retimeLinear (vinylMixPostSmoothed, 0.02);
+    retimeLinear (vinylCracklePostSmoothed, 0.02);
+    retimeLinear (vinylRumblePostSmoothed, 0.02);
+    retimeLinear (bypassPostSmoothed, 0.01);
+    retimeLinear (deltaPostSmoothed, 0.02);
 
     // Force the tone filter cache to rebuild at the new engine rate.
     previousToneSampleRate = -1.0f;
@@ -1532,9 +1640,10 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
         // The dummy stage adds no delay; the real ones report their filter latency
         // so every DAW can compensate sample-accurately. The message-thread timer
         // publishes the combined latency to the host.
-        oversamplerLatencySamples = (clamped == OversamplingFactor::off)
-                                        ? 0
-                                        : juce::roundToInt (oversampler->getLatencyInSamples());
+        oversamplerLatencySamples.store ((clamped == OversamplingFactor::off)
+                                             ? 0
+                                             : juce::roundToInt (oversampler->getLatencyInSamples()),
+                                         std::memory_order_release);
 
         // A factor change lands in a different engine, so the slot it left behind
         // must not hand its old tail to the new rate. These resets only clear
@@ -1546,6 +1655,8 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
         activeFxRack().reset();
         activeRepitchStage().reset();
         activeRiderProcessor().reset();
+        activeLimiterProcessor().reset();
+        activeClipperProcessor().reset();
 
         for (auto& tracker : activeAutoTuneTrackers())
             tracker.reset();

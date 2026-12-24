@@ -30,6 +30,7 @@
 // =============================================================================
 #pragma once
 
+#include <atomic>
 #include <cmath>
 
 //==============================================================================
@@ -63,26 +64,20 @@ struct IrStage
     juce::dsp::Convolution convolverL;
     juce::dsp::Convolution convolverR;
 
-    /** True from the moment a file has been HANDED to the loader. The load
-        itself finishes on JUCE's background thread; until it does the
-        convolvers pass audio through untouched, which is the correct reading
-        of "still loading" rather than a drop to dry. */
-    bool hasIr = false;
+    /** True from the moment a file has been HANDED to the loader. Atomic so
+        message-thread load/clear and audio-thread checks do not race. */
+    std::atomic<bool> hasIr { false };
 
-    /** Stereo flag of the last load, so the scratch buffer is only resized
-        when it has to be. */
-    bool lastLoadWasStereo = false;
+    /** Stereo flag of the last load (atomic across message/audio threads). */
+    std::atomic<bool> lastLoadWasStereo { false };
 
-    /** The rate and block maximum the convolvers were last prepared for. The
-        engine re-prepares them whenever the rate they actually see changes
-        (the oversampling factor multiplies it), because the FFT plans and the
-        internal buffers are per-rate state. */
+    /** The rate and block maximum the convolvers were last prepared for. */
     double preparedSampleRate = 0.0;
 
     int preparedMaxBlock = 0;
     int preparedChannels = 0;
 
-    void clear() noexcept { hasIr = false; }
+    void clear() noexcept { hasIr.store (false, std::memory_order_release); }
 
     /** Hands an already decoded impulse response to the channel convolvers.
         Returns false without touching the previous IR when there is nothing to
@@ -142,8 +137,8 @@ struct IrStage
                                         juce::dsp::Convolution::Trim::yes,
                                         juce::dsp::Convolution::Normalise::no);
 
-        lastLoadWasStereo = stereo;
-        hasIr = true;
+        lastLoadWasStereo.store (stereo, std::memory_order_release);
+        hasIr.store (true, std::memory_order_release);
         return true;
     }
 
@@ -203,7 +198,7 @@ struct IrStage
         mixer past the end of its own buffers. See the note in the body. */
     void process (juce::AudioBuffer<float>& buffer, int numChannels, int numSamples, bool wet)
     {
-        if (! hasIr || ! wet || numChannels <= 0 || preparedMaxBlock <= 0)
+        if (! hasIr.load (std::memory_order_acquire) || ! wet || numChannels <= 0 || preparedMaxBlock <= 0)
             return;
 
         //  One block at a time, in slices no longer than the maximum the
@@ -233,7 +228,7 @@ struct IrStage
             auto slice = whole.getSubBlock (static_cast<std::size_t> (offset),
                                             static_cast<std::size_t> (length));
 
-            if (channels == 1 || ! lastLoadWasStereo)
+            if (channels == 1 || ! lastLoadWasStereo.load (std::memory_order_acquire))
             {
                 // Mono IR: each channel convolves against the SAME response, which
                 // is one cabinet heard by two microphones rather than two

@@ -206,6 +206,8 @@ struct VinylStage
     float vinylWowPhaseL = 0.0f;
     float vinylWowPhaseR = 0.0f;
     float vinylWowIncrement = 0.02f;
+    float rateScale = 1.0f;
+    float clickDecay = 0.62f;
 
     // ------------------------------------------------------------------
     //  The USER'S NOISE PRINT, if one is loaded.
@@ -298,8 +300,8 @@ struct VinylStage
                          * (1.0f / 8388608.0f) - 1.0f;
 
         // Roughly one impulse every few thousand samples at full crackle, so the
-        // ticks are distinct events rather than a buzz.
-        const float probability = 0.00008f * crackleAmount;
+        // ticks are distinct events rather than a buzz (rate-compensated).
+        const float probability = 0.00008f * crackleAmount * rateScale;
         if (std::abs (unit) < probability)
         {
             // The impulse's own amplitude, also random, so the ticks are not all
@@ -443,25 +445,21 @@ struct VinylStage
                                   * (1.0f / 8388608.0f) - 1.0f;
 
             // The random half of the clicks: roughly one every few thousand
-            // samples at full CLICKS, which is a stream of distinct events.
-            const float randomProbability = 0.00012f * clickAmount;
+            // samples at full CLICKS (rate-compensated).
+            const float randomProbability = 0.00012f * clickAmount * rateScale;
 
-            // The periodic half: one click per revolution, fired through a very
-            // short window so it is a discrete impact and not a rumble. Only the
-            // part of the CLICKS control ABOVE half the travel brings the
-            // periodic behaviour in, so the low half of the knob is a clean
-            // random-click stream and the top half is a record that ticks in time.
+            // The periodic half: one discrete click per revolution, fired once
+            // on phase wrap instead of repeating across a multi-ms window.
             bool periodicClick = false;
             if (clickIncrement > 0.0f && clickAmount > 0.5f)
             {
                 float& phase = channel == 0 ? clickPhaseL : clickPhaseR;
                 phase += clickIncrement;
                 if (phase >= 1.0f)
+                {
                     phase -= 1.0f;
-
-                constexpr float clickWindow = 0.004f;
-                if (phase < clickWindow)
                     periodicClick = true;
+                }
             }
 
             if (std::abs (clickDraw) < randomProbability || periodicClick)
@@ -477,10 +475,8 @@ struct VinylStage
                 clickEnvelope += amplitude * sign * 0.55f;
             }
 
-            // The decay is FAST - a couple of samples - because a click has no
-            // ring. This is the other half of what separates it from the crackle
-            // envelope above, which is deliberately slow enough to ring.
-            clickEnvelope *= 0.62f;
+            // Rate-compensated fast decay (~2 samples at 48 kHz).
+            clickEnvelope *= clickDecay;
 
             click = clickEnvelope * clickAmount * clickAmount;
         }

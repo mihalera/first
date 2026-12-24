@@ -66,18 +66,10 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 #include "OptionalLibraries.h"
-
-// The probe in OptionalLibraries.h only DECIDES the macro; the header itself is
-// included here, by the one stage that wants it, exactly as Source/DSP/
-// NeuralStage.h includes RTNeural's loader itself for the same reason. That keeps
-// the probe file free of a four-thousand-line header nothing else in the engine
-// has a use for.
-#if J37_HAS_POCKETFFT
- #include <pocketfft_hdronly.h>
-#endif
 
 // ArmPL's transform is reached through its FFTW3-compatible interface, so this
 // is the FFTW header ArmPL ships rather than a separate FFTW install. The build
@@ -195,19 +187,40 @@ struct SpectrumAnalyser
         buildBandEdges();
 
 #if J37_HAS_ARMPL
-        // ArmPL plans the transform once and executes it per window: planning
-        // allocates and, with any planner other than FFTW_ESTIMATE, measures -
-        // which is exactly what must not happen on the audio thread, while
-        // prepareToPlay is allowed to. The plan is built
-        // with FFTW_ESTIMATE (no measurement, the cheap planner) and
-        // FFTW_UNALIGNED, and it is EXECUTED with the new-array variant below,
-        // so it does not retain the addresses it was created against - which is
-        // what keeps this stage movable and lets a later prepare() re-plan in
-        // place. Re-planning here also destroys the previous plan.
-        plan.reset (fftwf_plan_dft_r2c_1d (fftSize,
-                                           windowed.data(),
-                                           reinterpret_cast<fftwf_complex*> (spectrum.data()),
-                                           FFTW_ESTIMATE | FFTW_UNALIGNED));
+        // Create the plan only once (fftSize is constant), so audio-thread rate
+        // updates never re-plan or allocate.
+        if (plan == nullptr)
+            plan.reset (fftwf_plan_dft_r2c_1d (fftSize,
+                                               windowed.data(),
+                                               reinterpret_cast<fftwf_complex*> (spectrum.data()),
+                                               FFTW_ESTIMATE | FFTW_UNALIGNED));
+#elif J37_HAS_POCKETFFT
+        // Precompute bit-reversal indices and radix-2 twiddle factors once
+        // (allocation-free, lock-free real-time FFT in transform()).
+        if (! fftTablesBuilt)
+        {
+            static_assert ((fftSize & (fftSize - 1)) == 0, "fftSize must be a power of two");
+            int logN = 0;
+            for (int n = fftSize; n > 1; n >>= 1)
+                ++logN;
+            for (int i = 0; i < fftSize; ++i)
+            {
+                std::uint16_t r = 0;
+                int x = i;
+                for (int b = 0; b < logN; ++b)
+                {
+                    r = static_cast<std::uint16_t> ((r << 1) | (x & 1));
+                    x >>= 1;
+                }
+                bitRev[static_cast<std::size_t> (i)] = r;
+            }
+            for (int k = 0; k < fftSize / 2; ++k)
+            {
+                const float angle = -2.0f * pi * static_cast<float> (k) / static_cast<float> (fftSize);
+                twiddles[static_cast<std::size_t> (k)] = { std::cos (angle), std::sin (angle) };
+            }
+            fftTablesBuilt = true;
+        }
 #endif
 
         // The window is what makes the stage able to read anything at all, so it
@@ -324,10 +337,8 @@ private:
                 window[static_cast<std::size_t> (i)] * pending[static_cast<std::size_t> (i)];
 
 #if J37_HAS_ARMPL
-        // The same unnormalised forward real-to-complex transform pocketfft
-        // computes below - FFTW leaves it unnormalised too, which is why the
-        // scale that follows is shared rather than duplicated per engine. The
-        // new-array execute is deliberate: the plan was created with
+        // The same unnormalised forward real-to-complex transform computed below.
+        // The new-array execute is deliberate: the plan was created with
         // FFTW_UNALIGNED, so it may be handed these arrays whatever their
         // addresses are, and it therefore does not break when this object moves.
         if (plan == nullptr)
@@ -336,13 +347,33 @@ private:
         fftwf_execute_dft_r2c (plan.get(), windowed.data(),
                                reinterpret_cast<fftwf_complex*> (spectrum.data()));
 #else
-        const pocketfft::shape_t shape { static_cast<std::size_t> (fftSize) };
-        const pocketfft::stride_t strideIn { static_cast<std::ptrdiff_t> (sizeof (float)) };
-        const pocketfft::stride_t strideOut { static_cast<std::ptrdiff_t> (sizeof (std::complex<float>)) };
-        const pocketfft::shape_t axes { 0 };
+        // Allocation-free, lock-free in-place iterative radix-2 Cooley-Tukey FFT.
+        for (int i = 0; i < fftSize; ++i)
+            fftWork[bitRev[static_cast<std::size_t> (i)]] = {
+                windowed[static_cast<std::size_t> (i)], 0.0f
+            };
 
-        pocketfft::r2c (shape, strideIn, strideOut, axes, true,
-                        windowed.data(), spectrum.data(), 1.0f, 1);
+        for (int len = 2; len <= fftSize; len <<= 1)
+        {
+            const int half = len >> 1;
+            const int step = fftSize / len;
+            for (int start = 0; start < fftSize; start += len)
+            {
+                for (int k = 0; k < half; ++k)
+                {
+                    const auto w = twiddles[static_cast<std::size_t> (k * step)];
+                    const auto evenIdx = static_cast<std::size_t> (start + k);
+                    const auto oddIdx = static_cast<std::size_t> (start + k + half);
+                    const auto u = fftWork[evenIdx];
+                    const auto t = w * fftWork[oddIdx];
+                    fftWork[evenIdx] = u + t;
+                    fftWork[oddIdx] = u - t;
+                }
+            }
+        }
+
+        for (int bin = 0; bin <= fftSize / 2; ++bin)
+            spectrum[static_cast<std::size_t> (bin)] = fftWork[static_cast<std::size_t> (bin)];
 #endif
 
         const auto binHz = sampleRate / static_cast<float> (fftSize);
@@ -384,6 +415,12 @@ private:
     std::array<float, fftSize> window {};
 #if J37_HAS_POCKETFFT || J37_HAS_ARMPL
     std::array<std::complex<float>, fftSize / 2 + 1> spectrum {};
+#endif
+#if J37_HAS_POCKETFFT && ! J37_HAS_ARMPL
+    std::array<std::complex<float>, fftSize> fftWork {};
+    std::array<std::complex<float>, fftSize / 2> twiddles {};
+    std::array<std::uint16_t, fftSize> bitRev {};
+    bool fftTablesBuilt = false;
 #endif
 
 #if J37_HAS_ARMPL

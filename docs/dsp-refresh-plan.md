@@ -1,560 +1,652 @@
-# MiBoX · Roadmap to a Modular Audio Studio
+# MiBoX: modular DSP studio roadmap
 
-## 1. Product Goal
+**Technical roadmap for upgrading MiBoX from a tape-wrapped engine with V1 modular DSP headers into a transparent, latency-accurate modular audio studio.**
 
-MiBoX is intended to become a general-purpose environment for mixing, mastering, vocal processing, and creative sound design. Users build a chain from independent modules, choose a ready-made workflow, and control each stage individually.
+| Field | Value |
+| --- | --- |
+| **Status** | Proposed (not started) |
+| **Owner** | MiBoX DSP and plugin architecture maintainers |
+| **Audience** | MiBoX DSP and plugin-architecture contributors and reviewers |
+| **Scope** | DSP engine upgrades, planar chain graph, latency and PDC, local OS and ADAA, auxiliary sidechain, M/S, BS.1770 metering, restoration, modulation, assistant, and verification gates |
+| **Non-goals** | Changing frozen host plugin IDs (`Manu`, `Zy59`, `com.mcsmes.mibox`, `com.MCsmes.first` at `CMakeLists.txt:318`), UI shell redesign tracked in [idea-refresh-plan.md](idea-refresh-plan.md), active `MiBoX Synth` voice DSP |
+| **Starting baseline** | Uncommitted working tree above `0f401fa8`, checked 2026-12-24; see ch. 3 for measured counts and commands; commit and re-pin to `HEAD` before Stage 0 |
+| **Related** | [architecture.md](architecture.md), [signal-path.md](signal-path.md), [idea-refresh-plan.md](idea-refresh-plan.md), [library-candidates.md](library-candidates.md), [presets.md](presets.md), [release-checklist.md](release-checklist.md), [tests/README.md](../tests/README.md) |
 
-The tape machine no longer defines the architecture, default sound, or appearance of the product. Tape saturation, noise, and pitch instability remain available as separate creative modules or a ready-made combination. A clean, empty chain should pass the signal without coloration when output protection is disabled.
+---
 
-References by purpose
+## 1. Summary and product direction
 
-| Reference | What to take as a reference | Result in MiBoX |
+MiBoX currently ships a modular rack shell backed by first-pass (V1) DSP headers. Those headers contain concrete defects documented in ch. 3.1 and ch. 3.2: hidden output limiters, a tape-centered default route, per-sample transcendental math in hot loops, a leaking retirement ring, broken bypass latency, missing lookahead PDC, global-only minimum-phase oversampling, single-knob cleanup stages, and no auxiliary sidechain bus.
+
+This roadmap replaces those V1 bottlenecks with a transparent, latency-accurate modular engine covering mixing, mastering, vocal processing, streaming restoration, and creative sound design. A neutral empty chain must pass audio bit-identically with zero hidden coloration. Tape saturation, hiss, and pitch instability remain available strictly as optional creative modules.
+
+| Reference | Capability to learn from | Target result in MiBoX |
 | --- | --- | --- |
-| Ozone | Mastering sequence, loudness measurement, equalization, stereo processing, and peak limiting | A mastering-bus workspace with controlled output |
-| Neutron | Track-level modules, dynamic equalization, compression, and masking management | A mix builder for instruments and buses |
-| Nectar | Voice processing, de-essing, pitch correction, harmonies, and space | A vocal toolkit with manual controls and suggestions |
-| RC-20 Retro Color v2 | Independent creative effects, reordering, shared intensity, and repeat processing | A creative section with saturation, noise, modulation, and degradation |
-| Xfer OTT | Expressive upward and downward multiband compression | A multiband dynamics preset with separate intensity controls for both directions |
-| FabFilter Pro-MB | Freely placed bands, compression and expansion, detector control, and stereo linking | Precise multiband processing with independent bands and metering |
-| iZotope RX 12 | Noise, click, and hum removal, spectral editing, and defect analysis | A separate restoration section with a limited set of real-time modules |
-| RiverFlux Audio Spatial EQ | Per-band depth, dynamics, and M/S equalization | Spatial control of bands in the shared EQ |
-| Universal Audio Hemisphere Mic Collection | Microphone model selection, proximity effect, angle, and filters | A microphone modeling module with profiles and manual controls |
+| [Ozone](https://www.izotope.com/products/ozone-advanced?tab=features) | Mastering sequence, BS.1770 loudness, stereo control, limiting | Transparent mastering workspace with exact true-peak ceilings |
+| [Neutron](https://izotope.com/products/neutron) | Track modules, dynamic EQ, unmasking | Flexible mix builder with external sidechain unmasking |
+| [Nectar](https://izotope.com/products/nectar) | Vocal leveling, pitch, harmonies, ducking space | Manual-first vocal suite with measured pitch latency |
+| [RC-20 Retro Color v2](https://support.xlnaudio.com/hc/en-us/articles/40377279553949-Update-RC-20-Retro-Color-v2) | Reorderable color blocks, shared intensity, deterministic grit | Creative FX rack with macro intensity and seeded randomness |
+| [FabFilter Pro-Q / Pro-MB](https://www.fabfilter.com/help/pro-mb/intro/about) | Per-band dynamic EQ, M/S, slopes, free multiband crossovers | Precision EQ and multiband dynamics with independent detectors |
+| [Xfer OTT](https://xferrecords.com/freeware) | Expressive upward/downward 3-band dynamics ([review](https://www.production-expert.com/production-expert-1/free-plugin-xfer-records-ott)) | Editable expressive macro preset on the shared multiband engine |
+| [iZotope RX 12](https://izotope.com/products/rx-standard) | Hum, click, noise, and spectral repair | Multi-parameter streaming restoration with `DELTA` audition |
+| [RiverFlux Spatial EQ](https://riverfluxaudio.com/spatialeq) | Per-band depth, dynamics, and M/S equalization | Spatial controls inside the shared parametric EQ |
+| [UA Hemisphere](https://help.uaudio.com/hc/en-us/articles/18739731158932-Hemisphere-Mic-Collection-Manual) | Mic profiles, proximity, angle, filters | Profile-based mic modeling bounded to verified measurements |
 
-These references guide the feature set. MiBoX algorithms, names, interface, and presets are developed independently. Full parity with every product is outside the scope of the first release.
+Reference products set workflow scope and quality benchmarks; all algorithms, names, interfaces, and presets are designed independently. Each task ships as a vertical slice covering DSP code, block-rate coefficients, parameter wiring, state round trip, targeted tests, UI controls, and localization. Experimental or research items stay out of default templates and factory presets until measurements and licensing pass.
 
-### 1.1. Delivery Scope
+---
 
-The first usable modular release includes a clean chain, EQ, compression, gating, de-essing, saturation, clipping, limiting, and output metering. It includes editing, automation, preset recall, and host validation for the modules it ships.
+## 2. Engineering principles and non-goals
 
-The expansion packages add vocal tools, creative effects, multiband dynamics, spatial EQ, streaming restoration, microphone profiles, and the assistant. Each package has its own acceptance gate. Spectral fragment editing, source separation, dual-capsule modeling, and cross-instance communication remain research items until their integration and quality are demonstrated.
+Every DSP change must uphold these invariants:
 
-The release scope is a set of independently usable packages. A feature is included only when its audio path, controls, state, and tests are ready. Experimental features stay out of default templates.
+- A new instance opens clean with zero hidden drive, glue compression, noise, or limiting.
+- Inner audio loops contain zero per-sample `std::exp`, `std::pow`, `std::log10`, `std::tanh`, `std::tan`, `std::sin`, `std::cos`, `std::atan`, or dB conversion calls; precompute coefficients per block and ramp smoothly per sample.
+- Every module instance owns its filters, envelopes, delay lines, and deterministic per-instance PRNG (banning `std::rand()`).
+- Limiting and clipping happen strictly inside visible modules; zero hidden post-chain limiters remain after Stage 1.
+- Audio callbacks forbid `new`, `delete`, heap-allocating `std::function`, `juce::String`, `DBG()`, `AudioBuffer::setSize()`, exceptions, file or network I/O, and object destruction.
+- Audio callbacks forbid `std::mutex::try_lock()` with RAII unlock, `juce::CriticalSection::tryEnter()`, and `juce::SpinLock::enter()`; allow only `std::atomic` (verified `is_lock_free()`), SPSC queues, or `tryEnter()` with fallback and progressive backoff on non-audio threads.
+- `prepareToPlay()` pre-touches allocated buffers (preventing first-touch OS page faults) and clears all filter and delay state unconditionally.
+- Every `processBlock()` and offline render enables `ScopedNoDenormals` (FTZ/DAZ), computes IIR coefficients and energy accumulators in `double` (or Kahan summation), and clamps domains before `sqrt`, `acos`, `asin`, or divisions (`denom > 1e-6f`).
+- Reported host latency matches actual impulse lag across active, bypassed, and parallel paths.
+- Pre-release development allows removing obsolete wrappers, migrations, and containers cleanly once zero callers remain.
 
-Sources describing the products — [Ozone](https://www.izotope.com/products/ozone-advanced?tab=features), [Neutron](https://izotope.com/products/neutron), [Nectar](https://izotope.com/products/nectar), [RC-20 v2](https://support.xlnaudio.com/hc/en-us/articles/40377279553949-Update-RC-20-Retro-Color-v2), [Xfer OTT](https://xferrecords.com/freeware), [FabFilter Pro-MB](https://www.fabfilter.com/help/pro-mb/intro/about), [iZotope RX 12](https://izotope.com/products/rx-standard), [Spatial EQ](https://riverfluxaudio.com/spatialeq), [Hemisphere](https://help.uaudio.com/hc/en-us/articles/18739731158932-Hemisphere-Mic-Collection-Manual). The compression approach used by OTT is also described in this [review](https://www.production-expert.com/production-expert-1/free-plugin-xfer-records-ott).
+Explicit non-goals:
 
-## 2. Principles of the New Product
+- Changing frozen host identity (`Manu`, `Zy59`, `com.mcsmes.mibox`, or `J37_BUNDLE_ID = "com.MCsmes.first"` at `CMakeLists.txt:318`) or implementing `MiBoX Synth` voice DSP (tracked in [idea-refresh-plan.md](idea-refresh-plan.md)).
+- Adding GPL or AGPL third-party DSP libraries to shipping binaries (see [library-candidates.md](library-candidates.md)).
+- Embedding an offline ARA/clip spectral editor or unverified ML source-separation weights inside the streaming plugin release.
+- Duplicating UI shell layouts or factory preset inventories owned by [idea-refresh-plan.md](idea-refresh-plan.md) and [presets.md](presets.md).
 
-- **Clean start.** A new instance opens with an empty or neutral chain. No creative effect is enabled automatically.
-- **Independent modules.** EQ, compression, saturation, vocal processing, and space work without a mandatory tape path.
-- **One builder.** Users add, remove, duplicate, reorder, and automate modules within defined limits.
-- **Separate workflows.** Mixing, Mastering, Vocal, and Creative offer different starting chains and meters. They share the same algorithms.
-- **Controlled sound.** Each module has bypass, a clear level control, relevant meters, and predictable behavior when parameters change.
-- **Freedom to change.** MiBoX is in development and has no users relying on old sessions. The new state format and parameters can change without support for previous versions.
-- **Bounded resources.** The audio callback does not allocate memory, wait for other threads, or read files. The cost of expensive modules is measurable.
+---
 
-## 3. Current Foundation and Gaps
+## 3. Starting point audit: current V1 baseline and verified code gaps
 
-| What exists | Where it lives | How to use it |
+This chapter is the single owner of current repository counts and verified code-level defects. Counts were checked on 2026-12-24 against an uncommitted working tree above `0f401fa8` and drift as work progresses; Stage 0 commits and re-pins the baseline to `HEAD`.
+
+| Baseline metric | Measured value | Counting command / source |
 | --- | --- | --- |
-| Central path with tape stages and post-processing | `Source/ProcessorSignalPath.cpp`, [signal path](signal-path.md) | Replace the route with a graph of independent modules. Remove tape dependencies that are no longer needed. |
-| Module order, insert zones, repeated instances | `Source/Graph/ChainModel.h`, `ChainNode.h`, `InsertRackEngine.h` | Verify the graph's actual capabilities and gradually make it the primary route. There are currently nine base containers, separate saturation types, and six insert types. |
-| Graph publication across threads | `Source/Graph/GraphSwapController.h` | Keep preparation outside the audio thread. Check shared nodes, the retirement queue, and transitions. |
-| EQ, compressors, protection, modulation | `Source/DSP/ParametricEq.h`, `ThreeBandEq.h`, `StandardCompressor.h`, `SafetyLimiter.h`, `FxRack.h`, `Fx/` | Identify which algorithms already meet the requirements for independent modules. Extend them where measurements show a need. |
-| Voice and pitch | `Source/DSP/PitchTracker.h`, `CorrectorStage.h`, `RealtimePitchShifter.h`, de-esser in `Fx/` | Move vocal capabilities into ordinary modules with their own parameters, latency, and tests. |
-| Space, impulse responses, models | `DattorroRoom.h`, `IrStage.h`, `NeuralStage.h`, `RateBridge.h` in `Source/DSP/` | Reuse preparation and processing. Clarify ownership of files, tails, and instance state. |
-| Automation and presets | `Source/ParameterTable.cpp`, `ProcessorStateFormat.h`, `ProcessorPresets.*` | Design IDs, presets, and the state format for the new graph. The current format is version 8. Obsolete fields and migrations may be removed. |
-| Meters and tests | `LoudnessMeter.h`, `SpectrumAnalyser.h`, [test list](../tests/README.md) | Use them as the basis for metering and verify where values are captured after the final output stage. |
+| APVTS parameters | `369` (`148` in 2x `ParametricEq`) | `py tests/parameters/check_parameters.py` |
+| Rack containers and inserts | `36` core + `3` insert types (`2` instances each) | `py tests/parameters/check_containers.py` |
+| State and chain schema | `nonlinStateFormat = 14`, chain `schema = 14` | `Source/ProcessorStateFormat.h`, `Source/Graph/ChainStateCodec.h` |
+| UI rotary controls / presets | `115` rotary controls, `35` factory presets | `py tests/parameters/check_containers.py`, `py tests/presets/check_presets.py` |
+| Ukrainian UI strings | `651/651` translated | `py tests/translations/check_translations.py` |
+| Test suites | `5/5` CTest targets, `226/226` Catch2 unit cases | `ctest --test-dir build-tests -C Release`, `bash tests/unit/run.sh` |
 
-The main gap is that modular ordering already exists, while part of the audio and control path still runs through special tape-machine branches. Before moving each stage, verify its actual call site, latency, and state-saving rules.
+### 3.1. System-level architectural gaps
 
-## 4. Target Architecture
+| ID | Gap | Verified location | Concrete impact |
+| --- | --- | --- | --- |
+| G1 | Hidden dual safety limiters (`0.70f` / `-3.1 dBFS`) | `Source/DSP/SafetyLimiter.h:63`, `Source/ProcessorSignalPath.cpp:924,928,3805,3836` | `postEffectsLimiter`, `limiter`, and trailing `softClip()` override visible `LIMITER` (`-0.3 dB`) and `CLIPPER` (`0.0 dB`) ceilings and distort mastering peaks |
+| G2 | Monolithic tape-centered default route | `Source/ProcessorSignalPath.cpp`, `Source/ParameterTable.cpp:129-130,281-283` | Core modules dispatch inside `processOneSample()`; default state loads `tape`, `glue_on = true`, and `mix = 50%` |
+| G3 | Unsafe graph swap, bypass latency, data race, and PDC | `Source/Graph/GraphSwapController.h:75,84,155-165`, `Source/Graph/ChainNode.h:118,189,228-235`, `Source/Graph/InsertRackEngine.h:55-86`, `Source/PluginProcessor.cpp:965,1509-1531,2198` | `readyToSwap.exchange(nullptr)` runs at `:75` before `pushRetired()` drops pointers on a full ring; oversized blocks clamp silently; `ChainGraph::process()` skips bypassed nodes and returns `0` latency; `ParametricEqNode::pendingParams` races with `dirty`; `timerCallback()` defers PDC (risking CLAP restarts and stale offline bounce); `getTailLengthSeconds()` hardcodes `30.0`; `setStateInformation()` lacks pre-validation against `timerCallback()` |
+| G4 | Main stereo bus only and missing transport/MIDI | `Source/PluginProcessor.cpp:266-271,312-315,1829-1845`, `Source/ProcessorSignalPath.cpp:1731-1733` | No auxiliary sidechain bus; 2-channel `oversamplers` assume `numChannels <= 2`; `ProcessContext` passes `midi = nullptr` and hardcodes `hostRolling = true` |
+| G5 | Global-only minimum-phase oversampling | `Source/DSP/Oversampler.h:39-44,275-282`, `docs/library-candidates.md:148` | Global HIIR upsamples linear stages alongside nonlinear stages and adds frequency-dependent group delay (`-13 dB` to `-24 dB` phase residual against integer delay) |
+| G6 | Unlinked or allocating libraries and unrouted hooks | `CMakeLists.txt:904-926`, `ThirdParty/libebur128/ebur128/ebur128.c:1405,1783`, `ThirdParty/pocketfft/pocketfft_hdronly.h:250,732,2682` | `libebur128` is unlinked dev-only and calls `malloc()` outside histogram mode; `pocketfft::r2c`/`c2r` allocates and locks `std::mutex`; `ModulationFrame` is unrouted; no assistant exists |
+
+### 3.2. Per-module V1 code audit
+
+| V1 header | What exists today | Verified code-level deficiencies blocking quality targets |
+| --- | --- | --- |
+| `Source/DSP/ParametricEq.h` (`:340-395`) | 12-band double-precision DF2T RBJ EQ with per-band dynamic threshold/range | Linear `b0..a2` interpolation and 16-sample trig recompute are modulation-unsafe; linked stereo only; fixed `10 ms / 100 ms` times; no `6-96 dB/oct` cascades, natural/linear phase, solo, sidechain, or Spatial EQ |
+| `Source/DSP/StandardCompressor.h` (`:67,79`), `Source/Graph/InsertRackEngine.h` (`:186,232,234`) | Feed-forward compressor plus boolean 3-band toggle and upward mode | Per-sample `gainToDecibels`/`decibelsToGain`/`log10`/`pow`; `InsertCompNode` hardcodes `3.0 dB` single-band knee (`:232`) and `6.0 dB` multiband knee (`:186`); missing topologies, stereo-link/dual-mono/`M/S`, lookahead, sidechain, and per-band controls |
+| `Source/DSP/Fx/FxDynamics.h` (`:56,124,132,276,284,349,355,449,612,629,655,658`) | 6 single-knob stages (`Gate`, `DeEsser`, `DeHarsh`, `DeBox`, `MouthDeClick`, `AntiSpike`) plus `MultibandCompressor` | Per-sample `std::pow`/`std::log10` across all 6 stages and `MultibandCompressor` (`8` calls per stereo frame); fixed 1-pole crossovers; hard `-inf dB` gate; no `DELTA` audition |
+| `Source/DSP/LimiterProcessor.h` (`:57,240,242,289`) | Lookahead brickwall (`0-5 ms`), max deque, dual release, 3 modes | Hardcoded `maxLookaheadSamples = 2048` overflows at `96 kHz x 8x` and `192 kHz x 4x/8x`; lookahead missing from PDC; per-sample `std::log10` metering and `std::tanh` pre-knee; 4-pt Catmull-Rom ISP instead of `4x`/`8x` polyphase FIR BS.1770-4; missing link slider, style suite, gain-match, and GR trace |
+| `Source/DSP/ClipperProcessor.h` (`:105,111,156,164`) | Hard clip plus Soft Mode (`Tanh`, `Cubic`, `Arctan`, `Quintic`) | Per-sample `std::log10` metering and `std::tanh`/`std::atan`; no local OS or ADAA; no asymmetric `+/-`, bass-protect split, gain-match, `CLIP DELTA`, or waveform scope |
+| `Source/DSP/SaturationModuleStage.h`, `Source/DSP/Fx/*.h` | 8 saturation stages plus 15 split FX modules | Per-sample `std::exp` tone updates; extra transcendentals in `FxDrive.h`, `FxModulation.h`, `FxFilter.h`, `FxPitch.h`, and `FxPrimitives.h:280-303` (`AdaaTanh` computes `float` `std::log(std::cosh(x))`); global-only OS; no auto-gain |
+| `Source/DSP/TransientShaper.h` | Single-band fast/slow envelope designer | Unlinked per-channel detectors shift stereo image; single-band only; no lookahead or sidechain HPF |
+| `Source/DSP/RiderProcessor.h` (`:118,126,132,155`) | Manual fader plus auto-loudness (`RMS`, `LUFS`, `Peak`, `VU`) | Per-sample `j37math::log10`/`exp` (falls back to `std::log10`/`std::exp`); hardcoded `-55 dB` idle gate; symmetric range only; no return speed or sidechain |
+| `Source/DSP/CorrectorStage.h` | `RealtimePitchShifter` default; `signalsmith-stretch` behind `J37_CORRECTOR_USE_STRETCH=OFF` | Unreported granular latency; `signalsmith-stretch` adds `1216`-frame lookahead, up to `30`-cent tracking error, and weak `2x` formant compensation |
+| `Source/DSP/LoudnessMeter.h` | Lightweight K-weighted readout | No Integrated LUFS, LRA, true-peak hold, loudness history, or phase correlation |
+
+### 3.3. Vendored `ThirdParty/` kernels and link status
+
+| Library | Current status | Audio-thread suitability and required wiring |
+| --- | --- | --- |
+| `hiir` | Linked | RT-safe half-band IIR oversampler; minimum-phase only (non-integer delay) |
+| `readerwriterqueue` | Linked (`CMakeLists.txt:917`) | RT-safe SPSC queue ready for metering and telemetry snapshots |
+| `signalsmith-linear` / `signalsmith-stretch` | Linked / opt-in | `RealFFT` supports pre-planned zero-allocation STFT; stretch carries lookahead latency |
+| `xsimd` | Linked / header-only | RT-safe SIMD waveshaping and planar vector math |
+| `dr_libs` | Linked / header-only | Off-thread WAV decode for noise prints, IRs, and references |
+| `farbot` | Vendored, unlinked | Optional lock-free helper; requires CMake wiring if used over `readerwriterqueue` |
+| `libebur128` | Vendored, unlinked (dev-only) | Calls `malloc()` outside `EBUR128_MODE_HISTOGRAM`; feed off-thread via SPSC or audit histogram-only path, add CMake target, update [library-candidates.md](library-candidates.md) and `tests/linkline/check_linkline.py` |
+| `pocketfft` | Vendored, header-only | `r2c`/`c2r` allocates and locks `std::mutex`; off-thread analysis only (audio thread requires caller-owned pre-planned scratch) |
+
+---
+
+## 4. Target DSP and graph architecture
 
 ```text
-Host input
-  → input gain and metering
-  → ordered list of independent modules
-      EQ → compressor → de-esser → saturation → space …
-  → output gain and selected protection
-  → output metering
-  → host output
+Host input (main bus) + optional auxiliary sidechain bus (split via getBusBuffer)
+  -> input gain and input metering (peak, RMS, momentary LUFS)
+  -> unified planar ChainNode graph (serial or acyclic parallel split/merge)
+       each node owns independent state, optional local OS/ADAA, MIX, bypass delay, and PDC
+  -> visible output protection (optional Clipper -> Limiter, zero hidden stages)
+  -> final BS.1770-4 metering (off-thread SPSC or audited histogram mode)
+  -> host output (fixed active-playback latency reported in host samples)
 ```
 
-The order within the list is flexible within verified rules. For example, the mastering limiter goes after all modules that can increase level. Bypassing output protection must be explicit. The output-protection position contains a visible limiter when enabled. Avoid applying a second hidden limiter after the chain.
+### 4.1. Key architectural decisions
 
-### 4.1. Module Contract
+> **Why & What - Retire hidden safety limiters**
+>
+> **What:** Remove `postEffectsLimiter`, `limiter`, and trailing `softClip()` (ch. 3.1, G1), replacing them with a NaN/Inf sanitizer only.
+>
+> **Why:** Mastering users expect visible `LIMITER` and `CLIPPER` ceilings to govern output peaks without hidden attenuation breaking loudness targets or neutral null tests. This does not stop an unprotected user chain from clipping the host bus; output clip alerts make overages explicit.
+>
+> **Alternatives considered:**
+> - *Keep `SafetyLimiter` as a silent emergency guard:* stops extreme bursts, yet any threshold below `0 dBFS` colors normal masters and a threshold above `0 dBFS` still breaks intentional clipping tests.
+>
+> **Fallback:** Add an opt-in visible `SAFETY GUARD` toggle on the Master Strip defaulting to OFF in clean and mastering templates.
 
-Each module has a stable type, instance ID, state version, its own parameters, and independent DSP state. Preparation receives the sample rate, maximum block size, and channel count. Processing receives a buffer, tempo context, a detector bus when available, and parameter values. Reset defines what happens to history and tails.
+> **Why & What - Block-based planar `ChainNode` execution**
+>
+> **What:** Migrate inner dispatch from per-sample scalar `processOneSample()` loops to planar block-based `ChainNode::process(ProcessContext&)` calls with precomputed block-rate coefficients and smooth per-sample parameter ramps.
+>
+> **Why:** Block execution eliminates per-sample virtual and branch dispatch, enables `xsimd` vectorization, local oversampling, and STFT framing, and simplifies sub-block chunking. It increases upfront refactor cost across scalar V1 headers and requires careful block-boundary ramp continuity.
+>
+> **Alternatives considered:**
+> - *Keep per-sample scalar dispatch:* avoids touching existing header signatures, yet blocks efficient SIMD, local oversampling, and FFT integration.
+>
+> **Fallback:** Wrap legacy engines behind Stage 1 block adapters temporarily until Stage 4 converts their internals.
 
-The contract also describes latency in engine samples, channel limits, MIX support, bypass, tails, and available meters. Calculate host latency using the engine rate and resamplers. Add new nodes through the existing `ChainNode` and `ChainGraph`, extending them only for required capabilities.
+> **Why & What - Bounded APVTS parameter budget**
+>
+> **What:** Enforce a fixed host-visible APVTS ceiling (ch. 7) and store non-automatable metadata (modulation matrix routes, extended band configuration, noise prints, mic profiles, file paths) inside validated `ValueTree` state.
+>
+> **Why:** Naive expansion from the ch. 3 baseline across 6-band multiband, 12-band M/S dynamic EQ, 6-tool cleanup, and routing exceeds 1,000 host parameters, degrading Ableton Live's 128-param auto-expose, 20 Hz UI badge polling (`PluginProcessor.cpp:1536`), and `parameter_audio` render times. It means non-automatable settings cannot be written to DAW automation lanes.
+>
+> **Alternatives considered:**
+> - *Expose every module field as an APVTS parameter:* simplifies preset diffing, yet explodes host automation lists and test duration.
+>
+> **Fallback:** Keep core gain, frequency, threshold, mix, and macro targets automatable while gating niche settings in `ValueTree`.
 
-### 4.2. Order and Ownership
+> **Why & What - Defer swaps before `readyToSwap.exchange()`**
+>
+> **What:** Check `retireWrite - retireRead >= retireRingCapacity` at the top of `GraphSwapController::process()` before calling `readyToSwap.exchange(nullptr)`; when full, skip the exchange and keep running `activeGraph`.
+>
+> **Why:** Checking inside `pushRetired()` is too late because `readyToSwap` is already cleared and `incoming` already ran; putting `incoming` back races with `publishGraph()`. Checking first guarantees zero leaks and zero audio-thread deletes. It does not unblock a stalled message thread; UI edits wait until retirement drains.
+>
+> **Alternatives considered:**
+> - *Delete the oldest graph on the audio thread:* prevents leaks, yet calls `free()` inside the real-time callback and risks dropouts.
+>
+> **Fallback:** Double `retireRingCapacity` (from `32` to `64`) alongside the pre-exchange guard so normal edits never saturate the ring.
 
-- Each instance owns its filters, envelopes, and buffers. Two compressors have independent state.
-- The graph describes order and routing. Publication, preparation, and retirement have defined ownership across threads.
-- A transition between graphs must not advance shared state twice. Test approaches with separately prepared states or a dedicated transition for tails and latency.
-- Define a bounded policy for a full retirement queue without losing pointers or freeing memory on the audio thread.
-- Define bypass, spillover, and hard-reset modes for modules with tails. Make their behavior visible to users.
-- Multiband modules own their crossovers. Check summed phase, reconstruction, and behavior when frequencies are automated.
+> **Why & What - Execute `processBypassed()` for latency alignment**
+>
+> **What:** Update `ChainGraph::process()` so bypassed latency-bearing nodes still invoke `processBypassed(ctx)` to run a pre-allocated dry delay matching `latencySamples()`, keeping total reported latency constant.
+>
+> **Why:** Skipping bypassed nodes causes PDC jumps during automation and comb filtering in parallel branches. Running the dry delay keeps phase alignment intact. It adds tiny ring memory and does not eliminate PDC updates when topology or quality modes change while stopped.
+>
+> **Alternatives considered:**
+> - *Return `0` latency when bypassed (ch. 3.1, G3):* saves ring memory, yet breaks glitch-free bypass and parallel alignment.
+>
+> **Fallback:** Offer a global low-latency tracking switch that disables lookahead and linear-phase modes during recording.
 
-The current `ChainGraph` stores non-owning node pointers and skips bypassed nodes when summing latency. `GraphSwapController` crossfades old and new graphs for one block and has a fixed retirement ring. Stage 1 must establish ownership and a full-ring policy before relying on swaps for arbitrary chains.
+> **Why & What - Local oversampling with phase-matched dry paths**
+>
+> **What:** Move oversampling inside nonlinear modules (`CLIPPER`, `SATURATION`, `AMP/CAB`), using **linear-phase FIR half-band OS** (exact integer delay) whenever wet audio mixes with dry delay rings (`MIX`, `CLIP DELTA`, multiband splits, parallel paths), and benchmark `double`-precision ADAA with an `|dx| < eps` singularity guard.
+>
+> **Why:** Minimum-phase `hiir` IIR oversampling has fractional frequency-dependent group delay (ch. 3.1, G5) that cannot null against integer delay lines. Linear-phase FIR enables clean phase alignment and local CPU savings. It costs extra integer latency compared with minimum-phase `hiir`.
+>
+> **Alternatives considered:**
+> - *Use minimum-phase `hiir` everywhere:* saves latency, yet produces severe comb filtering in `MIX`, `CLIP DELTA`, and parallel unity-null paths.
+>
+> **Fallback:** Offer minimum-phase `hiir` strictly as an explicitly labeled low-latency mode without integer-null guarantees.
 
-- Build and prepare graph snapshots off the audio thread. Each concurrently rendered graph must own independent mutable DSP state or use a proven transition that processes shared state only once.
-- Publish only fully prepared snapshots. Check retirement capacity before accepting a replacement on the audio thread. If capacity is exhausted, keep processing the active graph and leave the replacement owned by the publication mechanism until it can be accepted. Never delete a graph on the audio thread or discard its pointer. Reclaim retired snapshots off-thread.
-- Align old and new outputs during transitions and test the maximum supported block size. Define behavior for empty and oversized blocks, rapid edits, and shutdown with pending snapshots.
-- Decide which parameter changes update a running node and which require a new snapshot. Prepare buffers and filters before publishing; send continuous values through bounded, real-time-safe controls.
+> **Why & What - External sidechain before cross-instance IPC**
+>
+> **What:** Implement a standard VST3/CLAP auxiliary stereo sidechain input bus before evaluating any cross-instance shared-memory detector link.
+>
+> **Why:** Host-routed sidechains behave deterministically in real-time playback and offline bounce and inherit host PDC automatically. Cross-instance IPC introduces races, sample-rate mismatches, and non-deterministic offline renders.
+>
+> **Alternatives considered:**
+> - *Build cross-instance IPC first:* enables one-click unmasking, yet breaks deterministic bounce and adds synchronization risk.
+>
+> **Fallback:** Display `SIDECHAIN DISCONNECTED` and fall back to the internal detector when no sidechain bus is routed.
 
-### 4.3. Sample Rate and Latency
+> **Why & What - Streaming restoration first, ARA separate**
+>
+> **What:** Ship causal or short-lookahead streaming restoration inside the plugin graph; evaluate offline spectral fragment editing and ARA under a separate decision gate.
+>
+> **Why:** Streaming modules fit VST3, CLAP, and Standalone with fixed latency and zero disk I/O. Fragment editing needs persistent audio buffers, DAW-sync undo, and host-specific ARA bindings that dominate scope.
+>
+> **Alternatives considered:**
+> - *Embed an offline spectral editor inside the FX window:* mimics RX 12 visually, yet violates the real-time processor contract.
+>
+> **Fallback:** Ship a live spectrogram and removed-signal (`DELTA`) audition inside streaming restoration modules.
 
-The main graph runs at the host sample rate. Expensive nonlinear stages may use local oversampling after quality and cost are checked. Determine whether global oversampling is needed from measurements of the new graph.
+### 4.2. Module contract, `ModulationFrame`, and `SynthVoiceContract` seam
 
-Parallel branches and MIX require latency alignment. Check transitions between quality modes, bypass, and reordering. Reported host latency must match the actual output, including fractional-delay rounding.
+Every `ChainNode` declares:
 
-Choose a fixed reported latency for each prepared graph configuration where practical. A bypassed module must preserve that latency through its dry path. If a configuration changes the total, define when the host is notified and how playback resumes. Test hosts that defer or ignore live latency changes.
+- Stable `ModuleKind`, unique instance ID, state schema version, and fixed automation slot binding.
+- `prepare(sampleRate, maxBlockSize, numChannels)` with unconditional buffer pre-touch and `reset()` clearing all tail/history state.
+- Planar `process(ProcessContext&)` and `processBypassed(ProcessContext&)` receiving main audio, optional sidechain buffer, optional MIDI, transport state, and `ModulationFrame`.
+- `latencySamples()` in engine samples, channel mask (`mono`, `stereo`, `M/S`, `sidechain`), `MIX` law, tail policy (`spillover` vs `hard reset`), and bounded atomic telemetry.
 
-For the first release, keep latency-changing quality modes fixed during playback unless the host's supported reconfiguration behavior is verified. Bypass and MIX must use the same declared delay. The existing graph skips bypassed nodes when summing latency, so this policy needs a processor-level test before it is enabled.
+`Source/Graph/ChainNode.h` defines `ModulationFrame` (`reservedMacroCount = 8` plus `std::span<const float> offsets`) and `SynthVoiceContract`. Stage 4 routes an 8-macro bank, block-rate LFOs, and envelope followers through `ModulationFrame`, clamped strictly to legal APVTS parameter bounds and reset on `reset()`. `SynthVoiceContract` remains untouched for the separate `MiBoX Synth` target in [idea-refresh-plan.md](idea-refresh-plan.md).
 
-Track latency in host samples at the processor boundary and engine samples inside nodes. Include resampling, lookahead, and parallel-path compensation in the conversion. Separate intentional effect tails from algorithmic latency.
+### 4.3. Ownership, transitions, and retirement
 
-### 4.4. Routing and Channel Layout
+Prepare replacement `ChainGraph` snapshots strictly off the audio thread. Concurrently crossfaded graphs must never advance shared mutable node state twice (verified via impulse/tail tests). `GraphSwapController::process()` checks retirement capacity before `readyToSwap.exchange(nullptr)` (ch. 4.1) and chunks oversized host blocks (`<= maxBlockSize`) alongside `MixNode::process()`. Fix `ParametricEqNode::setParams()` (`Source/Graph/InsertRackEngine.h:55-86`) to publish lock-free snapshots instead of non-atomic `pendingParams`. Drain retired graphs on edits, timer ticks, destructors, and synchronously during `isNonRealtime()` offline renders.
 
-Start with a serial mono/stereo chain and explicit input/output gain. Keep the output protection position visible and prevent a mastering template from placing gain-changing effects after its final limiter.
+### 4.4. Sample rate, local OS, and fixed-latency PDC
 
-The current processor declares a main input and output. Add an optional sidechain bus only when its layout, channel mapping, and disconnected behavior are defined. Start parallel routing after serial latency and state ownership are verified. Limit the first parallel graph to acyclic split-and-merge paths with a declared mix law and delay compensation.
+Separate engine samples (inside nodes) from host samples (`setLatencySamples()`), accounting for `hiir`/FIR filter delay and ADAA group delay (`0.5` sample for ADAA1, `1.0` sample for ADAA2). Size `LimiterProcessor` lookahead buffers dynamically in `prepare(engineRate)` to eliminate the hardcoded `2048`-sample ceiling (ch. 3.2). During active playback, keep reported host latency constant (padding variable lookahead to its mode ceiling or latching PDC only inside `prepareToPlay()` / stopped-transport commits) so active automation never triggers CLAP `_host.requestRestart()` dropouts or VST3 `restartComponent(kLatencyChanged)` storms.
 
-| Case | Initial behavior |
+### 4.5. Routing, M/S, and channel layouts
+
+Before invoking any DSP stage or 2-channel `Oversampler`, extract separate views via `getBusBuffer(buffer, true, 0)`, `getBusBuffer(buffer, false, 0)`, and `getBusBuffer(buffer, true, 1)`. Declare the sidechain bus with `withInput("Sidechain", juce::AudioChannelSet::stereo(), false)` for `clap-juce-extensions` compatibility (`clap-juce-wrapper.cpp:1006-1011`). Enforce this layout matrix inside `isBusesLayoutSupported()`:
+
+| Layout case | Required behavior |
 | --- | --- |
-| Mono input | Process as mono unless a module explicitly supports stereo output and the host layout permits it. |
-| Stereo input | Preserve channel order and expose M/S only on modules that support it. |
-| Disconnected sidechain | Show the disconnected state and use a documented fallback per module. Never read an absent bus. |
-| Unsupported layout | Reject the layout during host negotiation or disable the unsupported feature with a visible status. |
+| Main mono in / mono out | Process mono unless a module explicitly widens and the host negotiates stereo output |
+| Main stereo in / stereo out | Preserve `L/R` ordering; expose `L/R/M/S` strictly on supporting modules |
+| Sidechain disabled / mono / stereo | Accepted independently of main I/O; when disconnected, show `SIDECHAIN DISCONNECTED` and fall back to internal detector |
+| Acyclic parallel split/merge | Align every branch to `max(branchLatency)` with pre-allocated delay rings and explicit mix law; reject cycles at validation time |
 
-### 4.5. User Interface
+### 4.6. Audio-thread, JUCE, VST3, and CLAP host boundaries
 
-Use the existing editor shell and renderer adapters where they fit the new workflow. The primary view shows input/output meters, chain order, module selection, bypass, and a focused control panel. Remove the tape deck as the default product view when the clean chain becomes primary.
+| Boundary | Required compliance contract |
+| --- | --- |
+| JUCE processor | Cache `getRawParameterValue()` pointers once after APVTS construction; never call `apvts.getParameter()`, `MessageManager`, or `AudioBuffer::setSize()` in `processBlock()`; validate incoming XML/`ValueTree` off-thread before `replaceState()`; keep DSP identical when editor is closed |
+| VST3 | Validate `numInputs`/`numOutputs` against `setBusArrangements`; call `restartComponent(kLatencyChanged)` only on safe stopped/prepare boundaries; mark host bypass with `ParameterInfo::kIsBypass` via `processBlockBypassed()` while consuming `IParamValueQueue`; maintain `kOfflineProcessing` (`isNonRealtime()`) parity with synchronous state/PDC/retirement flush; keep `IComponent`/`IEditController` `setComponentState` symmetric with stable `ParamID` hashes |
+| CLAP | Copy `clap_event_*` by value (never retain pointers past `process()`); enforce `[main-thread]`/`[audio-thread]`/`[thread-safe]` tags via `thread_check`; never call `params->request_flush()` from `process()`; report dynamic `getTailLengthSeconds()` so wrappers can return `CLAP_PROCESS_SLEEP` vs `CLAP_PROCESS_CONTINUE`; validate `audio-ports` runtime counts; forward host MIDI and `AudioPlayHead` / `CLAP_EVENT_TRANSPORT` into `ProcessContext` |
 
-- Expose add, remove, duplicate, reorder, undo/redo, and preset recall through keyboard-accessible controls with clear labels.
-- Show active routing, gain reduction, latency, and unavailable controls for the selected module. Publish bounded meter snapshots to the editor.
-- Keep A/B level matching outside saved effect parameters. Check layout and legibility at supported window sizes and display scales.
-- Provide a simple view for common controls and an expanded view for detailed settings. Both views edit the same state.
+---
 
-### 4.6. Audio-Thread and Host Boundaries
+## 5. Target module specifications
 
-- The audio callback consumes prepared state and bounded parameter updates. It performs no allocation, file I/O, blocking, UI calls, or destruction of retired graphs.
-- Handle variable and zero-length blocks. If a host exceeds the prepared capacity, use a documented bounded fallback and request re-preparation off the audio thread.
-- Serialize topology edits and resource loading on a non-audio thread. Treat host state restoration as potentially concurrent with processing. Validate and prepare a complete replacement before publishing it.
-- Publish meters and status through bounded snapshots. The editor may be closed or absent during processing.
-- Report latency through the processor. Test bypass, quality changes, transport resets, sample-rate changes, and offline rendering against the actual signal path.
-- Exercise graph replacement under rapid edits and shutdown. A full retirement queue must defer publication or retain the outgoing graph until it can be reclaimed safely.
+Each entry below specifies an upgrade to an existing V1 header (ch. 3.2), a new module marked `(new)`, or a research prototype. All items are proposed and unstarted.
 
-## 5. Module Catalog
+### 5.1. Tone and dynamics
 
-The statuses in the tables describe planned priority. A related class in the code does not establish that a complete module is ready. Each module needs its own parameters, state, tests, and interface.
+| Module | Action | File | Target upgrade / capabilities | Stage |
+| --- | --- | --- | --- | --- |
+| Parametric + Dynamic EQ | Upgrade V1 | `Source/DSP/ParametricEq.h` | Migrate DF2T RBJ to `double` TPT/ZDF SVF for modulation-safe dynamic/cascaded `6-96 dB/oct` slopes; add per-band `Stereo/L/R/M/S`, dynamic attack/release, natural-phase/linear-phase option, solo/audition, Spatial EQ depth, and Stage 5 external sidechain | 2 / 5 |
+| Compressor | Upgrade V1 | `Source/DSP/StandardCompressor.h`, `Source/Graph/InsertRackEngine.h` | Eliminate per-sample dB/`pow`/`log10`; add adjustable knee, lookahead, stereo-link/dual-mono/`M/S`, sidechain HPF, `Clean/Opto/VCA/FET/Bus` topologies, and Stage 5 external trigger | 2 / 5 |
+| Transient Shaper | Upgrade V1 | `Source/DSP/TransientShaper.h` | Add stereo-linked detector, lookahead, sidechain HPF, and optional 2/3-band split | 2 |
+| Multiband Dynamics | New module | `Source/DSP/MultibandDynamics.h` (new) | Shared Pro-MB / OTT engine (ch. 5.5) | 5 |
+| Unmask | New module | Reuses `Source/DSP/ParametricEq.h` + sidechain bus | Dynamic frequency-selective ducking driven by external sidechain | 5 |
+| Spectral Sculptor | Research | Pre-planned STFT (not `pocketfft::r2c`) | Smooth resonance suppression gated on latency and pre-ringing checks | Research |
 
-### 5.1. Tone and Dynamics
+### 5.2. Mastering and metering
 
-| Module | Capabilities | Priority |
-| --- | --- | --- |
-| Parametric EQ | Bell filters, shelves, HP/LP, spectrum analysis, stereo and M/S | Core |
-| Dynamic EQ | Threshold- or envelope-driven band gain, internal detector | Core |
-| Compressor | Threshold, ratio, knee, attack, release, makeup, stereo link, MIX | Core |
-| Gate / Expander | Threshold, hysteresis, hold, attack, release, attenuation range | Core |
-| De-esser | Sibilance detector, frequency and width, split-band or broadband attenuation | Core |
-| Multiband Dynamics | Crossovers, upward and downward compression and expansion, band solo and bypass, gain limits | Second |
-| Transient Shaper | Attack and sustain control, bounded gain range | Second |
-| Spectral Sculptor | Smooth attenuation of local spectral peaks | Experiment after the core |
-| Unmask | Frequency-selective attenuation driven by another track | After external detector support |
-
-### 5.2. Mastering and Metering
-
-| Module | Capabilities | Priority |
-| --- | --- | --- |
-| Gain / Utility | Gain, pan, polarity, mono, M/S | Core |
-| Limiter | Lookahead detector, ceiling, release, gain-reduction metering | Core |
-| Clipper | Soft and hard curves, local oversampling, clipping control | Core |
-| Metering | Peak, true peak, RMS, LUFS, loudness history, correlation, spectrum | Core |
-| Stereo / Bass Control | Width, frequency-limited side channel, mono compatibility checks | Second |
-| Reference | Local reference comparison and loudness matching | Second |
-| Dither | Bit-depth and noise-shaping selection for final export | Separate mode after verifying the quantization point |
-
-For the limiter, define the guaranteed sample-peak ceiling and the true-peak target separately. Check output after all modules and downsampling. Apply dither only where final quantization is known.
+| Module | Action | File | Target upgrade / capabilities | Stage |
+| --- | --- | --- | --- | --- |
+| Limiter | Upgrade V1 | `Source/DSP/LimiterProcessor.h` | Dynamic lookahead buffer sizing (no fixed ceiling), fixed-latency PDC, `4x`/`8x` polyphase FIR BS.1770-4 True Peak detector and oversampled limiting, per-block dB metering, channel-link slider, `Transparent/Punch/Modern/Dynamic/Safe` styles, 1:1 gain-match, GR trace | 2 |
+| Clipper | Upgrade V1 | `Source/DSP/ClipperProcessor.h` | Local `1x/2x/4x/8x/16x` linear-phase FIR OS plus optional `double` ADAA (`|dx| < eps` guard), per-block dB metering, asymmetric `+/-` clipping, bass-protect/multiband split, 1:1 gain-match, `CLIP DELTA`, waveform scope | 2 |
+| Rider | Upgrade V1 | `Source/DSP/RiderProcessor.h` | Adjustable idle gate (replacing ch. 3.2 default), separate max boost/cut ranges, return-to-zero speed, block-rate dB math, and Stage 5 external sidechain duck/ride | 2 / 5 |
+| Gain / Utility | New module | `Source/DSP/UtilityProcessor.h` (new) | Clean trim, pan, balance, polarity, mono fold, `L/R` swap, `M/S` encode/decode | 2 |
+| Mastering Metering | Upgrade V1 | `Source/DSP/LoudnessMeter.h`, `Source/DSP/SpectrumAnalyser.h` | Feed `ThirdParty/libebur128` off-thread via SPSC (or audited `EBUR128_MODE_HISTOGRAM`) for M/S/I LUFS, LRA, `4x` true-peak hold, history, and phase correlation | 2 |
+| Stereo / Bass Control | New module | `Source/DSP/StereoControl.h` (new) | Multiband width, bass-mono crossover, safe stereo imager, correlation meter | 2 |
+| Reference A/B | New module | Off-thread `dr_libs` buffer | Local reference playback with loudness- and latency-matched A/B toggle | 2 |
+| Export Dither | New module | `Source/DSP/DitherProcessor.h` (new) | 16/24-bit TPDF plus selectable noise shaping with deterministic per-instance PRNG | 2 |
 
 ### 5.3. Vocals
 
-| Module | Capabilities | Priority |
+| Module | Action | File | Target upgrade / capabilities | Stage |
+| --- | --- | --- | --- | --- |
+| Pitch / AutoTune | Upgrade V1 | `Source/DSP/CorrectorStage.h`, `Source/DSP/PitchTracker.h` | Report exact latency for both modes, meet ch. 10.1 cents target, improve `2x` formant compensation, verify low-confidence fallback on unvoiced sibilants | 3 |
+| Voices / Doubler | New module | Reuses `Source/DSP/RealtimePitchShifter.h` | Multi-voice copies with pitch/formant offsets, micro-delay, and pan | 3 |
+| Harmony | New module | Extends Voices + MIDI | Diatonic intervals, manual notes, optional MIDI-driven harmony where hosts route MIDI to FX | 3 |
+| Vocal Dimension | New module | Wraps chorus/micro-pitch/side-EQ | Wide vocal shimmer with mono-safe low cutoff | 3 |
+| Vocal Space | New module | Extends `Source/DSP/DattorroRoom.h`, `Source/DSP/DelayTime.h` | Reverb and delay with internal vocal-ducking sidechain on wet tails | 3 |
+| Breath Control | Research | Prototype in `Source/DSP/Fx/FxDynamics.h` | Energy/spectral-flatness breath detector protecting quiet consonants | Research |
+
+### 5.4. Creative color
+
+| Module | Action | File | Target upgrade / capabilities | Stage |
+| --- | --- | --- | --- | --- |
+| Saturation (8) + Preamp/DI + Amp/Neural/IR | Upgrade V1 | `Source/DSP/SaturationModuleStage.h`, `Source/DSP/InputStage.h`, `Source/DSP/NeuralStage.h`, `Source/DSP/IrStage.h` | Block-rate tone coefficients (remove per-sample `std::exp`), local `1x/2x/4x/8x` OS, optional auto-gain loudness compensation | 4 |
+| Split Creative FX (15) | Upgrade V1 | `Source/DSP/FxRack.h`, `Source/DSP/Fx/*.h` | Eliminate hot-loop transcendentals (including `float` `std::log(std::cosh)` in `FxPrimitives.h` `AdaaTanh`), verify tail spillover/reset and zero zipper noise | 4 |
+| Tape / Delay / Space / Vinyl | Upgrade V1 | `Source/DSP/DattorroRoom.h`, `Source/DSP/VinylStage.h`, `Source/DSP/StereoDelayFeedback.h` | Decouple internals from shared processor buffers into standalone planar `ChainNode` modules | 4 |
+| Multiband Exciter | New module | `Source/DSP/ExciterProcessor.h` (new) | Band-limited harmonic excitation with mix and output trim | 4 |
+| Creative Macro Intensity | New module | Uses `ModulationFrame` (ch. 4.2) | Shared intensity control scaling selected creative modules deterministically | 4 |
+
+### 5.5. Multiband dynamics (Pro-MB and OTT workflows)
+
+One shared engine supports both rapid expressive shaping and precision per-band control:
+
+| Aspect | Expressive mode (OTT-style) | Precision mode (Pro-MB-style) |
 | --- | --- | --- |
-| Vocal Level | Slow phrase-level leveling, gain limits | Second |
-| Pitch | Key, scale, correction speed, depth, confidence threshold | Second |
-| Voices | Voice copies with intervals, delay, and panning | Second |
-| Harmony | Diatonic intervals, manual notes, MIDI when the host supports it | After validating Voices |
-| Breath Control | Breath detection with gentle attenuation and protection for quiet phonemes | Experiment after collecting material |
-| Dimension | Chorus, micro pitch, width, and frequency-selective side processing | Second |
-| Vocal Space | Reverb and delay with tail ducking under the voice | Second |
+| Bands and controls | 3 bands, global depth, separate upward/downward intensity, time scale, input/output gain | Up to 6 freely placed bands, threshold, ratio, knee, gain range, attack, release, solo, bypass |
+| Detector and channels | Stereo-linked internal detector | Per-band stereo link, `M/S`, internal or external sidechain, detector audition |
+| Crossovers and phase | `double` minimum-phase Linkwitz-Riley 4th-order default; flat sum verified by impulse/sweep | Linear-phase FIR mode evaluated only if ringing, latency, and CPU justify it |
+| Safety | Bounded quiet-signal upward gain ceiling preventing noise-floor pumping | Explicit range cap and smooth parameter ramping during crossover automation |
 
-Vocal modules should behave correctly on sibilants, silence, noise, and polyphonic input. Measure pitch accuracy, response time, artifacts, and latency. MIDI harmonies depend on the actual MIDI route in each format.
+### 5.6. Real-time restoration (RX-inspired streaming suite)
 
-### 5.4. Creative Color
-
-| Module | Capabilities | Priority |
-| --- | --- | --- |
-| Saturation | Independent curve types, drive, tone, MIX, and level compensation | Core |
-| Exciter | Harmonics in selected bands, level, and filters | Second |
-| Noise | Synthesized noise and user recordings, filters, signal following | Second |
-| Wobble | Slow and fast pitch changes, controlled randomness | Second |
-| Digital Degrade | Sample-rate and bit-depth reduction, digital dropouts | Second |
-| Space / Echo | Room, plate, delay with filtering and creative repeat processing | Second |
-| Grain | Granular texture, density, duration, feedback | Experimental |
-
-The shared Creative intensity control should scale the contribution of selected modules. Define the behavior of noise, tails, and nonlinear effects at zero and intermediate values. Select MIX and send types explicitly.
-
-### 5.5. Multiband Dynamics
-
-OTT and Pro-MB define two workflows for one Multiband Dynamics engine. The first provides quick, expressive settings. The second provides precise control over individual ranges.
-
-| Workflow | Controls | Implementation conditions |
-| --- | --- | --- |
-| Expressive compression | Three bands, separate upward and downward compression intensity, timing, input and output gain | Implement as an editable preset with shared controls. Limit quiet-signal gain and define behavior near the noise floor. |
-| Precise band processing | Band frequency and width, threshold, ratio, knee, gain range, attack, release, solo, bypass | Start with crossovers and independent detectors. Define summation for freely placed and overlapping bands and check it with impulses and sweeps. |
-| Detector and channels | Stereo link, M/S, internal or external sidechain, detector audition | Show the detector source for each band. When no external signal is connected, show the connection state and apply a defined mode. |
-| Phase and latency | Minimum-phase mode as the initial implementation, lookahead as needed | Investigate linear-phase mode and dynamic filtering separately. Measure phase, ringing, latency, and cost before selecting an implementation. |
-
-At neutral settings, the summed output must match the defined reconstruction response. Account for phase and latency in parallel MIX. The expressive compression preset must leave all changes available for editing.
-
-### 5.6. Restoration
-
-RX 12 is a reference for defect detection, noise reduction, and spectral work. Limit the first MiBoX release to streaming modules with defined latency.
-
-| Module | Capabilities | Priority |
-| --- | --- | --- |
-| De-hum | 50/60 Hz fundamental or manual tuning, harmonics, attenuation depth | First prototype |
-| De-click | Short-impulse detection, sensitivity, audition of the removed signal | Prototype with transient checks |
-| Noise Reduction | Noise profile or adaptive estimate, frequency-dependent attenuation, depth limit | After measuring artifacts and latency |
-| De-reverb / Breath Control | Tail or breath attenuation with checks for vocal damage | Experiment after the core |
-| De-clip | Estimate clipped peaks, define recovery limits, compare with the original | Separate fragment-processing prototype |
-| Spectral repair and source separation | Time-frequency selection, preview, possible separation models | Future fragment editor after a separate decision on format and resources |
-
-Streaming modules should show the defect estimate and applied attenuation. Auditioning the removed signal helps reveal loss of useful audio. For fragment editing, define audio access, saving changes, and host support. Evaluate a separate editor or ARA integration later. Source separation requires a separate review of models, licenses, privacy, and resource use.
+| Module | Action | File | Target upgrade / capabilities | Stage |
+| --- | --- | --- | --- | --- |
+| Gate | Upgrade V1 | `Source/DSP/Fx/FxDynamics.h` | Remove per-sample `std::pow`; add threshold, range (avoid hard `-inf` cut), attack, hold, release, hysteresis, sidechain HPF | 5a |
+| De-Esser | Upgrade V1 | `Source/DSP/Fx/FxDynamics.h` | Remove per-sample `std::pow`; add tunable crossover/band frequency, Q/width, split vs wideband mode, range cap, sibilance audition | 5a |
+| De-Harsh / De-Box | Upgrade V1 | `Source/DSP/Fx/FxDynamics.h` | Remove per-sample `std::pow`; replace fixed 1-pole bands with tunable `double` SVF/RBJ bell detectors, block-rate gain laws, and `DELTA` audition | 5a |
+| Mouth De-Click / Anti-Spike | Upgrade V1 | `Source/DSP/Fx/FxDynamics.h` | Remove per-sample `std::pow`; add tunable sensitivity, max click width, transient protection threshold, and `DELTA` click-only audition | 5a |
+| De-Hum | New module | Notch bank in `Source/DSP/Fx/FxDynamics.h` | 50/60 Hz or manual fundamental, harmonic series, adaptive pitch tracking, attenuation cap | 5a |
+| Adaptive Spectral Denoise | New module | Pre-planned STFT (`signalsmith::linear::RealFFT`, `juce::dsp::FFT`, or caller-owned `pocketfft::detail::rfftp` scratch) | COLA Hann/sqrt-Hann windowing, noise profile learn, adaptive floor tracking, temporal/frequency smoothing, residual limit, `DELTA` audition (never `pocketfft::r2c`/`c2r` on audio thread) | 5a |
+| De-Reverb / De-Clip | Research | STFT / lookahead prototypes | Late-tail attenuation and clipped-peak reconstruction tested against real defects | Research |
+| Spectral fragment repair / separation | Research | Separate decision gate | Requires persistent clip access, ARA/editor architecture, and model-license review | Future |
 
 ### 5.7. Spatial EQ
 
-RiverFlux Spatial EQ combines frequency processing with per-band depth. Extend the shared Parametric EQ and Dynamic EQ in MiBoX with spatial parameters. Start with a small number of bands and check whether greater capacity is needed.
+Extend `Source/DSP/ParametricEq.h` with per-band `Stereo / L / R / M / S` placement and `depth` (`0-100%`; `0%` matches conventional EQ). Boosts use frequency-limited early reflections with bounded tails; cuts shift attenuation toward `Side` to preserve center clarity. Mono-compatibility and correlation checks gate every spatial template.
 
-- For each band, provide frequency, gain, Q, Stereo/L/R/M/S selection, and depth. At zero depth, the band behaves as a conventional EQ.
-- For boosts, investigate frequency-limited early reflections and widening. For cuts, provide a way to shift attenuation to the side signal while protecting the center. Define behavior at zero gain.
-- Dynamic mode uses the shared EQ detector with threshold, range, attack, and release. Connect the external sidechain after the bus and routing contract in stage 5 is verified.
-- Check mono, stereo, antiphase signals, mono compatibility, correlation, and latency. Early reflections must have a bounded tail and must not occur at zero depth.
-- Start with a flat graph and a depth control. Consider a 3D view after checking whether it makes band control easier.
+### 5.8. Microphone modeling
 
-### 5.8. Microphone Modeling
+Ship an independent module with source profile, target profile, level compensation, bounded proximity/angle controls, and HP/LP filters. Label general tonal profiles explicitly when the source mic is unknown and avoid directional claims on mono input. Ship only original or licensed measurements with documented recording conditions, phase, noise floor, and max boost.
 
-Universal Audio Hemisphere Mic Collection is a reference for microphone sound selection, proximity effect, angle, and filters. Hemisphere is optimized for UA Standard Series microphones. Determine which source profiles can be reliably measured and used in MiBoX.
+---
 
-- Create an independent Microphone Model module with source and target profile selection, level compensation, bypass, and filters. When the source is unknown, offer clearly labeled general tonal profiles.
-- Prototype proximity and angle changes from measured responses. Limit controls to the range supported by profile data. A single-channel recording does not contain full directional information about the sound field.
-- Use original or properly licensed measurements. Document recording conditions, frequency response, phase, and maximum compensation gain. Check noise and filter stability.
-- Consider dual-capsule models and polar-pattern control separately after defining input-channel requirements. The initial module works with mono or stereo input and makes no claim to recover missing spatial data.
+## 6. Workflow templates
 
-## 6. Typical Workflows
+Templates reference ordinary visible module chains and parameter values with zero hidden processing, support undo, and offer loudness-matched dry comparison.
 
-| Mode | Starting chain | Main indicators |
+| Template | Starting chain | Primary meters |
 | --- | --- | --- |
-| Mixing | EQ → Compressor → optional Saturation | Spectrum, gain reduction, level |
-| Mastering | EQ → Dynamics → Clipper → Limiter | LUFS, true peak, correlation, gain reduction |
-| Vocal | Level → De-esser → Compressor → EQ → Space | Pitch, sibilance, dynamics, tail |
-| Creative | Saturation → Wobble → Digital → Echo | Intensity, spectrum, tempo, and tails |
-| Multiband | Multiband Dynamics → Gain | Per-band gain change, spectrum, peaks |
-| Restoration | De-hum → Noise Reduction → optional De-click | Residual noise, removed signal, latency |
-| Spatial | Spatial EQ → optional Vocal Space | Band depth, correlation, mono compatibility |
-| Mic | Microphone Model → optional EQ | Source and target profiles, A/B level |
+| Empty / Neutral | (no active modules) | Input/output peak, bit-exact passthrough |
+| Mixing | Utility -> EQ -> Comp -> optional Saturation | Spectrum, GR, RMS/LUFS |
+| Mastering | EQ -> Multiband -> Clipper -> Limiter -> Meter | Integrated LUFS, LRA, `4x` true peak, correlation, GR |
+| Vocal | Rider -> Cleanup -> Comp -> EQ -> Pitch -> Vocal Space | Pitch cents, sibilance/GR, tail level |
+| Creative | Saturation -> Tape/Wobble -> Crusher -> Delay/Space | Intensity, spectrum, tempo sync, tails |
+| Multiband | Multiband Dynamics -> Utility | Per-band gain delta, crossovers, peaks |
+| Restoration | De-Hum -> Cleanup -> Denoise | Noise floor, removed `DELTA`, latency |
+| Spatial | Spatial EQ -> optional Vocal Space | Band depth, correlation, mono sum |
+| Mic | Mic Model -> EQ | Source/target profile, matched A/B level |
 
-These are starting templates. Each can be edited. Create a separate template without modules for the empty state. Templates must not make hidden sound changes outside visible parameters.
+---
 
-Templates reference the same module types and parameter values available in the builder. Loading a template previews or clearly identifies the chain replacement and supports undo. Include a dry, level-matched comparison where practical.
+## 7. Parameters, state schema, automation, and external signals
 
-## 7. Parameters, Presets, and State
+Current baseline counts and schema versions live in ch. 3 (`Source/ParameterTable.cpp`, `Source/ProcessorStateFormat.h`, `Source/Graph/ChainStateCodec.h`). For `schema 15+`, apply this bounded parameter-budget contract before Stage 1 edits begin:
 
-1. Design the table of IDs, defaults, ranges, and automation for independent modules. Remove unnecessary tape-path parameters.
-2. Add a new chain schema with instance IDs, order, types, and state versions. Store automation parameters within a predefined capacity. Verify stable slot assignments after reordering.
-3. Define the new state format and clean-start values. Support and migration of previous sessions are unnecessary.
-4. Check saving and loading current presets, repeated instances, unknown module types, missing files, and saving again. Unsupported state versions should produce a clear message.
-5. Verify automation of the current ID set in VST3 and CLAP after reordering and removing modules.
+1. Enforce a proposed host-visible APVTS ceiling of `<= 640` parameters (Estimated; confirm against Cubase, Logic, Ableton Live, and CLAP hosts during Stage 1).
+2. Store non-automatable data inside validated `ValueTree` state: modulation-matrix routes, extended per-band EQ configuration beyond core slots, learned noise prints, mic profile metadata, and reference audio paths.
+3. Keep the host-visible parameter layout fixed at processor construction and bind each module instance to an immutable `ParamID` hash independent of chain position.
+4. Move instance and slot binding together on reorder; allocate a fresh slot on duplicate; disable the slot cleanly on remove with documented automation-reuse behavior.
+5. Update `tests/parameters/check_parameters.py` and `tests/parameter_audio.cpp` to enforce the APVTS ceiling and verify VST3/CLAP save/load, automation, and offline recall across add, duplicate, reorder, remove, and preset switches.
+6. Degrade deterministically when auxiliary sidechain or MIDI streams are absent.
 
-### 7.1. Identity and Automation Policy
+---
 
-- Keep the host plugin identity unchanged during the refresh. The new internal state format may replace format 8 and its migrations while the product remains in development.
-- Define a fixed, host-visible parameter layout at processor construction. Each automatable slot has stable IDs, ranges, defaults, and units. Store the module type and instance ID separately from the slot's position in the chain.
-- Reordering moves the instance and its slot binding together. Duplicating allocates a new instance and slot. Removing a module disables its slot. Define and test how a newly assigned slot handles existing host automation before allowing reuse.
-- Decide the slot capacity and supported module parameters from a prototype before freezing the layout. Surface capacity limits in the editor. Controls outside the host layout need an explicit non-automatable state policy.
-- Serialize the chain order, slot bindings, module state, and required resource references together. Validate incoming state before publication. Missing resources and unsupported versions produce a visible recoverable status with a safe fallback.
-- Test save/load and host automation through the processor interface, including duplicate, reorder, remove, slot reuse, and preset recall while playing.
+## 8. DSP assistant and non-blocking analysis
 
-## 8. Automation and External Signals
+The assistant runs entirely off the audio thread using bounded ring snapshots:
 
-- Smooth continuous parameters. For discrete changes, define the application point and transition between states.
-- Preserve an unambiguous connection between automation, slot, and parameter during reordering. Define the behavior when an automated module is removed.
-- The initial internal sidechain uses a copy of the input or a defined graph point. Add bus support for external sidechains and check VST3, CLAP, and behavior without a connection.
-- For Unmask, first implement an explicit detector-signal connection. Consider communication between plugin instances separately, with defined synchronization and behavior when the link is absent.
-- For multiband processing, show detector selection for each band. Check mono, stereo, M/S, and the absence of an external bus signal.
-- Add MIDI support for harmonies after checking event reception in formats and hosts. Without MIDI, the module works in manual or diatonic mode.
+- Feature extraction combines off-thread `libebur128` LUFS/LRA, `4x` true peak, crest factor, off-thread `pocketfft` spectral tilt and sharp resonances, sibilance ratio, stereo correlation, and mono-sum drop.
+- Distinct numeric targets and hard parameter-delta caps separate `Vocal`, `Instrument`, and `Mastering` profiles.
+- Every suggestion presents a readable parameter diff, loudness-matched preview, parameter locks, and single-step undo; it never alters audio silently.
+- Learned ML models are evaluated only after deterministic rule-based suggestions pass user review, subject to privacy, CPU, binary size, license, and offline-fallback checks.
 
-## 9. Assistant and Analysis
+---
 
-The assistant analyzes an audio fragment and suggests a chain, parameters, and an explanation. The initial version uses measured features such as loudness, peaks, spectrum, dynamics, and sibilance.
+## 9. Execution stages and checkpoints
 
-- Analysis modes for vocals, instruments, and the mastering bus have different goals and limits.
-- Results include proposed changes, parameter limits, and a way to audition and undo them.
-- Changes are applied after a user action. Analysis and suggestion generation do not block the audio callback.
-- A/B comparison uses loudness and latency alignment. Verify that compensation does not change saved effect parameters.
-- Evaluate machine-learning models after the basic assistant. Check quality, cost, privacy, and operation without the model for each one.
+| Stage | Depends on | Status | Deliverable and checkpoint |
+| --- | --- | --- | --- |
+| 0 | None | Pending | Commit V1 baseline, upgrade profiling harness, pin CPU/memory/latency/aliasing and transcendental audit |
+| 1 | 0 | Pending | Clean default chain + re-pin, retire hidden limiters, fix swap/bypass/data-race/PDC/offline/bus contracts, lock APVTS budget |
+| 2 | 1 | Pending | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither |
+| 3 | 1, 2 | Pending | Pitch/AutoTune tuning and latency accuracy; Voices, Harmony, Ducking Vocal Space, Breath research |
+| 4 | 1, 2 | Pending | Saturation/15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl internals, 8-macro `ModulationFrame`, Exciter |
+| 5 | 1, 2 | Pending | Auxiliary stereo sidechain bus (`getBusBuffer` split), external sidechain triggers, Pro-MB/OTT Multiband, Unmask, Spatial EQ, parallel split/merge |
+| 5a | 1, 5 (opt.) | Pending | Upgrade 6 `CLEANUP` stages (zero hot-loop `pow`/`log10`, multi-param, `DELTA`); De-Hum, zero-alloc STFT Denoise, De-Reverb/De-Clip research |
+| 5b | 1 | Pending | Microphone modeling with licensed measurements |
+| 6 | 2+ | Pending | Off-thread feature analyzer, bounded assistant suggestions, searchable templates |
+| 7 | All selected | Pending | Remove Stage 1 legacy adapters and obsolete migrations, final re-pin, full host and Android verification |
 
-## 10. Implementation Stages
+### Stage 0: establish the quantitative baseline
 
-### 10.1. Dependencies and Checkpoints
+- [ ] Commit and tag the current V1 working tree so Stage 0 metrics pin to a reproducible `HEAD`.
+- [ ] Extend `tests/processor_profile.cpp` (or add `j37_module_bench`) to support CLI sample-rate (`44.1-192 kHz`) and block-size (`64-1024`) sweeps, per-module mean/p95/p99 CPU (including denormal decay and rapid swaps), peak RSS, RTSan/allocation-hook counts, and impulse lag.
+- [ ] Audit hot-loop transcendentals (`std::pow`, `std::exp`, `std::log10`, `std::tanh`, `std::tan`, `std::sin`, `std::cos`, `std::atan`, `gainToDecibels`, `decibelsToGain`, and `j37math::*`) across `Source/DSP/` and `Source/Graph/`.
+- [ ] Run `j37_oversampler_alias`, `j37_oversampler_null`, and `j37_reference_render`; record commit SHA, OS, CPU model, compiler, and baseline numbers.
 
-| Stage | Depends on | Deliverable and checkpoint |
+**Checkpoint:** Reproducible baseline report pinned to `HEAD` with commands, hardware specs, CPU/aliasing/latency tables, and full transcendental audit list.
+
+### Stage 1: clean modular path, graph safety, and host contracts
+
+- [ ] Move `GraphSwapController` retirement-ring capacity check before `readyToSwap.exchange(nullptr)` (ch. 4.1); add sub-block chunking (`<= maxBlockSize`) in `GraphSwapController::process()` and `MixNode::process()`; replace `ParametricEqNode::pendingParams` with a lock-free snapshot.
+- [ ] Update `ChainGraph::process()` to call `processBypassed(ctx)` for latency-bearing bypassed nodes; implement dynamic `LimiterProcessor` lookahead sizing and fixed-latency active-playback PDC (ch. 4.4).
+- [ ] Implement `processBlockBypassed()`, dynamic `getTailLengthSeconds()`, `isNonRealtime()` synchronous state/PDC/retirement flush, pre-validated `setStateInformation()`, and `ProcessContext` MIDI + `AudioPlayHead` wiring (ch. 4.6).
+- [ ] Remove hidden safety limiters (ch. 3.1, G1) and default `tape`/`glue_on` init (ch. 3.1, G2); add an opt-in visible Master `SAFETY GUARD` toggle (default OFF); update `Source/Presets/Factory/default.json` and re-pin `j37_reference_render` so CI stays green.
+- [ ] Wrap remaining core engines behind Stage 1 planar `ChainNode` adapters under `ChainGraph::process()` (internal decoupling moves to Stage 4; adapter removal moves to Stage 7).
+- [ ] Enforce the ch. 7 APVTS parameter ceiling and `ValueTree` split inside `tests/parameters/check_parameters.py`.
+
+**Checkpoint:** Empty chain nulls bit-for-bit against input; impulse delay equals `getLatencySamples()` active and bypassed; rapid-swap stress leaks zero graphs with zero RTSan/allocator hits; `isNonRealtime()` offline bounce matches live output.
+
+### Stage 2: core mixing and mastering upgrades
+
+- [ ] Upgrade Limiter (`Source/DSP/LimiterProcessor.h`) with `4x`/`8x` polyphase FIR BS.1770-4 True Peak limiting, per-block dB metering, channel-link slider, extended style suite, 1:1 gain-match audition, and scrolling GR trace.
+- [ ] Upgrade Clipper (`Source/DSP/ClipperProcessor.h`) with local `1x/2x/4x/8x/16x` linear-phase FIR OS, optional `double` ADAA (`|dx| < eps` guard), per-block dB metering, asymmetric `+/-`, bass-protect split, 1:1 gain-match, `CLIP DELTA`, and waveform scope.
+- [ ] Upgrade Parametric + Dynamic EQ (`Source/DSP/ParametricEq.h`) from DF2T RBJ to `double` TPT/ZDF SVF; add per-band `Stereo/L/R/M/S`, dynamic attack/release, cascaded `6-96 dB/oct` slopes, natural/linear-phase option, and band solo/audition.
+- [ ] Upgrade Compressor (`Source/DSP/StandardCompressor.h`, `Source/Graph/InsertRackEngine.h`) to remove per-sample dB/`pow`/`log10` calls and add adjustable knee, lookahead, stereo-link/dual-mono/`M/S`, sidechain HPF, and `Clean/Opto/VCA/FET/Bus` topologies.
+- [ ] Upgrade Transient Shaper (`Source/DSP/TransientShaper.h`) with stereo-linked detection, lookahead, sidechain HPF, and optional 2/3-band split.
+- [ ] Upgrade Rider (`Source/DSP/RiderProcessor.h`) with adjustable idle gate, separate max boost/cut ranges, return-to-zero speed, and block-rate dB math (external sidechain connects in Stage 5).
+- [ ] Add `Source/DSP/UtilityProcessor.h`, wire `ThirdParty/libebur128` off-thread via SPSC (or audited `EBUR128_MODE_HISTOGRAM`) with CMake, [library-candidates.md](library-candidates.md), and `tests/linkline/check_linkline.py` updates, and add `StereoControl.h`, `Reference A/B`, `DitherProcessor.h`, and `Empty`/`Mixing`/`Mastering` templates.
+
+**Checkpoint:** Mastering chain hits ch. 10.1 sample-peak, `4x` BS.1770-4 true-peak, and aliasing targets; local linear-phase OS lowers CPU vs global OS while nulling cleanly on `MIX` and `CLIP DELTA`; zero hot-loop transcendentals remain in Stage 2 headers.
+
+### Stage 3: vocal studio upgrades
+
+- [ ] Tune Pitch / AutoTune (`Source/DSP/CorrectorStage.h`, `Source/DSP/PitchTracker.h`) to report exact mode latency, meet ch. 10.1 cents target, improve `2x` formant handling, and verify unvoiced-sibilant fallback.
+- [ ] Add `Voices / Doubler` and `Harmony` (diatonic/manual first, optional MIDI where hosts route MIDI to FX).
+- [ ] Add ducking wet-tail routing to `Source/DSP/DattorroRoom.h` and `Source/DSP/DelayTime.h` for `Vocal Space`.
+- [ ] Prototype `Breath Control` and measure false positives on quiet consonants.
+
+**Checkpoint:** Full vocal chain meets ch. 10.1 pitch and latency budgets with zero hidden coloration.
+
+### Stage 4: creative section and modulation engine
+
+- [ ] Move `std::exp()` tone updates in `Source/DSP/SaturationModuleStage.h` to block rate; add local `1x/2x/4x/8x` linear-phase OS and optional auto-gain loudness compensation.
+- [ ] Remove hot-loop transcendentals across all 15 split FX modules (`Source/DSP/Fx/*.h`, including `float` `std::log(std::cosh)` in `FxPrimitives.h` `AdaaTanh`); verify tail spillover/reset and zero zipper noise.
+- [ ] Decouple `TAPE`, `DELAY`, `SPACE`, and `VINYL` internals from shared processor buffers into self-contained planar `ChainNode` modules.
+- [ ] Activate `ModulationFrame` (`Source/Graph/ChainNode.h`) with an 8-macro bank, block-rate LFOs, and envelope followers driving bounded APVTS targets.
+- [ ] Add `Source/DSP/ExciterProcessor.h` and shared `Creative` macro intensity control; verify deterministic seeded randomness.
+
+**Checkpoint:** Creative modules reorder and modulate cleanly with zero RTSan hits, bounded tails, and bit-exact bypass/`0%` intensity null.
+
+### Stage 5: buses, sidechain, multiband, and spatial EQ
+
+- [ ] Add optional stereo sidechain bus (`withInput("Sidechain", AudioChannelSet::stereo(), false)`), `getBusBuffer()` splitting before DSP and 2-channel `Oversampler` calls, and the full `isBusesLayoutSupported()` matrix (ch. 4.5).
+- [ ] Connect external sidechain triggers to `ParametricEq`, `Compressor`, `Rider`, and `Unmask`.
+- [ ] Build `Source/DSP/MultibandDynamics.h` supporting expressive (OTT-style) and precision (Pro-MB-style) modes with `double` LR4 crossovers and bounded upward gain.
+- [ ] Add `Spatial EQ` band depth, bounded early reflections, and side-signal cuts with mono-compatibility metering.
+- [ ] Add acyclic parallel split-and-merge routing with pre-allocated delay alignment rings and unity null verification.
+
+**Checkpoint:** Connected and disconnected sidechain matrix passes in VST3 and CLAP hosts; multiband crossovers and parallel branches reconstruct within ch. 10.1 tolerance.
+
+### Stage 5a: streaming restoration upgrades
+
+- [ ] Remove all per-sample `std::pow`/`std::log10` calls across the 6 `CLEANUP` tools and `MultibandCompressor` in `Source/DSP/Fx/FxDynamics.h` (ch. 3.2); expose multi-parameter controls and `DELTA` removed-signal audition.
+- [ ] Add `De-Hum` (50/60 Hz plus harmonics, adaptive pitch tracking, depth cap).
+- [ ] Add `Adaptive Spectral Denoise` using a pre-planned zero-allocation STFT with COLA Hann/sqrt-Hann windowing, learn profile, smoothing, floor cap, and `DELTA` audition (forbidding audio-thread `pocketfft::r2c`/`c2r`).
+- [ ] Prototype `De-Reverb` and `De-Clip` on clean/damaged pairs and real listening recordings.
+- [ ] Record a separate decision on whether offline spectral fragment editing / ARA justifies its scope.
+
+**Checkpoint:** Every restoration tool meets ch. 10.1 defect attenuation, useful-signal loss, latency, and CPU budgets on real and synthetic pairs.
+
+### Stage 5b: microphone modeling
+
+- [ ] Collect or license original microphone measurements with documented recording conditions, phase, and noise floor.
+- [ ] Implement source/target profile selection, matched level compensation, bounded proximity/angle controls, and HP/LP filters.
+- [ ] Keep unverified or unlicensed profiles out of release builds.
+
+**Checkpoint:** Response error, phase, noise, and latency satisfy ch. 10.1 targets at matched loudness.
+
+### Stage 6: DSP assistant and workflow library
+
+- [ ] Build off-thread feature analyzer (`libebur128`, `pocketfft`, crest/correlation/sibilance).
+- [ ] Implement bounded rule-based suggestions for `Vocal`, `Instrument`, and `Mastering` with loudness-matched preview and single-step undo.
+- [ ] Add searchable workflow templates, parameter locking, and chain transfer between instances.
+
+**Checkpoint:** Assistant never blocks audio, meets ch. 10.1 runtime/memory budgets, and restores exact prior chain and parameter state on undo.
+
+### Stage 7: complete the transition
+
+- [ ] Remove Stage 1 transitional adapters, monolithic tape-default paths, obsolete containers, and retired migrations after verifying zero callers remain.
+- [ ] Re-pin reference renders, update presets, [architecture.md](architecture.md), [signal-path.md](signal-path.md), and [tests/README.md](../tests/README.md).
+- [ ] Run desktop VST3/CLAP host validation, Android Standalone verification, profiling, and level-matched listening per [release-checklist.md](release-checklist.md).
+- [ ] Run `graphify update .`.
+
+**Checkpoint:** Single unified planar modular engine ships with zero hidden coloration, zero warnings, verified host recall, and passing release gates.
+
+### 9.1. Decisions to record before freezing contracts
+
+| Decision | Blocking stage | Owner role | Required evidence |
+| --- | --- | --- | --- |
+| Hidden safety limiter removal and opt-in Master guard | Stage 1 | DSP lead | Null tests with visible `LIMITER`/`CLIPPER` |
+| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Plugin architecture lead | VST3/CLAP automation test across duplicate, reorder, remove, reuse |
+| Fixed-latency PDC clamping vs stopped-transport latch | Stage 1 | Plugin architecture lead | CLAP/VST3 live drag test confirming zero restart dropouts |
+| Linear-phase FIR OS vs ADAA default per waveshaper | Stage 2 | DSP lead | Aliasing dB, IMD, phase null, latency, and CPU table across `1x-16x` |
+| Pitch engine default (`granular` vs `signalsmith-stretch`) | Stage 3 | DSP lead | Cents error, formant retention, duration, and latency table |
+| Multiband crossover phase modes | Stage 5 | DSP lead | Reconstruction error, ringing, latency, and CPU comparison |
+| Mic/restoration data and license approval | Stages 5a, 5b | Maintainer / product owner | Signed provenance, license terms, size/cost, fallback behavior |
+| Offline fragment editing / ARA / ML scope | Post-Stage 5a/6 | Product owner + DSP lead | Host feasibility memo, resource budget, privacy review |
+
+---
+
+## 10. Quantitative quality budgets, test matrix, and check routes
+
+### 10.1. Acceptance targets
+
+All numeric thresholds below are **Proposed target budgets (Estimated)** pending Stage 0 baseline profiling on a named reference machine (Release build, single pinned CPU core, fixed frequency).
+
+| Area | Test signal / method | Proposed target (Estimated) |
 | --- | --- | --- |
-| 0 | None | Baseline measurements, current routing and state inventory, and a test plan for the clean path |
-| 1 | 0 | Serial graph, stable slot bindings, clean bypass, and save/load through the processor |
-| 2 | 1 | Core mixing and mastering workflow with verified output protection, meters, and basic saturation |
-| 3 | 1, 2 for dynamics | Vocal workflow with measured pitch latency and confidence behavior |
-| 4 | 1, saturation from 2 | Independent creative modules with bounded tails and repeatable settings |
-| 5 | 1, 2 | External sidechain, latency-aligned parallel routing, multiband processing, and spatial EQ |
-| 5a | 1, 5 for optional routing | Streaming restoration prototypes with audio-quality and resource measurements |
-| 5b | 1 | Microphone profiles with documented provenance and measured limits |
-| 6 | 2, plus the modules it recommends | Auditionable, reversible suggestions and searchable templates |
-| 7 | All stages included in the release | Host, build, state, and listening checks for the selected package |
+| Transparency | Impulse, pink noise, music through empty/bypassed graph | `0.0` sample diff (bit-exact) at equal latency |
+| PDC / latency | Impulse through active, bypassed, and offline paths | Measured lag equals `getLatencySamples()` within `+/- 1` sample |
+| RT safety | RTSan (`-fsanitize=realtime`) or allocator-interposition harness under swaps/automation | `0` allocs, locks, syscalls, page faults, or deletes in `processBlock()` |
+| Denormal and DC hygiene | 60 s silent decay after hot impulse on IIR/reverb/delay + step input | Zero CPU spike (`p99 <= 1.2x` active); output decays cleanly; DC `< -110 dBFS` |
+| Limiter | Steps, impulses, `Fs/4` `+45 deg` ISP sine (`44.1-192 kHz`) | Sample peak `<= ceiling + 1e-4`; `4x` BS.1770-4 TP `<= target + 0.05 dBTP` |
+| Clipper | DC sweep `-4..+4`, 10 kHz `-1 dBFS` aliasing sweep | Hard bit-exact below ceiling; Soft monotonic `C1`; aliasing `< -85 dB` at `4x` OS |
+| EQ / Dynamic EQ | Sweep, high Q near Nyquist, rapid LFO/dynamic modulation | Finite stable TPT/ZDF SVF; neutral sum `<= 0.02 dB` |
+| Multiband / parallel | Impulse, sweep, tones at crossover, unity split/merge | Flat reconstruction `<= 0.02 dB` after PDC alignment |
+| Pitch / AutoTune (Stage 3) | Synthetic glides + vocal fixtures (voiced & unvoiced) | Voiced tracking error `<= +/- 5` cents; unvoiced sibilant false shifts `< 2%` |
+| Restoration (Stage 5a) | Clean/damaged synthetic and real pairs | Noise/hum attenuation `>= 12 dB` with `< 1.0 dB` speech-band loss; documented latency |
+| Mic Modeling (Stage 5b) | Reference recordings vs matched target mic | Response error `<= +/- 1.5 dB` (`80 Hz-16 kHz`); max compensation boost `<= +12 dB` |
+| Assistant (Stage 6) | 3-minute track analysis off-thread | `< 2 s` total wall time, `< 64 MB` peak RSS, `0` audio-thread stalls |
+| Desktop CPU (`48 kHz / 256`, 1 core) | Extended `processor_profile` mean / p99 | `EQ < 0.8%`, `Comp < 0.5%`, `Limiter TP < 1.5%`, `Clipper 4x < 1.2%`, `6-band MB < 2.5%`, Mastering `< 12%` mean (`p99 < 25%`) |
+| Android Standalone (`48 kHz / 256`, ARM64/NEON) | On-device Release benchmark | Default Mixing chain `< 15%` mean (`p99 < 30%`) with zero xruns |
+| Compiler cleanliness | `tests/lib/check_compiler_warnings.py` | `0` warnings from `Source/**` and `tests/**` |
 
-Stages 3, 4, and 5b can proceed independently after their dependencies are met. Changes to the shared graph, host parameter layout, and state format require coordinated integration. Each checkpoint must leave the selected workflow usable and record any deferred features.
+### 10.2. Test matrix
 
-### 10.2. Execution Rules
+- Sample rates: `44.1`, `48`, `88.2`, `96`, and `192 kHz`.
+- Block sizes: `16`, `64`, `256`, `512`, `1024`, `2048`, plus variable, oversized (`> maxBlockSize`), and zero-length blocks.
+- Signals: silence, 60 s denormal decay tail, impulse, DC step, pink noise, `Fs/4` ISP sine, 10 kHz aliasing sweep, antiphase stereo, single-channel active, hot transients (`+18 dBFS`).
+- Layouts and modes: mono/stereo main crossed with disabled/mono/stereo sidechain, VST3 `kOfflineProcessing` / `isNonRealtime()` bounce, host `kIsBypass` automation, editor closed.
+- States: empty chain, single module, full heavy chain, duplicates, reorder under playback, rapid swaps (saturating retirement ring), missing IR/NAM/noise-print files.
+- Formats and platforms: VST3 and CLAP in desktop DAWs, Android Standalone on target hardware or emulator.
 
-- Work in vertical slices. Each module needs a DSP implementation, controls, state round trip, focused tests, and a processor-level check before it enters a default template.
-- Run the smallest relevant checks during each slice. At a checkpoint, run the graph and processor checks, review measurements, and record remaining limitations.
-- Establish numeric tolerances from baseline repeatability in stage 0. Record units, test signals, sample rates, and the reason for each threshold. Do not mark a quality gate passed without results.
-- Keep a working serial path throughout the transition. Remove the mandatory tape path after the new path passes its checkpoint. No legacy-session migration is required.
+### 10.3. Verification command routes
 
-### Stage 0 · Establish the Baseline
-
-- [ ] Map all stages, parameters, latencies, buses, and state owners.
-- [ ] Collect reference renders of neutral signals and current modules for algorithm comparison.
-- [ ] Measure CPU cost, memory, peaks, and latency across block sizes and sample rates.
-- [ ] Record defects and missing measurements in the baseline log.
-
-**Completion criterion** — a reproducible baseline with commands, code revision, and results.
-
-### Stage 1 · Clean Modular Path
-
-- [ ] Add a new graph route with clean input and output.
-- [ ] Make the empty chain transparent. Disable mandatory tape stages, coloration, and hidden automatic gain in the new mode.
-- [ ] Connect Gain, EQ, and Compressor as independent instances.
-- [ ] Implement adding, duplicating, removing, reordering, bypass, and MIX.
-- [ ] Remove the mandatory tape path after verifying independent modules.
-
-**Completion criterion** — the clean path works without tape, modules have independent state, and the current format passes save/load checks.
-
-Deliver in this order
-
-1. Add a processor-level test for the empty path and the existing host boundaries.
-2. Prepare and publish a serial graph with owned state and a bounded retirement policy. Exercise rapid edits and shutdown.
-3. Connect Gain, EQ, and Compressor to the editor and fixed automation slots. Verify duplication and reordering with distinct settings.
-4. Save and reload the new state through the processor. Confirm the empty default, correct slot bindings, and reported latency before removing the mandatory tape route.
-
-The checkpoint requires a working editor-to-audio-to-state round trip. Compare the empty path with the input and use an impulse to verify every reported delay.
-
-### Stage 2 · Core Mixing Studio
-
-- [ ] Add Dynamic EQ, Gate, De-esser, Limiter, Clipper, basic Saturation, and output meters.
-- [ ] Define mono, stereo, and M/S support for each module.
-- [ ] Add the internal detector and verify the frequency distribution of dynamic bands.
-- [ ] Add Mixing and Mastering templates, A/B comparison, and loudness compensation.
-
-**Completion criterion** — a typical mix and mastering bus can be assembled from independent modules, with peak limiting measured at the output.
-
-Verify the limiter at the host output after any resampling. Test sample-peak and true-peak behavior separately, including transients and level increases before the limiter. Confirm that bypass and the visible protection setting match the rendered signal.
-
-### Stage 3 · Vocal Studio
-
-- [ ] Connect Vocal Level, Pitch, Voices, and Dimension.
-- [ ] Add reverb and delay with tail ducking under the voice.
-- [ ] Check correction on different voices, noise, and note transitions.
-- [ ] Prototype Harmony and Breath Control. Implement them after confirming quality and cost.
-
-**Completion criterion** — the vocal chain works without a special tape route, and latency and low-confidence detector behavior are documented.
-
-Test voiced and unvoiced transitions, silence, vibrato, and pitch changes. Measure actual latency for every pitch mode. Define a stable fallback when pitch confidence is low, and verify that the host receives the correct latency.
-
-### Stage 4 · Creative Section
-
-- [ ] Make saturation, Noise, Wobble, and Digital Degrade independent modules.
-- [ ] Add shared intensity, tempo synchronization, filters, and randomness control.
-- [ ] Implement Echo with selectable repeat processing and bounded feedback.
-- [ ] Check Space, Grain, and ready-made creative chains for tail stability.
-
-**Completion criterion** — creative effects can be added and reordered without compromising the independence of the rest of the chain.
-
-Check deterministic results for a fixed random seed, feedback limits, and tail behavior on bypass and reset. Verify the shared intensity control at zero, midpoint, and full scale.
-
-### Stage 5 · Buses and Advanced Processing
-
-- [ ] Add external sidechain support and check detector disconnection in supported hosts.
-- [ ] Implement Multiband Dynamics, Transient Shaper, and Stereo / Bass Control.
-- [ ] Prototype Unmask and spectral processing with reference measurements.
-- [ ] Add spatial parameters to the shared EQ. Check early reflections, side-signal cuts, automation, and mono compatibility.
-- [ ] Add latency alignment for parallel branches and constrain the allowed graph structure.
-- [ ] For Multiband Dynamics, check crossover reconstruction, compression in both directions, quiet-signal gain limits, and frequency automation.
-- [ ] Add an expressive compression preset and individual band controls. Measure phase, latency, and cost before adding alternative phase modes.
-
-**Completion criterion** — buses and parallel routes are reproducible, with no cycles or unaligned branches.
-
-Test connected and disconnected sidechains in each supported desktop format. Use impulse and null tests for split-and-merge routes. Check band crossover movement, M/S behavior, and spatial depth at zero before enabling the advanced templates.
-
-### Stage 5a · Restoration
-
-- [ ] Collect clean/damaged audio pairs with hum, noise, clicks, and clipped peaks. Add real defect recordings for listening.
-- [ ] Prototype De-hum, De-click, and Noise Reduction separately. Measure residual defects, loss of useful signal, latency, and cost.
-- [ ] Add removed-signal audition and loudness-matched A/B. Check voice, percussion, and quiet fragments.
-- [ ] Evaluate De-clip and spectral repair on fragments. Determine whether a separate editor is needed and check available host integration options.
-
-**Completion criterion** — streaming modules pass measurements and listening checks on reference examples. Fragment processing has documented quality limits, audio access, and a decision on further implementation.
-
-### Stage 5b · Microphone Modeling
-
-- [ ] Collect or license profile measurements and define their conditions of use.
-- [ ] Implement source and target profile selection, level compensation, and A/B comparison.
-- [ ] Check proximity and angle on measured recordings. Limit controls where data is insufficient.
-
-**Completion criterion** — frequency response, phase, noise, and latency are measured. Profiles are checked on reference recordings at matched loudness.
-
-### Stage 6 · Assistant and Workflow
-
-- [ ] Add analysis, suggestions, and preview of changes.
-- [ ] Implement a workflow template library, search, and module-state saving.
-- [ ] Check undo/redo, locking selected parameters, and transferring settings between chains.
-- [ ] Measure whether recommendations help on reference examples and whether they are easy to undo.
-
-**Completion criterion** — users see proposed changes, control their application, and can restore the previous state.
-
-Run recommendations against a curated set of vocals, instruments, and buses. Record the input, proposed changes, measured outcome, and listening review. Verify undo restores both audio settings and the chain structure.
-
-### Stage 7 · Complete the Transition
-
-- [ ] Remove obsolete migrations, presets, and tests that apply only to the previous route. Update reference renders of the new graph.
-- [ ] Remove dependencies of the new route on tape parameters and obsolete containers.
-- [ ] Remove the old route's code and unused resources after confirming that new modules do not depend on them.
-- [ ] Profile, listen, and verify hosts and target builds. Update documentation and the code graph.
-
-**Completion criterion** — the new path is the only standard route, obsolete dependencies are removed, and current state and automation are verified.
-
-### 10.3. Decisions to Record Before Implementation
-
-| Decision | When | Evidence required |
-| --- | --- | --- |
-| Slot capacity and parameter mapping | Stage 1, before freezing the host layout | Prototype duplicate, reorder, removal, and slot reuse with recorded host automation. Record capacity limits and the UI behavior at capacity. |
-| Graph ownership and retirement | Stage 1, before enabling live topology edits | Stress rapid publication, a full retirement queue, empty blocks, and shutdown. Show that every graph is reclaimed off the audio thread. |
-| Latency policy | Stage 1 for serial processing, stage 5 for parallel routing | Measure impulse delay for active and bypassed nodes, transitions, and resampling. Record host notification behavior for each supported format. |
-| Multiband phase modes | Stage 5, after the initial crossover prototype | Compare reconstruction, phase, ringing, delay, and CPU cost. Select additional modes only when the measurements justify them. |
-| Restoration and microphone resources | Stages 5a and 5b, before shipping profiles or models | Record data provenance, license terms, resource size, runtime cost, and fallback behavior. Keep unverified profiles and models out of release packages. |
-| Fragment editing and source separation | After streaming restoration passes its checkpoint | Document host access, persistence, model requirements, quality results, and a separate delivery decision. |
-
-Record each decision and its evidence in the execution log. If a decision remains open, keep the dependent feature out of the release and identify the next experiment.
-
-## 11. Quality Measurement
-
-| Area | Method | Initial acceptance condition |
-| --- | --- | --- |
-| Transparency | Impulse, noise, and music through an empty graph | Bitwise equality where no processing is active |
-| EQ | Sweep, impulse, high Q, frequencies near Nyquist | Stable coefficients, measured magnitude and phase |
-| Spatial EQ | Mono, stereo, antiphase, impulse, 0 and 100% depth | Conventional EQ at zero depth. Correlation, mono compatibility, tail, and latency are measured. |
-| Microphone models | Reference recordings and sweeps for known profiles, different distances and angles | Response error, noise, phase, and latency are measured. Level compensation is checked. |
-| Dynamics | Level steps, hits, quiet signals, stereo pairs | Matches curves, timing, and stated channel linking |
-| Multiband dynamics | Impulse, sweep, tones near crossovers, noise, stereo and M/S | Reconstruction, phase, latency, and per-band gain change are measured. Noise amplification is bounded. |
-| Restoration | Clean/damaged pairs, real defect recordings, removed-signal audition | Defect attenuation, loss of useful signal, latency, and listening results are recorded. Thresholds are set per module. |
-| Saturation | Two tones, sweep, high-frequency reference | Harmonics, DC, and aliasing recorded for each quality mode |
-| Limiter | Impulses, high-frequency signals, active modules before output | Sample-peak and true-peak ceilings measured at host output |
-| Pitch | Stable tone, vibrato, note changes, noise | Pitch accuracy in cents, latency, and response to low confidence are known |
-| Space | Impulse, T60, tempo changes, bypass | Duration in seconds and tail behavior match the description |
-| Graph | Reordering, duplicates, frequent changes, MIX 0 and 100% | Independent state, aligned branches, no uncontrolled dropouts |
-| Performance | Block time, p95, p99, memory, transitions | Zero allocations and locks in the audio callback. Set the target headroom on baseline machines. |
-
-For numeric tolerances, first measure repeatability on supported compilers. Set aliasing and loudness thresholds by scenario. Accept new references after reviewing sound changes and reasons for deviation.
-
-## 12. Test Matrix
-
-- Host rates of 44.1, 48, 88.2, 96, and 192 kHz.
-- Blocks of 16, 64, 256, 512, 1024, and 2048 frames, plus variable and empty blocks.
-- Mono, stereo, antiphase, one active channel, silence, and strong transients.
-- Empty graph, single module, long chain, duplicates, bypass, automation, and reordering.
-- Oversampling modes, available resampler implementations, missing and replaced external files.
-- Supported VST3 and CLAP hosts, Android Standalone, sample-rate changes, and session reopening.
-
-Run the short set on each change. Run the extended set, loudness-matched listening, and profiling before merging large changes and before release.
-
-### 12.1. Acceptance Signals
-
-| Scenario | Required evidence |
+| Scope | Command |
 | --- | --- |
-| Empty chain and bypass | Bitwise comparison for an unchanged, zero-latency path. For a latency-preserving bypass, compare against the appropriately delayed input. |
-| Graph edits | Distinct instances retain their settings through duplication and reordering. Stress tests cover full retirement storage, rapid edits, and shutdown. |
-| Latency and parallel routing | Impulse timing matches the host-reported delay. A unity split-and-merge path matches its declared reconstruction response after alignment. |
-| Automation and state | Recorded automation targets the intended instance after edits and reload. Invalid state and missing resources produce a visible, safe fallback. |
-| DSP stability | Silence, extreme legal parameter values, and rapid automation produce finite output without uncontrolled growth. |
-| Real-time safety | Instrument the callback for allocations and blocking operations. Check variable and empty blocks and processing without an editor. |
-| Host and platform | Exercise supported desktop formats in real hosts and Android Standalone on its target device or emulator. Record the host and platform versions. |
+| Structural Python gates (8) | `py tests/presets/check_presets.py`, `py tests/translations/check_translations.py`, `py tests/assets/check_assets.py`, `py tests/parameters/check_containers.py`, `py tests/parameters/check_mix_wiring.py`, `py tests/parameters/check_parameters.py`, `py tests/parameters/check_dirty_tracking.py`, `py tests/definitions/check_definitions.py` |
+| Link-line and host-latency gates | `py tests/linkline/check_linkline.py`, `bash tests/host-latency/run_all.sh` |
+| DSP unit tests (Catch2) | `bash tests/unit/run.sh` |
+| EQ, FX, and safety limiter | `bash tests/eq/run.sh`, `bash tests/fx/run.sh`, `bash tests/limiter/run.sh` |
+| Gain, phase, pitch, reverb, neural | `bash tests/gain/run.sh`, `bash tests/phase/run.sh`, `bash tests/pitch/run.sh`, `bash tests/reverb/run.sh`, `bash tests/neural/run.sh` |
+| Signal path, parameters, and state | `bash tests/dsp/run.sh`, `bash tests/parameters/run.sh`, `bash tests/state/run.sh` |
+| Full processor CTest suite | `cmake --build build-tests --config Release --parallel` then `ctest --test-dir build-tests -C Release --output-on-failure` |
+| Quality and profiling binaries | `j37_oversampler_alias`, `j37_oversampler_null`, `j37_process_block_profile` (under `-DJ37_BUILD_TESTS=ON`) |
+| Documentation links and diffs | `py tests/dependencies/check_markdown_links.py`, `git diff --check` |
 
-Set numerical tolerances and performance budgets from stage 0 measurements. Record the signal, units, rate, block size, and reference machine with each result. Listening reviews use level-matched examples and include a note on audible artifacts.
+See [tests/README.md](../tests/README.md) for what each harness compiles and its limits.
 
-## 13. Existing Check Routes
+---
 
-| Change | Initial check |
+## 11. Benefits, costs, open questions, and residual risks
+
+### 11.1. Benefits and costs
+
+| Benefits | Real costs and trade-offs |
 | --- | --- |
-| EQ and graph | `bash tests/eq/run.sh`, `j37_processor_boundary_tests` |
-| Dynamics and protection | `bash tests/limiter/run.sh`, `bash tests/gain/run.sh`, `bash tests/phase/run.sh` |
-| Multiband processing and restoration | Add tests of the actual modules for crossovers, detectors, latency, and paired audio. Initial dynamics and phase checks are listed above. |
-| Spatial EQ and microphone models | Add tests for spatial-band mono compatibility and latency, and compare profiles with reference measurements. |
-| Creative effects | `bash tests/fx/run.sh`, `bash tests/dsp/run.sh` |
-| Pitch and models | `bash tests/pitch/run.sh`, `bash tests/neural/run.sh` |
-| Space | `bash tests/reverb/run.sh`, `bash tests/mix_crossfader/run.sh` |
-| Parameters and state | `python tests/parameters/check_parameters.py`, `bash tests/state/run.sh`, `python tests/presets/check_presets.py` |
-| Whole processor | `j37_reference_render --check`, `j37_parameter_audio_tests`, `j37_processor_boundary_tests` |
-| Quality and cost | `j37_oversampler_alias`, `j37_oversampler_null`, `j37_process_block_profile` |
+| Honest ceilings and bit-exact empty chain (ch. 3.1, G1-G2) | Re-pinning `j37_reference_render` and updating factory presets that relied on hidden limiting |
+| Lower, predictable CPU on mixed chains via planar nodes and local linear-phase OS | Extra per-node latency accounting, parallel delay-ring memory, and scalar-header rewrites |
+| Leak-free swaps, fixed-latency active PDC, and glitch-free bypass | Higher complexity inside `GraphSwapController`, `ChainGraph`, and `MixNode` |
+| Multi-parameter dynamics, restoration, and BS.1770 metering | Bounded APVTS ceiling requiring disciplined `ValueTree` state splitting |
+| Deterministic auxiliary sidechain without cross-instance IPC | Per-DAW VST3/CLAP sidechain, bypass, and offline-bounce compatibility testing |
 
-CMake render and profiling targets require configuration with `-DJ37_BUILD_TESTS=ON`. See [tests/README.md](../tests/README.md) for details and limitations. For new features, extend tests of the actual modules and end-to-end path. Check headers with `bash tests/dsp/check_headers_juce.sh` after moving DSP.
+### 11.2. Open questions
 
-### 13.1. Checkpoints and Evidence
+| Question | Owner role | Blocking stage | Resolution trigger |
+| --- | --- | --- | --- |
+| Retain global oversampling as an optional HQ switch after local OS lands? | DSP lead | Stage 2 | Aliasing and CPU benchmark on a representative mastering chain |
+| Default pitch engine after accuracy/latency tuning? | DSP lead | Stage 3 | `tests/pitch/run.sh` benchmark across vocal fixtures |
+| Maximum parallel branch count and insert instances per type? | Plugin architecture lead | Stage 5 | Memory footprint and ch. 7 APVTS budget |
+| Official VST3/CLAP host list for PDC, bypass, and sidechain sign-off? | Release maintainer | Stages 1, 5, 7 | Recorded host versions in [release-checklist.md](release-checklist.md) |
+| Original in-house mic IR captures vs licensed commercial dataset? | Product owner | Stage 5b | Provenance and license sign-off |
 
-For a documentation-only edit, run `python tests/dependencies/check_markdown_links.py` and `git diff --check`. For code changes, select focused checks from the table and [tests/README.md](../tests/README.md).
+### 11.3. Residual risks and mitigations
 
-For processor-level checkpoints, configure the opt-in test build and build the relevant targets. Configuration may fetch the test dependencies.
-
-```powershell
-cmake -S . -B build-tests -DJ37_BUILD_TESTS=ON
-cmake --build build-tests --config Release --target j37_graph_node_tests j37_processor_boundary_tests j37_parameter_audio_tests j37_reference_render
-ctest --test-dir build-tests -C Release --output-on-failure -R "graph_nodes|processor_boundaries|parameter_audio|reference_render"
-```
-
-The reference render checks pinned audio from the current implementation. Review and intentionally update pins when sound changes. Profiling results are informational and require a recorded machine and configuration. These checks do not replace a plugin build or host listening tests.
-
-For release candidates, build the intended plugin formats using the [release checklist](release-checklist.md). Verify loading, automation, state recall, bypass, latency, and playback in the selected hosts. Record any unavailable platform or host checks as open items.
-
-## 14. Risks and Responses
-
-| Risk | Action |
+| Risk | Mitigation |
 | --- | --- |
-| The new route has hidden coloration | Check empty-graph transparency and module independence |
-| Modules have hidden tape dependencies | Check each module in the clean graph with a unity signal |
-| Latency changes on bypass or reordering | Measure impulses, align branches, and check host reports |
-| A node advances state twice during a transition | Check graph ownership and tails with a reference signal |
-| Automation controls a different instance | Use stable slot IDs and test reordering with save and restore |
-| Excessive CPU load | Measure each module and a heavy chain, then optimize from profiles |
-| Upward compression amplifies noise | Limit gain, check silence and quiet tails, and show band gain changes |
-| Restoration damages attacks or voice | Audition the removed signal, check reference pairs, and limit intensity |
-| Spectral editing needs access to fragments | Evaluate editor format, host integration, and cost before implementation |
-| Spatial widening harms mono compatibility | Check correlation and summed channels, and limit band depth |
-| A microphone profile amplifies noise or assumes an unknown source | Limit compensation, label general profiles, and verify measurements |
-| The assistant suggests poor processing | Limit changes, show them, and allow audition and undo |
+| Removing hidden limiting (ch. 3.1, G1) exposes hot user chains above `0 dBFS` | Output clip indicator, mastering templates with visible `LIMITER`, optional Master `SAFETY GUARD` toggle |
+| Automation targets the wrong instance after reorder or slot reuse | Immutable `ParamID` hashes tested via VST3/CLAP save/load and automation round trips |
+| Upward multiband compression pumps background noise | Explicit upward gain ceiling, silence/noise-floor tests, per-band gain meters |
+| Restoration smears attacks or vocal consonants | Mandatory `DELTA` removed-signal audition and clean/damaged listening checks |
+| Spatial EQ harms mono compatibility | Correlation and mono-sum metering plus bounded default depth |
+| Assistant suggests unhelpful changes | Hard delta caps, explicit diff preview, loudness-matched audition, one-click undo |
 
-## 15. Release Packages
+### 11.4. What not to do
 
-1. **A · Foundation** — stages 0–1. Clean path, EQ, compressor, and state saving.
-2. **B · Mixing and Mastering** — stage 2. Dynamic EQ, protection, meters, and templates.
-3. **C · Vocals** — stage 3. Correction, voice layers, and space.
-4. **D · Creative** — stage 4. Independent effects and repeat control.
-5. **E · Expansion** — stages 5, 5a, 5b, and 6. Buses, multiband and spatial processing, verified streaming restoration modules, microphone models, and the assistant. The fragment editor has a separate release decision.
-6. **F · Completion** — stage 7. Remove the obsolete route and verify the new state and builds.
+- Do **not** leave a hidden limiter or waveshaper downstream of visible `LIMITER` or `CLIPPER` modules.
+- Do **not** call `readyToSwap.exchange()` before checking retirement capacity, discard retired pointers, or free memory on the audio thread.
+- Do **not** call `pocketfft::r2c`/`c2r`, non-histogram `libebur128`, `std::mutex::try_lock()`, `juce::CriticalSection::tryEnter()`, `std::rand()`, `DBG()`, or `juce::String` on the audio thread.
+- Do **not** introduce per-sample transcendentals or JUCE dB helpers into inner audio loops.
+- Do **not** change frozen host plugin IDs (`Manu`, `Zy59`, `com.mcsmes.mibox`, `com.MCsmes.first`).
+- Do **not** add GPL/AGPL DSP libraries or edit `JUCE/` or `ThirdParty/` for product features.
+- Do **not** ship unverified mic profiles, unmeasured ML weights, or offline fragment editing without a dedicated decision record.
+- Do **not** mark any task complete without exact test commands, measurements, and rendered visual evidence.
 
-Each package has separate acceptance criteria and a way to return to the previous state. Estimate schedules after measuring stage 0 and prototyping the new graph.
+---
 
-## 16. Execution Log
+## 12. Release packages and execution discipline
 
-For each task, record the revision, changed files, commands, measurement results, tested hosts, and open questions. Mark an item complete after confirming its criterion. If a check is unavailable, record the reason and remaining work.
+| Package | Stages | Status | Contents |
+| --- | --- | --- | --- |
+| **A: Foundation** | 0, 1 | Planned | Committed baseline, profiling upgrade, neutral chain, retire hidden limiters, swap/bypass/PDC/offline fixes, APVTS budget |
+| **B: Mixing and mastering** | 2 | Planned | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither |
+| **C: Vocals** | 3 | Planned | Pitch engine resolution, Voices, Harmony, Ducking Vocal Space, Breath evaluation |
+| **D: Creative and modulation** | 4 | Planned | Saturation and 15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl, 8-macro `ModulationFrame`, Exciter |
+| **E: Expansion** | 5, 5a, 5b, 6 | Planned | Auxiliary sidechain, Pro-MB/OTT multiband, Unmask, Spatial EQ, 6-tool Cleanup + De-Hum/STFT Denoise, Mic Modeling, non-blocking Assistant |
+| **F: Completion** | 7 | Planned | Retire Stage 1 adapters and obsolete migrations, re-pin references, verify hosts/Android, refresh docs and code graph |
 
-After code changes, run `graphify update .`. Before release, review the [release checklist](release-checklist.md), licenses, and validation results on target platforms.
+When closing any task against this roadmap:
+
+1. Record revision, changed files, exact commands run, measured audio/CPU numbers, and any untested hosts or platforms.
+2. Mark a stage checkbox checked only after its completion criterion and verification command pass.
+3. Run `graphify update .` after source edits, and `py tests/dependencies/check_markdown_links.py` plus `git diff --check` after documentation edits.
+
+---
+
+## Appendix A: glossary
+
+| Term | Meaning |
+| --- | --- |
+| `ADAA` | Antiderivative antialiasing; suppresses waveshaper aliasing by evaluating analytic antiderivatives with a small-step guard |
+| `APVTS` | JUCE `AudioProcessorValueTreeState`; manages host-automatable parameters and plugin state |
+| `ARA` | Audio Random Access; host extension granting offline access to clip timelines |
+| `COLA` | Constant overlap-add; windowing property ensuring unity STFT reconstruction |
+| `DF2T` | Transposed Direct Form II biquad structure; prone to state spikes under rapid coefficient modulation |
+| `FTZ/DAZ` | Flush-to-zero and denormals-are-zero CPU modes preventing subnormal stalls |
+| `GR` | Gain reduction reported in dB |
+| `HIIR` | Polyphase IIR half-band oversampling library (`ThirdParty/hiir`) |
+| `ISP` | Inter-sample peak occurring between discrete sample points |
+| `LRA` | Loudness range in LU per EBU R128 / ITU-R BS.1770 |
+| `LUFS` | Loudness units relative to full scale |
+| `M/S` | Mid/side stereo representation (`M = (L+R)/2`, `S = (L-R)/2`) |
+| `PDC` | Plugin delay compensation reported to the DAW host |
+| `RBJ` | Robert Bristow-Johnson Audio EQ Cookbook biquad formulas |
+| `RTSan` | RealtimeSanitizer (`-fsanitize=realtime`); detects audio-thread allocations, locks, and syscalls |
+| `SPSC` | Single-producer, single-consumer lock-free ring buffer |
+| `STFT` | Short-time Fourier transform using windowed overlapping frames |
+| `TPDF` | Triangular probability density function dither noise |
+| `TPT/ZDF SVF` | Topology-preserving transform / zero-delay feedback state variable filter; modulation-stable IIR topology |
+
+---
+
+*Facts in ch. 3 reflect the uncommitted working tree above `0f401fa8` checked on 2026-12-24; target budgets in ch. 10.1, the ch. 7 APVTS ceiling, and open questions in ch. 11.2 are proposals for maintainer review.*

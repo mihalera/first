@@ -117,7 +117,6 @@ namespace mibox::ui
                     break;
                 }
                 case ModuleKind::satValve:
-                case ModuleKind::insertDrive:
                 {
                     // Zero axis + clipped S-curve sine transfer
                     g.setColour (neutral.withAlpha (0.25f));
@@ -141,7 +140,6 @@ namespace mibox::ui
                     break;
                 }
                 case ModuleKind::delay:
-                case ModuleKind::insertDelay:
                 {
                     // Concentric echo arcs + trailing tap dots
                     const float ax = cx - w * 0.14f;
@@ -164,7 +162,6 @@ namespace mibox::ui
                     break;
                 }
                 case ModuleKind::space:
-                case ModuleKind::insertSpace:
                 {
                     // 3D acoustic chamber wireframe
                     const float ow = juce::jmin (w * 0.56f, 34.0f);
@@ -244,6 +241,75 @@ namespace mibox::ui
                     g.fillRoundedRectangle (cap, 1.8f);
                     g.setColour (juce::Colour (0xff12171e));
                     g.drawLine (cap.getX() + 2.0f, cap.getCentreY(), cap.getRight() - 2.0f, cap.getCentreY(), 1.0f);
+                    break;
+                }
+                case ModuleKind::cleanup:
+                {
+                    // Clean filtered wave + shield/sweep bars representing audio restoration
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float amp = h * 0.30f;
+                    g.setColour (neutral.withAlpha (0.28f));
+                    g.drawLine (x0, cy, x0 + span, cy, 1.0f);
+                    juce::Path clean;
+                    clean.startNewSubPath (x0, cy);
+                    clean.lineTo (x0 + span * 0.22f, cy - amp * 0.9f);
+                    clean.lineTo (x0 + span * 0.44f, cy + amp * 0.7f);
+                    clean.lineTo (x0 + span * 0.66f, cy - amp * 0.35f);
+                    clean.lineTo (x0 + span, cy);
+                    g.setColour (col);
+                    g.strokePath (clean, juce::PathStrokeType (1.65f, juce::PathStrokeType::curved,
+                                                                juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    g.fillEllipse (x0 + span * 0.78f - 2.0f, cy - amp * 0.70f - 2.0f, 4.0f, 4.0f);
+                    break;
+                }
+                case ModuleKind::limiter:
+                {
+                    // Brickwall ceiling line + clamped peak wave + GR chevron
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float ceilY = cy - h * 0.22f;
+                    g.setColour (accentSoft.withAlpha (0.9f));
+                    g.drawLine (x0, ceilY, x0 + span, ceilY, 1.8f);
+                    juce::Path wave;
+                    wave.startNewSubPath (x0, cy + h * 0.24f);
+                    wave.lineTo (x0 + span * 0.20f, ceilY + 1.0f);
+                    wave.lineTo (x0 + span * 0.46f, ceilY + 1.0f);
+                    wave.lineTo (x0 + span * 0.68f, cy + h * 0.20f);
+                    wave.lineTo (x0 + span, cy + h * 0.04f);
+                    g.setColour (col);
+                    g.strokePath (wave, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                               juce::PathStrokeType::rounded));
+                    juce::Path chev;
+                    chev.startNewSubPath (cx - 3.5f, ceilY - 6.5f);
+                    chev.lineTo (cx, ceilY - 2.5f);
+                    chev.lineTo (cx + 3.5f, ceilY - 6.5f);
+                    g.setColour (col);
+                    g.strokePath (chev, juce::PathStrokeType (1.3f, juce::PathStrokeType::mitered,
+                                                               juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::clipper:
+                {
+                    // Clipped bipolar S-curve transfer shape + knee marker dot
+                    const float x0 = cx - w * 0.34f;
+                    const float span = w * 0.68f;
+                    const float amp = h * 0.28f;
+                    g.setColour (neutral.withAlpha (0.24f));
+                    g.drawLine (x0, cy, x0 + span, cy, 0.9f);
+                    g.drawLine (cx, cy - h * 0.36f, cx, cy + h * 0.36f, 0.9f);
+                    juce::Path curve;
+                    curve.startNewSubPath (x0, cy + amp);
+                    curve.lineTo (x0 + span * 0.26f, cy + amp);
+                    curve.quadraticTo (x0 + span * 0.38f, cy + amp, cx, cy);
+                    curve.quadraticTo (x0 + span * 0.62f, cy - amp, x0 + span * 0.74f, cy - amp);
+                    curve.lineTo (x0 + span, cy - amp);
+                    g.setColour (col);
+                    g.strokePath (curve, juce::PathStrokeType (1.75f, juce::PathStrokeType::curved,
+                                                                juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    g.fillEllipse (x0 + span * 0.74f - 2.2f, cy - amp - 2.2f, 4.4f, 4.4f);
                     break;
                 }
                 case ModuleKind::fxChorus:

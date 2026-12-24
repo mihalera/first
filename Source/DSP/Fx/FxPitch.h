@@ -272,7 +272,8 @@ public:
         const auto inputLevel = 0.5f * (std::abs (left) + std::abs (right));
         const auto wetLevel = 0.5f * (std::abs (wetLeft) + std::abs (wetRight));
         inputEnvelope += (inputLevel - inputEnvelope) * makeupCoefficient;
-        wetEnvelope += (wetLevel - wetEnvelope) * makeupCoefficient;
+        wetEnvelope = flushDenormal (wetEnvelope + (wetLevel - wetEnvelope) * makeupCoefficient);
+        inputEnvelope = flushDenormal (inputEnvelope);
 
         const auto silenceGate = std::clamp ((inputEnvelope - 1.5e-4f) / 1.5e-4f, 0.0f, 1.0f);
         const auto makeup = (wetEnvelope > 1.0e-5f
@@ -304,14 +305,6 @@ private:
                 const auto period = static_cast<float> (sinceCrossing);
                 const auto hertz = static_cast<float> (rate) / period;
 
-                // Only a plausible fundamental moves the carrier. A click, a
-                // consonant or the gap between two notes would otherwise throw the
-                // carrier to an arbitrary pitch for a moment, and the octave the
-                // tracker settles on is exactly what is heard.
-                // Per CROSSING, not per sample: this runs once per period, so a
-                // per-sample time constant would take fifteen seconds to arrive. A
-                // third per crossing averages jitter over a few cycles and lands on
-                // a new note inside a couple of them.
                 if (hertz >= 60.0f && hertz <= 400.0f)
                     pitchPeriod += 0.35f * (period - pitchPeriod);
             }
@@ -319,7 +312,8 @@ private:
             sinceCrossing = 0;
         }
 
-        ++sinceCrossing;
+        if (sinceCrossing < static_cast<long> (rate))
+            ++sinceCrossing;
         previousFiltered = filtered;
     }
 
@@ -544,18 +538,18 @@ public:
         const auto control = clamp01 (amount);
         const auto selected = control < 0.25f ? 0.5f : (control > 0.75f ? 2.0f : 1.0f);
 
-        if (! (control < 0.25f) && ! (control > 0.75f))
-        {
-            fraction = 0.0f;
-            return;
-        }
-
-        // Anti-alias low-pass before 2x playback so upper octave does not fold back.
         const auto inL = selected > 1.5f ? aaLeft.lowPass (left) : left;
         const auto inR = selected > 1.5f ? aaRight.lowPass (right) : right;
 
         leftDelay.push (inL);
         rightDelay.push (inR);
+
+        const auto active = (control < 0.25f) || (control > 0.75f);
+        if (! active)
+        {
+            fraction = 0.0f;
+            return;
+        }
 
         // Smooth dual-tap sin^2 crossfade eliminates wrap splice clicks completely.
         const auto step = (1.0f - selected) / std::max (16.0f, windowSamples);

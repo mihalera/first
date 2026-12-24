@@ -187,11 +187,17 @@ def parameter_definitions() -> list[dict]:
         "fx_bitcrusher": "steps", "fx_rate_crusher": "pulse",
         "fx_ring_mod": "sine", "fx_octaver": "octave", "fx_pitch": "note",
         "fx_comb": "filter", "fx_formant": "eq_mid", "fx_dynamic_eq": "eq",
-        "fx_de_esser": "filter", "fx_chorus": "stereo", "fx_flanger": "wobble",
+        "fx_de_esser": "filter", "fx_de_harsh": "filter", "fx_de_box": "filter",
+        "fx_mouth_declick": "pulse",
+        "fx_chorus": "stereo", "fx_flanger": "wobble",
         "fx_phaser": "phase", "fx_tremolo": "envelope", "fx_vibrato": "wobble",
         "fx_rotary": "reel", "fx_vocoder": "chip", "fx_granular": "spark",
         "fx_spectral": "eq_high", "fx_stutter": "echo", "fx_speed": "clock",
         "comp_upward": "compressor",
+        "limiter_gain": "level", "limiter_ceiling": "steps",
+        "limiter_release": "clock", "limiter_lookahead": "clock",
+        "clipper_drive": "wave", "clipper_ceiling": "steps",
+        "clipper_knee": "envelope", "clipper_out": "output",
     }
     result = []
     for key in control_ids():

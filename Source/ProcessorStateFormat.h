@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 12;  // 10 = split RACK into 15 FX modules; 11 = remove neural_drive, add optional RIDER module; 12 = merge duplicate COMP/DELAY/SPACE/DRIVE modules
+    constexpr int currentStateFormat = 14;  // 10 = split RACK into 15 FX modules; 11 = remove neural_drive, add optional RIDER module; 12 = merge duplicate COMP/DELAY/SPACE/DRIVE modules; 13 = Pro-Q Dynamic EQ + dedicated CLEANUP module; 14 = add optional LIMITER and CLIPPER modules
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -262,9 +262,9 @@ namespace
             removeParam ("tape_source");
             removeParam ("core_saturation_mix");
 
-            const bool ampActive = readFloatProp ("amp_bias", 0.0f) > 0.01f
+            const bool ampActive = std::abs (readFloatProp ("amp_bias", 0.5f) - 0.5f) > 0.01f
                                 || readFloatProp ("sag", 0.0f) > 0.01f
-                                || readFloatProp ("presence", 0.0f) > 0.01f
+                                || std::abs (readFloatProp ("presence", 0.5f) - 0.5f) > 0.01f
                                 || readFloatProp ("cabinet", 0.0f) > 0.01f
                                 || readFloatProp ("ir_mix", 0.0f) > 0.01f;
             if (! ampActive)
@@ -383,6 +383,21 @@ namespace
             {
                 setFloatParam ("core_amp_cab_mix", juce::jmax (readFloatProp ("core_amp_cab_mix", 0.0f), legacyNeuralMix));
                 ensureActive ("amp_cab");
+            }
+
+            // Strip retired legacy core names so "neural" doesn't alias to amp_cab
+            // and accidentally remove the user's active AMP/CAB module.
+            for (const char* listName : { "removed", "bypassed", "order" })
+            {
+                auto list = chain.getChildWithName (listName);
+                if (! list.isValid())
+                    continue;
+                for (int i = list.getNumChildren() - 1; i >= 0; --i)
+                {
+                    const auto k = list.getChild (i).getProperty ("kind", "").toString();
+                    if (k == "neural" || k == "input" || k == "output" || k == "saturation")
+                        list.removeChild (i, nullptr);
+                }
             }
         }
 
@@ -601,38 +616,56 @@ namespace
                 tree.addChild (chain, -1, nullptr);
             }
 
-            // Migrate active legacy core compressor into ins_comp1 (multiband mode)
+            // Migrate active legacy core compressor into first FREE ins_comp instance
+            // across pre, mid, and post (never clobber or duplicate an occupied slot).
             const float legacyCompMix = readFloatProp ("comp_mix", 0.0f);
             if (legacyCompMix > 0.01f)
             {
-                setParam ("ins_comp1_thresh", readFloatProp ("comp_threshold", -18.0f));
-                setParam ("ins_comp1_ratio", readFloatProp ("comp_ratio", 2.0f));
-                setParam ("ins_comp1_attack", readFloatProp ("comp_attack", 10.0f));
-                setParam ("ins_comp1_release", readFloatProp ("comp_release", 120.0f));
-                setParam ("ins_comp1_makeup", readFloatProp ("comp_makeup", 0.0f));
-                setParam ("ins_comp1_upward", readFloatProp ("comp_upward", 0.0f));
-                setParam ("ins_comp1_multiband", 1.0f);
-                setParam ("ins_comp1_mix", juce::jlimit (0.0f, 100.0f, legacyCompMix * 100.0f));
+                bool comp1Used = false;
+                bool comp2Used = false;
+                for (const char* zName : { "pre", "mid", "post" })
+                {
+                    auto z = chain.getChildWithName (zName);
+                    if (! z.isValid())
+                        continue;
+                    for (int i = 0; i < z.getNumChildren(); ++i)
+                    {
+                        const auto c = z.getChild (i);
+                        if (c.getProperty ("kind", "").toString() == "ins_comp")
+                        {
+                            const int inst = static_cast<int> (c.getProperty ("instance", 0));
+                            if (inst == 1) comp1Used = true;
+                            else if (inst == 2) comp2Used = true;
+                        }
+                    }
+                }
 
-                auto post = chain.getChildWithName ("post");
-                if (! post.isValid())
+                const int targetInst = ! comp1Used ? 1 : (! comp2Used ? 2 : 0);
+                if (targetInst > 0)
                 {
-                    post = juce::ValueTree ("post");
-                    chain.addChild (post, -1, nullptr);
-                }
-                bool hasComp1 = false;
-                for (int i = 0; i < post.getNumChildren(); ++i)
-                {
-                    const auto c = post.getChild (i);
-                    if (c.getProperty ("kind", "").toString() == "ins_comp"
-                        && static_cast<int> (c.getProperty ("instance", 0)) == 1)
-                        hasComp1 = true;
-                }
-                if (! hasComp1)
-                {
+                    const juce::String p = "ins_comp" + juce::String (targetInst) + "_";
+                    auto setS = [&setParam, &p] (const char* suffix, float v)
+                    {
+                        setParam ((p + suffix).toRawUTF8(), v);
+                    };
+                    setS ("thresh",    readFloatProp ("comp_threshold", -18.0f));
+                    setS ("ratio",     readFloatProp ("comp_ratio", 2.0f));
+                    setS ("attack",    readFloatProp ("comp_attack", 10.0f));
+                    setS ("release",   readFloatProp ("comp_release", 120.0f));
+                    setS ("makeup",    readFloatProp ("comp_makeup", 0.0f));
+                    setS ("upward",    readFloatProp ("comp_upward", 0.0f));
+                    setS ("multiband", 1.0f);
+                    setS ("mix",       juce::jlimit (0.0f, 100.0f, legacyCompMix * 100.0f));
+
+                    auto post = chain.getChildWithName ("post");
+                    if (! post.isValid())
+                    {
+                        post = juce::ValueTree ("post");
+                        chain.addChild (post, -1, nullptr);
+                    }
                     juce::ValueTree slot ("slot");
                     slot.setProperty ("kind", "ins_comp", nullptr);
-                    slot.setProperty ("instance", 1, nullptr);
+                    slot.setProperty ("instance", targetInst, nullptr);
                     slot.setProperty ("bypass", false, nullptr);
                     post.addChild (slot, -1, nullptr);
                 }
@@ -670,6 +703,131 @@ namespace
                 }
             }
             chain.setProperty ("schema", 12, nullptr);
+        }
+
+        // Preserve any custom v7-v11 chain/order: strip retired names, deduplicate,
+        // and append any newly added core kinds in canonicalAudioOrder so isValidCoreOrder() succeeds.
+        if (auto chain = tree.getChildWithName ("miboxChain"); chain.isValid())
+        {
+            if (auto order = chain.getChildWithName ("order"); order.isValid() && order.getNumChildren() > 0)
+            {
+                std::array<bool, mibox::coreKindCount> seen {};
+                for (int i = order.getNumChildren() - 1; i >= 0; --i)
+                {
+                    const auto kStr = order.getChild (i).getProperty ("kind", "").toString();
+                    if (kStr == "input" || kStr == "output" || kStr == "saturation"
+                        || kStr == "neural" || kStr == "rack")
+                    {
+                        order.removeChild (i, nullptr);
+                        continue;
+                    }
+                    mibox::ModuleKind k = mibox::ModuleKind::tape;
+                    if (! mibox::parseModuleKind (kStr.toRawUTF8(), k) || ! mibox::isCoreKind (k))
+                    {
+                        order.removeChild (i, nullptr);
+                        continue;
+                    }
+                }
+                for (int i = 0; i < order.getNumChildren(); )
+                {
+                    const auto kStr = order.getChild (i).getProperty ("kind", "").toString();
+                    mibox::ModuleKind k = mibox::ModuleKind::tape;
+                    if (mibox::parseModuleKind (kStr.toRawUTF8(), k) && mibox::isCoreKind (k))
+                    {
+                        const auto idx = static_cast<std::size_t> (k);
+                        if (seen[idx])
+                        {
+                            order.removeChild (i, nullptr);
+                            continue;
+                        }
+                        seen[idx] = true;
+                    }
+                    ++i;
+                }
+                for (const int rawK : mibox::canonicalAudioOrder)
+                {
+                    const auto idx = static_cast<std::size_t> (rawK);
+                    if (! seen[idx])
+                    {
+                        juce::ValueTree slot ("slot");
+                        slot.setProperty ("kind", mibox::moduleKindName (static_cast<mibox::ModuleKind> (rawK)), nullptr);
+                        slot.setProperty ("instance", 0, nullptr);
+                        slot.setProperty ("bypass", false, nullptr);
+                        order.addChild (slot, -1, nullptr);
+                    }
+                }
+            }
+        }
+
+        if (sourceFormat < 13)
+        {
+            auto readFloatProp13 = [&tree] (const char* id, float fallback) -> float
+            {
+                if (auto child = tree.getChildWithProperty ("id", id); child.isValid())
+                    return static_cast<float> (child.getProperty ("value", fallback));
+                return fallback;
+            };
+            const bool usedCleanup = readFloatProp13 ("fx_gate", 0.0f) > 0.001f
+                                     || readFloatProp13 ("fx_de_esser", 0.0f) > 0.001f;
+            if (auto chain = tree.getChildWithName ("miboxChain"); chain.isValid())
+            {
+                if (auto removed = chain.getChildWithName ("removed"); removed.isValid())
+                {
+                    if (usedCleanup)
+                    {
+                        for (int i = removed.getNumChildren() - 1; i >= 0; --i)
+                            if (removed.getChild (i).getProperty ("kind", "").toString() == "cleanup")
+                                removed.removeChild (i, nullptr);
+                    }
+                }
+            }
+        }
+
+        if (sourceFormat < 14)
+        {
+            auto ensureParam14 = [&tree] (const char* id, float value)
+            {
+                if (! tree.getChildWithProperty ("id", id).isValid())
+                {
+                    juce::ValueTree p ("PARAM");
+                    p.setProperty ("id", id, nullptr);
+                    p.setProperty ("value", value, nullptr);
+                    tree.addChild (p, -1, nullptr);
+                }
+            };
+            ensureParam14 ("core_limiter_mix", 100.0f);
+            ensureParam14 ("core_clipper_mix", 100.0f);
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            chain.setProperty ("schema", 14, nullptr);
+            auto removed = chain.getChildWithName ("removed");
+            if (! removed.isValid())
+            {
+                removed = juce::ValueTree ("removed");
+                chain.addChild (removed, -1, nullptr);
+            }
+            for (const char* kindName : { "limiter", "clipper" })
+            {
+                bool listed = false;
+                for (int i = 0; i < removed.getNumChildren(); ++i)
+                    if (removed.getChild (i).getProperty ("kind", "").toString() == kindName)
+                        listed = true;
+                if (! listed)
+                {
+                    juce::ValueTree node ("slot");
+                    node.setProperty ("kind", kindName, nullptr);
+                    removed.addChild (node, -1, nullptr);
+                }
+            }
         }
 
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);

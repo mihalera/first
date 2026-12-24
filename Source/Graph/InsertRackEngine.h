@@ -61,25 +61,49 @@ namespace mibox
 
         void prepare (double sr, int, int) override
         {
-            eq.prepare (sr);
+            sampleRate = sr > 0.0 ? sr : 48000.0;
+            eq.prepare (sampleRate);
             eq.setParams (pendingParams, true);
             dirty.store (false, std::memory_order_release);
+        }
+
+        void setSampleRate (double sr) noexcept
+        {
+            const double next = sr > 0.0 ? sr : 48000.0;
+            if (std::abs (next - sampleRate) < 1.0)
+                return;
+            sampleRate = next;
+            eq.setSampleRate (sampleRate);
         }
 
         void reset() noexcept override { eq.reset(); }
 
         void process (ProcessContext& ctx) noexcept override
         {
+            if (std::abs (ctx.engineSampleRate - sampleRate) > 1.0)
+                setSampleRate (ctx.engineSampleRate);
             if (dirty.exchange (false, std::memory_order_acquire))
                 eq.setParams (pendingParams, false);
             eq.processBlock (ctx.audio.getArrayOfWritePointers(),
                              ctx.audio.getNumChannels(),
                              ctx.audio.getNumSamples());
+            for (std::size_t b = 0; b < maxEqBands; ++b)
+                liveDynGainDb[b].store (eq.getLiveDynGainDb (b), std::memory_order_relaxed);
+        }
+
+        std::array<float, maxEqBands> getLiveDynGainDb() const noexcept
+        {
+            std::array<float, maxEqBands> out {};
+            for (std::size_t b = 0; b < maxEqBands; ++b)
+                out[b] = liveDynGainDb[b].load (std::memory_order_relaxed);
+            return out;
         }
 
     private:
+        double sampleRate = 48000.0;
         ParametricEq eq;
         ParametricEqParams pendingParams = ParametricEqParams::makeDefault();
+        std::array<std::atomic<float>, maxEqBands> liveDynGainDb {};
         std::atomic<bool> dirty { false };
     };
 
@@ -100,23 +124,38 @@ namespace mibox
         void prepare (double sr, int, int) override
         {
             sampleRate = sr > 0.0 ? static_cast<float> (sr) : 48000.0f;
-            multibandComp.prepare (static_cast<double> (sampleRate));
-            upwardDetector.setTimes (20.0f, 200.0f, static_cast<double> (sampleRate));
-            upwardCoeff = 1.0f - std::exp (-1.0f / (0.200f * sampleRate));
+            updateRateCoefficients();
             reset();
+        }
+
+        void setSampleRate (double sr) noexcept
+        {
+            const float next = sr > 0.0 ? static_cast<float> (sr) : 48000.0f;
+            if (std::abs (next - sampleRate) < 1.0f)
+                return;
+            sampleRate = next;
+            updateRateCoefficients();
         }
 
         void reset() noexcept override
         {
             compL.reset();
-            compR.reset();
             multibandComp.reset();
             upwardDetector.reset();
             upwardGain = 1.0f;
+            lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
+        }
+
+        float getLastGainReductionDb() const noexcept
+        {
+            return lastGainReductionDb.load (std::memory_order_relaxed);
         }
 
         void process (ProcessContext& ctx) noexcept override
         {
+            if (std::abs (static_cast<float> (ctx.engineSampleRate) - sampleRate) > 1.0f)
+                setSampleRate (ctx.engineSampleRate);
+
             const int n = ctx.audio.getNumSamples();
             const int chs = juce::jmin (2, ctx.audio.getNumChannels());
             if (n <= 0 || chs <= 0)
@@ -130,8 +169,12 @@ namespace mibox
             const float up = juce::jlimit (0.0f, 1.0f, upward.load (std::memory_order_relaxed));
             const bool mb = multiband.load (std::memory_order_relaxed);
 
-            if (! mb && rat <= 1.0001f && std::abs (mk) < 1.0e-4f && up <= 1.0e-5f)
+            if (! mb && rat <= 1.0001f && std::abs (mk) < 1.0e-4f
+                && up <= 1.0e-5f && std::abs (upwardGain - 1.0f) < 1.0e-4f)
+            {
+                lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
                 return;
+            }
 
             if (mb)
             {
@@ -147,6 +190,7 @@ namespace mibox
 
                 auto* dL = ctx.audio.getWritePointer (0);
                 auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
+                float peakGrDb = 0.0f;
                 for (int i = 0; i < n; ++i)
                 {
                     if (dR != nullptr)
@@ -158,26 +202,56 @@ namespace mibox
                         float monoRight = dL[i];
                         multibandComp.process (dL[i], monoRight, s);
                     }
+                    peakGrDb = std::min (peakGrDb, multibandComp.getLastReductionDb());
                 }
+                lastGainReductionDb.store (peakGrDb, std::memory_order_relaxed);
                 return;
             }
 
-            const auto coeffs = StandardCompressor::makeCoefficients (sampleRate, att, rel);
+            if (std::abs (att - cachedAttackMs) > 1.0e-3f
+                || std::abs (rel - cachedReleaseMs) > 1.0e-3f)
+            {
+                cachedAttackMs = att;
+                cachedReleaseMs = rel;
+                cachedCoeffs = StandardCompressor::makeCoefficients (sampleRate, att, rel);
+            }
+            if (std::abs (mk - cachedMakeupDb) > 1.0e-4f)
+            {
+                cachedMakeupDb = mk;
+                cachedMakeupGain = juce::Decibels::decibelsToGain (mk);
+            }
+
             auto* dL = ctx.audio.getWritePointer (0);
             auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
+            float peakGrDb = 0.0f;
             for (int i = 0; i < n; ++i)
             {
-                float l = compL.process (dL[i], thr, rat, 3.0f, mk, coeffs);
-                float r = (dR != nullptr) ? compR.process (dR[i], thr, rat, 3.0f, mk, coeffs) : l;
+                const float inL = std::isfinite (dL[i]) ? dL[i] : 0.0f;
+                const float inR = (dR != nullptr) ? (std::isfinite (dR[i]) ? dR[i] : 0.0f) : inL;
+                // Linked stereo detection keeps stereo image centered.
+                const float side = std::max (std::abs (inL), std::abs (inR));
+                (void) compL.process (side, thr, rat, 3.0f, 0.0f, cachedCoeffs);
+                const float linkGain = compL.gain * cachedMakeupGain;
+                peakGrDb = std::min (peakGrDb, juce::Decibels::gainToDecibels (
+                    std::max (compL.gain, 1.0e-6f), -60.0f));
 
-                if (up > 1.0e-5f)
+                float l = inL * linkGain;
+                float r = inR * linkGain;
+
+                if (up > 1.0e-5f || std::abs (upwardGain - 1.0f) > 1.0e-4f)
                 {
                     const float peak = std::max (std::abs (l), std::abs (r));
                     upwardDetector.process (peak);
-                    const float levelDb = 20.0f * std::log10 (std::max (upwardDetector.value(), 1.0e-9f));
-                    const float deficit = std::clamp (-30.0f - levelDb, 0.0f, 18.0f);
-                    const float targetGain = std::pow (10.0f, deficit * up * 0.05f);
-                    upwardGain += (targetGain - upwardGain) * upwardCoeff;
+                    float targetGain = 1.0f;
+                    if (up > 1.0e-5f)
+                    {
+                        const float levelDb = 20.0f * std::log10 (std::max (upwardDetector.value(), 1.0e-9f));
+                        const float floorGate = std::clamp ((levelDb + 72.0f) / 12.0f, 0.0f, 1.0f);
+                        const float deficit = std::clamp (-30.0f - levelDb, 0.0f, 18.0f) * floorGate;
+                        targetGain = std::pow (10.0f, deficit * up * 0.05f);
+                    }
+                    const float coeff = (targetGain < upwardGain) ? upwardAttackCoeff : upwardReleaseCoeff;
+                    upwardGain += (targetGain - upwardGain) * coeff;
                     upwardGain = j37dsp::fx::flushDenormal (upwardGain);
                     l *= upwardGain;
                     r *= upwardGain;
@@ -187,15 +261,32 @@ namespace mibox
                 if (dR != nullptr)
                     dR[i] = r;
             }
+            lastGainReductionDb.store (peakGrDb, std::memory_order_relaxed);
         }
 
     private:
+        void updateRateCoefficients() noexcept
+        {
+            multibandComp.setSampleRate (static_cast<double> (sampleRate));
+            upwardDetector.setTimes (20.0f, 200.0f, static_cast<double> (sampleRate));
+            upwardAttackCoeff = 1.0f - std::exp (-1.0f / (0.003f * sampleRate));
+            upwardReleaseCoeff = 1.0f - std::exp (-1.0f / (0.200f * sampleRate));
+            cachedCoeffs = StandardCompressor::makeCoefficients (sampleRate, cachedAttackMs, cachedReleaseMs);
+        }
+
         float sampleRate = 48000.0f;
-        StandardCompressor compL, compR;
+        StandardCompressor compL;
+        StandardCompressor::Coefficients cachedCoeffs {};
+        float cachedAttackMs = 10.0f;
+        float cachedReleaseMs = 100.0f;
+        float cachedMakeupDb = 0.0f;
+        float cachedMakeupGain = 1.0f;
         j37dsp::fx::MultibandCompressor multibandComp;
         j37dsp::fx::EnvelopeFollower upwardDetector;
-        float upwardCoeff = 0.0001f;
+        float upwardAttackCoeff = 0.007f;
+        float upwardReleaseCoeff = 0.0001f;
         float upwardGain = 1.0f;
+        std::atomic<float> lastGainReductionDb { 0.0f };
         std::atomic<float> thresholdDb { -18.0f };
         std::atomic<float> ratio { 2.0f };
         std::atomic<float> attackMs { 10.0f };
@@ -218,56 +309,131 @@ namespace mibox
         void prepare (double sr, int, int) override
         {
             sampleRate = sr > 0.0 ? sr : 48000.0;
+            coeffSmoothAlpha = 1.0 - std::exp (-1.0 / (0.010 * sampleRate));
             reset();
+        }
+
+        void setSampleRate (double sr) noexcept
+        {
+            const double next = sr > 0.0 ? sr : 48000.0;
+            if (std::abs (next - sampleRate) < 1.0)
+                return;
+            sampleRate = next;
+            coeffSmoothAlpha = 1.0 - std::exp (-1.0 / (0.010 * sampleRate));
+            cachedFc = -1.0f;
         }
 
         void reset() noexcept override
         {
             ic1eq = { 0.0, 0.0 };
             ic2eq = { 0.0, 0.0 };
+            coeffsPrimed = false;
+            wetMixCurrent = 0.0;
         }
 
         void process (ProcessContext& ctx) noexcept override
         {
-            const int m = mode.load (std::memory_order_relaxed);
-            const double fc = std::min (static_cast<double> (cutoffHz.load (std::memory_order_relaxed)),
-                                        sampleRate * 0.45);
-            if (m == 0 && fc >= 19950.0)
-                return;
-            if (m == 1 && fc <= 20.5)
-                return;
+            if (std::abs (ctx.engineSampleRate - sampleRate) > 1.0)
+                setSampleRate (ctx.engineSampleRate);
 
-            const double g = std::tan (3.14159265358979323846 * fc / sampleRate);
-            const double k = 1.0 / static_cast<double> (resonance.load (std::memory_order_relaxed));
-            const double a1 = 1.0 / (1.0 + g * (g + k));
-            const double a2 = g * a1;
-            const double a3 = g * a2;
+            const int m = mode.load (std::memory_order_relaxed);
+            const float rawFc = cutoffHz.load (std::memory_order_relaxed);
+            const float rawQ = resonance.load (std::memory_order_relaxed);
+
+            // Check raw cutoff BEFORE clamping to 0.45 * sampleRate so 44.1 kHz LP
+            // bypass still reaches 20 kHz, and ramp wetMix smoothly to avoid clicks.
+            const bool bypassTarget = (m == 0 && rawFc >= 19950.0f)
+                                      || (m == 1 && rawFc <= 20.5f);
+            const double wetTarget = bypassTarget ? 0.0 : 1.0;
+
+            if (bypassTarget && wetMixCurrent < 1.0e-5)
+            {
+                ic1eq = { 0.0, 0.0 };
+                ic2eq = { 0.0, 0.0 };
+                wetMixCurrent = 0.0;
+                return;
+            }
+
+            if (std::abs (rawFc - cachedFc) > 0.05f || std::abs (rawQ - cachedQ) > 1.0e-4f
+                || ! coeffsPrimed)
+            {
+                cachedFc = rawFc;
+                cachedQ = rawQ;
+                const double fc = std::min (static_cast<double> (rawFc), sampleRate * 0.45);
+                targetG = std::tan (3.14159265358979323846 * fc / sampleRate);
+                targetK = 1.0 / static_cast<double> (rawQ);
+                if (! coeffsPrimed)
+                {
+                    currentG = targetG;
+                    currentK = targetK;
+                    coeffsPrimed = true;
+                }
+            }
 
             const int n = ctx.audio.getNumSamples();
             const int chs = juce::jmin (2, ctx.audio.getNumChannels());
-            for (int c = 0; c < chs; ++c)
+            if (n <= 0 || chs <= 0)
+                return;
+
+            double g = currentG;
+            double k = currentK;
+            double wm = wetMixCurrent;
+            const double alpha = coeffSmoothAlpha;
+            auto* dL = ctx.audio.getWritePointer (0);
+            auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
+
+            for (int i = 0; i < n; ++i)
             {
-                auto* data = ctx.audio.getWritePointer (c);
-                double s1 = ic1eq[static_cast<std::size_t> (c)];
-                double s2 = ic2eq[static_cast<std::size_t> (c)];
-                for (int i = 0; i < n; ++i)
+                g += (targetG - g) * alpha;
+                k += (targetK - k) * alpha;
+                wm += (wetTarget - wm) * alpha;
+                const double a1 = 1.0 / (1.0 + g * (g + k));
+                const double a2 = g * a1;
+                const double a3 = g * a2;
+
+                for (int c = 0; c < chs; ++c)
                 {
-                    const double v0 = static_cast<double> (data[i]);
+                    auto* data = (c == 0) ? dL : dR;
+                    const double raw = static_cast<double> (data[i]);
+                    const double v0 = std::isfinite (raw) ? raw : 0.0;
+                    double s1 = ic1eq[static_cast<std::size_t> (c)];
+                    double s2 = ic2eq[static_cast<std::size_t> (c)];
                     const double v3 = v0 - s2;
                     const double v1 = a1 * s1 + a2 * v3;
                     const double v2 = s2 + a2 * s1 + a3 * v3;
                     s1 = 2.0 * v1 - s1;
                     s2 = 2.0 * v2 - s2;
-                    const double out = (m == 0) ? v2 : (m == 1 ? (v0 - k * v1 - v2) : v1);
+                    if (! std::isfinite (s1) || ! std::isfinite (s2))
+                    {
+                        s1 = 0.0;
+                        s2 = 0.0;
+                    }
+                    else
+                    {
+                        if (std::abs (s1) < 1.0e-20) s1 = 0.0;
+                        if (std::abs (s2) < 1.0e-20) s2 = 0.0;
+                    }
+                    ic1eq[static_cast<std::size_t> (c)] = s1;
+                    ic2eq[static_cast<std::size_t> (c)] = s2;
+                    const double filtered = (m == 0) ? v2 : (m == 1 ? (v0 - k * v1 - v2) : v1);
+                    const double out = v0 + (filtered - v0) * wm;
                     data[i] = static_cast<float> (out);
                 }
-                ic1eq[static_cast<std::size_t> (c)] = s1;
-                ic2eq[static_cast<std::size_t> (c)] = s2;
             }
+            currentG = g;
+            currentK = k;
+            wetMixCurrent = (bypassTarget && wm < 1.0e-5) ? 0.0 : wm;
         }
 
     private:
         double sampleRate = 48000.0;
+        double coeffSmoothAlpha = 0.002;
+        double currentG = 0.5, targetG = 0.5;
+        double currentK = 1.414, targetK = 1.414;
+        double wetMixCurrent = 0.0;
+        float cachedFc = -1.0f;
+        float cachedQ = -1.0f;
+        bool coeffsPrimed = false;
         std::array<double, 2> ic1eq { 0.0, 0.0 };
         std::array<double, 2> ic2eq { 0.0, 0.0 };
         std::atomic<float> cutoffHz { 20000.0f };
@@ -284,10 +450,34 @@ namespace mibox
         {
             for (std::size_t i = 0; i < instancesPerType; ++i)
             {
-                eqPool[i] = std::make_unique<MixNode> (std::make_unique<ParametricEqNode>());
-                compPool[i] = std::make_unique<MixNode> (std::make_unique<InsertCompNode>());
-                filterPool[i] = std::make_unique<MixNode> (std::make_unique<InsertFilterNode>());
+                auto eq = std::make_unique<ParametricEqNode>();
+                auto comp = std::make_unique<InsertCompNode>();
+                auto filter = std::make_unique<InsertFilterNode>();
+                eqNodes[i] = eq.get();
+                compNodes[i] = comp.get();
+                filterNodes[i] = filter.get();
+                eqPool[i] = std::make_unique<MixNode> (std::move (eq));
+                compPool[i] = std::make_unique<MixNode> (std::move (comp));
+                filterPool[i] = std::make_unique<MixNode> (std::move (filter));
             }
+        }
+
+        void setSampleRate (double engineSampleRate) noexcept
+        {
+            for (std::size_t i = 0; i < instancesPerType; ++i)
+            {
+                if (eqNodes[i] != nullptr)     eqNodes[i]->setSampleRate (engineSampleRate);
+                if (compNodes[i] != nullptr)   compNodes[i]->setSampleRate (engineSampleRate);
+                if (filterNodes[i] != nullptr) filterNodes[i]->setSampleRate (engineSampleRate);
+            }
+        }
+
+        float getCompGainReductionDb (int instance) const noexcept
+        {
+            if (instance < 1 || instance > static_cast<int> (instancesPerType))
+                return 0.0f;
+            const auto* node = compNodes[static_cast<std::size_t> (instance - 1)];
+            return node != nullptr ? node->getLastGainReductionDb() : 0.0f;
         }
 
         void prepare (double engineSampleRate, int maxBlockSize, int numChannels)
@@ -320,6 +510,14 @@ namespace mibox
             publishZone (next.pre, preSwap, hasPre);
             publishZone (next.mid, midSwap, hasMid);
             publishZone (next.post, postSwap, hasPost);
+        }
+
+        std::array<float, maxEqBands> getInsertEqLiveDynGainDb (int instance) const noexcept
+        {
+            if (instance < 1 || instance > static_cast<int> (instancesPerType))
+                return {};
+            const auto* n = eqNodes[static_cast<std::size_t> (instance - 1)];
+            return n != nullptr ? n->getLiveDynGainDb() : std::array<float, maxEqBands> {};
         }
 
         const ChainState& getChainState() const noexcept { return chainState; }
@@ -367,6 +565,9 @@ namespace mibox
                 case ModuleKind::fxVocoder:
                 case ModuleKind::fxGranular:
                 case ModuleKind::rider:
+                case ModuleKind::cleanup:
+                case ModuleKind::limiter:
+                case ModuleKind::clipper:
                     return nullptr;
             }
             return nullptr;
@@ -386,28 +587,19 @@ namespace mibox
         void processPre (ProcessContext& ctx) noexcept
         {
             if (hasPre.load (std::memory_order_acquire))
-            {
-                syncFromParameters();
                 preSwap.process (ctx);
-            }
         }
 
         void processMid (ProcessContext& ctx) noexcept
         {
             if (hasMid.load (std::memory_order_acquire))
-            {
-                syncFromParameters();
                 midSwap.process (ctx);
-            }
         }
 
         void processPost (ProcessContext& ctx) noexcept
         {
             if (hasPost.load (std::memory_order_acquire))
-            {
-                syncFromParameters();
                 postSwap.process (ctx);
-            }
         }
 
         // Binds all modular insert APVTS raw parameter atomics once in the
@@ -452,36 +644,36 @@ namespace mibox
 
             // EQ1 bands 1..12 + mix/out_gain
             eqHandles[0].bands = {{
-                { apvts.getRawParameterValue ("ins_eq1_b1_freq"),  apvts.getRawParameterValue ("ins_eq1_b1_gain"),  apvts.getRawParameterValue ("ins_eq1_b1_q"),  apvts.getRawParameterValue ("ins_eq1_b1_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b2_freq"),  apvts.getRawParameterValue ("ins_eq1_b2_gain"),  apvts.getRawParameterValue ("ins_eq1_b2_q"),  apvts.getRawParameterValue ("ins_eq1_b2_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b3_freq"),  apvts.getRawParameterValue ("ins_eq1_b3_gain"),  apvts.getRawParameterValue ("ins_eq1_b3_q"),  apvts.getRawParameterValue ("ins_eq1_b3_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b4_freq"),  apvts.getRawParameterValue ("ins_eq1_b4_gain"),  apvts.getRawParameterValue ("ins_eq1_b4_q"),  apvts.getRawParameterValue ("ins_eq1_b4_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b5_freq"),  apvts.getRawParameterValue ("ins_eq1_b5_gain"),  apvts.getRawParameterValue ("ins_eq1_b5_q"),  apvts.getRawParameterValue ("ins_eq1_b5_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b6_freq"),  apvts.getRawParameterValue ("ins_eq1_b6_gain"),  apvts.getRawParameterValue ("ins_eq1_b6_q"),  apvts.getRawParameterValue ("ins_eq1_b6_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b7_freq"),  apvts.getRawParameterValue ("ins_eq1_b7_gain"),  apvts.getRawParameterValue ("ins_eq1_b7_q"),  apvts.getRawParameterValue ("ins_eq1_b7_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b8_freq"),  apvts.getRawParameterValue ("ins_eq1_b8_gain"),  apvts.getRawParameterValue ("ins_eq1_b8_q"),  apvts.getRawParameterValue ("ins_eq1_b8_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b9_freq"),  apvts.getRawParameterValue ("ins_eq1_b9_gain"),  apvts.getRawParameterValue ("ins_eq1_b9_q"),  apvts.getRawParameterValue ("ins_eq1_b9_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b10_freq"), apvts.getRawParameterValue ("ins_eq1_b10_gain"), apvts.getRawParameterValue ("ins_eq1_b10_q"), apvts.getRawParameterValue ("ins_eq1_b10_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b11_freq"), apvts.getRawParameterValue ("ins_eq1_b11_gain"), apvts.getRawParameterValue ("ins_eq1_b11_q"), apvts.getRawParameterValue ("ins_eq1_b11_type") },
-                { apvts.getRawParameterValue ("ins_eq1_b12_freq"), apvts.getRawParameterValue ("ins_eq1_b12_gain"), apvts.getRawParameterValue ("ins_eq1_b12_q"), apvts.getRawParameterValue ("ins_eq1_b12_type") }
+                { apvts.getRawParameterValue ("ins_eq1_b1_freq"),  apvts.getRawParameterValue ("ins_eq1_b1_gain"),  apvts.getRawParameterValue ("ins_eq1_b1_q"),  apvts.getRawParameterValue ("ins_eq1_b1_type"),  apvts.getRawParameterValue ("ins_eq1_b1_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b1_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b2_freq"),  apvts.getRawParameterValue ("ins_eq1_b2_gain"),  apvts.getRawParameterValue ("ins_eq1_b2_q"),  apvts.getRawParameterValue ("ins_eq1_b2_type"),  apvts.getRawParameterValue ("ins_eq1_b2_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b2_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b3_freq"),  apvts.getRawParameterValue ("ins_eq1_b3_gain"),  apvts.getRawParameterValue ("ins_eq1_b3_q"),  apvts.getRawParameterValue ("ins_eq1_b3_type"),  apvts.getRawParameterValue ("ins_eq1_b3_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b3_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b4_freq"),  apvts.getRawParameterValue ("ins_eq1_b4_gain"),  apvts.getRawParameterValue ("ins_eq1_b4_q"),  apvts.getRawParameterValue ("ins_eq1_b4_type"),  apvts.getRawParameterValue ("ins_eq1_b4_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b4_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b5_freq"),  apvts.getRawParameterValue ("ins_eq1_b5_gain"),  apvts.getRawParameterValue ("ins_eq1_b5_q"),  apvts.getRawParameterValue ("ins_eq1_b5_type"),  apvts.getRawParameterValue ("ins_eq1_b5_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b5_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b6_freq"),  apvts.getRawParameterValue ("ins_eq1_b6_gain"),  apvts.getRawParameterValue ("ins_eq1_b6_q"),  apvts.getRawParameterValue ("ins_eq1_b6_type"),  apvts.getRawParameterValue ("ins_eq1_b6_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b6_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b7_freq"),  apvts.getRawParameterValue ("ins_eq1_b7_gain"),  apvts.getRawParameterValue ("ins_eq1_b7_q"),  apvts.getRawParameterValue ("ins_eq1_b7_type"),  apvts.getRawParameterValue ("ins_eq1_b7_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b7_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b8_freq"),  apvts.getRawParameterValue ("ins_eq1_b8_gain"),  apvts.getRawParameterValue ("ins_eq1_b8_q"),  apvts.getRawParameterValue ("ins_eq1_b8_type"),  apvts.getRawParameterValue ("ins_eq1_b8_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b8_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b9_freq"),  apvts.getRawParameterValue ("ins_eq1_b9_gain"),  apvts.getRawParameterValue ("ins_eq1_b9_q"),  apvts.getRawParameterValue ("ins_eq1_b9_type"),  apvts.getRawParameterValue ("ins_eq1_b9_dyn_range"),  apvts.getRawParameterValue ("ins_eq1_b9_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b10_freq"), apvts.getRawParameterValue ("ins_eq1_b10_gain"), apvts.getRawParameterValue ("ins_eq1_b10_q"), apvts.getRawParameterValue ("ins_eq1_b10_type"), apvts.getRawParameterValue ("ins_eq1_b10_dyn_range"), apvts.getRawParameterValue ("ins_eq1_b10_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b11_freq"), apvts.getRawParameterValue ("ins_eq1_b11_gain"), apvts.getRawParameterValue ("ins_eq1_b11_q"), apvts.getRawParameterValue ("ins_eq1_b11_type"), apvts.getRawParameterValue ("ins_eq1_b11_dyn_range"), apvts.getRawParameterValue ("ins_eq1_b11_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq1_b12_freq"), apvts.getRawParameterValue ("ins_eq1_b12_gain"), apvts.getRawParameterValue ("ins_eq1_b12_q"), apvts.getRawParameterValue ("ins_eq1_b12_type"), apvts.getRawParameterValue ("ins_eq1_b12_dyn_range"), apvts.getRawParameterValue ("ins_eq1_b12_dyn_thresh") }
             }};
             eqHandles[0].mix = apvts.getRawParameterValue ("ins_eq1_mix");
             eqHandles[0].outGain = apvts.getRawParameterValue ("ins_eq1_out_gain");
 
             // EQ2 bands 1..12 + mix/out_gain
             eqHandles[1].bands = {{
-                { apvts.getRawParameterValue ("ins_eq2_b1_freq"),  apvts.getRawParameterValue ("ins_eq2_b1_gain"),  apvts.getRawParameterValue ("ins_eq2_b1_q"),  apvts.getRawParameterValue ("ins_eq2_b1_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b2_freq"),  apvts.getRawParameterValue ("ins_eq2_b2_gain"),  apvts.getRawParameterValue ("ins_eq2_b2_q"),  apvts.getRawParameterValue ("ins_eq2_b2_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b3_freq"),  apvts.getRawParameterValue ("ins_eq2_b3_gain"),  apvts.getRawParameterValue ("ins_eq2_b3_q"),  apvts.getRawParameterValue ("ins_eq2_b3_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b4_freq"),  apvts.getRawParameterValue ("ins_eq2_b4_gain"),  apvts.getRawParameterValue ("ins_eq2_b4_q"),  apvts.getRawParameterValue ("ins_eq2_b4_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b5_freq"),  apvts.getRawParameterValue ("ins_eq2_b5_gain"),  apvts.getRawParameterValue ("ins_eq2_b5_q"),  apvts.getRawParameterValue ("ins_eq2_b5_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b6_freq"),  apvts.getRawParameterValue ("ins_eq2_b6_gain"),  apvts.getRawParameterValue ("ins_eq2_b6_q"),  apvts.getRawParameterValue ("ins_eq2_b6_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b7_freq"),  apvts.getRawParameterValue ("ins_eq2_b7_gain"),  apvts.getRawParameterValue ("ins_eq2_b7_q"),  apvts.getRawParameterValue ("ins_eq2_b7_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b8_freq"),  apvts.getRawParameterValue ("ins_eq2_b8_gain"),  apvts.getRawParameterValue ("ins_eq2_b8_q"),  apvts.getRawParameterValue ("ins_eq2_b8_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b9_freq"),  apvts.getRawParameterValue ("ins_eq2_b9_gain"),  apvts.getRawParameterValue ("ins_eq2_b9_q"),  apvts.getRawParameterValue ("ins_eq2_b9_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b10_freq"), apvts.getRawParameterValue ("ins_eq2_b10_gain"), apvts.getRawParameterValue ("ins_eq2_b10_q"), apvts.getRawParameterValue ("ins_eq2_b10_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b11_freq"), apvts.getRawParameterValue ("ins_eq2_b11_gain"), apvts.getRawParameterValue ("ins_eq2_b11_q"), apvts.getRawParameterValue ("ins_eq2_b11_type") },
-                { apvts.getRawParameterValue ("ins_eq2_b12_freq"), apvts.getRawParameterValue ("ins_eq2_b12_gain"), apvts.getRawParameterValue ("ins_eq2_b12_q"), apvts.getRawParameterValue ("ins_eq2_b12_type") }
+                { apvts.getRawParameterValue ("ins_eq2_b1_freq"),  apvts.getRawParameterValue ("ins_eq2_b1_gain"),  apvts.getRawParameterValue ("ins_eq2_b1_q"),  apvts.getRawParameterValue ("ins_eq2_b1_type"),  apvts.getRawParameterValue ("ins_eq2_b1_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b1_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b2_freq"),  apvts.getRawParameterValue ("ins_eq2_b2_gain"),  apvts.getRawParameterValue ("ins_eq2_b2_q"),  apvts.getRawParameterValue ("ins_eq2_b2_type"),  apvts.getRawParameterValue ("ins_eq2_b2_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b2_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b3_freq"),  apvts.getRawParameterValue ("ins_eq2_b3_gain"),  apvts.getRawParameterValue ("ins_eq2_b3_q"),  apvts.getRawParameterValue ("ins_eq2_b3_type"),  apvts.getRawParameterValue ("ins_eq2_b3_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b3_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b4_freq"),  apvts.getRawParameterValue ("ins_eq2_b4_gain"),  apvts.getRawParameterValue ("ins_eq2_b4_q"),  apvts.getRawParameterValue ("ins_eq2_b4_type"),  apvts.getRawParameterValue ("ins_eq2_b4_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b4_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b5_freq"),  apvts.getRawParameterValue ("ins_eq2_b5_gain"),  apvts.getRawParameterValue ("ins_eq2_b5_q"),  apvts.getRawParameterValue ("ins_eq2_b5_type"),  apvts.getRawParameterValue ("ins_eq2_b5_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b5_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b6_freq"),  apvts.getRawParameterValue ("ins_eq2_b6_gain"),  apvts.getRawParameterValue ("ins_eq2_b6_q"),  apvts.getRawParameterValue ("ins_eq2_b6_type"),  apvts.getRawParameterValue ("ins_eq2_b6_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b6_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b7_freq"),  apvts.getRawParameterValue ("ins_eq2_b7_gain"),  apvts.getRawParameterValue ("ins_eq2_b7_q"),  apvts.getRawParameterValue ("ins_eq2_b7_type"),  apvts.getRawParameterValue ("ins_eq2_b7_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b7_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b8_freq"),  apvts.getRawParameterValue ("ins_eq2_b8_gain"),  apvts.getRawParameterValue ("ins_eq2_b8_q"),  apvts.getRawParameterValue ("ins_eq2_b8_type"),  apvts.getRawParameterValue ("ins_eq2_b8_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b8_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b9_freq"),  apvts.getRawParameterValue ("ins_eq2_b9_gain"),  apvts.getRawParameterValue ("ins_eq2_b9_q"),  apvts.getRawParameterValue ("ins_eq2_b9_type"),  apvts.getRawParameterValue ("ins_eq2_b9_dyn_range"),  apvts.getRawParameterValue ("ins_eq2_b9_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b10_freq"), apvts.getRawParameterValue ("ins_eq2_b10_gain"), apvts.getRawParameterValue ("ins_eq2_b10_q"), apvts.getRawParameterValue ("ins_eq2_b10_type"), apvts.getRawParameterValue ("ins_eq2_b10_dyn_range"), apvts.getRawParameterValue ("ins_eq2_b10_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b11_freq"), apvts.getRawParameterValue ("ins_eq2_b11_gain"), apvts.getRawParameterValue ("ins_eq2_b11_q"), apvts.getRawParameterValue ("ins_eq2_b11_type"), apvts.getRawParameterValue ("ins_eq2_b11_dyn_range"), apvts.getRawParameterValue ("ins_eq2_b11_dyn_thresh") },
+                { apvts.getRawParameterValue ("ins_eq2_b12_freq"), apvts.getRawParameterValue ("ins_eq2_b12_gain"), apvts.getRawParameterValue ("ins_eq2_b12_q"), apvts.getRawParameterValue ("ins_eq2_b12_type"), apvts.getRawParameterValue ("ins_eq2_b12_dyn_range"), apvts.getRawParameterValue ("ins_eq2_b12_dyn_thresh") }
             }};
             eqHandles[1].mix = apvts.getRawParameterValue ("ins_eq2_mix");
             eqHandles[1].outGain = apvts.getRawParameterValue ("ins_eq2_out_gain");
@@ -503,7 +695,7 @@ namespace mibox
             for (std::size_t i = 0; i < instancesPerType; ++i)
             {
                 // COMP
-                if (auto* node = dynamic_cast<InsertCompNode*> (compPool[i]->getInner()))
+                if (auto* node = compNodes[i])
                 {
                     const auto& h = compHandles[i];
                     node->setParams ({
@@ -519,7 +711,7 @@ namespace mibox
                 }
 
                 // FILTER
-                if (auto* node = dynamic_cast<InsertFilterNode*> (filterPool[i]->getInner()))
+                if (auto* node = filterNodes[i])
                 {
                     const auto& h = filterHandles[i];
                     node->setParams ({
@@ -531,7 +723,7 @@ namespace mibox
                 }
 
                 // EQ (sync all 12 bands only when any APVTS value moved)
-                if (auto* node = dynamic_cast<ParametricEqNode*> (eqPool[i]->getInner()))
+                if (auto* node = eqNodes[i])
                 {
                     const auto& h = eqHandles[i];
                     auto& prev = eqLastApvts[i];
@@ -550,13 +742,17 @@ namespace mibox
                         const float q = loadOr (bh.q, 0.707f);
                         const auto t = static_cast<EqBandType> (
                             juce::jlimit (0, 5, static_cast<int> (std::lround (loadOr (bh.type, 0.0f)))));
-                        next.bands[b] = { f, g, q, t };
+                        const float dynR = loadOr (bh.dynRange, 0.0f);
+                        const float dynT = loadOr (bh.dynThresh, -18.0f);
+                        next.bands[b] = { f, g, q, t, true, dynR, dynT };
 
                         const auto& pb = prev.bands[b];
                         if (std::abs (f - pb.freqHz) > 1.0e-4f
                             || std::abs (g - pb.gainDb) > 1.0e-4f
                             || std::abs (q - pb.q) > 1.0e-4f
-                            || t != pb.type)
+                            || t != pb.type
+                            || std::abs (dynR - pb.dynRangeDb) > 1.0e-4f
+                            || std::abs (dynT - pb.dynThresholdDb) > 1.0e-4f)
                         {
                             changed = true;
                         }
@@ -613,6 +809,9 @@ namespace mibox
         std::array<std::unique_ptr<MixNode>, instancesPerType> eqPool;
         std::array<std::unique_ptr<MixNode>, instancesPerType> compPool;
         std::array<std::unique_ptr<MixNode>, instancesPerType> filterPool;
+        std::array<ParametricEqNode*, instancesPerType> eqNodes {};
+        std::array<InsertCompNode*, instancesPerType> compNodes {};
+        std::array<InsertFilterNode*, instancesPerType> filterNodes {};
 
         GraphSwapController preSwap;
         GraphSwapController midSwap;
@@ -642,6 +841,8 @@ namespace mibox
             std::atomic<float>* gain = nullptr;
             std::atomic<float>* q = nullptr;
             std::atomic<float>* type = nullptr;
+            std::atomic<float>* dynRange = nullptr;
+            std::atomic<float>* dynThresh = nullptr;
         };
         struct EqHandles
         {

@@ -489,7 +489,17 @@ void FirstAudioProcessorEditor::timerCallback()
         sceneDrive = rawDrive->load();
 
     if (! panelCovered && v4EqView != nullptr && v4EqView->isVisible())
+    {
         v4EqView->setSpectrumBandsDb (telemetry.spectrumBandsDb);
+        if (v4SelectedIsEq())
+        {
+            const int eqInst = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance;
+            v4EqView->setLiveDynGainDb (audioProcessor.getInsertEqLiveDynGainDb (eqInst));
+        }
+    }
+
+    if (! panelCovered)
+        syncV4ActiveControlsFromApvts();
 
     if (! panelCovered && v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
         refreshV4ModuleVisualStage();

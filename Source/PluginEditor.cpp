@@ -201,7 +201,7 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     v4ModeDrawerLabel.setText (xlat ("MODE"), juce::dontSendNotification);
     v4GuideDrawerLabel.setText (xlat ("HELP"), juce::dontSendNotification);
     v4InsertModeLabel.setText (xlat ("MODE"), juce::dontSendNotification);
-    v4InsertToggleButton.setButtonText (xlat ("PING-PONG"));
+    v4InsertToggleButton.setButtonText (xlat ("MULTIBAND"));
     bypassButton.setButtonText (xlat ("BYPASS"));
     levelsButton.setButtonText (xlat ("LEVELS"));
     guideButton.setButtonText (xlat ("GUIDE"));
@@ -217,6 +217,8 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     lastShownNeuralStatus = {};
     lastShownIrStatus = {};
     lastShownNoiseStatus = {};
+    lastShownAntiPhase = {};
+    antiPhaseReadout.setText (xlat ("clean"), juce::dontSendNotification);
 
     updateTooltips();
     syncV4RackFromProcessor();
@@ -521,8 +523,6 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     guard.phase ("editor dtor: clear look-and-feels");
     for (auto& slider : controls)
         slider.setLookAndFeel (nullptr);
-    for (auto& slider : compressorControls)
-        slider.setLookAndFeel (nullptr);
     for (auto& slider : autoTuneControls)
         slider.setLookAndFeel (nullptr);
 
@@ -560,6 +560,9 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     tracksBox.setLookAndFeel (nullptr);
     riderAutoButton.setLookAndFeel (nullptr);
     riderModeBox.setLookAndFeel (nullptr);
+    limiterModeBox.setLookAndFeel (nullptr);
+    clipperSoftButton.setLookAndFeel (nullptr);
+    clipperCurveBox.setLookAndFeel (nullptr);
     transportStopButton.setLookAndFeel (nullptr);
     transportPlayButton.setLookAndFeel (nullptr);
     transportStartButton.setLookAndFeel (nullptr);
@@ -615,6 +618,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4EqFreqSlider.setLookAndFeel (nullptr);
     v4EqGainSlider.setLookAndFeel (nullptr);
     v4EqQSlider.setLookAndFeel (nullptr);
+    v4EqDynSlider.setLookAndFeel (nullptr);
+    v4EqThreshSlider.setLookAndFeel (nullptr);
     v4EqOutSlider.setLookAndFeel (nullptr);
     v4PresetPrevButton.setLookAndFeel (nullptr);
     v4PresetNextButton.setLookAndFeel (nullptr);
@@ -695,6 +700,8 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     {
         audioProcessor.getUndoManager().redo();
         updateWorkflowButtons();
+        syncV4RackFromProcessor();
+        syncV4ActiveControlsFromApvts();
         return true;
     }
     if (commandDown && key.isKeyCode ('Z'))
@@ -704,6 +711,8 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
         else
             audioProcessor.getUndoManager().undo();
         updateWorkflowButtons();
+        syncV4RackFromProcessor();
+        syncV4ActiveControlsFromApvts();
         return true;
     }
 
@@ -752,6 +761,8 @@ void FirstAudioProcessorEditor::syncDiceButtonVisualState()
     const int modeInt = static_cast<int> (diceMode);
     randomButton.getProperties().set ("mibox_dice_mode", modeInt);
     randomButton.repaint();
+    if (presetBrowserOverlay != nullptr)
+        presetBrowserOverlay->setDiceMode (modeInt);
 
     if (v4DicePopover != nullptr)
     {
@@ -908,21 +919,25 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             return static_cast<int> (mibox::ModuleKind::space);
         if (id.startsWith ("vinyl_"))
             return static_cast<int> (mibox::ModuleKind::vinyl);
-        if (id.startsWith ("comp_"))
-            return static_cast<int> (mibox::ModuleKind::dynamics);
         if (id.startsWith ("autotune_") || id.startsWith ("tuning_"))
             return static_cast<int> (mibox::ModuleKind::autotune);
         if (id == "di_pad")
             return static_cast<int> (mibox::ModuleKind::diBox);
         if (id.startsWith ("rider_"))
             return static_cast<int> (mibox::ModuleKind::rider);
+        if (id.startsWith ("limiter_"))
+            return static_cast<int> (mibox::ModuleKind::limiter);
+        if (id.startsWith ("clipper_"))
+            return static_cast<int> (mibox::ModuleKind::clipper);
+        if (id == "fx_gate" || id == "fx_de_esser" || id == "fx_de_harsh"
+            || id == "fx_de_box" || id == "fx_mouth_declick" || id == "fx_anti_spike")
+            return static_cast<int> (mibox::ModuleKind::cleanup);
         if (id == "valve_type")       return static_cast<int> (mibox::ModuleKind::satValve);
         if (id == "pentode_type")     return static_cast<int> (mibox::ModuleKind::satPentode);
         if (id == "triode_type")      return static_cast<int> (mibox::ModuleKind::satTriode);
         if (id == "transistor_type")  return static_cast<int> (mibox::ModuleKind::satTransistor);
         if (id == "transformer_type") return static_cast<int> (mibox::ModuleKind::satTransformer);
         if (id == "digital_type")     return static_cast<int> (mibox::ModuleKind::satDigital);
-        if (id == "cabinet_type")     return static_cast<int> (mibox::ModuleKind::ampCab);
         return -1;
     };
 
@@ -970,32 +985,32 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
     };
 
     mibox::ChainState nextChain = audioProcessor.getChainState();
+    juce::String txName = "Dice Creative";
     if (mode == DiceMode::subtle)
     {
+        txName = "Dice Subtle";
         if (! mibox::isValidCoreOrder (nextChain.order))
             nextChain.order = makeCanonicalOrder();
-
         std::vector<std::size_t> activePositions;
         for (std::size_t i = 0; i < nextChain.order.size(); ++i)
-            if (! nextChain.isCoreRemoved (nextChain.order[i].kind))
+            if (mibox::isCoreKind (nextChain.order[i].kind)
+                && ! nextChain.isCoreRemoved (nextChain.order[i].kind))
                 activePositions.push_back (i);
-
         if (activePositions.size() >= 2)
         {
-            const int swaps = 1 + random.nextInt (2); // 1..2 gentle swaps among active modules
+            const int swaps = 1 + random.nextInt (2);
             for (int s = 0; s < swaps; ++s)
             {
                 const auto a = static_cast<std::size_t> (random.nextInt (static_cast<int> (activePositions.size())));
                 auto b = static_cast<std::size_t> (random.nextInt (static_cast<int> (activePositions.size())));
-                if (b == a)
-                    b = (a + 1) % activePositions.size();
+                if (b == a) b = (a + 1) % activePositions.size();
                 std::swap (nextChain.order[activePositions[a]], nextChain.order[activePositions[b]]);
             }
         }
-        audioProcessor.applyChainStateWithUndo (nextChain, "Dice Subtle");
     }
     else if (mode == DiceMode::fullRack)
     {
+        txName = "Dice All+Max";
         nextChain.removedCore.clear();
         nextChain.bypassedCore.clear();
         nextChain.order = makeCanonicalOrder();
@@ -1004,10 +1019,10 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         shuffleEntries (nextChain.pre);
         shuffleEntries (nextChain.mid);
         shuffleEntries (nextChain.post);
-        audioProcessor.applyChainStateWithUndo (nextChain, "Dice All+Max");
     }
     else if (mode == DiceMode::creative || mode == DiceMode::chaos)
     {
+        txName = (mode == DiceMode::chaos) ? "Dice Chaos" : "Dice Creative";
         nextChain.removedCore.clear();
         nextChain.bypassedCore.clear();
 
@@ -1016,7 +1031,6 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         for (std::size_t c = mibox::baseCoreKindCount; c < mibox::coreKindCount; ++c)
             optionalPool.push_back (static_cast<mibox::ModuleKind> (c));
 
-        // Fisher-Yates shuffle
         for (std::size_t i = optionalPool.size() - 1; i > 0; --i)
         {
             const auto j = static_cast<std::size_t> (random.nextInt (static_cast<int> (i + 1)));
@@ -1029,7 +1043,6 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         for (std::size_t i = static_cast<std::size_t> (activateCount); i < optionalPool.size(); ++i)
             nextChain.removedCore.push_back (optionalPool[i]);
 
-        // Shuffle full 33-core routing order so active modules appear in random signal order
         nextChain.order = makeCanonicalOrder();
         shuffleEntries (nextChain.order);
         ensureActiveOrderChanged (nextChain);
@@ -1039,28 +1052,36 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             shuffleEntries (nextChain.mid);
             shuffleEntries (nextChain.post);
         }
-
-        audioProcessor.applyChainStateWithUndo (nextChain, "Dice Chain");
     }
 
     const float intensity = (mode == DiceMode::subtle)   ? 0.25f
                           : (mode == DiceMode::creative) ? 0.60f
                                                          : 1.0f;
 
-    auto setParamNorm = [] (juce::AudioProcessorParameter* p, float norm)
+    // Build ONE atomic target ValueTree so Undo and Redo restore both chain
+    // topology and all randomized parameters in a single transaction.
+    auto targetState = audioProcessor.parameters.copyState().createCopy();
+    if (auto oldChain = targetState.getChildWithName (mibox::chainRootId); oldChain.isValid())
+        targetState.removeChild (oldChain, nullptr);
+    targetState.addChild (mibox::chainStateToTree (nextChain), -1, nullptr);
+
+    auto setParamNorm = [&targetState] (juce::AudioProcessorParameterWithID* p, float norm)
     {
+        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
+        if (ranged == nullptr)
+            return;
         const float clamped = juce::jlimit (0.0f, 1.0f, norm);
-        p->beginChangeGesture();
-        p->setValueNotifyingHost (clamped);
-        p->endChangeGesture();
+        const float denorm = ranged->convertFrom0to1 (clamped);
+        if (auto child = targetState.getChildWithProperty ("id", p->paramID); child.isValid())
+            child.setProperty ("value", denorm, nullptr);
     };
 
     auto randomMixNorm = [&random] (DiceMode m) -> float
     {
-        if (m == DiceMode::subtle)   return 0.35f + random.nextFloat() * 0.65f; // 35..100%
-        if (m == DiceMode::creative) return 0.15f + random.nextFloat() * 0.85f; // 15..100%
-        if (m == DiceMode::fullRack) return 0.10f + random.nextFloat() * 0.90f; // 10..100%
-        return random.nextFloat();                                              // 0..100%
+        if (m == DiceMode::subtle)   return 0.35f + random.nextFloat() * 0.65f;
+        if (m == DiceMode::creative) return 0.15f + random.nextFloat() * 0.85f;
+        if (m == DiceMode::fullRack) return 0.25f + random.nextFloat() * 0.75f;
+        return random.nextFloat();
     };
 
     auto isInsertActive = [&nextChain] (const juce::String& id) -> bool
@@ -1094,13 +1115,22 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             if (isInsertActive (id))
             {
                 if (id.endsWith ("_mix"))
-                    setParamNorm (baseParam, randomMixNorm (mode));
+                    setParamNorm (paramWithId, randomMixNorm (mode));
+                else if (id.endsWith ("_dyn_range"))
+                {
+                    if (mode == DiceMode::subtle)
+                        setParamNorm (paramWithId, 0.5f);
+                    else if (mode == DiceMode::creative)
+                        setParamNorm (paramWithId, 0.5f + (random.nextFloat() - 0.5f) * 0.35f);
+                    else
+                        setParamNorm (paramWithId, 0.5f + (random.nextFloat() - 0.5f) * 0.70f);
+                }
                 else if (mode == DiceMode::chaos || mode == DiceMode::fullRack)
-                    setParamNorm (baseParam, random.nextFloat());
+                    setParamNorm (paramWithId, random.nextFloat());
                 else
                 {
                     const float defNorm = baseParam->getDefaultValue();
-                    setParamNorm (baseParam, defNorm + (random.nextFloat() - defNorm) * intensity);
+                    setParamNorm (paramWithId, defNorm + (random.nextFloat() - defNorm) * intensity);
                 }
             }
             continue;
@@ -1117,32 +1147,45 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             if (! active)
             {
                 if (mibox::isOptionalCoreKind (kind) && ! isCoreMix)
-                    setParamNorm (baseParam, defNorm);
+                    setParamNorm (paramWithId, defNorm);
                 continue;
             }
         }
 
-        if (isCoreMix)
+        if (isCoreMix || id == "mix")
         {
-            setParamNorm (baseParam, randomMixNorm (mode));
+            setParamNorm (paramWithId, randomMixNorm (mode));
             continue;
         }
 
         if (id == "rider_gain")
         {
-            const float halfSpan = (mode == DiceMode::subtle || mode == DiceMode::creative) ? 0.125f : 0.25f; // +-6 dB / +-12 dB
-            setParamNorm (baseParam, 0.5f + (random.nextFloat() - 0.5f) * 2.0f * halfSpan);
+            const float halfSpan = (mode == DiceMode::subtle || mode == DiceMode::creative) ? 0.125f : 0.25f;
+            setParamNorm (paramWithId, 0.5f + (random.nextFloat() - 0.5f) * 2.0f * halfSpan);
+            continue;
+        }
+        if (id == "limiter_gain" || id == "clipper_drive")
+        {
+            const float cap = (mode == DiceMode::subtle) ? 0.18f : (mode == DiceMode::creative ? 0.35f : 0.65f);
+            setParamNorm (paramWithId, random.nextFloat() * cap);
+            continue;
+        }
+        if (id == "clipper_out")
+        {
+            const float halfSpan = (mode == DiceMode::subtle || mode == DiceMode::creative) ? 0.14f : 0.28f;
+            setParamNorm (paramWithId, 0.5f + (random.nextFloat() - 0.5f) * 2.0f * halfSpan);
             continue;
         }
 
         if (mode == DiceMode::subtle)
-            setParamNorm (baseParam, defNorm + (random.nextFloat() - 0.5f) * 2.0f * intensity);
+            setParamNorm (paramWithId, defNorm + (random.nextFloat() - 0.5f) * 2.0f * intensity);
         else if (mode == DiceMode::creative)
-            setParamNorm (baseParam, defNorm + (random.nextFloat() - defNorm) * intensity);
+            setParamNorm (paramWithId, defNorm + (random.nextFloat() - defNorm) * intensity);
         else
-            setParamNorm (baseParam, random.nextFloat());
+            setParamNorm (paramWithId, random.nextFloat());
     }
 
+    audioProcessor.applyStateWithUndo (targetState, txName);
     syncV4RackFromProcessor();
     resized();
     repaint();

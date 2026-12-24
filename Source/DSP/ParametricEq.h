@@ -40,6 +40,8 @@ namespace mibox
         float q = 0.707f;
         EqBandType type = EqBandType::bell;
         bool enabled = true;
+        float dynRangeDb = 0.0f;       // -18..+18 dB dynamic excursion (FabFilter Pro-Q style)
+        float dynThresholdDb = -18.0f; // -60..0 dB sidechain trigger threshold
     };
 
     struct ParametricEqParams
@@ -171,6 +173,62 @@ namespace mibox
             return { b0 * invA0, b1 * invA0, b2 * invA0, a1 * invA0, a2 * invA0 };
         }
 
+        static EqBiquadCoeffs computeSidechain (EqBandType type, double sampleRate,
+                                                double freqHz, double q) noexcept
+        {
+            if (sampleRate <= 0.0)
+                return identity();
+
+            constexpr double twoPi = 6.283185307179586476925286766559;
+            const double maxFreq = std::min (20000.0, sampleRate * 0.45);
+            const double clampedFreq = std::clamp (freqHz, 20.0, std::max (20.0, maxFreq));
+            const double w0 = twoPi * clampedFreq / sampleRate;
+            const double cosW0 = std::cos (w0);
+            const double sinW0 = std::sin (w0);
+
+            double b0 = 1.0, b1 = 0.0, b2 = 0.0;
+            double a0 = 1.0, a1 = 0.0, a2 = 0.0;
+
+            if (type == EqBandType::lowShelf)
+            {
+                const double alpha = sinW0 / (2.0 * 0.707);
+                b0 = (1.0 - cosW0) * 0.5;
+                b1 = 1.0 - cosW0;
+                b2 = (1.0 - cosW0) * 0.5;
+                a0 = 1.0 + alpha;
+                a1 = -2.0 * cosW0;
+                a2 = 1.0 - alpha;
+            }
+            else if (type == EqBandType::highShelf)
+            {
+                const double alpha = sinW0 / (2.0 * 0.707);
+                b0 = (1.0 + cosW0) * 0.5;
+                b1 = -(1.0 + cosW0);
+                b2 = (1.0 + cosW0) * 0.5;
+                a0 = 1.0 + alpha;
+                a1 = -2.0 * cosW0;
+                a2 = 1.0 - alpha;
+            }
+            else
+            {
+                // Constant 0 dB peak bandpass centered on the bell frequency.
+                const double scQ = std::clamp (q, 0.5, 8.0);
+                const double alpha = sinW0 / (2.0 * scQ);
+                b0 = alpha;
+                b1 = 0.0;
+                b2 = -alpha;
+                a0 = 1.0 + alpha;
+                a1 = -2.0 * cosW0;
+                a2 = 1.0 - alpha;
+            }
+
+            if (std::abs (a0) < 1.0e-18 || ! std::isfinite (a0))
+                return identity();
+
+            const double invA0 = 1.0 / a0;
+            return { b0 * invA0, b1 * invA0, b2 * invA0, a1 * invA0, a2 * invA0 };
+        }
+
         double magnitudeSquared (double hz, double sampleRate) const noexcept
         {
             if (sampleRate <= 0.0)
@@ -199,8 +257,21 @@ namespace mibox
         void prepare (double sampleRateIn) noexcept
         {
             sampleRate = sampleRateIn > 0.0 ? sampleRateIn : 48000.0;
+            updateSmoothAlpha();
             reset();
             updateTargets (params, true);
+        }
+
+        /** Allocation-free sample-rate change (e.g. oversampling switch).
+            Recomputes target coefficients without resetting filter states. */
+        void setSampleRate (double sampleRateIn) noexcept
+        {
+            const double clamped = sampleRateIn > 0.0 ? sampleRateIn : 48000.0;
+            if (std::abs (clamped - sampleRate) < 1.0)
+                return;
+            sampleRate = clamped;
+            updateSmoothAlpha();
+            updateTargets (params, false);
         }
 
         void reset() noexcept
@@ -208,6 +279,15 @@ namespace mibox
             for (auto& chStates : states)
                 for (auto& s : chStates)
                     s = {};
+            for (auto& ds : dynStates)
+            {
+                ds.scState[0] = {};
+                ds.scState[1] = {};
+                ds.env = 0.0;
+                ds.dynSmoothDb = 0.0;
+                ds.hopCounter = 0;
+            }
+            liveDynGainDb.fill (0.0f);
         }
 
         void setParams (const ParametricEqParams& next, bool snapImmediate = false) noexcept
@@ -227,7 +307,8 @@ namespace mibox
                 return;
 
             const int chCount = std::min (numChannels, 2);
-            const double invSamples = 1.0 / static_cast<double> (numSamples);
+            const double alpha = smoothAlpha;
+            bool anyBandStillActive = false;
 
             for (int b = 0; b < params.activeBands; ++b)
             {
@@ -236,48 +317,170 @@ namespace mibox
                     continue;
 
                 auto cur = currentCoeffs[bi];
-                const auto& tgt = targetCoeffs[bi];
-                const double db0 = (tgt.b0 - cur.b0) * invSamples;
-                const double db1 = (tgt.b1 - cur.b1) * invSamples;
-                const double db2 = (tgt.b2 - cur.b2) * invSamples;
-                const double da1 = (tgt.a1 - cur.a1) * invSamples;
-                const double da2 = (tgt.a2 - cur.a2) * invSamples;
+                auto tgt = targetCoeffs[bi];
+                const bool targetIsIdentity = ! bandTargetEngaged[bi];
+                auto& ds = dynStates[bi];
+
+                if (ds.active)
+                {
+                    const auto& bp = params.bands[bi];
+                    for (int i = 0; i < numSamples; ++i)
+                    {
+                        double scPeak = 0.0;
+                        for (int ch = 0; ch < chCount; ++ch)
+                        {
+                            const double raw = static_cast<double> (channelData[ch][i]);
+                            const double x = std::isfinite (raw) ? raw : 0.0;
+                            auto& sst = ds.scState[static_cast<std::size_t> (ch)];
+                            double sy = ds.scCoeffs.b0 * x + sst.z1;
+                            if (! std::isfinite (sy))
+                            {
+                                sst = {};
+                                sy = 0.0;
+                            }
+                            else
+                            {
+                                sst.z1 = flushDenorm (ds.scCoeffs.b1 * x - ds.scCoeffs.a1 * sy + sst.z2);
+                                sst.z2 = flushDenorm (ds.scCoeffs.b2 * x - ds.scCoeffs.a2 * sy);
+                            }
+                            scPeak = std::max (scPeak, std::abs (sy));
+                        }
+
+                        const double eAlpha = scPeak > ds.env ? dynAttackAlpha : dynReleaseAlpha;
+                        ds.env = flushDenorm (ds.env + (scPeak - ds.env) * eAlpha);
+                        ++ds.hopCounter;
+                        if (ds.hopCounter >= 16 || i == numSamples - 1)
+                        {
+                            ds.hopCounter = 0;
+                            const double envDb = 20.0 * std::log10 (std::max (ds.env, 1.0e-6));
+                            const double thresh = static_cast<double> (std::clamp (bp.dynThresholdDb, -60.0f, 0.0f));
+                            constexpr double knee = 6.0;
+                            constexpr double span = 18.0;
+                            double over = 0.0;
+                            const double d = envDb - thresh;
+                            if (d <= -knee * 0.5)
+                                over = 0.0;
+                            else if (d < knee * 0.5)
+                            {
+                                const double t = (d + knee * 0.5) / knee;
+                                over = 0.5 * knee * t * t;
+                            }
+                            else
+                                over = d;
+
+                            const double ratio01 = std::clamp (over / span, 0.0, 1.0);
+                            const double appliedDyn = static_cast<double> (
+                                std::clamp (bp.dynRangeDb, -18.0f, 18.0f)) * ratio01;
+                            ds.dynSmoothDb = flushDenorm (ds.dynSmoothDb
+                                                          + (appliedDyn - ds.dynSmoothDb) * dynHopAlpha);
+                            liveDynGainDb[bi] = static_cast<float> (ds.dynSmoothDb);
+                            const double effGain = std::clamp (static_cast<double> (bp.gainDb) + ds.dynSmoothDb,
+                                                               -24.0, 24.0);
+                            tgt = EqBiquadCoeffs::compute (bp.type, sampleRate, bp.freqHz, bp.q, effGain);
+                            targetCoeffs[bi] = tgt;
+                        }
+
+                        cur.b0 += (tgt.b0 - cur.b0) * alpha;
+                        cur.b1 += (tgt.b1 - cur.b1) * alpha;
+                        cur.b2 += (tgt.b2 - cur.b2) * alpha;
+                        cur.a1 += (tgt.a1 - cur.a1) * alpha;
+                        cur.a2 += (tgt.a2 - cur.a2) * alpha;
+
+                        for (int ch = 0; ch < chCount; ++ch)
+                        {
+                            auto& st = states[static_cast<std::size_t> (ch)][bi];
+                            const double raw = static_cast<double> (channelData[ch][i]);
+                            const double x = std::isfinite (raw) ? raw : 0.0;
+                            double y = cur.b0 * x + st.z1;
+                            if (! std::isfinite (y))
+                            {
+                                st = {};
+                                y = 0.0;
+                            }
+                            else
+                            {
+                                st.z1 = flushDenorm (cur.b1 * x - cur.a1 * y + st.z2);
+                                st.z2 = flushDenorm (cur.b2 * x - cur.a2 * y);
+                            }
+                            channelData[ch][i] = static_cast<float> (y);
+                        }
+                    }
+                    currentCoeffs[bi] = cur;
+                    anyBandStillActive = true;
+                    continue;
+                }
 
                 for (int i = 0; i < numSamples; ++i)
                 {
-                    cur.b0 += db0;
-                    cur.b1 += db1;
-                    cur.b2 += db2;
-                    cur.a1 += da1;
-                    cur.a2 += da2;
+                    cur.b0 += (tgt.b0 - cur.b0) * alpha;
+                    cur.b1 += (tgt.b1 - cur.b1) * alpha;
+                    cur.b2 += (tgt.b2 - cur.b2) * alpha;
+                    cur.a1 += (tgt.a1 - cur.a1) * alpha;
+                    cur.a2 += (tgt.a2 - cur.a2) * alpha;
 
                     for (int ch = 0; ch < chCount; ++ch)
                     {
                         auto& st = states[static_cast<std::size_t> (ch)][bi];
-                        const double x = static_cast<double> (channelData[ch][i]);
-                        const double y = cur.b0 * x + st.z1;
-                        st.z1 = cur.b1 * x - cur.a1 * y + st.z2;
-                        st.z2 = cur.b2 * x - cur.a2 * y;
+                        const double raw = static_cast<double> (channelData[ch][i]);
+                        const double x = std::isfinite (raw) ? raw : 0.0;
+                        double y = cur.b0 * x + st.z1;
+                        if (! std::isfinite (y))
+                        {
+                            st = {};
+                            y = 0.0;
+                        }
+                        else
+                        {
+                            st.z1 = flushDenorm (cur.b1 * x - cur.a1 * y + st.z2);
+                            st.z2 = flushDenorm (cur.b2 * x - cur.a2 * y);
+                        }
                         channelData[ch][i] = static_cast<float> (y);
                     }
                 }
 
-                currentCoeffs[bi] = tgt;
+                const bool converged = coeffsClose (cur, tgt);
+                if (converged)
+                {
+                    currentCoeffs[bi] = tgt;
+                    if (targetIsIdentity)
+                    {
+                        bandActive[bi] = false;
+                        for (auto& chStates : states)
+                            chStates[bi] = {};
+                    }
+                    else
+                    {
+                        anyBandStillActive = true;
+                    }
+                }
+                else
+                {
+                    currentCoeffs[bi] = cur;
+                    anyBandStillActive = true;
+                }
             }
 
             if (std::abs (currentOutGain - targetOutGain) > 1.0e-7
                 || std::abs (targetOutGain - 1.0) > 1.0e-7)
             {
-                const double dg = (targetOutGain - currentOutGain) * invSamples;
                 double g = currentOutGain;
                 for (int i = 0; i < numSamples; ++i)
                 {
-                    g += dg;
+                    g += (targetOutGain - g) * alpha;
                     const float gf = static_cast<float> (g);
                     for (int ch = 0; ch < chCount; ++ch)
                         channelData[ch][i] *= gf;
                 }
-                currentOutGain = targetOutGain;
+                if (std::abs (targetOutGain - g) <= 1.0e-7)
+                    g = targetOutGain;
+                currentOutGain = g;
+            }
+
+            if (! anyBandStillActive
+                && std::abs (targetOutGain - 1.0) < 1.0e-7
+                && std::abs (currentOutGain - 1.0) < 1.0e-7)
+            {
+                flatBypass = true;
             }
         }
 
@@ -287,10 +490,49 @@ namespace mibox
             for (int b = 0; b < params.activeBands; ++b)
             {
                 const auto bi = static_cast<std::size_t> (b);
-                if (bandActive[bi])
+                if (bandTargetEngaged[bi])
                     mag2 *= targetCoeffs[bi].magnitudeSquared (hz, sampleRate);
             }
             return 10.0 * std::log10 (std::max (mag2, 1.0e-12));
+        }
+
+        double magnitudeDbWithDyn (double hz, const std::array<float, maxEqBands>& dynOffsetsDb) const noexcept
+        {
+            double mag2 = targetOutGain * targetOutGain;
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                const auto& bp = params.bands[bi];
+                if (! bp.enabled)
+                    continue;
+                const bool hasGain = (bp.type == EqBandType::bell
+                                      || bp.type == EqBandType::lowShelf
+                                      || bp.type == EqBandType::highShelf);
+                if (! hasGain)
+                {
+                    mag2 *= EqBiquadCoeffs::compute (bp.type, sampleRate, bp.freqHz, bp.q, 0.0)
+                                .magnitudeSquared (hz, sampleRate);
+                    continue;
+                }
+                const double effGain = std::clamp (static_cast<double> (bp.gainDb)
+                                                   + static_cast<double> (dynOffsetsDb[bi]),
+                                                   -24.0, 24.0);
+                if (std::abs (effGain) < 1.0e-4)
+                    continue;
+                mag2 *= EqBiquadCoeffs::compute (bp.type, sampleRate, bp.freqHz, bp.q, effGain)
+                            .magnitudeSquared (hz, sampleRate);
+            }
+            return 10.0 * std::log10 (std::max (mag2, 1.0e-12));
+        }
+
+        float getLiveDynGainDb (std::size_t band) const noexcept
+        {
+            return band < maxEqBands ? liveDynGainDb[band] : 0.0f;
+        }
+
+        const std::array<float, maxEqBands>& getLiveDynGainDb() const noexcept
+        {
+            return liveDynGainDb;
         }
 
         double getSampleRate() const noexcept { return sampleRate; }
@@ -302,6 +544,42 @@ namespace mibox
             double z2 = 0.0;
         };
 
+        struct DynBandState
+        {
+            EqBiquadCoeffs scCoeffs {};
+            std::array<BiquadState, 2> scState {};
+            double env = 0.0;
+            double dynSmoothDb = 0.0;
+            int hopCounter = 0;
+            bool active = false;
+        };
+
+        static double flushDenorm (double v) noexcept
+        {
+            return (std::abs (v) < 1.0e-20) ? 0.0 : v;
+        }
+
+        static bool coeffsClose (const EqBiquadCoeffs& a, const EqBiquadCoeffs& b) noexcept
+        {
+            constexpr double eps = 1.0e-6;
+            return std::abs (a.b0 - b.b0) < eps
+                   && std::abs (a.b1 - b.b1) < eps
+                   && std::abs (a.b2 - b.b2) < eps
+                   && std::abs (a.a1 - b.a1) < eps
+                   && std::abs (a.a2 - b.a2) < eps;
+        }
+
+        void updateSmoothAlpha() noexcept
+        {
+            // 2 ms time constant keeps biquad coefficient ramps smooth and click-free
+            // while avoiding the long flat dead zone caused by linear interpolation of
+            // resonant RBJ coefficients.
+            smoothAlpha = 1.0 - std::exp (-1.0 / (0.002 * sampleRate));
+            dynAttackAlpha = 1.0 - std::exp (-1.0 / (0.010 * sampleRate));
+            dynReleaseAlpha = 1.0 - std::exp (-1.0 / (0.100 * sampleRate));
+            dynHopAlpha = 1.0 - std::exp (-16.0 / (0.015 * sampleRate));
+        }
+
         static bool isBandNeutral (const EqBandParams& b) noexcept
         {
             if (! b.enabled)
@@ -309,7 +587,7 @@ namespace mibox
             if (b.type == EqBandType::bell
                 || b.type == EqBandType::lowShelf
                 || b.type == EqBandType::highShelf)
-                return std::abs (b.gainDb) < 1.0e-4f;
+                return std::abs (b.gainDb) < 1.0e-4f && std::abs (b.dynRangeDb) < 1.0e-4f;
             return false;
         }
 
@@ -319,16 +597,56 @@ namespace mibox
             for (std::size_t i = 0; i < maxEqBands; ++i)
             {
                 const bool inRange = static_cast<int> (i) < next.activeBands;
-                const bool active = inRange && ! isBandNeutral (next.bands[i]);
-                bandActive[i] = active;
-                targetCoeffs[i] = active
+                const bool engaged = inRange && ! isBandNeutral (next.bands[i]);
+                bandTargetEngaged[i] = engaged;
+                const bool hasGain = (next.bands[i].type == EqBandType::bell
+                                      || next.bands[i].type == EqBandType::lowShelf
+                                      || next.bands[i].type == EqBandType::highShelf);
+                const bool dynOn = engaged && hasGain && std::abs (next.bands[i].dynRangeDb) >= 0.01f;
+                auto& ds = dynStates[i];
+                ds.active = dynOn;
+                if (dynOn)
+                {
+                    ds.scCoeffs = EqBiquadCoeffs::computeSidechain (
+                        next.bands[i].type, sampleRate, next.bands[i].freqHz, next.bands[i].q);
+                }
+                else
+                {
+                    ds.dynSmoothDb = 0.0;
+                    ds.env = 0.0;
+                    ds.hopCounter = 0;
+                    ds.scState[0] = {};
+                    ds.scState[1] = {};
+                    liveDynGainDb[i] = 0.0f;
+                }
+
+                const double baseGain = hasGain
+                    ? std::clamp (static_cast<double> (next.bands[i].gainDb) + ds.dynSmoothDb, -24.0, 24.0)
+                    : 0.0;
+                targetCoeffs[i] = engaged
                     ? EqBiquadCoeffs::compute (next.bands[i].type, sampleRate,
                                                next.bands[i].freqHz, next.bands[i].q,
-                                               next.bands[i].gainDb)
+                                               baseGain)
                     : EqBiquadCoeffs::identity();
                 if (snapImmediate)
+                {
                     currentCoeffs[i] = targetCoeffs[i];
-                anyBand = anyBand || active;
+                    bandActive[i] = engaged;
+                    if (! engaged)
+                        for (auto& chStates : states)
+                            chStates[i] = {};
+                }
+                else if (engaged || ! coeffsClose (currentCoeffs[i], targetCoeffs[i]))
+                {
+                    bandActive[i] = true;
+                }
+                else
+                {
+                    bandActive[i] = false;
+                    for (auto& chStates : states)
+                        chStates[i] = {};
+                }
+                anyBand = anyBand || bandActive[i];
             }
 
             const double clampedOutDb = std::clamp (static_cast<double> (next.outGainDb), -12.0, 12.0);
@@ -343,11 +661,18 @@ namespace mibox
         }
 
         double sampleRate = 48000.0;
+        double smoothAlpha = 0.0017;
+        double dynAttackAlpha = 0.002;
+        double dynReleaseAlpha = 0.0002;
+        double dynHopAlpha = 0.022;
         ParametricEqParams params = ParametricEqParams::makeDefault();
         std::array<bool, maxEqBands> bandActive {};
+        std::array<bool, maxEqBands> bandTargetEngaged {};
         std::array<EqBiquadCoeffs, maxEqBands> currentCoeffs {};
         std::array<EqBiquadCoeffs, maxEqBands> targetCoeffs {};
         std::array<std::array<BiquadState, maxEqBands>, 2> states {};
+        std::array<DynBandState, maxEqBands> dynStates {};
+        std::array<float, maxEqBands> liveDynGainDb {};
         double currentOutGain = 1.0;
         double targetOutGain = 1.0;
         bool flatBypass = true;

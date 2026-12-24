@@ -1808,11 +1808,13 @@ void testVinylSetup()
            "half the noise department halves every fault: the gate and the level are one department");
 
     j37vinyl::Setup noDisc = standard;
-    noDisc.type = j37voice::tapeModelOffIndex;
+    noDisc.type = 6; // VINYL TYPE = "Off" (vinylTypeCount - 1)
     VinylStage offL, offR;
     j37vinyl::configureStages (offL, offR, rate, noDisc, 1.0f);
     check (offL.riaaAmount == 0.0f && offL.rumbleAmount == 0.0f && offL.crackleAmount == 0.0f,
            "VINYL TYPE OFF removes the disc: no RIAA, no rumble and no crackle");
+    check (offL.surfaceNoise == 0.0f && offR.surfaceNoise == 0.0f,
+           "VINYL TYPE OFF silences groove surface noise");
     check (std::fabs (offL.dustAmount - 0.4f) < 1.0e-6f,
            "...and the five faults still work, because they describe the record and the deck");
 
@@ -1900,7 +1902,6 @@ void testParameterSnapshot()
     std::atomic<float> width { 1.0f };
     std::atomic<float> repeatTone { 3.0f };
     std::atomic<float> lowCut { 5.0f };
-    std::atomic<float> upward { -2.0f };
     std::atomic<float> tracks { 9.0f };
     std::atomic<float> platter { 9.0f };
     std::atomic<float> pad { 2.0f };
@@ -1911,7 +1912,6 @@ void testParameterSnapshot()
     handles.width = &width;
     handles.delayTone = &repeatTone;
     handles.delayLowCut = &lowCut;
-    handles.compressorUpward = &upward;
     handles.tracks = &tracks;
     handles.vinylSpeed = &platter;
     handles.diPad = &pad;
@@ -1925,8 +1925,6 @@ void testParameterSnapshot()
            "WIDTH's control travel is the matrix's 0 .. 2, so 100 % doubles SIDE");
     check (values.delayTone == 1.0f && values.delayLowCut == 20.0f,
            "a repeat tone and a low cut past their end stops clamp instead of reaching the filter");
-    check (values.compressorUpwardAmount == 0.0f,
-           "the upward amount clamps at 0 rather than running a detector backwards");
     check (values.tracksIndex == 3,
            "a track layout past the geometry table clamps to its last entry");
     check (values.vinylSpeed == 3,

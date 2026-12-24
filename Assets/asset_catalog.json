@@ -744,10 +744,10 @@
     {
       "file": "parameter_glyphs.png",
       "columns": 8,
-      "rows": 14,
+      "rows": 15,
       "tile_size": 64,
       "width": 512,
-      "height": 896,
+      "height": 960,
       "items": [
         {
           "key": "parameter.input",
@@ -1240,10 +1240,10 @@
           "tile": 69
         },
         {
-          "key": "parameter.fx_dynamic_eq",
-          "label": "FX DYNAMIC EQ",
+          "key": "parameter.fx_de_harsh",
+          "label": "FX DE HARSH",
           "family": "parameter",
-          "shape": "eq",
+          "shape": "filter",
           "tile": 70
         },
         {
@@ -1324,165 +1324,235 @@
           "tile": 81
         },
         {
-          "key": "parameter.comp_upward",
-          "label": "COMP UPWARD",
-          "family": "parameter",
-          "shape": "compressor",
-          "tile": 82
-        },
-        {
           "key": "parameter.fx_stutter",
           "label": "FX STUTTER",
           "family": "parameter",
           "shape": "echo",
-          "tile": 83
+          "tile": 82
         },
         {
           "key": "parameter.transient_attack_time",
           "label": "TRANSIENT ATTACK TIME",
           "family": "parameter",
           "shape": "clock",
-          "tile": 84
+          "tile": 83
         },
         {
           "key": "parameter.transient_release_time",
           "label": "TRANSIENT RELEASE TIME",
           "family": "parameter",
           "shape": "clock",
-          "tile": 85
+          "tile": 84
         },
         {
           "key": "parameter.sat_transistor_drive",
           "label": "SAT TRANSISTOR DRIVE",
           "family": "parameter",
           "shape": "chip",
-          "tile": 86
+          "tile": 85
         },
         {
           "key": "parameter.sat_transistor_bias",
           "label": "SAT TRANSISTOR BIAS",
           "family": "parameter",
           "shape": "magnet",
-          "tile": 87
+          "tile": 86
         },
         {
           "key": "parameter.sat_transistor_tone",
           "label": "SAT TRANSISTOR TONE",
           "family": "parameter",
           "shape": "eq",
-          "tile": 88
+          "tile": 87
         },
         {
           "key": "parameter.sat_transformer_drive",
           "label": "SAT TRANSFORMER DRIVE",
           "family": "parameter",
           "shape": "transformer",
-          "tile": 89
+          "tile": 88
         },
         {
           "key": "parameter.sat_transformer_bias",
           "label": "SAT TRANSFORMER BIAS",
           "family": "parameter",
           "shape": "magnet",
-          "tile": 90
+          "tile": 89
         },
         {
           "key": "parameter.sat_transformer_tone",
           "label": "SAT TRANSFORMER TONE",
           "family": "parameter",
           "shape": "eq",
-          "tile": 91
+          "tile": 90
         },
         {
           "key": "parameter.sat_fold_drive",
           "label": "SAT FOLD DRIVE",
           "family": "parameter",
           "shape": "wave",
-          "tile": 92
+          "tile": 91
         },
         {
           "key": "parameter.sat_fold_bias",
           "label": "SAT FOLD BIAS",
           "family": "parameter",
           "shape": "magnet",
-          "tile": 93
+          "tile": 92
         },
         {
           "key": "parameter.sat_fold_tone",
           "label": "SAT FOLD TONE",
           "family": "parameter",
           "shape": "eq",
-          "tile": 94
+          "tile": 93
         },
         {
           "key": "parameter.sat_glass_drive",
           "label": "SAT GLASS DRIVE",
           "family": "parameter",
           "shape": "spark",
-          "tile": 95
+          "tile": 94
         },
         {
           "key": "parameter.sat_glass_bias",
           "label": "SAT GLASS BIAS",
           "family": "parameter",
           "shape": "magnet",
-          "tile": 96
+          "tile": 95
         },
         {
           "key": "parameter.sat_glass_tone",
           "label": "SAT GLASS TONE",
           "family": "parameter",
           "shape": "eq",
-          "tile": 97
+          "tile": 96
         },
         {
           "key": "parameter.sat_digital_drive",
           "label": "SAT DIGITAL DRIVE",
           "family": "parameter",
           "shape": "digital",
-          "tile": 98
+          "tile": 97
         },
         {
           "key": "parameter.sat_digital_bias",
           "label": "SAT DIGITAL BIAS",
           "family": "parameter",
           "shape": "magnet",
-          "tile": 99
+          "tile": 98
         },
         {
           "key": "parameter.sat_digital_tone",
           "label": "SAT DIGITAL TONE",
           "family": "parameter",
           "shape": "eq",
-          "tile": 100
+          "tile": 99
         },
         {
           "key": "parameter.rider_gain",
           "label": "RIDER GAIN",
           "family": "parameter",
           "shape": "level",
-          "tile": 101
+          "tile": 100
         },
         {
           "key": "parameter.rider_target",
           "label": "RIDER TARGET",
           "family": "parameter",
           "shape": "sliders",
-          "tile": 102
+          "tile": 101
         },
         {
           "key": "parameter.rider_speed",
           "label": "RIDER SPEED",
           "family": "parameter",
           "shape": "clock",
-          "tile": 103
+          "tile": 102
         },
         {
           "key": "parameter.rider_range",
           "label": "RIDER RANGE",
           "family": "parameter",
           "shape": "envelope",
+          "tile": 103
+        },
+        {
+          "key": "parameter.fx_de_box",
+          "label": "FX DE BOX",
+          "family": "parameter",
+          "shape": "filter",
           "tile": 104
+        },
+        {
+          "key": "parameter.fx_mouth_declick",
+          "label": "FX MOUTH DECLICK",
+          "family": "parameter",
+          "shape": "pulse",
+          "tile": 105
+        },
+        {
+          "key": "parameter.fx_anti_spike",
+          "label": "FX ANTI SPIKE",
+          "family": "parameter",
+          "shape": "pulse",
+          "tile": 106
+        },
+        {
+          "key": "parameter.limiter_gain",
+          "label": "LIMITER GAIN",
+          "family": "parameter",
+          "shape": "level",
+          "tile": 107
+        },
+        {
+          "key": "parameter.limiter_ceiling",
+          "label": "LIMITER CEILING",
+          "family": "parameter",
+          "shape": "steps",
+          "tile": 108
+        },
+        {
+          "key": "parameter.limiter_release",
+          "label": "LIMITER RELEASE",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 109
+        },
+        {
+          "key": "parameter.limiter_lookahead",
+          "label": "LIMITER LOOKAHEAD",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 110
+        },
+        {
+          "key": "parameter.clipper_drive",
+          "label": "CLIPPER DRIVE",
+          "family": "parameter",
+          "shape": "wave",
+          "tile": 111
+        },
+        {
+          "key": "parameter.clipper_ceiling",
+          "label": "CLIPPER CEILING",
+          "family": "parameter",
+          "shape": "steps",
+          "tile": 112
+        },
+        {
+          "key": "parameter.clipper_knee",
+          "label": "CLIPPER KNEE",
+          "family": "parameter",
+          "shape": "envelope",
+          "tile": 113
+        },
+        {
+          "key": "parameter.clipper_out",
+          "label": "CLIPPER OUT",
+          "family": "parameter",
+          "shape": "output",
+          "tile": 114
         }
       ],
       "tintable": true

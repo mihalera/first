@@ -27,6 +27,7 @@ namespace mibox::ui
         static constexpr int curvePoints = 256;
 
         std::function<void (const ParametricEqParams&)> onParamsChanged;
+        std::function<void (int)> onSelectionChanged;
         std::function<void()> onGestureBegin;
         std::function<void()> onGestureEnd;
 
@@ -78,6 +79,25 @@ namespace mibox::ui
                 repaint();
         }
 
+        void setLiveDynGainDb (const std::array<float, maxEqBands>& next)
+        {
+            bool changed = false;
+            for (std::size_t i = 0; i < maxEqBands; ++i)
+            {
+                const float clamped = juce::jlimit (-24.0f, 24.0f, next[i]);
+                if (std::abs (clamped - liveDynGainDb[i]) > 0.08f)
+                {
+                    liveDynGainDb[i] = clamped;
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                recomputeLiveDynCurve();
+                repaint();
+            }
+        }
+
         const ParametricEqParams& getParams() const noexcept { return params; }
 
         int getSelectedBand() const noexcept { return selectedBand; }
@@ -125,6 +145,8 @@ namespace mibox::ui
             previewEq.setParams (params, true);
             recomputeCurve();
             repaint();
+            if (onSelectionChanged)
+                onSelectionChanged (selectedBand);
             if (onParamsChanged)
                 onParamsChanged (params);
             return true;
@@ -267,17 +289,93 @@ namespace mibox::ui
             g.strokePath (curvePath, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
                                                            juce::PathStrokeType::rounded));
 
-            // Band nodes
+            // Pro-Q style dynamic range envelope + live animated dynamic curve
+            bool anyDynRange = false;
+            bool anyDynLive = false;
             for (int b = 0; b < params.activeBands; ++b)
             {
-                const auto& band = params.bands[static_cast<std::size_t> (b)];
+                const auto bi = static_cast<std::size_t> (b);
+                if (bandSupportsGain (params.bands[bi].type))
+                {
+                    if (std::abs (params.bands[bi].dynRangeDb) >= 0.05f)
+                        anyDynRange = true;
+                    if (std::abs (liveDynGainDb[bi]) >= 0.05f)
+                        anyDynLive = true;
+                }
+            }
+
+            if (anyDynRange)
+            {
+                juce::Path dynFill;
+                for (int i = 0; i < curvePoints; ++i)
+                {
+                    const float t = static_cast<float> (i) / static_cast<float> (curvePoints - 1);
+                    const float x = plot.getX() + t * plot.getWidth();
+                    const float y = dbToY (dynRangeCurveDb[static_cast<std::size_t> (i)], plot);
+                    if (i == 0)
+                        dynFill.startNewSubPath (x, y);
+                    else
+                        dynFill.lineTo (x, y);
+                }
+                for (int i = curvePoints - 1; i >= 0; --i)
+                {
+                    const float t = static_cast<float> (i) / static_cast<float> (curvePoints - 1);
+                    const float x = plot.getX() + t * plot.getWidth();
+                    const float y = dbToY (curveDb[static_cast<std::size_t> (i)], plot);
+                    dynFill.lineTo (x, y);
+                }
+                dynFill.closeSubPath();
+                g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.14f));
+                g.fillPath (dynFill);
+            }
+
+            if (anyDynLive)
+            {
+                juce::Path livePath;
+                for (int i = 0; i < curvePoints; ++i)
+                {
+                    const float t = static_cast<float> (i) / static_cast<float> (curvePoints - 1);
+                    const float x = plot.getX() + t * plot.getWidth();
+                    const float y = dbToY (liveCurveDb[static_cast<std::size_t> (i)], plot);
+                    if (i == 0)
+                        livePath.startNewSubPath (x, y);
+                    else
+                        livePath.lineTo (x, y);
+                }
+                g.setColour (juce::Colour (0xfffbbf24).withAlpha (0.90f));
+                g.strokePath (livePath, juce::PathStrokeType (1.75f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+            }
+
+            // Band nodes (+ Pro-Q dynamic stems & draggable endpoint caps)
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                const auto& band = params.bands[bi];
+                const bool hasGain = bandSupportsGain (band.type);
                 const float nx = hzToX (band.freqHz, plot);
-                const float ny = dbToY (
-                    (band.type == EqBandType::highPass || band.type == EqBandType::lowPass
-                     || band.type == EqBandType::notch)
-                        ? 0.0f
-                        : band.gainDb,
-                    plot);
+                const float ny = dbToY (hasGain ? band.gainDb : 0.0f, plot);
+
+                if (hasGain && std::abs (band.dynRangeDb) >= 0.05f)
+                {
+                    const float dyEnd = dbToY (band.gainDb + band.dynRangeDb, plot);
+                    const float dyLive = dbToY (band.gainDb + liveDynGainDb[bi], plot);
+                    const auto dynCol = (band.dynRangeDb < 0.0f)
+                                            ? juce::Colour (0xfff59e0b)
+                                            : juce::Colour (0xff34d399);
+                    g.setColour (dynCol.withAlpha (0.65f));
+                    g.drawLine (nx, ny, nx, dyEnd, 1.5f);
+                    if (std::abs (liveDynGainDb[bi]) >= 0.05f)
+                    {
+                        g.setColour (dynCol);
+                        g.drawLine (nx, ny, nx, dyLive, 3.0f);
+                    }
+                    const float capR = (b == selectedBand && draggingDyn) ? 5.2f : 4.0f;
+                    g.setColour (bgColour);
+                    g.fillEllipse (nx - capR, dyEnd - capR, capR * 2.0f, capR * 2.0f);
+                    g.setColour (dynCol);
+                    g.drawEllipse (nx - capR, dyEnd - capR, capR * 2.0f, capR * 2.0f, 1.7f);
+                }
 
                 if (b == hoveredBand && b != selectedBand)
                 {
@@ -322,9 +420,14 @@ namespace mibox::ui
                 const juce::String gainStr
                     = (cleanGain >= 0.0f ? "+" : "") + juce::String (cleanGain, 1) + " dB";
                 const auto sep = juce::String::fromUTF8 (" \xc2\xb7 ");
-                const juce::String text = "B" + juce::String (selectedBand + 1) + sep
-                                          + typeLabel (sel.type) + sep + freqStr + sep
-                                          + gainStr + sep + "Q " + juce::String (sel.q, 2);
+                juce::String text = "B" + juce::String (selectedBand + 1) + sep
+                                    + typeLabel (sel.type) + sep + freqStr + sep
+                                    + gainStr + sep + "Q " + juce::String (sel.q, 2);
+                if (bandSupportsGain (sel.type) && std::abs (sel.dynRangeDb) >= 0.05f)
+                {
+                    const float cleanDyn = std::round (sel.dynRangeDb * 10.0f) * 0.1f + 0.0f;
+                    text += sep + "DYN " + (cleanDyn >= 0.0f ? "+" : "") + juce::String (cleanDyn, 1) + " dB";
+                }
                 const auto pillFont = j37panel::numericFont (10.0f, juce::Font::bold);
                 const float pillW = juce::jmin (
                     plot.getWidth() - 12.0f,
@@ -374,13 +477,34 @@ namespace mibox::ui
         void mouseDown (const juce::MouseEvent& e) override
         {
             const auto plot = plotBounds();
+            const int dynHit = hitTestDynHandle (e.position, plot);
+            if (dynHit >= 0)
+            {
+                const bool selChanged = (selectedBand != dynHit);
+                selectedBand = dynHit;
+                dragging = true;
+                draggingDyn = true;
+                dragLastPos = e.position;
+                if (selChanged && onSelectionChanged)
+                    onSelectionChanged (selectedBand);
+                if (onGestureBegin)
+                    onGestureBegin();
+                repaint();
+                return;
+            }
+
             const int closest = hitTestBand (e.position, plot);
 
             if (closest >= 0)
             {
+                const bool selChanged = (selectedBand != closest);
                 selectedBand = closest;
                 dragging = true;
+                draggingDyn = e.mods.isAltDown()
+                              && bandSupportsGain (params.bands[static_cast<std::size_t> (closest)].type);
                 dragLastPos = e.position;
+                if (selChanged && onSelectionChanged)
+                    onSelectionChanged (selectedBand);
                 if (onGestureBegin)
                     onGestureBegin();
                 repaint();
@@ -390,6 +514,7 @@ namespace mibox::ui
                 if (addBandAt (xToHz (e.position.x, plot), yToDb (e.position.y, plot)) >= 0)
                 {
                     dragging = true;
+                    draggingDyn = false;
                     dragLastPos = e.position;
                     if (onGestureBegin)
                         onGestureBegin();
@@ -404,20 +529,39 @@ namespace mibox::ui
 
             const auto plot = plotBounds();
             auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
+            const bool hasGain = bandSupportsGain (band.type);
+
+            if (draggingDyn && hasGain)
+            {
+                const float targetDb = yToDb (e.position.y, plot);
+                const float newDyn = juce::jlimit (-18.0f, 18.0f, targetDb - band.gainDb);
+                band.dynRangeDb = std::abs (newDyn) < 0.15f ? 0.0f : newDyn;
+                dragLastPos = e.position;
+                band.enabled = true;
+                previewEq.setParams (params, true);
+                recomputeCurve();
+                repaint();
+                if (onParamsChanged)
+                    onParamsChanged (params);
+                return;
+            }
             if (e.mods.isShiftDown() || e.mods.isCommandDown())
             {
-                // Fine-tune mode: 10 % delta sensitivity on X (log Hz) and Y (dB)
                 const float dx = (e.position.x - dragLastPos.x) * 0.1f;
-                const float dy = (e.position.y - dragLastPos.y) * 0.1f;
                 const float curX = hzToX (band.freqHz, plot) + dx;
-                const float curY = dbToY (band.gainDb, plot) + dy;
                 band.freqHz = xToHz (curX, plot);
-                band.gainDb = yToDb (curY, plot);
+                if (hasGain)
+                {
+                    const float dy = (e.position.y - dragLastPos.y) * 0.1f;
+                    const float curY = dbToY (band.gainDb, plot) + dy;
+                    band.gainDb = yToDb (curY, plot);
+                }
             }
             else
             {
                 band.freqHz = xToHz (e.position.x, plot);
-                band.gainDb = yToDb (e.position.y, plot);
+                if (hasGain)
+                    band.gainDb = yToDb (e.position.y, plot);
             }
             dragLastPos = e.position;
             band.enabled = true;
@@ -433,6 +577,7 @@ namespace mibox::ui
             if (dragging)
             {
                 dragging = false;
+                draggingDyn = false;
                 if (onGestureEnd)
                     onGestureEnd();
             }
@@ -452,11 +597,15 @@ namespace mibox::ui
                 {
                     b.gainDb = 0.0f;
                     b.q = 1.0f;
+                    b.dynRangeDb = 0.0f;
+                    b.dynThresholdDb = -18.0f;
                 }
                 selectedBand = closest;
                 previewEq.setParams (params, true);
                 recomputeCurve();
                 repaint();
+                if (onSelectionChanged)
+                    onSelectionChanged (selectedBand);
                 if (onParamsChanged)
                     onParamsChanged (params);
             }
@@ -492,6 +641,8 @@ namespace mibox::ui
             if (key.isKeyCode ('['))
             {
                 selectedBand = (selectedBand + params.activeBands - 1) % params.activeBands;
+                if (onSelectionChanged)
+                    onSelectionChanged (selectedBand);
                 repaint();
                 if (onParamsChanged)
                     onParamsChanged (params);
@@ -608,20 +759,74 @@ namespace mibox::ui
                 .withTrimmedTop (10.0f).withTrimmedBottom (18.0f);
         }
 
+        static bool bandSupportsGain (EqBandType t) noexcept
+        {
+            return t == EqBandType::bell
+                   || t == EqBandType::lowShelf
+                   || t == EqBandType::highShelf;
+        }
+
+        int hitTestDynHandle (juce::Point<float> pos, juce::Rectangle<float> plot) const noexcept
+        {
+            const float hitRadius = juce::jmax (10.0f, static_cast<float> (tokensForFormFactor (formFactor).eqNodeHitRadius) * 0.75f);
+            int closest = -1;
+            float bestDist = hitRadius;
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto& band = params.bands[static_cast<std::size_t> (b)];
+                if (! bandSupportsGain (band.type) || std::abs (band.dynRangeDb) < 0.05f)
+                    continue;
+                const float nx = hzToX (band.freqHz, plot);
+                const float dyEnd = dbToY (band.gainDb + band.dynRangeDb, plot);
+                const float dist = pos.getDistanceFrom ({ nx, dyEnd });
+                if (dist <= bestDist)
+                {
+                    bestDist = dist;
+                    closest = b;
+                }
+            }
+            return closest;
+        }
+
         void recomputeCurve() noexcept
         {
+            std::array<float, maxEqBands> dynRanges {};
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                dynRanges[bi] = bandSupportsGain (params.bands[bi].type)
+                                    ? params.bands[bi].dynRangeDb
+                                    : 0.0f;
+            }
             for (int i = 0; i < curvePoints; ++i)
             {
                 const double t = static_cast<double> (i) / static_cast<double> (curvePoints - 1);
                 const double hz = 20.0 * std::pow (1000.0, t);
                 curveDb[static_cast<std::size_t> (i)]
                     = static_cast<float> (previewEq.magnitudeDb (hz));
+                dynRangeCurveDb[static_cast<std::size_t> (i)]
+                    = static_cast<float> (previewEq.magnitudeDbWithDyn (hz, dynRanges));
+            }
+            recomputeLiveDynCurve();
+        }
+
+        void recomputeLiveDynCurve() noexcept
+        {
+            for (int i = 0; i < curvePoints; ++i)
+            {
+                const double t = static_cast<double> (i) / static_cast<double> (curvePoints - 1);
+                const double hz = 20.0 * std::pow (1000.0, t);
+                liveCurveDb[static_cast<std::size_t> (i)]
+                    = static_cast<float> (previewEq.magnitudeDbWithDyn (hz, liveDynGainDb));
             }
         }
 
         ParametricEq previewEq;
         ParametricEqParams params = ParametricEqParams::makeDefault();
         std::array<float, curvePoints> curveDb {};
+        std::array<float, curvePoints> dynRangeCurveDb {};
+        std::array<float, curvePoints> liveCurveDb {};
+        std::array<float, maxEqBands> liveDynGainDb {};
         std::array<float, 24> spectrumDb {
             -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f,
             -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f,
@@ -632,6 +837,7 @@ namespace mibox::ui
         int selectedBand = 2;
         int hoveredBand = -1;
         bool dragging = false;
+        bool draggingDyn = false;
         juce::Point<float> dragLastPos {};
         juce::Colour bgColour { 0xff12161c };
         juce::Colour gridColour { 0xff232b36 };

@@ -100,14 +100,17 @@ struct TransientShaper
 
         const float magnitude = std::abs (x);
 
-        // The two followers. The fast one uses an attack/release asymmetry -
-        // it climbs quickly and falls slowly - because that is what a transient
-        // detector is: it must not miss an edge, and it must not chatter on the
-        // way down. The slow one is symmetric and is simply the average level.
-        const float fastPole = magnitude > fastEnvelope ? fastCoefficient
-                                                        : fastCoefficient * 0.25f;
+        // Both followers share the same 4:1 attack/release asymmetry ratio so
+        // stationary zero-transient audio settles to fastEnvelope == slowEnvelope
+        // (zero DC bias in the transient signal) while keeping release times true.
+        const float fastPole = magnitude > fastEnvelope ? std::min (1.0f, fastCoefficient * 4.0f)
+                                                        : fastCoefficient;
+        const float slowPole = magnitude > slowEnvelope ? std::min (1.0f, slowCoefficient * 4.0f)
+                                                        : slowCoefficient;
         fastEnvelope += (magnitude - fastEnvelope) * fastPole;
-        slowEnvelope += (magnitude - slowEnvelope) * slowCoefficient;
+        slowEnvelope += (magnitude - slowEnvelope) * slowPole;
+        if (std::abs (fastEnvelope) < 1.0e-18f) fastEnvelope = 0.0f;
+        if (std::abs (slowEnvelope) < 1.0e-18f) slowEnvelope = 0.0f;
 
         // The transient: positive while an edge is rising, negative on the tail.
         // Normalised by the slow envelope (floored so a silent passage does not

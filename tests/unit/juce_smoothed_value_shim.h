@@ -51,6 +51,7 @@ class SmoothedValue {
     }
 
     FloatType getCurrentValue() const noexcept { return current; }
+    FloatType getTargetValue() const noexcept { return target; }
     bool isSmoothing() const noexcept { return countdown > 0; }
 
     FloatType skip(int steps) noexcept {

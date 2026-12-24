@@ -100,18 +100,26 @@ inline void configureStages (VinylStage& left, VinylStage& right, float rate,
     // need programme (dust, which follows the level) fall silent with it.
     //
     // It is the reference state for hearing what the DISC contributes.
-    const bool vinylTypeOff = (values.type == j37voice::tapeModelOffIndex);
+    static constexpr int vinylModelOffIndex = 6; // matches vinylTypeCount - 1 ("Off")
+    const bool vinylTypeOff = (values.type >= vinylModelOffIndex);
     const auto& v = vinylVoices[juce::jlimit (0, 5, values.type)];
+    const float rateScale = 48000.0f / juce::jmax (8000.0f, rate);
+    const float crackleDecayScaled = std::pow (v[3], rateScale);
+    const float surfaceScaled = vinylTypeOff ? 0.0f : v[4] * recordNoiseLevel;
     left.riaaAmount = vinylTypeOff ? 0.0f : v[0];
     left.rumbleAmount = vinylTypeOff ? 0.0f : v[1];
     left.crackleAmount = vinylTypeOff ? 0.0f : v[2];
-    left.crackleDecay = v[3];
-    left.surfaceNoise = v[4];
+    left.crackleDecay = crackleDecayScaled;
+    left.surfaceNoise = surfaceScaled;
+    left.rateScale = rateScale;
+    left.clickDecay = std::pow (0.62f, rateScale);
     right.riaaAmount = vinylTypeOff ? 0.0f : v[0];
     right.rumbleAmount = vinylTypeOff ? 0.0f : v[1];
     right.crackleAmount = vinylTypeOff ? 0.0f : v[2];
-    right.crackleDecay = v[3];
-    right.surfaceNoise = v[4];
+    right.crackleDecay = crackleDecayScaled;
+    right.surfaceNoise = surfaceScaled;
+    right.rateScale = rateScale;
+    right.clickDecay = std::pow (0.62f, rateScale);
 
     // VINYL SPEED selects one of the three platter-rate setups.
     static constexpr float wanderRate[3] = { 0.62f, 1.10f, 3.30f };   // Hz

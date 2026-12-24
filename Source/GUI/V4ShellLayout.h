@@ -132,7 +132,7 @@ namespace mibox::ui
             int canvasH = bodyH;
             if (pickerOpen)
             {
-                const int pickH = 68;
+                const int pickH = 112;
                 b.pickerBar = { canvasX, canvasY, canvasW, pickH };
                 canvasY += pickH + gap;
                 canvasH = std::max (1, bodyBottom - canvasY);

@@ -9,6 +9,7 @@
 #pragma once
 
 #include "GUI/PanelPaint.h"
+#include "Graph/ChainModel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -182,7 +183,10 @@ namespace mibox::ui
             g.drawHorizontalLine (juce::roundToInt (hdr.getBottom() + 1.0f), card.getX() + 8.0f, card.getRight() - 8.0f);
 
             // 4 interactive mode rows
-            constexpr const char* badges[4] { "25%", "60%", "100%", "33 MOD" };
+            const juce::String badges[4] {
+                "25%", "60%", "100%",
+                juce::String (static_cast<int> (mibox::coreKindCount)) + " MOD"
+            };
             for (int i = 0; i < 4; ++i)
             {
                 const auto rr = getRowBounds (i).toFloat();

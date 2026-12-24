@@ -57,6 +57,20 @@ struct Handles
     std::atomic<float>* inputDb = nullptr;
     std::atomic<float>* width = nullptr;
 
+    std::atomic<float>* autoTuneAmount = nullptr;
+
+    std::atomic<float>* antiPhaseGuard = nullptr;
+    std::atomic<float>* tracks = nullptr;
+    std::atomic<float>* polarity = nullptr;
+    std::atomic<float>* autoGain = nullptr;
+    std::atomic<float>* glueOn = nullptr;
+    std::atomic<float>* bypass = nullptr;
+    std::atomic<float>* delta = nullptr;
+
+    std::atomic<float>* delayTime = nullptr;
+    std::atomic<float>* delayFeedback = nullptr;
+    std::atomic<float>* delayPingPong = nullptr;
+    std::atomic<float>* delayTone = nullptr;
     std::atomic<float>* delayLowCut = nullptr;
     std::atomic<float>* delayDamp = nullptr;
     std::atomic<float>* delaySync = nullptr;

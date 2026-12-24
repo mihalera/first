@@ -232,6 +232,12 @@ namespace mibox::ui
 
         void refresh() { rebuildList(); }
 
+        void setDiceMode (int modeInt)
+        {
+            rndButton.getProperties().set ("mibox_dice_mode", modeInt);
+            rndButton.repaint();
+        }
+
         void focusSearch() { searchBox.grabKeyboardFocus(); }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -425,6 +431,10 @@ namespace mibox::ui
             }
 
             clearFiltersButton.setVisible (rows.empty());
+            const auto currentName = processor.getCurrentPresetName();
+            const bool isCurrentUser = currentName.isNotEmpty()
+                                       && processor.getUserPresetNames().contains (currentName);
+            deleteButton.setEnabled (isCurrentUser);
             listBox.updateContent();
             repaint();
         }

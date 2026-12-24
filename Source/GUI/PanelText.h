@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 105;
+inline constexpr std::size_t controlCount = 115;
 
 namespace j37panel
 {
@@ -110,7 +110,7 @@ namespace j37panel
         // clamps it, so a double-click on MIX behaved like a double-click on a
         // different knob: it jumped to 100 %, not to the parameter's own 50 %
         // default, which is the one thing a double-click is supposed to restore.
-        { "mix",             "MIX",        0.5 },
+        { "mix",             "MIX",        50.0 },
         { "output",          "OUTPUT",     0.0 },
         { "stereo_width",    "WIDTH",      0.5 },
         // The nine SOURCE knobs, where the old BLEND/SHAPE pair sat: each is
@@ -192,7 +192,7 @@ namespace j37panel
         { "fx_pitch",        "PITCH",     0.0 },
         { "fx_comb",         "COMB",      0.0 },
         { "fx_formant",      "FORMNT",    0.0 },
-        { "fx_dynamic_eq",   "DYN EQ",    0.0 },
+        { "fx_de_harsh",     "DE-HARSH",  0.0 },
         { "fx_de_esser",     "DE-ESS",    0.0 },
         { "fx_chorus",       "CHORUS",    0.0 },
         { "fx_flanger",      "FLANGER",   0.0 },
@@ -204,7 +204,6 @@ namespace j37panel
         { "fx_granular",     "GRAIN",     0.0 },
         { "fx_spectral",     "SPECTRL",   0.0 },
         { "fx_speed",        "SPEED",     0.5 },
-        { "comp_upward",     "UPWARD",    0.0 },
         // The stutter, appended for the same reason as every row above: the tab
         // table refers to controls by index, so a new stage takes the next one.
         { "fx_stutter",      "STUTTER",   0.0 },
@@ -231,7 +230,18 @@ namespace j37panel
         { "rider_gain", "GAIN", 0.0 },
         { "rider_target", "TARGET", -18.0 },
         { "rider_speed", "SPEED", 0.5 },
-        { "rider_range", "RANGE", 12.0 }
+        { "rider_range", "RANGE", 12.0 },
+        { "fx_de_box", "DE-BOX", 0.0 },
+        { "fx_mouth_declick", "DE-CLICK", 0.0 },
+        { "fx_anti_spike", "ANTI-SPIKE", 0.0 },
+        { "limiter_gain", "INPUT", 0.0 },
+        { "limiter_ceiling", "CEILING", -0.3 },
+        { "limiter_release", "RELEASE", 80.0 },
+        { "limiter_lookahead", "LOOKAHEAD", 1.5 },
+        { "clipper_drive", "DRIVE", 0.0 },
+        { "clipper_ceiling", "CEILING", 0.0 },
+        { "clipper_knee", "SOFTNESS", 0.5 },
+        { "clipper_out", "OUTPUT", 0.0 }
     } };
 
     // A tooltip for EVERY parameter - this is what shows when the user hovers.
@@ -255,7 +265,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 151> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 161> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -301,12 +311,9 @@ namespace j37panel
           "out as a harmonic series. Default 0 percent - it is a colour, not "
           "a correction." },
         ParameterTooltip{ "delay_time", "DELAY - the spacing of a second playback head, in "
-          "milliseconds. The tape takes time to travel between the record "
-          "and playback gaps, so the signal returns as a slap rather than a "
-          "dub echo: real head spacings give tens of milliseconds, and 250 "
-          "ms is already the far end of the travel. The repeat is taken "
-          "AFTER the tape, so it inherits the machine's own bandwidth and "
-          "saturation. Default 0 ms - no second head engaged." },
+          "milliseconds (0 to 1000 ms). The repeat is taken AFTER the tape, "
+          "so it inherits the machine's own bandwidth and saturation. "
+          "Default 0 ms - no second head engaged." },
         ParameterTooltip{ "delay_feedback", "DLY LVL - how loud the second head's output is. "
           "At 0 percent the delay is inaudible even with a time set, so TIME "
           "says where the head is and DLY LVL says how much of it you hear. "
@@ -364,6 +371,17 @@ namespace j37panel
         ParameterTooltip{ "rider_range", "RIDER RANGE - maximum auto-gain boost or cut in dB that AUTO RIDE is allowed to apply. Range 0 to 24 dB, default 12 dB." },
         ParameterTooltip{ "rider_auto", "AUTO RIDE - enables automatic loudness riding toward TARGET using the selected measurement mode. Below -55 dB the ride relaxes cleanly to 0 dB." },
         ParameterTooltip{ "rider_mode", "MEASURE - detector ballistics for AUTO RIDE: RMS, LUFS (ITU-R BS.1770 K-weighted), Peak (fast attack/smooth release), or VU (300 ms)." },
+        ParameterTooltip{ "limiter_gain", "LIMITER INPUT - pre-limiter drive gain pushing signal into the ceiling for loudness maximization. Range 0 to +24 dB, default 0 dB." },
+        ParameterTooltip{ "limiter_ceiling", "LIMITER CEILING - maximum output peak level guaranteed by the brickwall limiter. Range -12 to 0 dB, default -0.3 dB." },
+        ParameterTooltip{ "limiter_release", "LIMITER RELEASE - program-dependent recovery time after gain reduction. Range 10 to 500 ms, default 80 ms." },
+        ParameterTooltip{ "limiter_lookahead", "LIMITER LOOKAHEAD - phase-aligned lookahead window allowing smooth pre-transient gain reduction. Range 0 to 5 ms, default 1.5 ms." },
+        ParameterTooltip{ "limiter_mode", "LIMITER MODE - detector and ballistics character: Transparent (clean), Punch (faster release + subtle pre-knee), or True Peak (4x ISP detection with -0.1 dB margin)." },
+        ParameterTooltip{ "clipper_drive", "CLIPPER DRIVE - input boost driving peaks into the clipper threshold. Range 0 to +24 dB, default 0 dB." },
+        ParameterTooltip{ "clipper_ceiling", "CLIPPER CEILING - clipping threshold level where peaks are capped or rounded. Range -18 to 0 dB, default 0 dB." },
+        ParameterTooltip{ "clipper_knee", "CLIPPER SOFTNESS - rounds the knee transition in Soft Mode (0 percent hard knee, 100 percent wide smooth bend). Default 50 percent." },
+        ParameterTooltip{ "clipper_out", "CLIPPER OUTPUT - post-clipper makeup/trim gain in dB. Range -18 to +18 dB, default 0 dB." },
+        ParameterTooltip{ "clipper_soft_mode", "SOFT MODE - switches from hard brickwall clipping to smooth C1-continuous soft-knee saturation using the selected curve." },
+        ParameterTooltip{ "clipper_curve", "CLIPPER CURVE - waveshaper transfer curve used in Soft Mode: Tanh, Cubic, Arctan, or Quintic." },
         ParameterTooltip{ "amp_bias", "AMP BIAS - the input valve's DC operating point, which "
           "is the single most effective control on a real amp's character. "
           "Cold (low) is tight and slightly crossover-distorted; hot (high) "
@@ -539,14 +557,14 @@ namespace j37panel
           "stands out. Default 120 ms - the shipping reference." },
         ParameterTooltip{ "neural_mix", "NEURAL - the wet/dry position of the optional "
           "learned model. The model is not a knob: it is a file loaded with "
-          "LOAD MODEL on the MODELS tab, and the network itself (a Dense "
+          "LOAD MODEL in AMP / NEURAL, and the network itself (a Dense "
           "net, an LSTM, a GRU) is whatever the file describes. This control "
           "blends the model's output with the untouched signal, so it is "
           "always a crossfade. At 0, or with no model loaded, the stage is "
           "transparent. Default 0 percent." },
         ParameterTooltip{ "ir_mix", "IR MIX - how much of the convolved signal is blended "
           "into the finished one. The impulse response itself is not a knob: "
-          "it is a file loaded with LOAD IR on the MODELS tab, and it can be "
+          "it is a file loaded with LOAD IR in AMP / NEURAL, and it can be "
           "a cabinet, a room or any other space. At 0, or with no IR loaded, "
           "the stage is transparent. Default 0 percent." },
         ParameterTooltip{ "di", "DI - the instrument input's direct-injection stage in FRONT "
@@ -562,10 +580,10 @@ namespace j37panel
           "clean electronic path; the transformer adds its iron colour, a "
           "gentle low cut and the slight phase smear a real direct box "
           "gives. Default 0 percent - off." },
-        ParameterTooltip{ "di_pad", "DI PAD - a fixed attenuator in front of the DI stage, "
-          "for a hot instrument or a loud pickup that would otherwise clip "
-          "the input before the machine ever sees it. Default 0 percent - no "
-          "pad." },
+        ParameterTooltip{ "di_pad", "DI PAD - a fixed attenuator in front of the DI stage "
+          "(0 dB, -10 dB, -20 dB, or -30 dB), for a hot instrument or a loud "
+          "pickup that would otherwise clip the input before the machine ever "
+          "sees it. Default 0 dB - no pad." },
         ParameterTooltip{ "st_link", "ST LINK - gangs the stereo pair's shared controls so "
           "one knob sets both channels. Off splits the machine into two "
           "independent sides for separate left/right settings. Default "
@@ -581,7 +599,7 @@ namespace j37panel
         ParameterTooltip{ "delay_lowcut", "LOW CUT - a high-pass at the head of the repeat "
           "path, in Hz. Feedback collects low end, and a long delay turns a "
           "bass note into a rising cloud; this removes it before the first "
-          "repeat. 80 Hz is below most programme, 500 Hz is a deliberately "
+          "repeat. 80 Hz is below most programme, 1000 Hz is a deliberately "
           "thin echo. Default 80 Hz." },
         ParameterTooltip{ "delay_damp", "DLY DAMP - a low-pass in the feedback path only. "
           "Each pass loses a little more top end, so a long MODERN or BBD "
@@ -622,8 +640,8 @@ namespace j37panel
           "survives, how loud the noise floor sits and how steady the "
           "transport runs. Master Bus is the neutral calibration, Drums the "
           "slam." },
-        ParameterTooltip{ "oversampling", "OVERSAMPLING - the engine's internal rate: 2x and "
-          "4x reduce the aliasing of the magnetic shaper. The added filter "
+        ParameterTooltip{ "oversampling", "OVERSAMPLING - the engine's internal rate: 2x, 4x "
+          "and 8x reduce the aliasing of the magnetic shaper. The added filter "
           "delay is reported to the host, so the DAW's delay compensation "
           "covers it. Off runs at the session rate." },
         ParameterTooltip{ "tracks", "TRACKS - how many tape tracks the deck is modelled as: "
@@ -678,32 +696,13 @@ namespace j37panel
           "breath, noise and ambiguous chords alone; lower settings follow "
           "quiet or noisy notes but can chase a reading that is not a pitch. "
           "Default 50 percent." },
-        ParameterTooltip{ "comp_threshold", "COMP THRESHOLD - the level above which the "
-          "conventional compressor starts working. Lower thresholds compress "
-          "more of the signal; it is independent of both glue stages." },
-        ParameterTooltip{ "comp_ratio", "COMP RATIO - how hard the compressor holds what "
-          "crosses the threshold: 4:1 is a firm general-purpose setting, "
-          "higher ratios approach limiting." },
-        ParameterTooltip{ "comp_attack", "COMP ATTACK - how quickly the compressor clamps "
-          "down once the signal crosses the threshold. Fast keeps transients "
-          "in check, slow lets the first hit through before it reacts." },
-        ParameterTooltip{ "comp_release", "COMP RELEASE - how long the compressor takes to "
-          "let go after the signal falls back under the threshold. Short is "
-          "lively, long is smooth and hides the gain movement." },
-        ParameterTooltip{ "comp_makeup", "COMP MAKEUP - the gain added back after "
-          "compression, so the level can be restored without changing the "
-          "compression." },
-        ParameterTooltip{ "comp_mix", "COMP MIX - the compressor's dry/wet crossfade. At 0 "
-          "the compressor is absent, at 100 the signal is fully compressed; "
-          "in between it is blended, so parallel compression is one control." },
         ParameterTooltip{ "language", "LANGUAGE - the interface language of the panel and its "
           "sheet. It is an editor setting, saved with the session so a "
           "collaborator opens what the sender saw; it never changes the "
           "sound." },
         ParameterTooltip{ "delay_type", "DELAY TYPE - which machine the second head behaves "
-          "as: a tape echo with its own wander, a clean digital repeat, or "
-          "the short slap a deck's second head gives. It is a choice of "
-          "machines, not a continuous control." },
+          "as: Tape (loses highs each pass), BBD (bucket-brigade warmth with "
+          "clock noise), or Modern (clean full-bandwidth digital repeat)." },
         ParameterTooltip{ "delay_sync", "DELAY SYNC - locks the delay time to the host tempo "
           "instead of to milliseconds, so the repeats stay in time when the "
           "session's tempo changes. DELAY RATE picks the note value it syncs "
@@ -791,16 +790,23 @@ namespace j37panel
           "taps' travel is hidden. 0 takes it out of the path." },
         ParameterTooltip{ "fx_comb", "COMB - a resonant comb at a fixed 4 ms delay (a 250 Hz "
           "fundamental) with a damping pole in its feedback. The knob is the "
-          "RESONANCE, not the tuning - a comb that follows the knob is a "
-          "flanger, and the rack has one. 0 takes it out of the path." },
+          "RESONANCE, not the tuning. 0 takes it out of the path." },
         ParameterTooltip{ "fx_formant", "FORMNT - three resonant peaks walked through the "
           "five cardinal vowels, a at the bottom of its travel and u at the "
           "top, with F2 and F3 carrying the vowel's identity. 0 takes it out "
           "of the path." },
-        ParameterTooltip{ "fx_dynamic_eq", "DYN EQ - one band at 150-600 Hz that is cut only "
-          "while that band is loud. A static cut hollows out a mix that did "
-          "not need it; this responds to the programme. 0 takes it out of "
-          "the path." },
+        ParameterTooltip{ "fx_de_harsh", "DE-HARSH - dynamic 2.2-5.5 kHz harshness suppressor "
+          "that compares upper-mid energy against the broadband level and dips only harsh peaks. "
+          "0 takes it out of the path." },
+        ParameterTooltip{ "fx_de_box", "DE-BOX - dynamic 200-550 Hz boxiness and mud tamer "
+          "that gently ducks resonant low-mid buildup while keeping clean body intact. "
+          "0 takes it out of the path." },
+        ParameterTooltip{ "fx_mouth_declick", "DE-CLICK - real-time HF (>1.8 kHz) mouth-click "
+          "suppressor using fast/slow crest ratio with a 10 ms burst cap so sustained sibilance "
+          "passes untouched. 0 takes it out of the path." },
+        ParameterTooltip{ "fx_anti_spike", "ANTI-SPIKE - 3-sample median and sample-rate-scaled "
+          "slew limiter that catches pick clicks, cable pops, and single-sample impulses faster "
+          "than a compressor can react. 0 takes it out of the path." },
         ParameterTooltip{ "fx_de_esser", "DE-ESS - a split-band compressor that only ever "
           "acts on the band above 5 kHz. Splitting first is what keeps the "
           "body of the word intact, which is what a broadband de-esser "
@@ -838,7 +844,7 @@ namespace j37panel
           "history, each windowed so it fades rather than clicks. The knob "
           "sets the grain rate: a sparse cloud at the bottom, a continuous "
           "texture at the top. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_spectral", "SPECTRL - a spectral gate: six log-spaced bands, "
+        ParameterTooltip{ "fx_spectral", "SPECTRL - a spectral gate: seven log-spaced bands, "
           "each removed when it sits under the programme's own reference. "
           "The knob deepens the gate and lengthens its release, which is the "
           "blur. 0 takes it out of the path." },
@@ -847,11 +853,13 @@ namespace j37panel
           "middle is 1x and above three quarters is double. Speed and pitch "
           "move together, as they do on a deck, and 1x is a bit-exact "
           "pass-through. Default 50 percent - 1x." },
-        ParameterTooltip{ "comp_upward", "UPWARD - the multiband compressor's upward stage. "
-          "Where the downward stages turn the loud end down, this lifts what "
-          "sits below -30 dBFS toward it, up to 18 dB. It is not a makeup "
-          "gain: it changes the dynamic range at the BOTTOM of the "
-          "programme. Default 0 percent." },
+        ParameterTooltip{ "fx_stutter", "STUTTER - captures a short audio slice (100 to 240 ms) "
+          "and repeats it with raised-cosine crossfades. Higher values shorten "
+          "the slice and add more repeats. 0 takes it out of the path." },
+        ParameterTooltip{ "glue_on", "GLUE COMP - enables the input and output tape glue "
+          "compressors around the machine. Off bypasses both glue stages." },
+        ParameterTooltip{ "osc_on", "OSC - enables the built-in test oscillator summed into "
+          "the plugin input for auditioning the chain without external audio." },
     };
 
     inline juce::String parameterTooltipText (const juce::String& id)
@@ -859,6 +867,15 @@ namespace j37panel
         for (const auto& tooltip : parameterTooltips)
             if (id == tooltip.id)
                 return tooltip.text;
+
+        if (id.startsWith ("core_") && id.endsWith ("_mix"))
+            return "MODULE MIX - dry/wet blend for this module (0 to 100 percent).";
+        if (id.startsWith ("ins_comp"))
+            return "INSERT COMP - modular single-band or 3-band upward/downward compressor parameter.";
+        if (id.startsWith ("ins_filter"))
+            return "INSERT FILTER - modular state-variable filter (LP / HP / BP) parameter.";
+        if (id.startsWith ("ins_eq"))
+            return "INSERT EQ - modular 12-band double-precision parametric EQ with per-band Pro-Q dynamic range and threshold.";
 
         return {};
     }

@@ -49,8 +49,6 @@ void FirstAudioProcessorEditor::applyTheme()
 
     for (auto& label : controlLabels)
         label.setColour (juce::Label::textColourId, palette.secondary);
-    for (auto& label : compressorControlLabels)
-        label.setColour (juce::Label::textColourId, palette.secondary);
     for (auto& label : autoTuneControlLabels)
         label.setColour (juce::Label::textColourId, palette.secondary);
 
@@ -70,6 +68,9 @@ void FirstAudioProcessorEditor::applyTheme()
     tracksLabel.setColour (juce::Label::textColourId, palette.secondary);
     riderAutoLabel.setColour (juce::Label::textColourId, palette.secondary);
     riderModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    limiterModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    clipperSoftLabel.setColour (juce::Label::textColourId, palette.secondary);
+    clipperCurveLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylGenerationLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylTurntableLabel.setColour (juce::Label::textColourId, palette.secondary);
     vinylCartridgeLabel.setColour (juce::Label::textColourId, palette.secondary);
@@ -96,8 +97,6 @@ void FirstAudioProcessorEditor::applyTheme()
     };
 
     for (auto& slider : controls)
-        inkKnob (slider);
-    for (auto& slider : compressorControls)
         inkKnob (slider);
     for (auto& slider : autoTuneControls)
         inkKnob (slider);
@@ -182,6 +181,8 @@ void FirstAudioProcessorEditor::applyTheme()
     styleInlineListValue (diPadBox);
     styleInlineListValue (tracksBox);
     styleInlineListValue (riderModeBox);
+    styleInlineListValue (limiterModeBox);
+    styleInlineListValue (clipperCurveBox);
     styleInlineListValue (vinylGenerationBox);
     styleInlineListValue (vinylTurntableBox);
     styleInlineListValue (vinylCartridgeBox);
@@ -314,7 +315,8 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     v4EqTypeBox.setColour (juce::ComboBox::outlineColourId, palette.knobEdge.withAlpha (0.55f));
     v4EqTypeBox.setColour (juce::ComboBox::arrowColourId, palette.accent);
 
-    for (auto* eqS : { &v4EqFreqSlider, &v4EqGainSlider, &v4EqQSlider, &v4EqOutSlider })
+    for (auto* eqS : { &v4EqFreqSlider, &v4EqGainSlider, &v4EqQSlider,
+                       &v4EqDynSlider, &v4EqThreshSlider, &v4EqOutSlider })
     {
         styleLinear (*eqS);
         eqS->setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);

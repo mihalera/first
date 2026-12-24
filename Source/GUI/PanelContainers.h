@@ -12,7 +12,7 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 33;
+    inline constexpr std::size_t numContainers = 36;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
     inline constexpr std::size_t globalControlCount = 5;
@@ -117,18 +117,13 @@ namespace j37panel
             "dynamics",
             "DYNAMICS",
             "DYN",
-            "Transient shaper, three-band compressor with upward lift, and cleanup tools (Gate, De-Esser, Dynamic EQ).",
+            "Transient shaper: attack, sustain, mix, and detector time constants.",
             ContainerAccent::olive,
             51,
             4,
-            3,
-            {
-                { "transient", "TRANSIENT", 5, { 49, 50, 51, 84, 85 } },
-                { "comp", "COMP", 1, { 82 } },
-                { "cleanup", "CLEANUP", 3, { 62, 71, 70 } },
-                {}
-            },
-            9, { 49, 50, 51, 84, 85, 82, 62, 71, 70 }
+            0,
+            {},
+            5, { 49, 50, 51, 83, 84 }
         },
         {
             "autotune",
@@ -208,11 +203,11 @@ namespace j37panel
             "SAT",
             "Dedicated solid-state transistor saturation: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
-            86,
+            85,
             -1,
             0,
             {},
-            3, { 86, 87, 88 }
+            3, { 85, 86, 87 }
         },
         {
             "sat_transformer",
@@ -220,11 +215,11 @@ namespace j37panel
             "SAT",
             "Dedicated magnetic transformer core saturation: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
-            89,
+            88,
             -1,
             0,
             {},
-            3, { 89, 90, 91 }
+            3, { 88, 89, 90 }
         },
         {
             "sat_fold",
@@ -232,11 +227,11 @@ namespace j37panel
             "SAT",
             "Dedicated wavefolder: drive, bias, and tone.",
             ContainerAccent::orange,
-            92,
+            91,
             -1,
             0,
             {},
-            3, { 92, 93, 94 }
+            3, { 91, 92, 93 }
         },
         {
             "sat_glass",
@@ -244,11 +239,11 @@ namespace j37panel
             "SAT",
             "Dedicated pure second-order glass: drive, bias, and tone.",
             ContainerAccent::orange,
-            95,
+            94,
             -1,
             0,
             {},
-            3, { 95, 96, 97 }
+            3, { 94, 95, 96 }
         },
         {
             "sat_digital",
@@ -256,11 +251,11 @@ namespace j37panel
             "SAT",
             "Dedicated converter ceiling: drive, bias, and tone.",
             ContainerAccent::orange,
-            98,
+            97,
             -1,
             0,
             {},
-            3, { 98, 99, 100 }
+            3, { 97, 98, 99 }
         },
         {
             "amp_cab",
@@ -457,7 +452,7 @@ namespace j37panel
             -1,
             0,
             {},
-            2, { 79, 83 }
+            2, { 79, 82 }
         },
         {
             "rider",
@@ -465,11 +460,47 @@ namespace j37panel
             "LVL",
             "Manual volume fader and Wavebalance-style auto-loudness leveller (RMS, LUFS, Peak, VU).",
             ContainerAccent::olive,
-            101,
+            100,
             -1,
             0,
             {},
-            4, { 101, 102, 103, 104 }
+            4, { 100, 101, 102, 103 }
+        },
+        {
+            "cleanup",
+            "CLEANUP",
+            "CLN",
+            "Audio restoration toolkit: Gate, De-Esser, De-Harsh, De-Box, Mouth De-Click, and Anti-Spike.",
+            ContainerAccent::olive,
+            62,
+            -1,
+            0,
+            {},
+            6, { 62, 71, 70, 104, 105, 106 }
+        },
+        {
+            "limiter",
+            "LIMITER",
+            "LIM",
+            "Lookahead brickwall peak and True-Peak mastering limiter with program-dependent release.",
+            ContainerAccent::rose,
+            107,
+            -1,
+            0,
+            {},
+            4, { 107, 108, 109, 110 }
+        },
+        {
+            "clipper",
+            "CLIPPER",
+            "CLIP",
+            "Hard brickwall and C1-smooth Soft Mode waveshaper clipper with Tanh, Cubic, Arctan, and Quintic curves.",
+            ContainerAccent::amber,
+            111,
+            -1,
+            0,
+            {},
+            4, { 111, 112, 113, 114 }
         }
     } };
 

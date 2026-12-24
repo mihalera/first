@@ -32,7 +32,8 @@ public:
     {
         float wah = 0.0f, gate = 0.0f;
         float bitcrusher = 0.0f, rateCrusher = 0.0f, ringMod = 0.0f;
-        float octaver = 0.0f, pitch = 0.0f, comb = 0.0f, formant = 0.0f, dynamicEq = 0.0f;
+        float octaver = 0.0f, pitch = 0.0f, comb = 0.0f, formant = 0.0f;
+        float deHarsh = 0.0f, deBox = 0.0f, mouthDeClick = 0.0f, antiSpike = 0.0f;
         float deEsser = 0.0f, chorus = 0.0f, flanger = 0.0f, phaser = 0.0f, tremolo = 0.0f;
         float vibrato = 0.0f, rotary = 0.0f, vocoder = 0.0f, granular = 0.0f, spectral = 0.0f;
         float stutter = 0.0f;
@@ -68,14 +69,17 @@ public:
         return activeAmounts > 0 || targetsAbove;
     }
 
-    // DYNAMICS -> CLEANUP (Gate + Dynamic EQ + De-Esser)
+    // Dedicated CLEANUP module (Anti-Spike -> Mouth De-Click -> Gate -> De-Box -> De-Harsh -> De-Esser)
     void processCleanup (float& left, float& right, float slotMix) noexcept
     {
         if (slotMix <= mixThreshold) return;
         const auto dL = left, dR = right;
         bool ran = false;
+        ran |= runOne (antiSpike, amounts.antiSpike, targets.antiSpike, left, right);
+        ran |= runOne (mouthDeClick, amounts.mouthDeClick, targets.mouthDeClick, left, right);
         ran |= runOne (gate, amounts.gate, targets.gate, left, right);
-        ran |= runOne (dynamicEqualiser, amounts.dynamicEq, targets.dynamicEq, left, right);
+        ran |= runOne (deBox, amounts.deBox, targets.deBox, left, right);
+        ran |= runOne (deHarsh, amounts.deHarsh, targets.deHarsh, left, right);
         ran |= runOne (deEsser, amounts.deEsser, targets.deEsser, left, right);
         if (ran && slotMix < fullMixThreshold)
         {
@@ -122,13 +126,29 @@ public:
         if (amounts.pitch > threshold)
         {
             pitchShifter.setSemitones (amounts.pitch * 12.0f);
-            pitchShifter.process (left, right);
+            float pL = left, pR = right;
+            pitchShifter.process (pL, pR);
+            const float engage = std::min (1.0f, amounts.pitch * 20.0f);
+            left += (pL - left) * engage;
+            right += (pR - right) * engage;
             ran = true;
         }
-        if (std::abs (targets.speed - 0.5f) > threshold)
         {
-            speed.process (left, right, targets.speed);
-            ran = true;
+            const float speedDev = std::abs (targets.speed - 0.5f);
+            if (speedDev > 0.25f)
+            {
+                float sL = left, sR = right;
+                speed.process (sL, sR, targets.speed);
+                const float engage = std::min (1.0f, (speedDev - 0.25f) * 8.0f);
+                left += (sL - left) * engage;
+                right += (sR - right) * engage;
+                ran = true;
+            }
+            else
+            {
+                float dummyL = left, dummyR = right;
+                speed.process (dummyL, dummyR, targets.speed);
+            }
         }
         if (ran && slotMix < fullMixThreshold)
         {
@@ -157,10 +177,10 @@ public:
 private:
     auto stages() noexcept
     {
-        return std::tie (wah, gate, bitcrusher, rateCrusher, ringModulator, octaver,
-                         pitchShifter, comb, formant, dynamicEqualiser, deEsser, chorus,
-                         flanger, phaser, tremolo, vibrato, rotary, vocoder, granular,
-                         spectralGate, stutter, speed);
+        return std::tie (wah, gate, antiSpike, mouthDeClick, bitcrusher, rateCrusher,
+                         ringModulator, octaver, pitchShifter, comb, formant,
+                         deBox, deHarsh, deEsser, chorus, flanger, phaser, tremolo,
+                         vibrato, rotary, vocoder, granular, spectralGate, stutter, speed);
     }
 
     template <typename Operation>
@@ -202,7 +222,8 @@ private:
             &targets.wah,        &targets.gate,
             &targets.bitcrusher, &targets.rateCrusher, &targets.ringMod,
             &targets.octaver,    &targets.pitch,       &targets.comb,
-            &targets.formant,    &targets.dynamicEq,   &targets.deEsser,
+            &targets.formant,    &targets.deHarsh,     &targets.deBox,
+            &targets.mouthDeClick, &targets.antiSpike, &targets.deEsser,
             &targets.chorus,     &targets.flanger,     &targets.phaser,
             &targets.tremolo,    &targets.vibrato,     &targets.rotary,
             &targets.vocoder,    &targets.granular,    &targets.spectral,
@@ -220,7 +241,7 @@ private:
     {
         const auto wasSilent = value <= 0.0f;
         value += (target - value) * smoothingCoefficient;
-        if (value < threshold)
+        if (target < threshold && value < threshold)
             value = 0.0f;
         if (wasSilent != (value <= 0.0f))
             activeAmounts += wasSilent ? 1 : -1;
@@ -235,7 +256,10 @@ private:
     j37dsp::fx::PitchShifter pitchShifter;
     j37dsp::fx::CombFilter comb;
     j37dsp::fx::FormantFilter formant;
-    j37dsp::fx::DynamicEqualizer dynamicEqualiser;
+    j37dsp::fx::AntiSpike antiSpike;
+    j37dsp::fx::MouthDeClick mouthDeClick;
+    j37dsp::fx::DeBox deBox;
+    j37dsp::fx::DeHarsh deHarsh;
     j37dsp::fx::DeEsser deEsser;
     j37dsp::fx::Chorus chorus;
     j37dsp::fx::Flanger flanger;

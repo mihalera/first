@@ -65,6 +65,7 @@ public:
         std::fill (sliceR.begin(), sliceR.end(), 0.0f);
         writePosition = 0;
         sliceLength = ringLength / 2;
+        capturedSliceLength = sliceLength;
         replayPosition = 0;
         repetitionsLeft = 0;
         listening = true;
@@ -124,7 +125,7 @@ public:
         left = stutteredLeft;
         right = stutteredRight;
 
-        if (++replayPosition >= sliceLength)
+        if (++replayPosition >= capturedSliceLength)
         {
             replayPosition = 0;
             if (--repetitionsLeft <= 0)
@@ -154,24 +155,18 @@ private:
     {
         const auto fadeIn = static_cast<float> (position + 1)
                           / static_cast<float> (windowLength);
-        const auto fadeOut = static_cast<float> (sliceLength - position)
+        const auto fadeOut = static_cast<float> (capturedSliceLength - position)
                            / static_cast<float> (windowLength);
         const auto ramp = std::clamp (std::min (fadeIn, fadeOut), 0.0f, 1.0f);
-        //  Pi as a literal rather than juce::MathConstants: this header is compiled by
-        //  the effects-rack harness with no JUCE at all, which is the same rule the
-        //  rest of Source/DSP/Fx/ follows.
         constexpr float pi = 3.14159265358979323846f;
         return 0.5f - 0.5f * std::cos (ramp * pi);
     }
 
-    /** Copies the slice that just ended out of the ring, oldest first. It is a
-        short copy of memory that is already there - the only work a cycle does
-        off the sample path, and small enough to sit inside the block budget at
-        the highest slice rate. */
     void captureSlice() noexcept
     {
-        const auto first = (writePosition - sliceLength + ringLength) % ringLength;
-        for (int i = 0; i < sliceLength; ++i)
+        capturedSliceLength = sliceLength;
+        const auto first = (writePosition - capturedSliceLength + ringLength) % ringLength;
+        for (int i = 0; i < capturedSliceLength; ++i)
         {
             const auto from = static_cast<std::size_t> ((first + i) % ringLength);
             sliceL[static_cast<std::size_t> (i)] = ringL[from];
@@ -183,6 +178,7 @@ private:
     int ringLength = 0;
     int windowLength = 0;
     int sliceLength = 0;
+    int capturedSliceLength = 0;
     int writePosition = 0;
     int replayPosition = 0;
     int repetitionsLeft = 0;

@@ -198,7 +198,7 @@ namespace
         mibox::ChainState st;
         st.pre.push_back ({ mibox::ModuleKind::insertEq, 1, false });
         st.mid.push_back ({ mibox::ModuleKind::insertComp, 1, true });
-        st.post.push_back ({ mibox::ModuleKind::insertSpace, 2, false });
+        st.post.push_back ({ mibox::ModuleKind::insertFilter, 2, false });
 
         auto tree = mibox::chainStateToTree (st);
         // Inject a future instance (#4) beyond launch max (2) to verify graceful skip + flag
@@ -332,7 +332,7 @@ namespace
 
         // Active MID + POST inserts produce finite audio
         mibox::ChainState midPost;
-        midPost.mid.push_back ({ mibox::ModuleKind::insertDrive, 1, false });
+        midPost.mid.push_back ({ mibox::ModuleKind::insertComp, 1, false });
         midPost.post.push_back ({ mibox::ModuleKind::insertFilter, 1, false });
         const auto mpOut = renderTone (midPost, false);
         bool allFinite = true;
@@ -363,7 +363,8 @@ namespace
             mibox::ModuleKind::fxSpectral,     mibox::ModuleKind::fxCrusher,
             mibox::ModuleKind::fxRingMod,      mibox::ModuleKind::fxPitch,
             mibox::ModuleKind::fxVocoder,      mibox::ModuleKind::fxGranular,
-            mibox::ModuleKind::rider
+            mibox::ModuleKind::rider,          mibox::ModuleKind::cleanup,
+            mibox::ModuleKind::limiter,        mibox::ModuleKind::clipper
         };
 
         std::uint32_t rng = 0x51a7c0deu;
@@ -393,7 +394,7 @@ namespace
             if (auto* p = proc.parameters.getRawParameterValue ("reverb")) p->store (0.5f);
             if (auto* p = proc.parameters.getRawParameterValue ("vinyl")) p->store (0.4f);
             if (auto* p = proc.parameters.getRawParameterValue ("fx_chorus")) p->store (0.5f);
-            if (auto* p = proc.parameters.getRawParameterValue ("comp_mix")) p->store (80.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("transient_mix")) p->store (0.5f);
             proc.setChainState (st);
 
             juce::AudioBuffer<float> buf (2, 128);
