@@ -269,7 +269,7 @@ namespace
         for (const auto& spec : j37panel::containerSpecs)
             cards.push_back ({ mibox::ModuleKind::tape, 0, mibox::InsertZone::mid,
                                spec.stageBadge, spec.name, 100.0f, false, false,
-                               juce::Colour (0xff34d399) });
+                               juce::Colour (0xff34d399), {} });
         strip.setCards (std::move (cards), 1);
         strip.setBounds (0, 0, 1180, 84);
         const int expectedCards = static_cast<int> (j37panel::numContainers);
@@ -344,18 +344,25 @@ namespace
 
     void testP11FreeChain32PermutationsAndSessionRoundTrip()
     {
-        // P11 (§11.4): 32 seeded permutations of all 18 core blocks stay finite,
+        // P11 (§11.4): 32 seeded permutations of all 32 core blocks stay finite,
         // under the soft-clip ceiling, and round-trip cleanly through getStateInformation / setStateInformation.
         std::array<mibox::ModuleKind, mibox::coreKindCount> kinds {
             mibox::ModuleKind::tape,           mibox::ModuleKind::delay,
             mibox::ModuleKind::space,          mibox::ModuleKind::vinyl,
-            mibox::ModuleKind::dynamics,       mibox::ModuleKind::rack,
-            mibox::ModuleKind::autotune,       mibox::ModuleKind::preamp,
-            mibox::ModuleKind::diBox,          mibox::ModuleKind::satValve,
-            mibox::ModuleKind::satPentode,     mibox::ModuleKind::satTriode,
-            mibox::ModuleKind::satTransistor,  mibox::ModuleKind::satTransformer,
-            mibox::ModuleKind::satFold,        mibox::ModuleKind::satGlass,
-            mibox::ModuleKind::satDigital,     mibox::ModuleKind::ampCab
+            mibox::ModuleKind::dynamics,       mibox::ModuleKind::autotune,
+            mibox::ModuleKind::preamp,         mibox::ModuleKind::diBox,
+            mibox::ModuleKind::satValve,       mibox::ModuleKind::satPentode,
+            mibox::ModuleKind::satTriode,      mibox::ModuleKind::satTransistor,
+            mibox::ModuleKind::satTransformer, mibox::ModuleKind::satFold,
+            mibox::ModuleKind::satGlass,       mibox::ModuleKind::satDigital,
+            mibox::ModuleKind::ampCab,         mibox::ModuleKind::fxChorus,
+            mibox::ModuleKind::fxFlanger,      mibox::ModuleKind::fxPhaser,
+            mibox::ModuleKind::fxTremolo,      mibox::ModuleKind::fxVibrato,
+            mibox::ModuleKind::fxRotary,       mibox::ModuleKind::fxWah,
+            mibox::ModuleKind::fxComb,         mibox::ModuleKind::fxFormant,
+            mibox::ModuleKind::fxSpectral,     mibox::ModuleKind::fxCrusher,
+            mibox::ModuleKind::fxRingMod,      mibox::ModuleKind::fxPitch,
+            mibox::ModuleKind::fxVocoder,      mibox::ModuleKind::fxGranular
         };
 
         std::uint32_t rng = 0x51a7c0deu;
@@ -384,7 +391,7 @@ namespace
             proc.prepareToPlay (48000.0, 128);
             if (auto* p = proc.parameters.getRawParameterValue ("reverb")) p->store (0.5f);
             if (auto* p = proc.parameters.getRawParameterValue ("vinyl")) p->store (0.4f);
-            if (auto* p = proc.parameters.getRawParameterValue ("fx_fuzz")) p->store (0.5f);
+            if (auto* p = proc.parameters.getRawParameterValue ("fx_chorus")) p->store (0.5f);
             if (auto* p = proc.parameters.getRawParameterValue ("comp_mix")) p->store (80.0f);
             proc.setChainState (st);
 
@@ -412,13 +419,13 @@ namespace
 
             if (perm == 0)
             {
-                // Format 7 state round-trip preserves PRE/MID/POST + P11 order + 317 params
+                // Format 10 state round-trip preserves PRE/MID/POST + P11 order + 333 params
                 juce::MemoryBlock blob;
                 proc.getStateInformation (blob);
                 FirstAudioProcessor restored;
                 restored.setStateInformation (blob.getData(), static_cast<int> (blob.getSize()));
-                expect (restored.getChainState().pre == st.pre, "format 7 round-trips PRE zone");
-                expect (restored.getChainState().order == st.order, "format 7 round-trips P11 order");
+                expect (restored.getChainState().pre == st.pre, "format 10 round-trips PRE zone");
+                expect (restored.getChainState().order == st.order, "format 10 round-trips P11 order");
             }
         }
         expect (allPermutationsSafe, "32 seeded P11 core permutations stay finite and under ceiling");

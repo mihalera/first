@@ -41,11 +41,7 @@ namespace j37dsp
 struct FxTargets
 {
     float wah = 0.0f;
-    float antiSpike = 0.0f;
     float gate = 0.0f;
-    float overdrive = 0.0f;
-    float fuzz = 0.0f;
-    float wavefolder = 0.0f;
     float bitcrusher = 0.0f;
     float rateCrusher = 0.0f;
     float ringMod = 0.0f;
@@ -78,11 +74,7 @@ struct FxTargets
 struct FxHandles
 {
     std::atomic<float>* wah = nullptr;
-    std::atomic<float>* antiSpike = nullptr;
     std::atomic<float>* gate = nullptr;
-    std::atomic<float>* overdrive = nullptr;
-    std::atomic<float>* fuzz = nullptr;
-    std::atomic<float>* wavefolder = nullptr;
     std::atomic<float>* bitcrusher = nullptr;
     std::atomic<float>* rateCrusher = nullptr;
     std::atomic<float>* ringMod = nullptr;
@@ -117,11 +109,7 @@ inline FxTargets readFxTargets (const FxHandles& handles) noexcept
     };
 
     targets.wah = load (handles.wah, 0.0f);
-    targets.antiSpike = load (handles.antiSpike, 0.0f);
     targets.gate = load (handles.gate, 0.0f);
-    targets.overdrive = load (handles.overdrive, 0.0f);
-    targets.fuzz = load (handles.fuzz, 0.0f);
-    targets.wavefolder = load (handles.wavefolder, 0.0f);
     targets.bitcrusher = load (handles.bitcrusher, 0.0f);
     targets.rateCrusher = load (handles.rateCrusher, 0.0f);
     targets.ringMod = load (handles.ringMod, 0.0f);

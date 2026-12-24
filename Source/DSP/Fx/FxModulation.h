@@ -286,8 +286,9 @@ public:
     void process (float& left, float& right, float amount) noexcept
     {
         const auto mix = clamp01 (amount);
-        const auto delayLeft = centreDelay + depth * leftLfo.next();
-        const auto delayRight = centreDelay + depth * rightLfo.next();
+        const auto modDepth = depth * mix;
+        const auto delayLeft = centreDelay + modDepth * leftLfo.next();
+        const auto delayRight = centreDelay + modDepth * rightLfo.next();
         const auto dryLeft = left;
         const auto dryRight = right;
 
@@ -297,8 +298,10 @@ public:
         const auto wetLeft = leftDelay.read (delayLeft);
         const auto wetRight = rightDelay.read (delayRight);
 
-        left = dryLeft + (wetLeft - dryLeft) * mix;
-        right = dryRight + (wetRight - dryRight) * mix;
+        // Pure pitch modulation with a short engage ramp (no permanent dry/wet comb filtering).
+        const auto wetRamp = std::min (1.0f, mix * 20.0f);
+        left = dryLeft + (wetLeft - dryLeft) * wetRamp;
+        right = dryRight + (wetRight - dryRight) * wetRamp;
     }
 
 private:

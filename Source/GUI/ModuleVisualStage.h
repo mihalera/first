@@ -41,7 +41,11 @@ namespace mibox::ui
         float grDb = 0.0f;
         float evenPct = 0.0f;
         float oddPct = 0.0f;
-        std::array<float, 24> spectrumDb {};
+        std::array<float, 24> spectrumDb {
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f,
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f,
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f
+        };
 
         // Saturation / Drive
         float drive = 0.35f;
@@ -215,8 +219,22 @@ namespace mibox::ui
                 case mibox::ModuleKind::insertComp:
                     paintDynamicsStage (g, plot);
                     break;
-                case mibox::ModuleKind::rack:
-                    paintRackStage (g, plot);
+                case mibox::ModuleKind::fxChorus:
+                case mibox::ModuleKind::fxFlanger:
+                case mibox::ModuleKind::fxPhaser:
+                case mibox::ModuleKind::fxTremolo:
+                case mibox::ModuleKind::fxVibrato:
+                case mibox::ModuleKind::fxRotary:
+                case mibox::ModuleKind::fxWah:
+                case mibox::ModuleKind::fxComb:
+                case mibox::ModuleKind::fxFormant:
+                case mibox::ModuleKind::fxSpectral:
+                case mibox::ModuleKind::fxCrusher:
+                case mibox::ModuleKind::fxRingMod:
+                case mibox::ModuleKind::fxPitch:
+                case mibox::ModuleKind::fxVocoder:
+                case mibox::ModuleKind::fxGranular:
+                    paintFxModuleStage (g, plot);
                     break;
                 case mibox::ModuleKind::autotune:
                     paintAutotuneStage (g, plot);
@@ -697,6 +715,59 @@ namespace mibox::ui
                 g.strokePath (wetP, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved,
                                                           juce::PathStrokeType::rounded));
             }
+            else if (state.subView == 2)
+            {
+                // CLEANUP view: Gate threshold curve + De-Esser & Dynamic EQ status badges
+                const auto sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.42f);
+                const auto curveBox = juce::Rectangle<float> (
+                    area.getX() + 10.0f, area.getCentreY() - sqSize * 0.5f, sqSize, sqSize);
+                g.setColour (state.muted.withAlpha (0.16f));
+                g.drawRoundedRectangle (curveBox, 4.0f, 1.0f);
+                g.drawLine (curveBox.getX(), curveBox.getBottom(), curveBox.getRight(), curveBox.getY(), 1.0f);
+                const float gateAmt = (! state.activeRackStages.empty())
+                                          ? juce::jlimit (0.0f, 1.0f, state.activeRackStages[0].amount)
+                                          : 0.0f;
+                const float knee = 0.08f + gateAmt * 0.55f;
+                juce::Path gate;
+                gate.startNewSubPath (curveBox.getX(), curveBox.getBottom());
+                gate.lineTo (curveBox.getX() + knee * curveBox.getWidth(), curveBox.getBottom());
+                gate.lineTo (curveBox.getX() + knee * curveBox.getWidth(),
+                             curveBox.getBottom() - knee * curveBox.getHeight());
+                gate.lineTo (curveBox.getRight(), curveBox.getY());
+                g.setColour (state.accent);
+                g.strokePath (gate, juce::PathStrokeType (2.0f));
+
+                const auto listArea = area.withTrimmedLeft (curveBox.getRight() + 18.0f);
+                const int count = juce::jmin (3, static_cast<int> (state.activeRackStages.size()));
+                if (count > 0 && listArea.getWidth() >= 100.0f)
+                {
+                    const float rowH = juce::jmin (26.0f, listArea.getHeight() / static_cast<float> (count) - 4.0f);
+                    for (int i = 0; i < count; ++i)
+                    {
+                        const auto& st = state.activeRackStages[static_cast<std::size_t> (i)];
+                        const auto rr = juce::Rectangle<float> (
+                            listArea.getX(), listArea.getY() + 6.0f + static_cast<float> (i) * (rowH + 6.0f),
+                            juce::jmin (260.0f, listArea.getWidth()), rowH);
+                        g.setColour (state.darkTheme ? juce::Colour (0xcc0d1118) : state.bg.darker (0.06f));
+                        g.fillRoundedRectangle (rr, 5.0f);
+                        g.setColour (state.accent.withAlpha (st.amount > 0.01f ? 0.55f : 0.18f));
+                        g.drawRoundedRectangle (rr, 5.0f, 1.0f);
+                        g.setColour (state.text);
+                        g.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+                        g.drawText (st.name, rr.reduced (8.0f, 0.0f).removeFromLeft (90.0f).toNearestInt(),
+                                    juce::Justification::centredLeft, true);
+                        const auto bar = rr.reduced (8.0f, 0.0f).withTrimmedLeft (94.0f).withSizeKeepingCentre (
+                            juce::jmax (24.0f, rr.getWidth() - 118.0f), 5.0f);
+                        g.setColour (state.muted.withAlpha (0.20f));
+                        g.fillRoundedRectangle (bar, 2.5f);
+                        if (st.amount > 0.005f)
+                        {
+                            g.setColour (state.accent);
+                            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.02f, 1.0f, st.amount)), 2.5f);
+                        }
+                    }
+                }
+            }
             else
             {
                 // Compressor transfer curve (-48..0 dB) + live GR reduction bar on right
@@ -765,48 +836,179 @@ namespace mibox::ui
             }
         }
 
-        void paintRackStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        void paintFxModuleStage (juce::Graphics& g, juce::Rectangle<float> plot) const
         {
-            const auto area = plot.withTrimmedBottom (18.0f).reduced (6.0f, 4.0f);
-            if (state.activeRackStages.empty())
-            {
-                g.setColour (state.muted.withAlpha (0.72f));
-                g.setFont (j37panel::panelFont (11.5f, juce::Font::plain));
-                g.drawText (juce::String::fromUTF8 ("26 CREATIVE FX STAGES READY  \xc2\xb7  RAISE ANY KNOB BELOW TO ENGAGE"),
-                            area.toNearestInt(), juce::Justification::centred, true);
+            const auto area = plot.withTrimmedBottom (20.0f).reduced (8.0f, 4.0f);
+            if (area.getWidth() < 60.0f || area.getHeight() < 32.0f)
                 return;
-            }
 
-            const int count = juce::jmin (8, static_cast<int> (state.activeRackStages.size()));
-            const float gap = 8.0f;
-            const float cardW = juce::jmin (116.0f, (area.getWidth() - gap * static_cast<float> (count - 1))
-                                                        / static_cast<float> (count));
-            const float totalW = cardW * static_cast<float> (count) + gap * static_cast<float> (count - 1);
-            const float startX = area.getCentreX() - totalW * 0.5f;
-            const float cardH = juce::jmin (46.0f, area.getHeight() - 8.0f);
-            const float y = area.getCentreY() - cardH * 0.5f;
+            paintSpectrumBackdrop (g, area);
 
-            for (int i = 0; i < count; ++i)
+            const float midY = area.getCentreY();
+            const float amt = (! state.activeRackStages.empty())
+                                  ? juce::jlimit (0.0f, 1.0f, state.activeRackStages[0].amount)
+                                  : 0.0f;
+
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.drawHorizontalLine (juce::roundToInt (midY), area.getX(), area.getRight());
+
+            // Draw expressive live curve tailored to each FX module family
+            using K = mibox::ModuleKind;
+            const auto k = state.kind;
+            if (k == K::fxSpectral || k == K::fxVocoder)
             {
-                const auto& st = state.activeRackStages[static_cast<std::size_t> (i)];
-                const auto r = juce::Rectangle<float> (startX + static_cast<float> (i) * (cardW + gap),
-                                                       y, cardW, cardH);
-                g.setColour (state.darkTheme ? juce::Colour (0xcc0d1118) : state.bg.darker (0.06f));
-                g.fillRoundedRectangle (r, 6.0f);
-                g.setColour (st.colour.withAlpha (0.55f));
-                g.drawRoundedRectangle (r, 6.0f, 1.0f);
+                const int bands = (k == K::fxSpectral) ? 7 : 16;
+                const float gap = 5.0f;
+                const float bw = juce::jmax (4.0f, (area.getWidth() - gap * static_cast<float> (bands - 1)) / static_cast<float> (bands));
+                bool hasLiveSpec = false;
+                for (float v : state.spectrumDb)
+                    if (v > -84.0f && v < -0.5f)
+                        hasLiveSpec = true;
+                for (int i = 0; i < bands; ++i)
+                {
+                    const float u = static_cast<float> (i) / static_cast<float> (juce::jmax (1, bands - 1));
+                    const float rawSpec = hasLiveSpec
+                                              ? juce::jlimit (0.08f, 1.0f, (state.spectrumDb[static_cast<std::size_t> (i * 24 / bands)] + 70.0f) / 70.0f)
+                                              : 0.0f;
+                    const float shape = 0.22f + 0.68f * std::sin (u * juce::MathConstants<float>::pi)
+                                        * (0.72f + 0.28f * std::cos (u * 9.0f));
+                    const float h = area.getHeight() * 0.80f * juce::jmax (rawSpec * 0.9f, shape * (0.42f + 0.58f * amt));
+                    const bool open = (k != K::fxSpectral) || (h / area.getHeight() > amt * 0.55f);
+                    g.setColour (open ? state.accent.withAlpha (amt > 0.01f ? 0.78f : 0.42f) : state.muted.withAlpha (0.22f));
+                    g.fillRoundedRectangle (area.getX() + static_cast<float> (i) * (bw + gap),
+                                            area.getBottom() - h, bw, h, 3.0f);
+                }
+                if (k == K::fxSpectral)
+                {
+                    const float thrY = area.getBottom() - area.getHeight() * 0.80f * (0.05f + 0.55f * amt);
+                    g.setColour (state.text.withAlpha (0.75f));
+                    g.drawHorizontalLine (juce::roundToInt (thrY), area.getX(), area.getRight());
+                }
+            }
+            else if (k == K::fxGranular)
+            {
+                const int grains = 6 + static_cast<int> (amt * 14.0f);
+                for (int i = 0; i < grains; ++i)
+                {
+                    const float fi = static_cast<float> (i);
+                    const float gx = area.getX() + area.getWidth() * (0.08f + 0.84f * std::fmod (fi * 0.371f + 0.13f, 1.0f));
+                    const float gy = area.getY() + area.getHeight() * (0.14f + 0.72f * std::fmod (fi * 0.618f + 0.21f, 1.0f));
+                    const float gr = 5.0f + amt * 10.0f * (0.5f + 0.5f * std::sin (fi * 1.9f));
+                    g.setColour (state.accent.withAlpha (0.16f + 0.24f * (1.0f - std::fmod (fi * 0.29f, 1.0f))));
+                    g.fillEllipse (gx - gr * 1.5f, gy - gr, gr * 3.0f, gr * 2.0f);
+                    g.setColour (state.accent.withAlpha (0.75f));
+                    g.fillEllipse (gx - 2.5f, gy - 2.5f, 5.0f, 5.0f);
+                }
+            }
+            else if (k == K::fxCrusher)
+            {
+                const int steps = juce::jmax (3, 18 - static_cast<int> (amt * 13.0f));
+                juce::Path p;
+                constexpr int pts = 96;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float u = static_cast<float> (i) / static_cast<float> (pts);
+                    const float s = std::sin (u * juce::MathConstants<float>::twoPi * 2.0f);
+                    const float q = std::round (s * static_cast<float> (steps) * 0.5f) / (static_cast<float> (steps) * 0.5f);
+                    const float px = area.getX() + u * area.getWidth();
+                    const float py = midY - q * area.getHeight() * 0.36f;
+                    if (i == 0) p.startNewSubPath (px, py);
+                    else p.lineTo (px, py);
+                }
+                g.setColour (state.accent);
+                g.strokePath (p, juce::PathStrokeType (1.85f));
+            }
+            else if (k == K::fxWah || k == K::fxComb || k == K::fxFormant)
+            {
+                juce::Path p, fill;
+                constexpr int pts = 96;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float u = static_cast<float> (i) / static_cast<float> (pts);
+                    float yNorm = 0.0f;
+                    if (k == K::fxWah)
+                    {
+                        const float c = 0.28f + 0.44f * amt;
+                        const float d = (u - c) / 0.11f;
+                        yNorm = std::exp (-d * d) * 0.85f;
+                    }
+                    else if (k == K::fxComb)
+                    {
+                        yNorm = 0.15f + (0.2f + 0.65f * amt) * std::abs (std::sin (u * juce::MathConstants<float>::pi * 6.0f));
+                    }
+                    else
+                    {
+                        const float f1 = std::exp (-std::pow ((u - (0.18f + 0.18f * amt)) / 0.09f, 2.0f));
+                        const float f2 = std::exp (-std::pow ((u - (0.48f + 0.16f * amt)) / 0.08f, 2.0f));
+                        const float f3 = std::exp (-std::pow ((u - 0.78f) / 0.07f, 2.0f));
+                        yNorm = juce::jlimit (0.0f, 1.0f, 0.78f * f1 + 0.88f * f2 + 0.52f * f3);
+                    }
+                    const float px = area.getX() + u * area.getWidth();
+                    const float py = area.getBottom() - 6.0f - yNorm * (area.getHeight() - 12.0f);
+                    if (i == 0)
+                    {
+                        p.startNewSubPath (px, py);
+                        fill.startNewSubPath (px, area.getBottom());
+                        fill.lineTo (px, py);
+                    }
+                    else
+                    {
+                        p.lineTo (px, py);
+                        fill.lineTo (px, py);
+                    }
+                }
+                fill.lineTo (area.getRight(), area.getBottom());
+                fill.closeSubPath();
+                g.setColour (state.accent.withAlpha (0.15f));
+                g.fillPath (fill);
+                g.setColour (state.accent);
+                g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
+            }
+            else
+            {
+                // Modulation / Pitch / RingMod dual-trace phase display
+                juce::Path dryP, wetP;
+                constexpr int pts = 96;
+                const float cycles = (k == K::fxRingMod) ? (3.0f + amt * 9.0f)
+                                   : (k == K::fxPitch)   ? 3.5f
+                                                         : 2.5f;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float u = static_cast<float> (i) / static_cast<float> (pts);
+                    const float x = area.getX() + u * area.getWidth();
+                    const float base = std::sin (u * juce::MathConstants<float>::twoPi * 2.5f);
+                    float mod = base;
+                    if (k == K::fxTremolo)
+                        mod = base * (1.0f - amt * 0.75f * (0.5f - 0.5f * std::cos (u * juce::MathConstants<float>::twoPi * 2.0f)));
+                    else if (k == K::fxRingMod)
+                        mod = base * std::sin (u * juce::MathConstants<float>::twoPi * cycles);
+                    else if (k == K::fxVibrato || k == K::fxRotary)
+                        mod = std::sin (u * juce::MathConstants<float>::twoPi * 2.5f + amt * 1.8f * std::sin (u * juce::MathConstants<float>::twoPi * 2.0f));
+                    else if (k == K::fxPitch)
+                        mod = std::sin (u * juce::MathConstants<float>::twoPi * (2.5f + (amt - 0.5f) * 2.2f));
+                    else
+                        mod = std::sin (u * juce::MathConstants<float>::twoPi * 2.5f + 0.55f + amt * 1.4f);
 
-                g.setColour (state.text);
-                g.setFont (j37panel::panelFont (9.8f, juce::Font::bold));
-                g.drawText (st.name, r.reduced (6.0f, 4.0f).removeFromTop (16.0f).toNearestInt(),
-                            juce::Justification::centred, true);
-
-                // Live engagement bar
-                const auto bar = r.reduced (8.0f, 0.0f).removeFromBottom (10.0f).withHeight (4.0f);
-                g.setColour (state.muted.withAlpha (0.20f));
-                g.fillRoundedRectangle (bar, 2.0f);
-                g.setColour (st.colour);
-                g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.05f, 1.0f, st.amount)), 2.0f);
+                    const float yd = midY - base * area.getHeight() * 0.34f;
+                    const float yw = midY - mod * area.getHeight() * 0.34f;
+                    if (i == 0)
+                    {
+                        dryP.startNewSubPath (x, yd);
+                        wetP.startNewSubPath (x, yw);
+                    }
+                    else
+                    {
+                        dryP.lineTo (x, yd);
+                        wetP.lineTo (x, yw);
+                    }
+                }
+                g.setColour (state.muted.withAlpha (0.38f));
+                g.strokePath (dryP, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
+                g.setColour (state.accent);
+                g.strokePath (wetP, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                          juce::PathStrokeType::rounded));
             }
         }
 

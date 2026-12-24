@@ -90,44 +90,6 @@ namespace
         return std::sqrt (sum / static_cast<double> (signal.size()));
     }
 
-    struct FuzzResult
-    {
-        double rms = 0.0;
-        float positivePeak = 0.0f;
-        float negativePeak = 0.0f;
-        double dc = 0.0;
-        bool finite = true;
-    };
-
-    FuzzResult runFuzz (float hertz, float amplitude, float amount, int length)
-    {
-        j37dsp::fx::Fuzz fuzz;
-        fuzz.prepare (sampleRate);
-
-        const auto input = tone (hertz, amplitude, length);
-        FuzzResult result;
-        std::vector<float> output (input.size());
-        double sum = 0.0;
-
-        for (std::size_t i = 0; i < input.size(); ++i)
-        {
-            float left = input[i], right = input[i];
-            fuzz.process (left, right, amount);
-
-            if (! std::isfinite (left))
-                result.finite = false;
-
-            output[i] = left;
-            result.positivePeak = std::max (result.positivePeak, left);
-            result.negativePeak = std::min (result.negativePeak, left);
-            sum += static_cast<double> (left);
-        }
-
-        result.rms = rmsOf (output);
-        result.dc = sum / static_cast<double> (input.size());
-        return result;
-    }
-
     std::vector<float> runBitcrusher (const std::vector<float>& input, float amount)
     {
         j37dsp::fx::Bitcrusher crusher;
@@ -163,56 +125,7 @@ namespace
     }
 
     // ------------------------------------------------------------------
-    //  1. FUZZ
-    // ------------------------------------------------------------------
-    void checkFuzz()
-    {
-        const auto inputRms = rmsOf (tone (440.0f, 0.5f, 9600));
-
-        for (const auto amount : { 0.25f, 0.5f, 0.75f, 1.0f })
-        {
-            const auto label = "fuzz at " + std::to_string (amount);
-            const auto result = runFuzz (440.0f, 0.5f, amount, 9600);
-
-            check (result.finite, label + " produced a non-finite sample");
-
-            // The defect: at half travel and above the positive peak was 0.000 -
-            // the stage was rectifying. A fuzz is asymmetric, so the peaks will
-            // never match, but the positive half has to be more than a rounding
-            // error of the negative one.
-            check (result.positivePeak >= 0.5f * std::abs (result.negativePeak),
-                   label + " rectified the waveform: positive peak "
-                       + std::to_string (result.positivePeak) + " against a negative peak of "
-                       + std::to_string (result.negativePeak));
-
-            check (std::abs (result.dc) <= 0.02,
-                   label + " put " + std::to_string (result.dc) + " of DC on the bus");
-
-            // "Поганий/не чути": it also came back 6 dB down. A drive stage may
-            // compress and may lift; it may not hand back a third of the level.
-            check (result.rms >= 0.6 * inputRms && result.rms <= 1.6 * inputRms,
-                   label + " returned " + std::to_string (result.rms)
-                       + " RMS for an input of " + std::to_string (inputRms));
-
-            std::printf ("fuzz %.2f: rms %.4f  pos %.3f  neg %.3f  dc %+.4f\n",
-                         static_cast<double> (amount), result.rms,
-                         static_cast<double> (result.positivePeak),
-                         static_cast<double> (result.negativePeak), result.dc);
-        }
-
-        // The register the report named: "the high octaves are the bad ones".
-        const auto highInput = tone (4000.0f, 0.5f, 9600);
-        const auto high = runFuzz (4000.0f, 0.5f, 1.0f, 9600);
-        check (high.finite, "fuzz at 4 kHz produced a non-finite sample");
-        check (high.rms >= 0.6 * rmsOf (highInput),
-               "fuzz at 4 kHz returned " + std::to_string (high.rms)
-                   + " RMS for an input of " + std::to_string (rmsOf (highInput)));
-        check (high.positivePeak >= 0.5f * std::abs (high.negativePeak),
-               "fuzz at 4 kHz rectified the waveform");
-    }
-
-    // ------------------------------------------------------------------
-    //  2. BITS
+    //  1. BITS
     // ------------------------------------------------------------------
     void checkBits()
     {
@@ -384,13 +297,11 @@ namespace
 
 int main()
 {
-    checkFuzz();
     checkBits();
     checkVocoder();
 
     if (failures == 0)
-        std::printf ("character: fuzz keeps both halves, bits keeps quiet material, "
-                     "the vocoder follows the input\n");
+        std::printf ("character: bits keeps quiet material, the vocoder follows the input\n");
 
     std::printf ("%s (%d failure%s)\n", failures == 0 ? "CHARACTER PASSED" : "CHARACTER FAILED",
                  failures, failures == 1 ? "" : "s");

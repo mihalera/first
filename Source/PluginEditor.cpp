@@ -210,6 +210,10 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
             juce::String ("+ ") + xlat (j37panel::containerSpecs[c].name));
     parameterSheet.reset();
     refreshModeButtonCaption();
+    syncDiceButtonVisualState();
+    constexpr const char* pickerCatLabels[6] { "ALL", "SAT", "MOD", "FILTER", "FX", "INS" };
+    for (std::size_t cat = 0; cat < v4PickerCategoryButtons.size(); ++cat)
+        v4PickerCategoryButtons[cat].setButtonText (xlat (pickerCatLabels[cat]));
     lastShownNeuralStatus = {};
     lastShownIrStatus = {};
     lastShownNoiseStatus = {};
@@ -508,6 +512,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     neuralFileChooser.reset();
     irFileChooser.reset();
     noiseFileChooser.reset();
+    randomButton.removeMouseListener (&v4DiceHoverBridge);
+    removeMouseListener (&v4DiceHoverBridge);
     neuralFileChooser = {};
     irFileChooser = {};
     noiseFileChooser = {};
@@ -581,6 +587,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4SettingsButton.setLookAndFeel (nullptr);
     v4IoSheetButton.setLookAndFeel (nullptr);
     v4DrawerCloseButton.setLookAndFeel (nullptr);
+    for (auto& b : v4PickerCategoryButtons)
+        b.setLookAndFeel (nullptr);
     for (auto& b : v4PickerZoneButtons)
         b.setLookAndFeel (nullptr);
     v4BackButton.setLookAndFeel (nullptr);
@@ -656,6 +664,11 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     }
     if (key == juce::KeyPress::escapeKey)
     {
+        if (v4DicePopoverOpen)
+        {
+            closeDicePopover();
+            return true;
+        }
         if (v4ActiveDrawer != 0)
         {
             toggleV4Drawer (0);
@@ -732,28 +745,282 @@ void FirstAudioProcessorEditor::resized()
         applyRenderBackend (renderBackendChoice);
 }
 
+void FirstAudioProcessorEditor::syncDiceButtonVisualState()
+{
+    const int modeInt = static_cast<int> (diceMode);
+    randomButton.getProperties().set ("mibox_dice_mode", modeInt);
+    randomButton.repaint();
+
+    if (v4DicePopover != nullptr)
+    {
+        v4DicePopover->setSelectedMode (modeInt);
+        v4DicePopover->setLabels (xlat ("DICE MODE"),
+                                  xlat ("PINNED"),
+                                  xlat ("SUBTLE"),
+                                  xlat ("CREATIVE"),
+                                  xlat ("CHAOS"),
+                                  xlat ("ALL+MAX"));
+    }
+}
+
+void FirstAudioProcessorEditor::openDicePopover (bool pinImmediately)
+{
+    if (v4DicePopover == nullptr || ! randomButton.isVisible())
+        return;
+
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    const bool wasOpen = v4DicePopoverOpen;
+    v4DicePopoverOpen = true;
+    v4DiceLeaveStartMs = 0.0;
+    if (! wasOpen)
+        v4DiceHoverStartMs = nowMs;
+    if (pinImmediately)
+        v4DicePopoverPinned = true;
+
+    randomButton.setTooltip ({}); // Prevent tooltip overlapping the floating popover
+    syncDiceButtonVisualState();
+    v4DicePopover->setPinState (v4DicePopoverPinned, v4DicePopoverPinned ? 1.0f : 0.0f);
+
+    const int popW = mibox::ui::DiceModePopover::preferredWidth;
+    const int popH = mibox::ui::DiceModePopover::preferredHeight;
+    const int anchorCenterX = randomButton.getBounds().getCentreX();
+    const int popX = juce::jlimit (6, juce::jmax (6, getWidth() - popW - 6),
+                                   anchorCenterX - popW + 26);
+    const int popY = juce::jmin (juce::jmax (6, getHeight() - popH - 6),
+                                 randomButton.getBottom() + 4);
+    v4DicePopover->setBounds (popX, popY, popW, popH);
+    v4DicePopover->setAnchorX (static_cast<float> (anchorCenterX - popX));
+    v4DicePopover->setVisible (true);
+    v4DicePopover->toFront (false);
+}
+
+void FirstAudioProcessorEditor::closeDicePopover()
+{
+    if (! v4DicePopoverOpen && (v4DicePopover == nullptr || ! v4DicePopover->isVisible()))
+        return;
+
+    v4DicePopoverOpen = false;
+    v4DicePopoverPinned = false;
+    v4DiceHoverStartMs = 0.0;
+    v4DiceLeaveStartMs = 0.0;
+    if (v4DicePopover != nullptr)
+    {
+        v4DicePopover->setPinState (false, 0.0f);
+        v4DicePopover->setVisible (false);
+    }
+    randomButton.setTooltip (xlat ("RND (Dice) - click to randomise using the active mode. "
+                                   "Hover over the die to open the mode selector (SUBTLE, "
+                                   "CREATIVE, CHAOS, ALL+MAX); keep hovering briefly to pin it. "
+                                   "Safety, engine, and output controls stay protected."));
+}
+
+void FirstAudioProcessorEditor::updateDicePopoverState()
+{
+    if (! v4DicePopoverOpen || v4DicePopover == nullptr)
+        return;
+    if (v4DicePopoverPinned)
+        return;
+
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    const auto screenPos = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+    const auto localPos = getLocalPoint (nullptr, screenPos);
+    const bool overDice = randomButton.getBounds().expanded (4, 6).contains (localPos);
+    const bool overPop = v4DicePopover->getBounds().expanded (4, 6).contains (localPos);
+    const bool insideBridge = (localPos.y >= randomButton.getY()
+                               && localPos.y <= v4DicePopover->getY() + 10
+                               && localPos.x >= juce::jmin (randomButton.getX(), v4DicePopover->getX())
+                               && localPos.x <= juce::jmax (randomButton.getRight(), v4DicePopover->getRight()));
+
+    if (overDice || overPop || insideBridge)
+    {
+        v4DiceLeaveStartMs = 0.0;
+        if (v4DiceHoverStartMs <= 0.0)
+            v4DiceHoverStartMs = nowMs;
+        const float progress = static_cast<float> ((nowMs - v4DiceHoverStartMs) / 600.0);
+        if (progress >= 1.0f)
+        {
+            v4DicePopoverPinned = true;
+            v4DicePopover->setPinState (true, 1.0f);
+        }
+        else
+        {
+            v4DicePopover->setPinState (false, progress);
+        }
+    }
+    else
+    {
+        if (v4DiceLeaveStartMs <= 0.0)
+            v4DiceLeaveStartMs = nowMs;
+        else if (nowMs - v4DiceLeaveStartMs >= 220.0)
+            closeDicePopover();
+    }
+}
+
 void FirstAudioProcessorEditor::randomiseAllParameters()
+{
+    randomiseAllParametersWithMode (diceMode);
+}
+
+void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
 {
     auto& random = juce::Random::getSystemRandom();
 
-    const std::array<const char*, 10> untouchedIds {
+    const std::array<const char*, 16> alwaysProtected {
         "bypass", "delta", "polarity", "auto_gain", "osc_on", "glue_on",
-        "transport", "spindown", "ui_sounds", "language"
+        "transport", "spindown", "ui_sounds", "language", "lofi_mode",
+        "modern_mode", "anti_phase_guard", "oversampling", "output", "st_link"
+    };
+    const bool protectGlobalGain = (mode == DiceMode::subtle || mode == DiceMode::creative);
+
+    const auto isProtectedId = [&] (const juce::String& id) -> bool
+    {
+        for (const char* p : alwaysProtected)
+            if (id == p)
+                return true;
+        if (protectGlobalGain && (id == "input" || id == "stereo_width"))
+            return true;
+        return false;
     };
 
-    std::array<juce::AudioProcessorParameter*, untouchedIds.size()> untouched{};
-    for (std::size_t i = 0; i < untouchedIds.size(); ++i)
-        untouched[i] = audioProcessor.parameters.getParameter (untouchedIds[i]);
-
-    for (auto* parameter : audioProcessor.getParameters())
+    // Build parameter -> owning core ModuleKind lookup map
+    auto ownerOfParam = [] (const juce::String& id) -> int
     {
-        if (parameter == nullptr)
-            continue;
-        if (std::find (untouched.begin(), untouched.end(), parameter) != untouched.end())
-            continue;
+        for (std::size_t c = 0; c < j37panel::numContainers; ++c)
+        {
+            const auto& spec = j37panel::containerSpecs[c];
+            for (std::size_t k = 0; k < spec.count; ++k)
+            {
+                const auto cIdx = spec.controls[k];
+                if (cIdx < controlCount && id == j37panel::controlSpecs[cIdx].id)
+                    return static_cast<int> (c);
+            }
+            const auto mixId = juce::String ("core_") + mibox::moduleKindName (static_cast<mibox::ModuleKind> (c)) + "_mix";
+            if (id == mixId)
+                return static_cast<int> (c);
+        }
+        if (id == "tape_type" || id == "speed" || id == "tracks" || id == "instrument")
+            return static_cast<int> (mibox::ModuleKind::tape);
+        if (id.startsWith ("delay_"))
+            return static_cast<int> (mibox::ModuleKind::delay);
+        if (id.startsWith ("reverb_"))
+            return static_cast<int> (mibox::ModuleKind::space);
+        if (id.startsWith ("vinyl_"))
+            return static_cast<int> (mibox::ModuleKind::vinyl);
+        if (id.startsWith ("comp_"))
+            return static_cast<int> (mibox::ModuleKind::dynamics);
+        if (id.startsWith ("autotune_") || id.startsWith ("tuning_"))
+            return static_cast<int> (mibox::ModuleKind::autotune);
+        if (id == "di_pad")
+            return static_cast<int> (mibox::ModuleKind::diBox);
+        if (id == "valve_type")       return static_cast<int> (mibox::ModuleKind::satValve);
+        if (id == "pentode_type")     return static_cast<int> (mibox::ModuleKind::satPentode);
+        if (id == "triode_type")      return static_cast<int> (mibox::ModuleKind::satTriode);
+        if (id == "transistor_type")  return static_cast<int> (mibox::ModuleKind::satTransistor);
+        if (id == "transformer_type") return static_cast<int> (mibox::ModuleKind::satTransformer);
+        if (id == "digital_type")     return static_cast<int> (mibox::ModuleKind::satDigital);
+        if (id == "cabinet_type")     return static_cast<int> (mibox::ModuleKind::ampCab);
+        return -1;
+    };
 
-        parameter->beginChangeGesture();
-        parameter->setValueNotifyingHost (random.nextFloat());
-        parameter->endChangeGesture();
+    // Update chain topology per mode
+    mibox::ChainState nextChain = audioProcessor.getChainState();
+    if (mode == DiceMode::fullRack)
+    {
+        nextChain.removedCore.clear();
+        nextChain.bypassedCore.clear();
+        audioProcessor.applyChainStateWithUndo (nextChain, "Dice All+Max");
     }
+    else if (mode == DiceMode::creative || mode == DiceMode::chaos)
+    {
+        nextChain.removedCore.clear();
+        nextChain.bypassedCore.clear();
+
+        std::vector<mibox::ModuleKind> optionalPool;
+        optionalPool.reserve (mibox::coreKindCount - mibox::baseCoreKindCount);
+        for (std::size_t c = mibox::baseCoreKindCount; c < mibox::coreKindCount; ++c)
+            optionalPool.push_back (static_cast<mibox::ModuleKind> (c));
+
+        // Fisher-Yates shuffle
+        for (std::size_t i = optionalPool.size() - 1; i > 0; --i)
+        {
+            const auto j = static_cast<std::size_t> (random.nextInt (static_cast<int> (i + 1)));
+            std::swap (optionalPool[i], optionalPool[j]);
+        }
+
+        const int activateCount = (mode == DiceMode::creative)
+                                      ? (2 + random.nextInt (4))   // 2..5
+                                      : (6 + random.nextInt (9));  // 6..14
+        for (std::size_t i = static_cast<std::size_t> (activateCount); i < optionalPool.size(); ++i)
+            nextChain.removedCore.push_back (optionalPool[i]);
+
+        audioProcessor.applyChainStateWithUndo (nextChain, "Dice Chain");
+    }
+
+    const float intensity = (mode == DiceMode::subtle)   ? 0.25f
+                          : (mode == DiceMode::creative) ? 0.60f
+                                                         : 1.0f;
+
+    auto setParamNorm = [] (juce::AudioProcessorParameter* p, float norm)
+    {
+        const float clamped = juce::jlimit (0.0f, 1.0f, norm);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (clamped);
+        p->endChangeGesture();
+    };
+
+    for (auto* baseParam : audioProcessor.getParameters())
+    {
+        auto* paramWithId = dynamic_cast<juce::AudioProcessorParameterWithID*> (baseParam);
+        if (paramWithId == nullptr)
+            continue;
+        const auto id = paramWithId->paramID;
+        if (isProtectedId (id))
+            continue;
+        if (id.startsWith ("ins_"))
+        {
+            if (mode == DiceMode::chaos || mode == DiceMode::fullRack)
+                setParamNorm (baseParam, random.nextFloat());
+            continue;
+        }
+
+        const int owner = ownerOfParam (id);
+        const bool isCoreMix = id.startsWith ("core_") && id.endsWith ("_mix");
+        const float defNorm = baseParam->getDefaultValue();
+
+        if (owner >= 0 && mibox::isCoreKind (static_cast<mibox::ModuleKind> (owner)))
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (owner);
+            const bool active = ! nextChain.isCoreRemoved (kind) && ! nextChain.isCoreBypassed (kind);
+            if (! active)
+            {
+                if (mibox::isOptionalCoreKind (kind) && ! isCoreMix)
+                    setParamNorm (baseParam, defNorm);
+                continue;
+            }
+        }
+
+        if (isCoreMix)
+        {
+            if (mode == DiceMode::fullRack)
+                setParamNorm (baseParam, 1.0f);
+            else if (mode == DiceMode::subtle)
+                setParamNorm (baseParam, 0.60f + random.nextFloat() * 0.40f);
+            else if (mode == DiceMode::creative)
+                setParamNorm (baseParam, 0.50f + random.nextFloat() * 0.50f);
+            else
+                setParamNorm (baseParam, 0.20f + random.nextFloat() * 0.80f);
+            continue;
+        }
+
+        if (mode == DiceMode::subtle)
+            setParamNorm (baseParam, defNorm + (random.nextFloat() - 0.5f) * 2.0f * intensity);
+        else if (mode == DiceMode::creative)
+            setParamNorm (baseParam, defNorm + (random.nextFloat() - defNorm) * intensity);
+        else
+            setParamNorm (baseParam, random.nextFloat());
+    }
+
+    syncV4RackFromProcessor();
+    resized();
+    repaint();
 }

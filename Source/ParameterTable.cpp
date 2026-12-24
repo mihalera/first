@@ -1444,24 +1444,8 @@ namespace
                                                                 "Wah",
                                                                 percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_anti_spike", 1 },
-                                                                "Anti-Spike",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_gate", 1 },
                                                                 "Gate",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_overdrive", 1 },
-                                                                "Overdrive",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_fuzz", 1 },
-                                                                "Fuzz",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_wavefolder", 1 },
-                                                                "Wavefolder",
                                                                 percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_bitcrusher", 1 },
@@ -1562,7 +1546,6 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_tape_mix", 1 }, "Core Tape Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_delay_mix", 1 }, "Core Delay Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_dynamics_mix", 1 }, "Core Dynamics Mix", mixRange, 100.0f, mixPct));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_rack_mix", 1 }, "Core Rack Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_autotune_mix", 1 }, "Core Autotune Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_space_mix", 1 }, "Core Space Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vinyl_mix", 1 }, "Core Vinyl Mix", mixRange, 100.0f, mixPct));
@@ -1577,6 +1560,21 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_glass_mix", 1 }, "Core Glass Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_sat_digital_mix", 1 }, "Core Digital Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_amp_cab_mix", 1 }, "Core Amp / Neural Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_chorus_mix", 1 }, "Core Chorus Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_flanger_mix", 1 }, "Core Flanger Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_phaser_mix", 1 }, "Core Phaser Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_tremolo_mix", 1 }, "Core Tremolo Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_vibrato_mix", 1 }, "Core Vibrato Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_rotary_mix", 1 }, "Core Rotary Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_wah_mix", 1 }, "Core Wah Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_comb_mix", 1 }, "Core Comb Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_formant_mix", 1 }, "Core Formant Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_spectral_mix", 1 }, "Core Spectral Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_crusher_mix", 1 }, "Core Crusher Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_ring_mod_mix", 1 }, "Core Ring Mod Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_pitch_mix", 1 }, "Core Pitch Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_vocoder_mix", 1 }, "Core Vocoder Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_fx_granular_mix", 1 }, "Core Granular Mix", mixRange, 100.0f, mixPct));
     }
 
     void addInsertEffectControls (ParamLayout& layout)

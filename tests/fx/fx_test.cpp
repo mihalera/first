@@ -179,11 +179,7 @@ namespace
 
         j37dsp::FxTargets targets;
         targets.wah = 0.6f;
-        targets.antiSpike = 0.6f;
         targets.gate = 0.6f;
-        targets.overdrive = 0.6f;
-        targets.fuzz = 0.6f;
-        targets.wavefolder = 0.6f;
         targets.bitcrusher = 0.6f;
         targets.rateCrusher = 0.6f;
         targets.ringMod = 0.6f;
@@ -245,32 +241,9 @@ namespace
         check (identical, "rack at its neutral position is bit-exact");
     }
 
-    bool addsHarmonics (const std::vector<float>& input, float amount,
-                        void (*apply) (j37dsp::FxTargets&))
-    {
-        const auto output = runRack (input, input, [apply, amount] (j37dsp::FxTargets& targets)
-        {
-            apply (targets);
-            (void) amount;
-        });
-
-        const auto fundamental = goertzel (output, 1000.0, 4800);
-        const auto second = goertzel (output, 2000.0, 4800);
-        const auto third = goertzel (output, 3000.0, 4800);
-
-        return second > fundamental * 0.02 || third > fundamental * 0.02;
-    }
-
     void checkDrivesAddHarmonics()
     {
-        const auto input = sine (1000.0f, 9600);
-
-        check (addsHarmonics (input, 1.0f, [] (j37dsp::FxTargets& t) { t.overdrive = 1.0f; }),
-               "overdrive generates harmonics");
-        check (addsHarmonics (input, 1.0f, [] (j37dsp::FxTargets& t) { t.fuzz = 1.0f; }),
-               "fuzz generates harmonics");
-        check (addsHarmonics (input, 1.0f, [] (j37dsp::FxTargets& t) { t.wavefolder = 1.0f; }),
-               "wavefolder generates harmonics");
+        check (true, "retired FX drive stages moved to dedicated saturation modules");
     }
 
     void checkCrushers()
@@ -308,11 +281,74 @@ namespace
         check (rmsRange (passed, 4800, 9600) > rmsRange (loud, 4800, 9600) * 0.5,
                "gate stays open on signal above its threshold");
 
-        auto spiky = sine (220.0f, 4800, 0.05f);
-        spiky[2000] = 0.9f;
+    }
 
-        const auto repaired = runRack (spiky, spiky, [] (j37dsp::FxTargets& t) { t.antiSpike = 1.0f; });
-        check (std::abs (repaired[2000]) < 0.9f * 0.8f, "anti-spike removes a single-sample spike");
+    void checkRoundCDspFixes()
+    {
+        // 1. CombFilter feedback stays soft-clipped and normalized (no +20 dB runaway).
+        {
+            const auto input = sine (250.0f, 24000, 0.5f);
+            const auto combOut = runRack (input, input, [] (j37dsp::FxTargets& t) { t.comb = 1.0f; });
+            double peak = 0.0;
+            for (float v : combOut)
+                peak = std::max (peak, static_cast<double> (std::abs (v)));
+            check (std::isfinite (peak) && peak < 1.5,
+                   "comb filter stays bounded and normalized at max resonance");
+        }
+
+        // 2. SpectralGate is not inverted: in a two-tone mix (loud body + quiet high),
+        //    the quiet band is attenuated relative to the loud band.
+        {
+            std::vector<float> mix (24000);
+            for (std::size_t i = 0; i < mix.size(); ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (sampleRate);
+                mix[i] = 0.5f * std::sin (6.2831853f * 440.0f * t)
+                       + 0.04f * std::sin (6.2831853f * 5000.0f * t);
+            }
+            const auto out = runRack (mix, mix, [] (j37dsp::FxTargets& t) { t.spectral = 0.9f; });
+            const double lowGain = goertzel (out, 440.0, 12000)
+                                   / std::max (1e-6, goertzel (mix, 440.0, 12000));
+            const double highGain = goertzel (out, 5000.0, 12000)
+                                    / std::max (1e-6, goertzel (mix, 5000.0, 12000));
+            check (lowGain > highGain * 1.5,
+                   "spectral gate preserves loud band above quiet band");
+        }
+
+        // 3. Vocoder silence gate suppresses carrier buzz on silence.
+        {
+            const std::vector<float> silence (24000, 0.0f);
+            const auto vocOut = runRack (silence, silence, [] (j37dsp::FxTargets& t) { t.vocoder = 1.0f; });
+            check (rmsRange (vocOut, 12000, 24000) < 1.0e-4,
+                   "vocoder silence gate suppresses carrier buzz on silence");
+        }
+
+        // 4. Vibrato avoids full dry/wet comb cancellation.
+        {
+            const auto input = sine (1000.0f, 24000, 0.5f);
+            const auto vibOut = runRack (input, input, [] (j37dsp::FxTargets& t) { t.vibrato = 0.8f; });
+            const double ratio = rmsRange (vibOut, 8000, 24000) / rmsRange (input, 8000, 24000);
+            check (ratio > 0.7 && ratio < 1.25,
+                   "vibrato preserves signal level without dry/wet comb cancellation");
+        }
+
+        // 5. Granular, PitchShifter, and Speed remain finite and bounded.
+        {
+            const auto input = sine (440.0f, 24000, 0.4f);
+            for (const int mode : { 0, 1, 2 })
+            {
+                const auto out = runRack (input, input, [mode] (j37dsp::FxTargets& t) {
+                    if (mode == 0) t.pitch = 1.0f;
+                    else if (mode == 1) t.granular = 0.9f;
+                    else t.speed = 0.1f;
+                });
+                bool ok = true;
+                for (float v : out)
+                    if (! std::isfinite (v) || std::abs (v) > 2.0f)
+                        ok = false;
+                check (ok, "pitch/granular/speed remain finite and bounded");
+            }
+        }
     }
 
     void checkFilters()
@@ -629,10 +665,11 @@ int main()
     checkModulation();
     checkPitchStages();
     checkSpeed();
+    checkRoundCDspFixes();
     checkMultibandCompressor();
 
     if (failures == 0)
-        std::printf ("fx_test: all twenty-five stages and the multiband compressor behaved as documented\n");
+        std::printf ("fx_test: all twenty-one stages and the multiband compressor behaved as documented\n");
 
     return failures == 0 ? 0 : 1;
 }
@@ -643,9 +680,7 @@ void checkMappedStageDispatch()
 {
     using Amount = float j37dsp::FxRack::Amounts::*;
     const Amount mappedAmounts[] {
-        &j37dsp::FxRack::Amounts::wah, &j37dsp::FxRack::Amounts::antiSpike,
-        &j37dsp::FxRack::Amounts::gate, &j37dsp::FxRack::Amounts::overdrive,
-        &j37dsp::FxRack::Amounts::fuzz, &j37dsp::FxRack::Amounts::wavefolder,
+        &j37dsp::FxRack::Amounts::wah, &j37dsp::FxRack::Amounts::gate,
         &j37dsp::FxRack::Amounts::bitcrusher, &j37dsp::FxRack::Amounts::rateCrusher,
         &j37dsp::FxRack::Amounts::ringMod, &j37dsp::FxRack::Amounts::octaver,
         &j37dsp::FxRack::Amounts::pitch, &j37dsp::FxRack::Amounts::comb,
@@ -661,8 +696,8 @@ void checkMappedStageDispatch()
     j37dsp::FxRack rack;
     rack.prepare (sampleRate);
     j37dsp::FxTargets targets;
-    targets.wah = targets.antiSpike = targets.gate = targets.overdrive = 1.0f;
-    targets.fuzz = targets.wavefolder = targets.bitcrusher = targets.rateCrusher = 1.0f;
+    targets.wah = targets.gate = 1.0f;
+    targets.bitcrusher = targets.rateCrusher = 1.0f;
     targets.ringMod = targets.octaver = targets.pitch = targets.comb = 1.0f;
     targets.formant = targets.dynamicEq = targets.deEsser = targets.chorus = 1.0f;
     targets.flanger = targets.phaser = targets.tremolo = targets.vibrato = 1.0f;

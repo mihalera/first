@@ -202,7 +202,7 @@ class DelayLine
 public:
     void prepare (int maximumSamples)
     {
-        const auto size = std::max (4, maximumSamples);
+        const auto size = std::max (8, maximumSamples);
         buffer.assign (static_cast<std::size_t> (size), 0.0f);
         length = size;
         writeIndex = 0;
@@ -224,31 +224,40 @@ public:
             writeIndex = 0;
     }
 
-    /** Linear interpolation at `delaySamples` back from the newest sample. One
-        sample back is the sample just pushed; the caller keeps the delay at or
-        above 1 so a read never lands on the write head. */
+    /** 4-point Catmull-Rom cubic interpolation at `delaySamples` back from the
+        newest sample. Eliminates HF dulling and modulation zipper noise compared
+        to linear interpolation. */
     float read (float delaySamples) const noexcept
     {
-        auto position = static_cast<float> (writeIndex) - delaySamples;
+        const auto maxSafe = static_cast<float> (std::max (3, length - 2));
+        const auto clamped = std::clamp (delaySamples, 3.0f, maxSafe);
+        auto position = static_cast<float> (writeIndex) - clamped;
 
         while (position < 0.0f)
             position += static_cast<float> (length);
 
-        auto index0 = static_cast<int> (position);
-        const auto fraction = position - static_cast<float> (index0);
+        const auto base = static_cast<int> (position);
+        const auto t = position - static_cast<float> (base);
 
-        if (index0 >= length)
-            index0 -= length;
+        const auto tap = [this, base] (int offset) noexcept
+        {
+            auto idx = (base + offset) % length;
+            if (idx < 0)
+                idx += length;
+            return buffer[static_cast<std::size_t> (idx)];
+        };
 
-        auto index1 = index0 + 1;
+        const auto y0 = tap (-1);
+        const auto y1 = tap (0);
+        const auto y2 = tap (1);
+        const auto y3 = tap (2);
 
-        if (index1 >= length)
-            index1 -= length;
+        const auto c0 = y1;
+        const auto c1 = 0.5f * (y2 - y0);
+        const auto c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+        const auto c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
 
-        const auto a = buffer[static_cast<std::size_t> (index0)];
-        const auto b = buffer[static_cast<std::size_t> (index1)];
-
-        return a + (b - a) * fraction;
+        return ((c3 * t + c2) * t + c1) * t + c0;
     }
 
     int maximumDelay() const noexcept { return length; }

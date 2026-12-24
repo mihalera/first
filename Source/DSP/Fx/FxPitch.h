@@ -45,7 +45,7 @@ public:
         leftDelay.prepare (maximum);
         rightDelay.prepare (maximum);
 
-        windowSamples = static_cast<float> (rate) * 0.045f;
+        windowSamples = static_cast<float> (rate) * 0.052f;
         reset();
     }
 
@@ -77,10 +77,10 @@ public:
         leftDelay.push (left);
         rightDelay.push (right);
 
-        const auto leftA = leftDelay.read (1.0f + fraction * windowSamples);
-        const auto leftB = leftDelay.read (1.0f + other * windowSamples);
-        const auto rightA = rightDelay.read (1.0f + fraction * windowSamples);
-        const auto rightB = rightDelay.read (1.0f + other * windowSamples);
+        const auto leftA = leftDelay.read (3.0f + fraction * windowSamples);
+        const auto leftB = leftDelay.read (3.0f + other * windowSamples);
+        const auto rightA = rightDelay.read (3.0f + fraction * windowSamples);
+        const auto rightB = rightDelay.read (3.0f + other * windowSamples);
 
         left = leftA * windowLeft + leftB * windowRight;
         right = rightA * windowLeft + rightB * windowRight;
@@ -91,8 +91,8 @@ public:
 private:
     static float equalPower (float position) noexcept
     {
-        const auto angle = position * 1.57079632679f;
-        return std::cos (angle) * std::cos (angle);
+        const auto s = std::sin (position * 3.14159265359f);
+        return s * s;
     }
 
     DelayLine leftDelay, rightDelay;
@@ -230,14 +230,24 @@ public:
 
         trackPitch (0.5f * (left + right));
 
-        // A naive saw: the band filters above remove most of the aliasing, and
-        // what is left is part of the vocoder's own character.
-        carrierPhase += 1.0f / std::max (pitchPeriod, 1.0f);
+        // Band-limited PolyBLEP sawtooth carrier (eliminates harsh aliasing buzz).
+        const auto inc = 1.0f / std::max (pitchPeriod, 1.0f);
+        carrierPhase += inc;
 
         if (carrierPhase >= 1.0f)
             carrierPhase -= 1.0f;
 
-        const auto carrier = 2.0f * carrierPhase - 1.0f;
+        auto carrier = 2.0f * carrierPhase - 1.0f;
+        if (carrierPhase < inc)
+        {
+            const auto t = carrierPhase / inc;
+            carrier -= (t + t - t * t - 1.0f);
+        }
+        else if (carrierPhase > 1.0f - inc)
+        {
+            const auto t = (carrierPhase - 1.0f) / inc;
+            carrier -= (t * t + t + t + 1.0f);
+        }
 
         float wetLeft = 0.0f, wetRight = 0.0f;
 
@@ -257,27 +267,18 @@ public:
             wetRight += rightEnvelope[index].process (analysedRight) * carrierBandSample;
         }
 
-        // The makeup gain is MATCHED, not fixed. The band sum's own level depends
-        // on how many of the eight bands the input excites and on where the
-        // carrier's partials land inside them, so no constant can hold it: the 14x
-        // that used to be here put a -6 dBFS sine out at +35 dBFS with the knob at
-        // full, and a quiet, bass-heavy signal at a fifth of that. tests/fx/
-        // per_parameter_test.cpp measures both ends of that spread.
-        //
-        // Two envelope followers - the input's and the band sum's - and the ratio
-        // between them, clamped: the vocoder keeps the input's level whatever
-        // comes out of the bands, and the clamp means a period where the band sum
-        // is near zero (silence in, or a vowel the carrier does not excite) cannot
-        // ask for an infinite gain. One-pole, so the match moves with the
-        // programme rather than inside it.
+        // The makeup gain is MATCHED and gated on silence so idle input never
+        // amplifies carrier residual or noise floor.
         const auto inputLevel = 0.5f * (std::abs (left) + std::abs (right));
         const auto wetLevel = 0.5f * (std::abs (wetLeft) + std::abs (wetRight));
         inputEnvelope += (inputLevel - inputEnvelope) * makeupCoefficient;
         wetEnvelope += (wetLevel - wetEnvelope) * makeupCoefficient;
 
-        const auto makeup = wetEnvelope > 1.0e-5f
-                                ? std::clamp (inputEnvelope / wetEnvelope, 0.0f, 2.0f)
-                                : 1.0f;
+        const auto silenceGate = std::clamp ((inputEnvelope - 1.5e-4f) / 1.5e-4f, 0.0f, 1.0f);
+        const auto makeup = (wetEnvelope > 1.0e-5f
+                                 ? std::clamp (inputEnvelope / wetEnvelope, 0.0f, 1.5f)
+                                 : 0.0f)
+                            * silenceGate;
 
         left += (wetLeft * makeup - left) * mix;
         right += (wetRight * makeup - right) * mix;
@@ -442,21 +443,20 @@ private:
 
         ++voice.age;
 
-        // The grain plays FORWARD through the history, which in a ring buffer
-        // measured back from the write head means its delay falls by one sample
-        // per sample. The floor keeps the read from arriving at the write head
-        // before the window has closed.
-        voice.position -= 1.0f;
-
-        if (voice.position < 1.0f)
-            voice.position = 1.0f;
+        // Constant delay in a ring buffer replays history at 1x forward pitch
+        // (decrementing by 1.0 every sample ran at 2x chipmunk speed and crashed
+        // into the live write head!).
+        if (voice.position < 4.0f)
+            voice.position = 4.0f;
 
         return sample;
     }
 
     void spawnGrain() noexcept
     {
-        const auto offset = randomUnit() * static_cast<float> (rate) * 0.2f + 2.0f;
+        const auto maxDelay = std::max (8.0f, static_cast<float> (leftDelay.maximumDelay() - 4));
+        const auto rawOffset = randomUnit() * static_cast<float> (rate) * 0.2f + 4.0f;
+        const auto offset = std::clamp (rawOffset, 4.0f, maxDelay);
         //  The cast is on the INTEGER, so the multiply happens in float: the
         //  implicit int -> float here was -Wimplicit-int-float-conversion, and a
         //  grain length above 2^24 would silently round.
@@ -520,9 +520,12 @@ public:
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
 
-        const auto maximum = static_cast<int> (rate * 0.75) + 8;
+        const auto maximum = static_cast<int> (rate * 0.75) + 16;
         leftDelay.prepare (maximum);
         rightDelay.prepare (maximum);
+        aaLeft.setCutoff (static_cast<float> (rate * 0.22), rate);
+        aaRight.setCutoff (static_cast<float> (rate * 0.22), rate);
+        windowSamples = static_cast<float> (rate * 0.08);
 
         reset();
     }
@@ -531,7 +534,9 @@ public:
     {
         leftDelay.reset();
         rightDelay.reset();
-        readPosition = 1.0f;
+        aaLeft.reset();
+        aaRight.reset();
+        fraction = 0.0f;
     }
 
     void process (float& left, float& right, float amount) noexcept
@@ -539,46 +544,46 @@ public:
         const auto control = clamp01 (amount);
         const auto selected = control < 0.25f ? 0.5f : (control > 0.75f ? 2.0f : 1.0f);
 
-        //  The 1x position is the branch NEITHER of those comparisons took, rather
-        //  than `selected == 1.0f`: at 1x the stage is a bit-exact pass-through, so
-        //  the condition is the branch structure itself rather than an equality
-        //  against a float. A NaN control takes this branch too - both comparisons
-        //  are false for it, which is also how `selected` comes to hold 1.0f - so
-        //  the behaviour is exactly what it was.
         if (! (control < 0.25f) && ! (control > 0.75f))
         {
-            readPosition = 1.0f;
+            fraction = 0.0f;
             return;
         }
 
-        leftDelay.push (left);
-        rightDelay.push (right);
+        // Anti-alias low-pass before 2x playback so upper octave does not fold back.
+        const auto inL = selected > 1.5f ? aaLeft.lowPass (left) : left;
+        const auto inR = selected > 1.5f ? aaRight.lowPass (right) : right;
 
-        // The read consumes history at the tape's own rate. The read position is
-        // a delay back from the write head, so playback at `selected` times the
-        // rate - the read head advancing `selected` samples through the history
-        // for every sample that arrives - means that delay changes by
-        // (1 - selected) per sample: it falls for a fast tape and rises for a
-        // slow one. When the delay runs off either end the buffer has been
-        // played out, and it wraps to the other - a tape loop's splice, click and
-        // all.
-        readPosition += 1.0f - selected;
+        leftDelay.push (inL);
+        rightDelay.push (inR);
 
-        const auto maximum = static_cast<float> (leftDelay.maximumDelay() - 4);
+        // Smooth dual-tap sin^2 crossfade eliminates wrap splice clicks completely.
+        const auto step = (1.0f - selected) / std::max (16.0f, windowSamples);
+        fraction += step;
+        while (fraction >= 1.0f)
+            fraction -= 1.0f;
+        while (fraction < 0.0f)
+            fraction += 1.0f;
 
-        if (readPosition < 1.0f)
-            readPosition += maximum;
-        else if (readPosition > maximum)
-            readPosition -= maximum;
+        const auto other = fraction >= 0.5f ? fraction - 0.5f : fraction + 0.5f;
+        const auto sA = std::sin (fraction * 3.14159265359f);
+        const auto sB = std::sin (other * 3.14159265359f);
+        const auto wA = sA * sA;
+        const auto wB = sB * sB;
 
-        left = leftDelay.read (readPosition);
-        right = rightDelay.read (readPosition);
+        const auto dA = 4.0f + fraction * windowSamples;
+        const auto dB = 4.0f + other * windowSamples;
+
+        left = leftDelay.read (dA) * wA + leftDelay.read (dB) * wB;
+        right = rightDelay.read (dA) * wA + rightDelay.read (dB) * wB;
     }
 
 private:
     DelayLine leftDelay, rightDelay;
+    OnePole aaLeft, aaRight;
     double rate = 48000.0;
-    float readPosition = 0.0f;
+    float windowSamples = 3840.0f;
+    float fraction = 0.0f;
 };
 
 } // namespace j37dsp::fx

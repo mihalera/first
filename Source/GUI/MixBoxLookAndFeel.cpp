@@ -380,6 +380,20 @@ namespace
                     g.fillEllipse (pt.x - r, pt.y - r, r * 2.0f, r * 2.0f);
                 }
             }
+            // Active DiceMode indicator dot in bottom-right corner
+            const int diceMode = static_cast<int> (
+                button.getProperties().getWithDefault ("mibox_dice_mode", 1));
+            const bool dark = palette.panel.getPerceivedBrightness() < 0.5f;
+            juce::Colour dotCol = palette.accent;
+            if (diceMode == 0)      dotCol = dark ? juce::Colour (0xff2dd4bf) : juce::Colour (0xff0f766e);
+            else if (diceMode == 2) dotCol = dark ? juce::Colour (0xfff59e0b) : juce::Colour (0xffb45309);
+            else if (diceMode == 3) dotCol = dark ? juce::Colour (0xfff43f5e) : juce::Colour (0xffbe123c);
+            const float dx = static_cast<float> (button.getWidth()) - 5.0f;
+            const float dy = static_cast<float> (button.getHeight()) - 5.0f;
+            g.setColour (palette.panel);
+            g.fillEllipse (dx - 3.6f, dy - 3.6f, 7.2f, 7.2f);
+            g.setColour (dotCol);
+            g.fillEllipse (dx - 2.4f, dy - 2.4f, 4.8f, 4.8f);
             return true;
         }
 

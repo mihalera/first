@@ -1,7 +1,7 @@
 // =============================================================================
-//  The Mix Box container table: the single source of truth for the eighteen
-//  core containers (7 base + 11 optional), their sub-views, stage badges, and
-//  exact partition (with globalControlIndices) of all 106 rotary controls
+//  The Mix Box container table: the single source of truth for the 32
+//  core containers (6 base + 26 optional), their sub-views, stage badges, and
+//  exact partition (with globalControlIndices) of all 102 rotary controls
 //  in PanelText.h::controlSpecs.
 // =============================================================================
 #pragma once
@@ -12,7 +12,7 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 18;
+    inline constexpr std::size_t numContainers = 32;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
     inline constexpr std::size_t globalControlCount = 5;
@@ -26,12 +26,12 @@ namespace j37panel
     enum class ContainerAccent : int
     {
         brass = 0,       // TAPE
-        teal = 1,        // DELAY
-        blue = 2,        // SPACE
-        rose = 3,        // VINYL
+        teal = 1,        // DELAY / MOD
+        blue = 2,        // SPACE / FILTER
+        rose = 3,        // VINYL / LO-FI
         olive = 4,       // DYNAMICS
-        burntOrange = 5, // RACK
-        violet = 6,      // AUTOTUNE
+        burntOrange = 5, // RING MOD
+        violet = 6,      // AUTOTUNE / PITCH / VOCODER / GRANULAR
         amber = 7,       // PREAMP / DI BOX
         orange = 8       // VALVE .. AMP / NEURAL
     };
@@ -51,8 +51,8 @@ namespace j37panel
         const char* stageBadge;
         const char* hint;
         ContainerAccent accent;
-        int primaryControlIndex; // -1 when none or external (AUTOTUNE / RACK)
-        int p11Block;            // -1 when grouped inside TapeNode
+        int primaryControlIndex;
+        int p11Block;
         std::size_t subViewCount;
         SubViewSpec subViews[maxContainerSubViews];
         std::size_t count;
@@ -64,13 +64,13 @@ namespace j37panel
             "tape",
             "TAPE",
             "TAPE",
-            "Magnetic tape: drive, bias, brightness, tone, wow, flutter, flux, wear, and mechanics.",
+            "Magnetic tape: drive, bias, brightness, tone, wow, flutter, flux, wear, mechanics, and sub-fundamental.",
             ContainerAccent::brass,
             1,
             1,
             0,
             {},
-            9, { 1, 2, 3, 4, 5, 6, 30, 31, 32 }
+            10, { 1, 2, 3, 4, 5, 6, 30, 31, 32, 27 }
         },
         {
             "delay",
@@ -106,8 +106,8 @@ namespace j37panel
             10,
             3,
             {
-                { "noise",  "NOISE",  2, { 26, 38 } },
-                { "vinyl",  "VINYL",  3, { 35, 36, 37 } },
+                { "noise", "NOISE", 2, { 26, 38 } },
+                { "vinyl", "VINYL", 3, { 35, 36, 37 } },
                 { "faults", "FAULTS", 5, { 40, 41, 42, 43, 44 } },
                 {}
             },
@@ -117,35 +117,18 @@ namespace j37panel
             "dynamics",
             "DYNAMICS",
             "DYN",
-            "Transient shaper and three-band compressor with upward lift.",
+            "Transient shaper, three-band compressor with upward lift, and cleanup tools (Gate, De-Esser, Dynamic EQ).",
             ContainerAccent::olive,
             51,
             4,
-            2,
+            3,
             {
-                { "transient", "TRANSIENT", 5, { 49, 50, 51, 88, 89 } },
-                { "comp",      "COMP",      1, { 86 } },
-                {},
+                { "transient", "TRANSIENT", 5, { 49, 50, 51, 84, 85 } },
+                { "comp", "COMP", 1, { 82 } },
+                { "cleanup", "CLEANUP", 3, { 62, 71, 70 } },
                 {}
             },
-            6, { 49, 50, 51, 88, 89, 86 }
-        },
-        {
-            "rack",
-            "RACK",
-            "FX",
-            "Creative effects stages grouped into Drive, Shape, Motion, and Pitch, plus sub-fundamental.",
-            ContainerAccent::burntOrange,
-            -1,
-            5,
-            4,
-            {
-                { "drive",  "DRIVE",  7, { 62, 63, 64, 65, 66, 67, 68 } },
-                { "shape",  "SHAPE",  7, { 61, 69, 72, 73, 74, 75, 84 } },
-                { "motion", "MOTION", 7, { 76, 77, 78, 79, 80, 81, 82 } },
-                { "pitch",  "PITCH",  6, { 70, 71, 83, 87, 85, 27 } }
-            },
-            27, { 62, 63, 64, 65, 66, 67, 68, 61, 69, 72, 73, 74, 75, 84, 76, 77, 78, 79, 80, 81, 82, 70, 71, 83, 87, 85, 27 }
+            9, { 49, 50, 51, 84, 85, 82, 62, 71, 70 }
         },
         {
             "autotune",
@@ -157,14 +140,13 @@ namespace j37panel
             6,
             0,
             {},
-            0,
-            {}
+            0, {}
         },
         {
             "preamp",
             "PREAMP",
             "PRE",
-            "Analog preamp gain stage and diode clipper ahead of the tape deck.",
+            "Dedicated analog microphone preamp and diode clipper stage.",
             ContainerAccent::amber,
             28,
             -1,
@@ -176,7 +158,7 @@ namespace j37panel
             "di_box",
             "DI BOX",
             "DI",
-            "Direct injection box: input engagement, load impedance, transformer colour, and pad.",
+            "Direct-injection instrument box: engagement, input load, output transformer, and pad.",
             ContainerAccent::amber,
             45,
             -1,
@@ -188,7 +170,7 @@ namespace j37panel
             "sat_valve",
             "VALVE",
             "SAT",
-            "Dedicated thermionic valve stage: drive, bias, and tone.",
+            "Dedicated valve saturation stage: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
             10,
             -1,
@@ -200,7 +182,7 @@ namespace j37panel
             "sat_pentode",
             "PENTODE",
             "SAT",
-            "Dedicated sharp-cutoff pentode: drive, bias, and tone.",
+            "Dedicated pentode saturation stage: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
             13,
             -1,
@@ -212,7 +194,7 @@ namespace j37panel
             "sat_triode",
             "TRIODE",
             "SAT",
-            "Dedicated low-mu triode: drive, bias, and tone.",
+            "Dedicated triode saturation stage: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
             16,
             -1,
@@ -224,25 +206,25 @@ namespace j37panel
             "sat_transistor",
             "TRANSISTOR",
             "SAT",
-            "Dedicated germanium transistor: drive, bias, and tone.",
+            "Dedicated solid-state transistor saturation: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
-            90,
+            86,
             -1,
             0,
             {},
-            3, { 90, 91, 92 }
+            3, { 86, 87, 88 }
         },
         {
             "sat_transformer",
             "TRANSFORMER",
             "SAT",
-            "Dedicated passive transformer: drive, bias, and tone.",
+            "Dedicated magnetic transformer core saturation: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
-            93,
+            89,
             -1,
             0,
             {},
-            3, { 93, 94, 95 }
+            3, { 89, 90, 91 }
         },
         {
             "sat_fold",
@@ -250,11 +232,11 @@ namespace j37panel
             "SAT",
             "Dedicated wavefolder: drive, bias, and tone.",
             ContainerAccent::orange,
-            96,
+            92,
             -1,
             0,
             {},
-            3, { 96, 97, 98 }
+            3, { 92, 93, 94 }
         },
         {
             "sat_glass",
@@ -262,11 +244,11 @@ namespace j37panel
             "SAT",
             "Dedicated pure second-order glass: drive, bias, and tone.",
             ContainerAccent::orange,
-            99,
+            95,
             -1,
             0,
             {},
-            3, { 99, 100, 101 }
+            3, { 95, 96, 97 }
         },
         {
             "sat_digital",
@@ -274,11 +256,11 @@ namespace j37panel
             "SAT",
             "Dedicated converter ceiling: drive, bias, and tone.",
             ContainerAccent::orange,
-            102,
+            98,
             -1,
             0,
             {},
-            3, { 102, 103, 104 }
+            3, { 98, 99, 100 }
         },
         {
             "amp_cab",
@@ -290,12 +272,192 @@ namespace j37panel
             -1,
             2,
             {
-                { "amp",    "AMP & CAB", 5, { 19, 20, 21, 22, 53 } },
-                { "neural", "NEURAL",    2, { 105, 52 } },
+                { "amp", "AMP & CAB", 5, { 19, 20, 21, 22, 53 } },
+                { "neural", "NEURAL", 2, { 101, 52 } },
                 {},
                 {}
             },
-            7, { 19, 20, 21, 22, 53, 105, 52 }
+            7, { 19, 20, 21, 22, 53, 101, 52 }
+        },
+        {
+            "fx_chorus",
+            "CHORUS",
+            "MOD",
+            "Stereo dual-tap quadrature chorus with cubic delay interpolation.",
+            ContainerAccent::teal,
+            72,
+            -1,
+            0,
+            {},
+            1, { 72 }
+        },
+        {
+            "fx_flanger",
+            "FLANGER",
+            "MOD",
+            "Short-delay jet flanger with feedback.",
+            ContainerAccent::teal,
+            73,
+            -1,
+            0,
+            {},
+            1, { 73 }
+        },
+        {
+            "fx_phaser",
+            "PHASER",
+            "MOD",
+            "Six-stage swept allpass phaser.",
+            ContainerAccent::teal,
+            74,
+            -1,
+            0,
+            {},
+            1, { 74 }
+        },
+        {
+            "fx_tremolo",
+            "TREMOLO",
+            "MOD",
+            "Classic amplitude modulation tremolo.",
+            ContainerAccent::teal,
+            75,
+            -1,
+            0,
+            {},
+            1, { 75 }
+        },
+        {
+            "fx_vibrato",
+            "VIBRATO",
+            "MOD",
+            "Pure pitch-modulated vibrato without dry/wet comb filtering.",
+            ContainerAccent::teal,
+            76,
+            -1,
+            0,
+            {},
+            1, { 76 }
+        },
+        {
+            "fx_rotary",
+            "ROTARY",
+            "MOD",
+            "Rotating horn speaker with Doppler and directional brightness.",
+            ContainerAccent::teal,
+            77,
+            -1,
+            0,
+            {},
+            1, { 77 }
+        },
+        {
+            "fx_wah",
+            "WAH",
+            "FLT",
+            "Envelope-following resonant band-pass wah filter.",
+            ContainerAccent::blue,
+            61,
+            -1,
+            0,
+            {},
+            1, { 61 }
+        },
+        {
+            "fx_comb",
+            "COMB",
+            "FLT",
+            "Normalized resonant comb filter with soft-clipped feedback.",
+            ContainerAccent::blue,
+            68,
+            -1,
+            0,
+            {},
+            1, { 68 }
+        },
+        {
+            "fx_formant",
+            "FORMANT",
+            "FLT",
+            "Three-band vowel formant morph filter.",
+            ContainerAccent::blue,
+            69,
+            -1,
+            0,
+            {},
+            1, { 69 }
+        },
+        {
+            "fx_spectral",
+            "SPECTRAL",
+            "FLT",
+            "Seven-band soft-knee spectral gate with smooth blur release.",
+            ContainerAccent::blue,
+            80,
+            -1,
+            0,
+            {},
+            1, { 80 }
+        },
+        {
+            "fx_crusher",
+            "CRUSHER",
+            "LOFI",
+            "Envelope-normalized bitcrusher and rate-independent sample-and-hold.",
+            ContainerAccent::rose,
+            63,
+            -1,
+            0,
+            {},
+            2, { 63, 64 }
+        },
+        {
+            "fx_ring_mod",
+            "RING MOD",
+            "FX",
+            "Sine carrier ring modulator.",
+            ContainerAccent::burntOrange,
+            65,
+            -1,
+            0,
+            {},
+            1, { 65 }
+        },
+        {
+            "fx_pitch",
+            "PITCH",
+            "FX",
+            "Windowed pitch shifter, sub-octaver, and dual-tap tape speed.",
+            ContainerAccent::violet,
+            67,
+            -1,
+            0,
+            {},
+            3, { 66, 67, 81 }
+        },
+        {
+            "fx_vocoder",
+            "VOCODER",
+            "FX",
+            "Sixteen-band PolyBLEP vocoder with pitch-tracked carrier and silence gate.",
+            ContainerAccent::violet,
+            78,
+            -1,
+            0,
+            {},
+            1, { 78 }
+        },
+        {
+            "fx_granular",
+            "GRANULAR",
+            "FX",
+            "Constant-delay four-voice granular cloud and windowed tape stutter.",
+            ContainerAccent::violet,
+            79,
+            -1,
+            0,
+            {},
+            2, { 79, 83 }
         }
     } };
 

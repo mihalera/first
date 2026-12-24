@@ -116,13 +116,19 @@ namespace
     void checkContainers()
     {
         constexpr std::size_t expectedControls = 102; // matches PanelText.h controlCount
-        static_assert (j37panel::numContainers == 10, "Mix Box V4 has 10 core containers");
+        static_assert (j37panel::numContainers == 32, "Mix Box V4 has 32 core containers");
         static_assert (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
-                       "All 102 core controls must belong to exactly one V4 container");
+                       "All 106 core controls must belong to exactly one V4 container or globalControlIndices");
         check (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
                "containersCoverAllControls()");
 
         std::array<int, expectedControls> seen {};
+        for (const auto idx : j37panel::globalControlIndices)
+        {
+            check (idx < seen.size(), "global control index within 0..105");
+            if (idx < seen.size())
+                ++seen[idx];
+        }
         for (std::size_t c = 0; c < j37panel::numContainers; ++c)
         {
             const auto& spec = j37panel::containerSpecs[c];
@@ -131,7 +137,7 @@ namespace
             for (std::size_t i = 0; i < spec.count; ++i)
             {
                 const auto idx = spec.controls[i];
-                check (idx < seen.size(), "control index within 0..99");
+                check (idx < seen.size(), "control index within 0..105");
                 if (idx < seen.size())
                     ++seen[idx];
             }
@@ -172,6 +178,27 @@ namespace
                "moving animation repaints at least as often as idle");
         check (j37panel::swapIntervalFor (true) >= 1, "moving animation uses vsync");
     }
+
+    void checkRotaryGridAndStageSolvers()
+    {
+        // Compact 780x664 canvas body (~700 px wide, ~200 px left for 10 TAPE knobs) -> balanced 5 + 5!
+        const auto g10 = mibox::ui::solveRotaryGrid (700, 200, 10, true);
+        check (g10.rows == 2 && g10.cols == 5, "10 knobs at compact 700x200 form a balanced 5+5 grid");
+        check (g10.cellH >= 80, "10 knobs at compact 700x200 get >= 80 px cell height");
+
+        // 7 DELAY knobs at compact 700 px -> balanced 4 + 3 (no lonely orphan 1!)
+        const auto g7 = mibox::ui::solveRotaryGrid (700, 190, 7, true);
+        check (g7.rows == 1 || (g7.rows == 2 && g7.cols == 4),
+               "7 knobs at compact 700 px form 1 row or balanced 4+3");
+
+        // Very short height with 10 knobs -> visual stage yields gracefully to 0 so knobs stay readable
+        const int stageTight = mibox::ui::solveVisualStageHeight (700, 170, 10, 30, 42, 104, 168, true);
+        check (stageTight == 0, "visual stage hides gracefully when compact body cannot fit stage + knobs");
+
+        // Roomy standard desktop -> stage displays at healthy height
+        const int stageRoomy = mibox::ui::solveVisualStageHeight (900, 480, 10, 0, 61, 156, 290, false);
+        check (stageRoomy >= 156 && stageRoomy <= 290, "visual stage shows at full height on standard desktop");
+    }
 }
 
 int main()
@@ -186,6 +213,7 @@ int main()
     checkContainers();
     checkTokensAndTouchFloors();
     checkSpectrumAndTiming();
+    checkRotaryGridAndStageSolvers();
 
     if (failures > 0)
     {

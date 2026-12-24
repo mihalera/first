@@ -37,14 +37,14 @@ public:
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
         detector.setTimes (1.0f, 80.0f, rate);
-        gainEnvelope.setTimes (1.0f, 150.0f, rate);
+        openCoeff = 1.0f - std::exp (-1.0f / (0.0005f * static_cast<float> (rate)));
+        closeCoeff = 1.0f - std::exp (-1.0f / (0.040f * static_cast<float> (rate)));
         reset();
     }
 
     void reset() noexcept
     {
         detector.reset();
-        gainEnvelope.reset (1.0f);
         gain = 1.0f;
         open = true;
     }
@@ -65,97 +65,20 @@ public:
             open = envelope > threshold;
 
         const auto target = open ? 1.0f : 0.0f;
-        gain += (target - gain) * (target > gain ? 0.35f : 0.002f);
+        gain += (target - gain) * (target > gain ? openCoeff : closeCoeff);
         gain = flushDenormal (gain);
-        gainEnvelope.process (gain);
 
         left *= gain;
         right *= gain;
     }
 
 private:
-    EnvelopeFollower detector, gainEnvelope;
+    EnvelopeFollower detector;
     double rate = 48000.0;
+    float openCoeff = 0.04f;
+    float closeCoeff = 0.0005f;
     float gain = 1.0f;
     bool open = true;
-};
-
-// =============================================================================
-//  Anti-spike.
-//
-//  A guitar string's clicks, a pick hitting a pickup and a cable being knocked
-//  all put a burst of samples into the input that no compressor is fast enough
-//  to catch: by the time a detector has moved, the burst is in the file. The
-//  stage is therefore not a compressor. It is a median of the last three
-//  samples, which by construction cannot pass a one-sample spike, blended
-//  against a slew limit that stops a two-sample edge from arriving whole.
-//
-//  It is deliberately dumb and deliberately not a filter: it does not know what
-//  the programme is, so it cannot damage it - the note either is in the median or
-//  it is removed, and the amount decides how much of the repair is applied.
-// =============================================================================
-class AntiSpike
-{
-public:
-    void prepare (double sampleRate) noexcept
-    {
-        rate = sampleRate > 0.0 ? sampleRate : 48000.0;
-        reset();
-    }
-
-    void reset() noexcept
-    {
-        historyLeft = { 0.0f, 0.0f, 0.0f };
-        historyRight = { 0.0f, 0.0f, 0.0f };
-        lastLeft = lastRight = 0.0f;
-        filled = 0;
-    }
-
-    void process (float& left, float& right, float amount) noexcept
-    {
-        const auto mix = clamp01 (amount);
-        const auto dryLeft = left;
-        const auto dryRight = right;
-
-        historyLeft[0] = historyLeft[1];
-        historyLeft[1] = historyLeft[2];
-        historyLeft[2] = left;
-        historyRight[0] = historyRight[1];
-        historyRight[1] = historyRight[2];
-        historyRight[2] = right;
-
-        if (filled < 3)
-            ++filled;
-
-        const auto medianLeft = filled < 3 ? left : middleOfThree (historyLeft);
-        const auto medianRight = filled < 3 ? right : middleOfThree (historyRight);
-
-        // The slew limit is stated in signal units per sample and scaled by how
-        // hard the stage is working: at half travel a genuine transient is
-        // allowed to move twice as fast as at full.
-        const auto maximumStep = 0.25f / std::max (0.1f, mix);
-        const auto limitedLeft = lastLeft + std::clamp (medianLeft - lastLeft, -maximumStep, maximumStep);
-        const auto limitedRight = lastRight + std::clamp (medianRight - lastRight, -maximumStep, maximumStep);
-
-        lastLeft = limitedLeft;
-        lastRight = limitedRight;
-
-        left = dryLeft + (limitedLeft - dryLeft) * mix;
-        right = dryRight + (limitedRight - dryRight) * mix;
-    }
-
-private:
-    static float middleOfThree (const std::array<float, 3>& values) noexcept
-    {
-        const auto a = values[0], b = values[1], c = values[2];
-        return std::max (std::min (a, b), std::min (std::max (a, b), c));
-    }
-
-    EnvelopeFollower detector;
-    std::array<float, 3> historyLeft {}, historyRight {};
-    double rate = 48000.0;
-    float lastLeft = 0.0f, lastRight = 0.0f;
-    int filled = 0;
 };
 
 // =============================================================================
@@ -176,6 +99,8 @@ public:
         splitterLeft.setCutoff (5000.0f, rate);
         splitterRight.setCutoff (5000.0f, rate);
         detector.setTimes (0.5f, 30.0f, rate);
+        attackCoeff = 1.0f - std::exp (-1.0f / (0.0005f * static_cast<float> (rate)));
+        releaseCoeff = 1.0f - std::exp (-1.0f / (0.020f * static_cast<float> (rate)));
         reset();
     }
 
@@ -207,7 +132,7 @@ public:
             target = std::pow (10.0f, -maximumReductionDb * excess * 0.05f);
         }
 
-        reduction += (target - reduction) * (target < reduction ? 0.4f : 0.01f);
+        reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
         reduction = flushDenormal (reduction);
 
         left = lowLeft + highLeft * reduction;
@@ -218,6 +143,8 @@ private:
     OnePole splitterLeft, splitterRight;
     EnvelopeFollower detector;
     double rate = 48000.0;
+    float attackCoeff = 0.04f;
+    float releaseCoeff = 0.001f;
     float reduction = 1.0f;
 };
 
@@ -240,6 +167,8 @@ public:
         upperLeft.setCutoff (600.0f, rate);
         upperRight.setCutoff (600.0f, rate);
         detector.setTimes (5.0f, 120.0f, rate);
+        attackCoeff = 1.0f - std::exp (-1.0f / (0.003f * static_cast<float> (rate)));
+        releaseCoeff = 1.0f - std::exp (-1.0f / (0.030f * static_cast<float> (rate)));
         reset();
     }
 
@@ -276,7 +205,7 @@ public:
             target = std::pow (10.0f, -10.0f * depth * excess * 0.05f);
         }
 
-        reduction += (target - reduction) * (target < reduction ? 0.15f : 0.01f);
+        reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
         reduction = flushDenormal (reduction);
 
         left = (left - bandLeft) + bandLeft * reduction;
@@ -287,6 +216,8 @@ private:
     OnePole lowerLeft, lowerRight, upperLeft, upperRight;
     EnvelopeFollower detector;
     double rate = 48000.0;
+    float attackCoeff = 0.007f;
+    float releaseCoeff = 0.0007f;
     float reduction = 1.0f;
 };
 

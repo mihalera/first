@@ -223,6 +223,10 @@ public:
         addChild (child, index);
     }
     void removeChild (const ValueTree& child, void* undoManager);
+    void removeChild (int index, void* undoManager)
+    {
+        removeChild (getChild (index), undoManager);
+    }
     void removeAllChildren();
 
     std::unique_ptr<XmlElement> createXml() const;

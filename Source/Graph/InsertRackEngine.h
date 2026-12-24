@@ -536,7 +536,6 @@ namespace mibox
                 case ModuleKind::space:
                 case ModuleKind::vinyl:
                 case ModuleKind::dynamics:
-                case ModuleKind::rack:
                 case ModuleKind::autotune:
                 case ModuleKind::preamp:
                 case ModuleKind::diBox:
@@ -549,6 +548,21 @@ namespace mibox
                 case ModuleKind::satGlass:
                 case ModuleKind::satDigital:
                 case ModuleKind::ampCab:
+                case ModuleKind::fxChorus:
+                case ModuleKind::fxFlanger:
+                case ModuleKind::fxPhaser:
+                case ModuleKind::fxTremolo:
+                case ModuleKind::fxVibrato:
+                case ModuleKind::fxRotary:
+                case ModuleKind::fxWah:
+                case ModuleKind::fxComb:
+                case ModuleKind::fxFormant:
+                case ModuleKind::fxSpectral:
+                case ModuleKind::fxCrusher:
+                case ModuleKind::fxRingMod:
+                case ModuleKind::fxPitch:
+                case ModuleKind::fxVocoder:
+                case ModuleKind::fxGranular:
                     return nullptr;
             }
             return nullptr;

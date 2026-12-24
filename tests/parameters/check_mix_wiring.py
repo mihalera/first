@@ -120,12 +120,31 @@ if not re.search(r"SliderAttachment>\(\s*audioProcessor\.parameters,\s*controlId
 if "setDoubleClickReturnValue(true, defaultValues[i])" not in setup:
     fail("EditorSetup.cpp does not set double-click reset from defaultValues")
 
-# 6. No legacy *_source, core_saturation_mix, retired IN/OUT EQ, or split input/output/neural mix remain.
+# 6. All 15 split FX modules are wired across ParameterTable / PluginProcessor / EditorV4Shell / PanelContainers.
+FX_MODULES = [
+    "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
+    "fx_rotary", "fx_wah", "fx_comb", "fx_formant", "fx_spectral",
+    "fx_crusher", "fx_ring_mod", "fx_pitch", "fx_vocoder", "fx_granular",
+]
+for fx in FX_MODULES:
+    mix_id = f"core_{fx}_mix"
+    if f'"{fx}"' not in containers:
+        fail(f"PanelContainers.h is missing FX module container {fx}")
+    if f'"{mix_id}"' not in table:
+        fail(f"{mix_id} is not registered in ParameterTable.cpp")
+    if f'"{mix_id}"' not in processor:
+        fail(f"{mix_id} is not cached in PluginProcessor.cpp")
+    if f'"{mix_id}"' not in v4shell:
+        fail(f"{mix_id} is not mapped in EditorV4Shell.cpp")
+
+# 7. No legacy *_source, core_saturation_mix, retired IN/OUT EQ, retired FX/RACK, or split input/output/neural mix remain.
 for legacy in ("tape_source", "valve_source", "pentode_source", "triode_source",
                "transistor_source", "fold_source", "glass_source",
                "transformer_source", "digital_source", "core_saturation_mix",
                "core_input_mix", "core_output_mix", "core_neural_mix",
-               "in_low", "in_mid", "in_high", "out_low", "out_mid", "out_high"):
+               "in_low", "in_mid", "in_high", "out_low", "out_mid", "out_high",
+               "fx_anti_spike", "fx_overdrive", "fx_fuzz", "fx_wavefolder",
+               "core_rack_mix"):
     if f'"{legacy}"' in table:
         fail(f"legacy parameter {legacy} still registered in ParameterTable.cpp")
     if f'"{legacy}"' in text:
@@ -136,4 +155,4 @@ if problems:
         print(f"check_mix_wiring: {p}", file=sys.stderr)
     sys.exit(1)
 
-print(f"check_mix_wiring: PASSED - {len(FLAVORS)} modular saturation flavors + preamp + di_box + amp_cab (amp/neural) + pure tape wired across DSP and UI")
+print(f"check_mix_wiring: PASSED - {len(FLAVORS)} modular saturation flavors + preamp + di_box + amp_cab + {len(FX_MODULES)} FX modules + pure tape wired across DSP and UI")

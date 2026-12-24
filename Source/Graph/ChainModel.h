@@ -30,43 +30,67 @@ namespace mibox
 
     enum class ModuleKind : int
     {
-        // Seven default-on base core containers (freely reorderable & removable;
+        // Six default-on base core containers (freely reorderable & removable;
         // global INPUT/MIX/OUTPUT/WIDTH live permanently on the bottom Master Strip)
         tape = 0,
         delay = 1,
         space = 2,
         vinyl = 3,
         dynamics = 4,
-        rack = 5,
-        autotune = 6,
+        autotune = 5,
 
-        // Eleven dedicated optional core containers (added via '+')
-        preamp = 7,
-        diBox = 8,
-        satValve = 9,
-        satPentode = 10,
-        satTriode = 11,
-        satTransistor = 12,
-        satTransformer = 13,
-        satFold = 14,
-        satGlass = 15,
-        satDigital = 16,
-        ampCab = 17, // Merged AMP / NEURAL module (Amp & Cab + Neural sub-views)
+        // Eleven dedicated optional front-end / saturation / amp+neural containers
+        preamp = 6,
+        diBox = 7,
+        satValve = 8,
+        satPentode = 9,
+        satTriode = 10,
+        satTransistor = 11,
+        satTransformer = 12,
+        satFold = 13,
+        satGlass = 14,
+        satDigital = 15,
+        ampCab = 16,
+
+        // Fifteen dedicated optional creative FX modules (split from retired RACK)
+        fxChorus = 17,
+        fxFlanger = 18,
+        fxPhaser = 19,
+        fxTremolo = 20,
+        fxVibrato = 21,
+        fxRotary = 22,
+        fxWah = 23,
+        fxComb = 24,
+        fxFormant = 25,
+        fxSpectral = 26,
+        fxCrusher = 27,
+        fxRingMod = 28,
+        fxPitch = 29,
+        fxVocoder = 30,
+        fxGranular = 31,
 
         // Six modular insert types (2 instances at launch, 4 designed)
-        insertEq = 18,
-        insertComp = 19,
-        insertDrive = 20,
-        insertFilter = 21,
-        insertDelay = 22,
-        insertSpace = 23
+        insertEq = 32,
+        insertComp = 33,
+        insertDrive = 34,
+        insertFilter = 35,
+        insertDelay = 36,
+        insertSpace = 37
     };
 
-    inline constexpr std::size_t baseCoreKindCount = 7;
-    inline constexpr std::size_t coreKindCount = 18;
+    inline constexpr std::size_t baseCoreKindCount = 6;
+    inline constexpr std::size_t coreKindCount = 32;
+    inline constexpr std::size_t fxModuleCount = 15;
     inline constexpr std::size_t insertTypeCount = 6;
     inline constexpr int maxLaunchInsertInstances = 2;
     inline constexpr int maxDesignedInsertInstances = 4;
+
+    constexpr bool isFxModuleKind (ModuleKind kind) noexcept
+    {
+        const auto v = static_cast<int> (kind);
+        return v >= static_cast<int> (ModuleKind::fxChorus)
+               && v <= static_cast<int> (ModuleKind::fxGranular);
+    }
 
     constexpr bool isBaseCoreKind (ModuleKind kind) noexcept
     {
@@ -171,7 +195,6 @@ namespace mibox
             case ModuleKind::space:          return "space";
             case ModuleKind::vinyl:          return "vinyl";
             case ModuleKind::dynamics:       return "dynamics";
-            case ModuleKind::rack:           return "rack";
             case ModuleKind::autotune:       return "autotune";
             case ModuleKind::preamp:         return "preamp";
             case ModuleKind::diBox:          return "di_box";
@@ -184,6 +207,21 @@ namespace mibox
             case ModuleKind::satGlass:       return "sat_glass";
             case ModuleKind::satDigital:     return "sat_digital";
             case ModuleKind::ampCab:         return "amp_cab";
+            case ModuleKind::fxChorus:       return "fx_chorus";
+            case ModuleKind::fxFlanger:      return "fx_flanger";
+            case ModuleKind::fxPhaser:       return "fx_phaser";
+            case ModuleKind::fxTremolo:      return "fx_tremolo";
+            case ModuleKind::fxVibrato:      return "fx_vibrato";
+            case ModuleKind::fxRotary:       return "fx_rotary";
+            case ModuleKind::fxWah:          return "fx_wah";
+            case ModuleKind::fxComb:         return "fx_comb";
+            case ModuleKind::fxFormant:      return "fx_formant";
+            case ModuleKind::fxSpectral:     return "fx_spectral";
+            case ModuleKind::fxCrusher:      return "fx_crusher";
+            case ModuleKind::fxRingMod:      return "fx_ring_mod";
+            case ModuleKind::fxPitch:        return "fx_pitch";
+            case ModuleKind::fxVocoder:      return "fx_vocoder";
+            case ModuleKind::fxGranular:     return "fx_granular";
             case ModuleKind::insertEq:       return "ins_eq";
             case ModuleKind::insertComp:     return "ins_comp";
             case ModuleKind::insertDrive:    return "ins_drive";
@@ -216,15 +254,20 @@ namespace mibox
             return true;
         }
 
-        constexpr std::array<ModuleKind, 24> all {
+        constexpr std::array<ModuleKind, 38> all {
             ModuleKind::tape,           ModuleKind::delay,          ModuleKind::space,
-            ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::rack,
-            ModuleKind::autotune,       ModuleKind::preamp,         ModuleKind::diBox,
-            ModuleKind::satValve,       ModuleKind::satPentode,     ModuleKind::satTriode,
-            ModuleKind::satTransistor,  ModuleKind::satTransformer, ModuleKind::satFold,
-            ModuleKind::satGlass,       ModuleKind::satDigital,     ModuleKind::ampCab,
-            ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertDrive,
-            ModuleKind::insertFilter,   ModuleKind::insertDelay,    ModuleKind::insertSpace
+            ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::autotune,
+            ModuleKind::preamp,         ModuleKind::diBox,          ModuleKind::satValve,
+            ModuleKind::satPentode,     ModuleKind::satTriode,      ModuleKind::satTransistor,
+            ModuleKind::satTransformer, ModuleKind::satFold,        ModuleKind::satGlass,
+            ModuleKind::satDigital,     ModuleKind::ampCab,         ModuleKind::fxChorus,
+            ModuleKind::fxFlanger,      ModuleKind::fxPhaser,       ModuleKind::fxTremolo,
+            ModuleKind::fxVibrato,      ModuleKind::fxRotary,       ModuleKind::fxWah,
+            ModuleKind::fxComb,         ModuleKind::fxFormant,      ModuleKind::fxSpectral,
+            ModuleKind::fxCrusher,      ModuleKind::fxRingMod,      ModuleKind::fxPitch,
+            ModuleKind::fxVocoder,      ModuleKind::fxGranular,     ModuleKind::insertEq,
+            ModuleKind::insertComp,     ModuleKind::insertDrive,    ModuleKind::insertFilter,
+            ModuleKind::insertDelay,    ModuleKind::insertSpace
         };
 
         for (const auto kind : all)

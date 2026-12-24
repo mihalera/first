@@ -421,7 +421,7 @@ double heldSampleFraction (const std::vector<float>& signal, std::size_t from, s
     return static_cast<double> (held) / static_cast<double> (to - from - 1);
 }
 
-double maxAbs (const std::vector<float>& signal, std::size_t from, std::size_t to)
+[[maybe_unused]] double maxAbs (const std::vector<float>& signal, std::size_t from, std::size_t to)
 {
     to = std::min (to, signal.size());
     double worst = 0.0;
@@ -725,7 +725,7 @@ static const Row table[] = {
 { "subfund", "subfundamental adds only the fundamental sub (mono)", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (220.0, 275.0, F, 0.2f);
-        const auto oct = renderMono ({{ "subfund", 0.0f }, { "fx_octaver", 1.0f }, { "mix", 100.0f }}, t);
+        const auto oct = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "subfund", 0.0f }, { "fx_octaver", 1.0f }, { "mix", 100.0f }}, t);
         const auto sub = renderMono ({{ "subfund", 1.0f }, { "fx_octaver", 0.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double gOct = goertzel (oct.left, 137.5, sa, sb), gSub = goertzel (sub.left, 137.5, sa, sb);
@@ -2146,26 +2146,13 @@ static const Row table[] = {
 { "fx_wah", "wah increases level swing", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.125f);
-        const auto off = renderMono ({{ "fx_wah", 0.0f }, { "mix", 100.0f }}, t);
-        const auto on = renderMono ({{ "fx_wah", 1.0f }, { "mix", 100.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxWah, {{ "fx_wah", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxWah, {{ "fx_wah", 1.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600;
         const double so = levelSwing (off.left, 4800, sa), sn = levelSwing (on.left, 4800, sa);
         note = "swingOff=" + std::to_string (so) + " swingOn=" + std::to_string (sn);
         const auto fail0 = failures;
         check (maxDifference (off, on) > 1e-3, "fx wah changes output");
-        return failures == fail0;
-    } },
-{ "fx_anti_spike", "anti-spike limits peaks", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        std::vector<float> t (static_cast<std::size_t> (F), 0.0f);
-        for (std::size_t i = 0; i < static_cast<std::size_t> (F); i += 480) t[i] = 0.9f;
-        const auto off = renderMono ({{ "fx_anti_spike", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_anti_spike", 1.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double mo = maxAbs (off.left, sa, sb), mn = maxAbs (on.left, sa, sb);
-        note = "maxOff=" + std::to_string (mo) + " maxOn=" + std::to_string (mn);
-        const auto fail0 = failures;
-        check (mn < mo * 0.9, "anti-spike limits");
         return failures == fail0;
     } },
 { "fx_gate", "gate cuts the tail", [] (std::string& note) {
@@ -2180,47 +2167,11 @@ static const Row table[] = {
         check (rn < ro - 3.0, "gate cuts tail");
         return failures == fail0;
     } },
-{ "fx_overdrive", "overdrive adds harmonics", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "fx_overdrive", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_overdrive", 1.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
-        note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (maxDifference (off, on) > 1e-3, "fx overdrive changes output");
-        return failures == fail0;
-    } },
-{ "fx_fuzz", "fuzz adds rich harmonics", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.3f);
-        const auto od = renderMono ({{ "fx_overdrive", 1.0f }}, t);
-        const auto fz = renderMono ({{ "fx_fuzz", 1.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double gOd = goertzel (od.left, 1320.0, sa, sb), gFz = goertzel (fz.left, 1320.0, sa, sb);
-        note = "odH3=" + std::to_string (gOd) + " fuzzH3=" + std::to_string (gFz);
-        const auto fail0 = failures;
-        check (gFz > 1.5 * std::max (1e-12, gOd), "fuzz richer");
-        return failures == fail0;
-    } },
-{ "fx_wavefolder", "wavefolder adds harmonics", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "fx_wavefolder", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_wavefolder", 1.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
-        note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
-        const auto fail0 = failures;
-        check (maxDifference (off, on) > 1e-3, "fx wavefolder changes output");
-        return failures == fail0;
-    } },
 { "fx_bitcrusher", "bitcrusher reduces distinct levels", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (1000.0, F, 0.3f);
-        const auto off = renderMono ({{ "fx_bitcrusher", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_bitcrusher", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxCrusher, {{ "fx_bitcrusher", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxCrusher, {{ "fx_bitcrusher", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const auto dv = distinctValues (on.left, sa);
         const double hf = heldSampleFraction (on.left, sa, sb);
@@ -2232,8 +2183,8 @@ static const Row table[] = {
 { "fx_rate_crusher", "rate crusher holds samples", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (1000.0, F, 0.3f);
-        const auto off = renderMono ({{ "fx_rate_crusher", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_rate_crusher", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxCrusher, {{ "fx_rate_crusher", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxCrusher, {{ "fx_rate_crusher", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double hf = heldSampleFraction (on.left, sa, sb);
         note = "held=" + std::to_string (hf);
@@ -2244,8 +2195,8 @@ static const Row table[] = {
 { "fx_ring_mod", "ring mod kills the carrier", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.3f);
-        const auto off = renderMono ({{ "fx_ring_mod", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_ring_mod", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxRingMod, {{ "fx_ring_mod", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxRingMod, {{ "fx_ring_mod", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 440.0, sa, sb), g1 = goertzel (on.left, 440.0, sa, sb);
         const double gSb = goertzel (on.left, 520.0, sa, sb);
@@ -2258,8 +2209,8 @@ static const Row table[] = {
 { "fx_octaver", "octaver adds a sub-octave", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (220.0, 275.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_octaver", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_octaver", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_octaver", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_octaver", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g110 = goertzel (on.left, 110.0, sa, sb), g137 = goertzel (on.left, 137.5, sa, sb);
         note = "sub110=" + std::to_string (g110) + " sub137.5=" + std::to_string (g137);
@@ -2270,8 +2221,8 @@ static const Row table[] = {
 { "fx_pitch", "pitch shifts by amount*12 st", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto base = renderMono ({{ "fx_pitch", 0.0f }}, t);
-        const auto shifted = renderMono ({{ "fx_pitch", 0.25f }}, t);
+        const auto base = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_pitch", 0.0f }}, t);
+        const auto shifted = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_pitch", 0.25f }}, t);
         const auto sa = 9600, sb = 38400;
         const double p0 = peakFrequency (base.left, 440.0, 60.0, 0.5, sa, sb);
         const double p1 = peakFrequency (shifted.left, 523.25, 60.0, 0.5, sa, sb);
@@ -2283,8 +2234,8 @@ static const Row table[] = {
 { "fx_comb", "comb filter notches the spectrum", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_comb", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_comb", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxComb, {{ "fx_comb", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxComb, {{ "fx_comb", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 880.0, sa, sb), g1 = goertzel (on.left, 880.0, sa, sb);
         note = "off=" + std::to_string (g0) + " on=" + std::to_string (g1);
@@ -2295,8 +2246,8 @@ static const Row table[] = {
 { "fx_formant", "formant shifts the spectrum", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (500.0, 1500.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_formant", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_formant", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxFormant, {{ "fx_formant", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxFormant, {{ "fx_formant", 1.0f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -2329,8 +2280,8 @@ static const Row table[] = {
 { "fx_chorus", "chorus adds sidebands", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_chorus", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_chorus", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxChorus, {{ "fx_chorus", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxChorus, {{ "fx_chorus", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double sb0 = sidebandTotal (off.left, 440.0, 4.0, 0.25, 0.4, sa, sb);
         const double sb1 = sidebandTotal (on.left, 440.0, 4.0, 0.25, 0.4, sa, sb);
@@ -2342,8 +2293,8 @@ static const Row table[] = {
 { "fx_flanger", "flanger notches the spectrum", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_flanger", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_flanger", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxFlanger, {{ "fx_flanger", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxFlanger, {{ "fx_flanger", 1.0f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -2353,8 +2304,8 @@ static const Row table[] = {
 { "fx_phaser", "phaser notches the spectrum", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_phaser", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_phaser", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxPhaser, {{ "fx_phaser", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxPhaser, {{ "fx_phaser", 1.0f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -2364,8 +2315,8 @@ static const Row table[] = {
 { "fx_tremolo", "tremolo modulates the level", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_tremolo", 0.0f }, { "mix", 100.0f }}, t);
-        const auto on = renderMono ({{ "fx_tremolo", 1.0f }, { "mix", 100.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxTremolo, {{ "fx_tremolo", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxTremolo, {{ "fx_tremolo", 1.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600;
         const double so = levelSwing (off.left, 2400, sa), sn = levelSwing (on.left, 2400, sa);
         note = "swingOff=" + std::to_string (so) + " swingOn=" + std::to_string (sn);
@@ -2376,8 +2327,8 @@ static const Row table[] = {
 { "fx_vibrato", "vibrato adds sidebands", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_vibrato", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_vibrato", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxVibrato, {{ "fx_vibrato", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxVibrato, {{ "fx_vibrato", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double sb0 = sidebandTotal (off.left, 440.0, 4.0, 0.25, 0.4, sa, sb);
         const double sb1 = sidebandTotal (on.left, 440.0, 4.0, 0.25, 0.4, sa, sb);
@@ -2389,8 +2340,8 @@ static const Row table[] = {
 { "fx_rotary", "rotary modulates level", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_rotary", 0.0f }, { "mix", 100.0f }}, t);
-        const auto on = renderMono ({{ "fx_rotary", 1.0f }, { "mix", 100.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxRotary, {{ "fx_rotary", 0.0f }, { "mix", 100.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxRotary, {{ "fx_rotary", 1.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600;
         const double so = levelSwing (off.left, 2400, sa), sn = levelSwing (on.left, 2400, sa);
         note = "swingOff=" + std::to_string (so) + " swingOn=" + std::to_string (sn);
@@ -2401,8 +2352,8 @@ static const Row table[] = {
 { "fx_vocoder", "vocoder changes the harmonic balance", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
-        const auto off = renderMono ({{ "fx_vocoder", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_vocoder", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxVocoder, {{ "fx_vocoder", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxVocoder, {{ "fx_vocoder", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double g0 = goertzel (off.left, 1320.0, sa, sb), g1 = goertzel (on.left, 1320.0, sa, sb);
         note = "offH3=" + std::to_string (g0) + " onH3=" + std::to_string (g1);
@@ -2413,8 +2364,8 @@ static const Row table[] = {
 { "fx_granular", "granular smears the spectrum", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.3f);
-        const auto base = renderMono ({{ "fx_granular", 0.0f }}, t);
-        const auto grain = renderMono ({{ "fx_granular", 1.0f }}, t);
+        const auto base = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_granular", 0.0f }}, t);
+        const auto grain = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_granular", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double sb0 = sidebandTotal (base.left, 440.0, 4.0, 0.25, 0.4, sa, sb);
         const double sb1 = sidebandTotal (grain.left, 440.0, 4.0, 0.25, 0.4, sa, sb);
@@ -2427,8 +2378,8 @@ static const Row table[] = {
 { "fx_spectral", "spectral gate changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = whiteNoise (F, 0.2f);
-        const auto off = renderMono ({{ "fx_spectral", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_spectral", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxSpectral, {{ "fx_spectral", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxSpectral, {{ "fx_spectral", 1.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ro = rmsDb (off.left, sa, sb), rn = rmsDb (on.left, sa, sb);
         note = "off=" + std::to_string (ro) + " on=" + std::to_string (rn);
@@ -2439,8 +2390,8 @@ static const Row table[] = {
 { "fx_stutter", "stutter changes the output", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto off = renderMono ({{ "fx_stutter", 0.0f }}, t);
-        const auto on = renderMono ({{ "fx_stutter", 1.0f }}, t);
+        const auto off = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_stutter", 0.0f }}, t);
+        const auto on = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_stutter", 1.0f }}, t);
         const double d = maxDifference (off, on);
         note = "maxDiff=" + std::to_string (d);
         const auto fail0 = failures;
@@ -2450,8 +2401,8 @@ static const Row table[] = {
 { "fx_speed", "fx speed doubles the pitch", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.2f);
-        const auto base = renderMono ({{ "fx_speed", 0.5f }}, t);
-        const auto fast = renderMono ({{ "fx_speed", 0.9f }}, t);
+        const auto base = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_speed", 0.5f }}, t);
+        const auto fast = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_speed", 0.9f }}, t);
         const auto sa = 9600, sb = 38400;
         const double p0 = peakFrequency (base.left, 440.0, 60.0, 0.5, sa, sb);
         const double p1 = peakFrequency (fast.left, 880.0, 60.0, 0.5, sa, sb);
@@ -2492,13 +2443,6 @@ const auto r0 = renderMono ({{ "comp_threshold", -30.0f }, { "comp_ratio", 8.0f 
 const auto r1 = renderMono ({{ "comp_threshold", -30.0f }, { "comp_ratio", 8.0f }, { "comp_mix", 100.0f }, { "core_dynamics_mix", 100.0f }}, t);
 const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
 note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "core_dynamics_mix controls comp/transient"); return failures == f0;
-    } },
-{ "core_rack_mix", "blends FX rack dry/wet", [] (std::string& note) {
-        const auto t = sine (1000.0, 24000);
-const auto r0 = renderMono ({{ "fx_fuzz", 0.9f }, { "core_rack_mix", 0.0f }}, t);
-const auto r1 = renderMono ({{ "fx_fuzz", 0.9f }, { "core_rack_mix", 100.0f }}, t);
-const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
-note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "core_rack_mix controls FX rack"); return failures == f0;
     } },
 { "core_autotune_mix", "blends autotune stage dry/wet", [] (std::string& note) {
         const auto t = sine (455.0, 24000);
@@ -2597,6 +2541,111 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const auto r1 = renderWithOptional (mibox::ModuleKind::ampCab, {{ "cabinet", 1.0f }, { "mix", 100.0f }, { "core_amp_cab_mix", 100.0f }}, t);
         const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_amp_cab_mix audible"); return failures == f0;
+    } },
+{ "core_fx_chorus_mix", "blends fx_chorus module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxChorus, {{ "fx_chorus", 0.9f }, { "mix", 100.0f }, { "core_fx_chorus_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxChorus, {{ "fx_chorus", 0.9f }, { "mix", 100.0f }, { "core_fx_chorus_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_chorus_mix audible"); return failures == f0;
+    } },
+{ "core_fx_flanger_mix", "blends fx_flanger module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxFlanger, {{ "fx_flanger", 0.9f }, { "mix", 100.0f }, { "core_fx_flanger_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxFlanger, {{ "fx_flanger", 0.9f }, { "mix", 100.0f }, { "core_fx_flanger_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_flanger_mix audible"); return failures == f0;
+    } },
+{ "core_fx_phaser_mix", "blends fx_phaser module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxPhaser, {{ "fx_phaser", 0.9f }, { "mix", 100.0f }, { "core_fx_phaser_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxPhaser, {{ "fx_phaser", 0.9f }, { "mix", 100.0f }, { "core_fx_phaser_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_phaser_mix audible"); return failures == f0;
+    } },
+{ "core_fx_tremolo_mix", "blends fx_tremolo module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxTremolo, {{ "fx_tremolo", 0.9f }, { "mix", 100.0f }, { "core_fx_tremolo_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxTremolo, {{ "fx_tremolo", 0.9f }, { "mix", 100.0f }, { "core_fx_tremolo_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_tremolo_mix audible"); return failures == f0;
+    } },
+{ "core_fx_vibrato_mix", "blends fx_vibrato module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxVibrato, {{ "fx_vibrato", 0.9f }, { "mix", 100.0f }, { "core_fx_vibrato_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxVibrato, {{ "fx_vibrato", 0.9f }, { "mix", 100.0f }, { "core_fx_vibrato_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_vibrato_mix audible"); return failures == f0;
+    } },
+{ "core_fx_rotary_mix", "blends fx_rotary module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxRotary, {{ "fx_rotary", 0.9f }, { "mix", 100.0f }, { "core_fx_rotary_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxRotary, {{ "fx_rotary", 0.9f }, { "mix", 100.0f }, { "core_fx_rotary_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_rotary_mix audible"); return failures == f0;
+    } },
+{ "core_fx_wah_mix", "blends fx_wah module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxWah, {{ "fx_wah", 0.9f }, { "mix", 100.0f }, { "core_fx_wah_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxWah, {{ "fx_wah", 0.9f }, { "mix", 100.0f }, { "core_fx_wah_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_wah_mix audible"); return failures == f0;
+    } },
+{ "core_fx_comb_mix", "blends fx_comb module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxComb, {{ "fx_comb", 0.9f }, { "mix", 100.0f }, { "core_fx_comb_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxComb, {{ "fx_comb", 0.9f }, { "mix", 100.0f }, { "core_fx_comb_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_comb_mix audible"); return failures == f0;
+    } },
+{ "core_fx_formant_mix", "blends fx_formant module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxFormant, {{ "fx_formant", 0.9f }, { "mix", 100.0f }, { "core_fx_formant_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxFormant, {{ "fx_formant", 0.9f }, { "mix", 100.0f }, { "core_fx_formant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_formant_mix audible"); return failures == f0;
+    } },
+{ "core_fx_spectral_mix", "blends fx_spectral module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxSpectral, {{ "fx_spectral", 0.9f }, { "mix", 100.0f }, { "core_fx_spectral_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxSpectral, {{ "fx_spectral", 0.9f }, { "mix", 100.0f }, { "core_fx_spectral_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_spectral_mix audible"); return failures == f0;
+    } },
+{ "core_fx_crusher_mix", "blends fx_bitcrusher module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxCrusher, {{ "fx_bitcrusher", 0.9f }, { "mix", 100.0f }, { "core_fx_crusher_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxCrusher, {{ "fx_bitcrusher", 0.9f }, { "mix", 100.0f }, { "core_fx_crusher_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_crusher_mix audible"); return failures == f0;
+    } },
+{ "core_fx_ring_mod_mix", "blends fx_ring_mod module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxRingMod, {{ "fx_ring_mod", 0.9f }, { "mix", 100.0f }, { "core_fx_ring_mod_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxRingMod, {{ "fx_ring_mod", 0.9f }, { "mix", 100.0f }, { "core_fx_ring_mod_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_ring_mod_mix audible"); return failures == f0;
+    } },
+{ "core_fx_pitch_mix", "blends fx_pitch module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_pitch", 0.5f }, { "mix", 100.0f }, { "core_fx_pitch_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "fx_pitch", 0.5f }, { "mix", 100.0f }, { "core_fx_pitch_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_pitch_mix audible"); return failures == f0;
+    } },
+{ "core_fx_vocoder_mix", "blends fx_vocoder module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxVocoder, {{ "fx_vocoder", 0.9f }, { "mix", 100.0f }, { "core_fx_vocoder_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxVocoder, {{ "fx_vocoder", 0.9f }, { "mix", 100.0f }, { "core_fx_vocoder_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_vocoder_mix audible"); return failures == f0;
+    } },
+{ "core_fx_granular_mix", "blends fx_granular module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_granular", 0.9f }, { "mix", 100.0f }, { "core_fx_granular_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::fxGranular, {{ "fx_granular", 0.9f }, { "mix", 100.0f }, { "core_fx_granular_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_fx_granular_mix audible"); return failures == f0;
     } },
 { "ins_comp1_thresh", "comp insert threshold changes compression", [] (std::string& note) {
         const auto t = sine (1000.0, 12000);

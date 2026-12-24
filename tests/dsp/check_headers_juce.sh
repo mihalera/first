@@ -412,7 +412,7 @@ TU="${BUILD}/header_check.cpp"
 
     const auto smootherTargets = j37targets::readSmootherTargets ({});
     x += smootherTargets.tapeSource + smootherTargets.presence + smootherTargets.noiseTrim
-       + smootherTargets.stLink + smootherTargets.inputEqLow + smootherTargets.vinylRumble;
+       + smootherTargets.stLink + smootherTargets.vinylRumble;
 
     const auto eqSetup = j37eq::Params { 40.0f, 16000.0f, 1, 0.7f, true, true, true, true };
     x += j37eq::applyEqSetup (tone, 48000.0f, eqSetup);

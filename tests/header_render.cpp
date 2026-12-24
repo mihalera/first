@@ -63,6 +63,34 @@ struct MixBoxRenderProbe
         editor.v4PickerOpen = open;
         editor.resized();
     }
+    void setPickerCategory (int cat)
+    {
+        editor.v4PickerCategory = cat;
+        if (cat >= 0 && cat < static_cast<int> (editor.v4PickerCategoryButtons.size()))
+            editor.v4PickerCategoryButtons[static_cast<std::size_t> (cat)].setToggleState (
+                true, juce::dontSendNotification);
+        editor.resized();
+    }
+    void setDiceMode (int modeInt)
+    {
+        editor.diceMode = static_cast<FirstAudioProcessorEditor::DiceMode> (modeInt);
+        editor.syncDiceButtonVisualState();
+    }
+    void runDiceMode (int modeInt)
+    {
+        setDiceMode (modeInt);
+        editor.randomiseAllParametersWithMode (editor.diceMode);
+    }
+    void openDicePopover (bool pinned) { editor.openDicePopover (pinned); }
+    void closeDicePopover() { editor.closeDicePopover(); }
+    bool isDicePopoverVisible() const
+    {
+        return editor.v4DicePopover != nullptr && editor.v4DicePopover->isVisible();
+    }
+    bool isDicePopoverPinned() const
+    {
+        return editor.v4DicePopover != nullptr && editor.v4DicePopover->isPinned();
+    }
     void togglePresetBrowser() { editor.togglePresetBrowser(); }
     void toggleHelpSheet() { editor.toggleHelpSheet(); }
 
@@ -324,9 +352,20 @@ int main()
     expect (! probe.isEqViewVisible(), "01 · TAPE does NOT show Graph EQ");
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-tape.png", renderComponent (*editor));
 
-    // Default chain boots cleanly with the 7 base core modules (optional front-end/sat/amp+neural added via '+').
+    // Default chain boots cleanly with the 6 base core modules (optional front-end/sat/amp+neural/fx added via '+').
     expect (probe.rackEntryCount() == static_cast<int> (mibox::baseCoreKindCount),
-            "default chain starts with the 7 base core modules");
+            "default chain starts with the 6 base core modules");
+
+    // Verify hover-activated, dwell-pinned DiceModePopover opens cleanly below the Dice icon
+    probe.openDicePopover (false);
+    expect (probe.isDicePopoverVisible() && ! probe.isDicePopoverPinned(),
+            "DiceModePopover opens unpinned on hover");
+    probe.openDicePopover (true);
+    expect (probe.isDicePopoverVisible() && probe.isDicePopoverPinned(),
+            "DiceModePopover pins after dwell");
+    saveEvidence (evidenceDir, "v4-dice-popover-open.png", renderComponent (*editor));
+    probe.closeDicePopover();
+    expect (! probe.isDicePopoverVisible(), "DiceModePopover closes cleanly");
 
     for (int c = 0; c < static_cast<int> (mibox::baseCoreKindCount); ++c)
     {
@@ -343,23 +382,29 @@ int main()
             const auto rendered = renderComponent (*editor);
             expect (imageHasContent (rendered),
                     juce::String ("container ") + spec.name + " sub " + juce::String (s) + " renders");
-            if (s == 0 && (c == 1 || c == 2 || c == 3 || c == 4 || c == 6))
+            if (s == 0 && (c == 1 || c == 2 || c == 3 || c == 4 || c == 5))
             {
                 saveEvidence (evidenceDir,
                               "v4-module-" + juce::String (spec.id) + ".png", rendered);
             }
             if (c == 3 && s == 1)
                 saveEvidence (evidenceDir, "v4-module-vinyl-deck.png", rendered);
+            if (c == 4 && s == 2)
+                saveEvidence (evidenceDir, "v4-module-dynamics-cleanup.png", rendered);
         }
     }
 
-    // 3b. Open '+' picker showing all 11 optional front-end/saturation/amp+neural modules + inserts
+    // 3b. Open '+' picker showing ALL categorized optional modules + MOD filtered category
     probe.togglePicker (true);
     expect (probe.isPickerSearchVisible(), "insert picker opens search field");
+    probe.setPickerCategory (0);
     saveEvidence (evidenceDir, "v4-picker-open.png", renderComponent (*editor));
+    probe.setPickerCategory (2); // MOD
+    saveEvidence (evidenceDir, "v4-picker-mod.png", renderComponent (*editor));
+    probe.setPickerCategory (0);
     probe.togglePicker (false);
 
-    // 3c. Mount & verify every dedicated optional module (PREAMP, DI BOX, sat_*, AMP / NEURAL both tabs)
+    // 3c. Mount & verify every dedicated optional module (PREAMP, DI BOX, sat_*, AMP / NEURAL, 15 FX modules)
     for (int k = static_cast<int> (mibox::baseCoreKindCount);
          k < static_cast<int> (mibox::coreKindCount); ++k)
     {
@@ -382,7 +427,11 @@ int main()
                 || kind == mibox::ModuleKind::satTransformer
                 || kind == mibox::ModuleKind::satFold
                 || kind == mibox::ModuleKind::satDigital
-                || kind == mibox::ModuleKind::ampCab)
+                || kind == mibox::ModuleKind::ampCab
+                || kind == mibox::ModuleKind::fxChorus
+                || kind == mibox::ModuleKind::fxPitch
+                || kind == mibox::ModuleKind::fxGranular
+                || kind == mibox::ModuleKind::fxVocoder)
             {
                 const auto suffix = (kind == mibox::ModuleKind::ampCab && s == 1) ? "-neural" : "";
                 saveEvidence (evidenceDir, "v4-module-" + juce::String (spec.id) + suffix + ".png", rendered);
@@ -391,6 +440,37 @@ int main()
         probe.removeModuleAt (addedIdx);
     }
     probe.selectEntry (0); // back to 01 · TAPE
+
+    // 3d. Exercise all 4 DiceMode levels on a fresh processor state & confirm protected params + fullRack=32
+    {
+        auto* bypassP = processor.parameters.getParameter ("bypass");
+        auto* outP = processor.parameters.getParameter ("output");
+        const float origBypass = bypassP != nullptr ? bypassP->getValue() : 0.0f;
+        const float origOut = outP != nullptr ? outP->getValue() : 0.5f;
+
+        probe.runDiceMode (0); // subtle
+        expect (probe.rackEntryCount() == static_cast<int> (mibox::baseCoreKindCount),
+                "DiceMode::subtle keeps active chain untouched");
+        probe.runDiceMode (1); // creative
+        expect (probe.rackEntryCount() >= static_cast<int> (mibox::baseCoreKindCount) + 2,
+                "DiceMode::creative adds optional modules");
+        probe.runDiceMode (2); // chaos
+        expect (probe.rackEntryCount() >= static_cast<int> (mibox::baseCoreKindCount) + 6,
+                "DiceMode::chaos adds 6+ optional modules");
+        probe.runDiceMode (3); // fullRack
+        expect (probe.rackEntryCount() == static_cast<int> (mibox::coreKindCount),
+                "DiceMode::fullRack activates all 32 core modules");
+        expect (bypassP == nullptr || std::abs (bypassP->getValue() - origBypass) < 1e-6f,
+                "DiceMode never flips bypass");
+        expect (outP == nullptr || std::abs (outP->getValue() - origOut) < 1e-5f,
+                "DiceMode protects output gain");
+
+        // Reset back to clean default chain & factory state for subsequent captures
+        processor.setChainState (mibox::makeDefaultChainState());
+        processor.applyFactoryPreset (0);
+        probe.setDiceMode (1); // back to CREATIVE
+        probe.selectEntry (0);
+    }
 
     // 4. Add Parametric EQ + Filter inserts, verify Graph EQ & 3D Insert knobs render
     probe.addInsert (mibox::ModuleKind::insertFilter);
@@ -484,6 +564,9 @@ int main()
     probe.useLanguage (1); // Ukrainian
     probe.selectEntry (0);
     saveEvidence (evidenceDir, "v4-uk-darkMetal-tape.png", renderComponent (*editor));
+    probe.openDicePopover (true);
+    saveEvidence (evidenceDir, "v4-uk-dice-popover.png", renderComponent (*editor));
+    probe.closeDicePopover();
     probe.toggleDrawer (1);
     saveEvidence (evidenceDir, "v4-uk-darkMetal-engine.png", renderComponent (*editor));
     probe.toggleDrawer (0);
@@ -542,6 +625,14 @@ int main()
     const auto compactImg = renderComponent (*editor);
     expect (imageHasContent (compactImg), "desktopCompact renders");
     saveEvidence (evidenceDir, "v4-desktopCompact.png", compactImg);
+
+    probe.togglePicker (true);
+    saveEvidence (evidenceDir, "v4-desktopCompact-picker.png", renderComponent (*editor));
+    probe.togglePicker (false);
+
+    probe.selectEntry (1); // 02 · DELAY (7 knobs at 780x664)
+    saveEvidence (evidenceDir, "v4-desktopCompact-delay.png", renderComponent (*editor));
+    probe.selectEntry (0);
 
     j37panel::phoneLayoutRenderOverride = true;
     editor->setSize (390, 844);

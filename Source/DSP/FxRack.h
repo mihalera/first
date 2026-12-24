@@ -1,44 +1,10 @@
 // =============================================================================
-//  The effects rack: twenty-five creative stages between the machine and the
-//  protection chain.
+//  Modular creative effects bank (split from monolithic RACK into 15 dedicated
+//  optional modules + DYNAMICS CLEANUP).
 //
-//  WHERE IT SITS
-//
-//  The rack is called from the engine's per-sample loop, after the transient
-//  shaper and before the conventional compressor, at the ENGINE rate - inside
-//  the oversampled region, so the stages that make harmonics (the overdrive, the
-//  fuzz, the folder, the two crushers) are already running above the session's
-//  bandwidth before their own antialiasing has to do anything. That is the same
-//  argument the record head's own curvature is placed under, and it is why this
-//  is a per-sample stage rather than one of the block stages at the end of the
-//  chain: a limiter that has already run cannot undo a fuzz.
-//
-//  ORDER
-//
-//  The order is a pedalboard's, not a list: the dynamics and the pitch stages sit
-//  in front of the modulation, and the modulation in front of the time stages,
-//  because that is the order in which each stage's decisions still mean something
-//  - a gate in front of a delay can close between notes, a gate behind it can
-//  only chop the tail.
-//
-//      wah -> anti-spike -> gate -> overdrive -> fuzz -> folder ->
-//      bitcrusher -> rate crusher -> ring mod -> octaver -> pitch ->
-//      comb -> formant -> dynamic EQ -> de-esser -> chorus -> flanger ->
-//      phaser -> tremolo -> vibrato -> rotary -> vocoder -> granular ->
-//      spectral gate -> speed
-//
-//  THE CONTROL
-//
-//  Each stage has ONE control, its AMOUNT, and zero means the stage is out of
-//  the path - not "bypassed in code", but not called at all, so an untouched
-//  rack is bit-for-bit the signal it was handed. The amounts arrive at BLOCK
-//  rate (the signal path reads its parameters once per block, like every other
-//  control it owns) and are smoothed here at audio rate, so a host writing a
-//  parameter between two blocks cannot step the gain of a fuzz.
-//
-//  The one exception is SPEED, which is a rate and not an amount: its middle is
-//  1x, so it is out of the path at the middle rather than at zero, and it reads
-//  its target directly. See the note at its call site.
+//  Each stage has its own real-time-safe process*() method taking a per-module
+//  slotMix (0..1) so removed/bypassed modules cost zero CPU and zero coloring.
+//  processSample() remains available for standalone harnesses.
 // =============================================================================
 #pragma once
 
@@ -49,10 +15,6 @@
 #include "Fx/FxPitch.h"
 #include "Fx/FxPrimitives.h"
 #include "Fx/FxStutter.h"
-
-// The twenty-five amounts themselves live in FxTargets.h: they are read at
-// block rate and handed to setTargets() below, and a reader of the amounts
-// should not have to compile every stage to read them.
 #include "FxTargets.h"
 
 #include <algorithm>
@@ -66,91 +28,139 @@ namespace j37dsp
 class FxRack
 {
 public:
-    /** The smoothed amounts. Declared before its uses because a member
-        function's return type is looked up where it stands, not at the end of
-        the class. */
     struct Amounts
     {
-        float wah = 0.0f, antiSpike = 0.0f, gate = 0.0f, overdrive = 0.0f, fuzz = 0.0f;
-        float wavefolder = 0.0f, bitcrusher = 0.0f, rateCrusher = 0.0f, ringMod = 0.0f;
+        float wah = 0.0f, gate = 0.0f;
+        float bitcrusher = 0.0f, rateCrusher = 0.0f, ringMod = 0.0f;
         float octaver = 0.0f, pitch = 0.0f, comb = 0.0f, formant = 0.0f, dynamicEq = 0.0f;
         float deEsser = 0.0f, chorus = 0.0f, flanger = 0.0f, phaser = 0.0f, tremolo = 0.0f;
         float vibrato = 0.0f, rotary = 0.0f, vocoder = 0.0f, granular = 0.0f, spectral = 0.0f;
         float stutter = 0.0f;
     };
 
-    /** Called from prepareToPlay with the ENGINE rate - session rate times the
-        oversampling factor - because that is the rate the loop runs at. */
     void prepare (double engineSampleRate)
     {
         rate = engineSampleRate > 0.0 ? engineSampleRate : 48000.0;
-
         forEachStage ([this] (auto& stage) { stage.prepare (rate); });
-
-        // 15 ms of smoothing: fast enough that a knob feels immediate, slow
-        // enough that a host's parameter step is a fade rather than a click.
         smoothingCoefficient = 1.0f - std::exp (-1.0f
                                                 / (0.015f * static_cast<float> (rate)));
-
         reset();
     }
 
     void reset()
     {
         forEachStage ([] (auto& stage) { stage.reset(); });
-
         amounts = Amounts {};
         activeAmounts = 0;
         targetsAbove = anyTargetAboveThreshold();
     }
 
-    /** Block rate: what the parameters say now. */
-    //  `newTargets`, not `targets`: a parameter named after the member it fills
-    //  is a shadow (-Wshadow) and reads like a self-assignment at a glance.
     void setTargets (const FxTargets& newTargets) noexcept
     {
         targets = newTargets;
         targetsAbove = anyTargetAboveThreshold();
     }
 
-    /** The smoothed amounts, for the panel and for the harness. */
     const Amounts& currentAmounts() const noexcept { return amounts; }
 
-
-
-    /** Audio rate: one frame. Both channels, because the chorus, the rotary and
-        the vocoder put the two sides out of step. */
-    void processSample (float& left, float& right) noexcept;
-
-    /** True while any stage is in the path. The signal path uses it to skip the
-        loop's own bookkeeping when the rack is untouched.
-
-        It reads the TARGETS as well as the smoothed amounts, and that is not a
-        detail: the smoothing happens in processSample(), so an amount can only
-        leave zero if processSample() has run - and the signal path only runs it
-        when this returns true. Asked of the amounts alone, a rack that had never
-        been reached could never be entered, and every one of the twenty-five
-        controls was silent while its parameter read whatever the host wrote. The
-        target is what the parameter says, so that is what has to open the door. */
     bool isActive() const noexcept
     {
-        // Two loads. This is called once per sample by the engine's own loop, so
-        // it must not walk the rack: see the fields below for how the answer is
-        // kept exact without the walk. Measured here, 20 000 000 calls, clang -O2:
-        // 17.1 ns a call when it walked the rack, 0.81 ns now - 0.78 ms of every
-        // second at 48 kHz, given back to the audio thread.
         return activeAmounts > 0 || targetsAbove;
     }
 
+    // DYNAMICS -> CLEANUP (Gate + Dynamic EQ + De-Esser)
+    void processCleanup (float& left, float& right, float slotMix) noexcept
+    {
+        if (slotMix <= mixThreshold) return;
+        const auto dL = left, dR = right;
+        bool ran = false;
+        ran |= runOne (gate, amounts.gate, targets.gate, left, right);
+        ran |= runOne (dynamicEqualiser, amounts.dynamicEq, targets.dynamicEq, left, right);
+        ran |= runOne (deEsser, amounts.deEsser, targets.deEsser, left, right);
+        if (ran && slotMix < fullMixThreshold)
+        {
+            left = dL + (left - dL) * slotMix;
+            right = dR + (right - dR) * slotMix;
+        }
+    }
+
+    // 15 dedicated optional creative FX modules
+    void processChorus   (float& l, float& r, float m) noexcept { processSingle (chorus, amounts.chorus, targets.chorus, l, r, m); }
+    void processFlanger  (float& l, float& r, float m) noexcept { processSingle (flanger, amounts.flanger, targets.flanger, l, r, m); }
+    void processPhaser   (float& l, float& r, float m) noexcept { processSingle (phaser, amounts.phaser, targets.phaser, l, r, m); }
+    void processTremolo  (float& l, float& r, float m) noexcept { processSingle (tremolo, amounts.tremolo, targets.tremolo, l, r, m); }
+    void processVibrato  (float& l, float& r, float m) noexcept { processSingle (vibrato, amounts.vibrato, targets.vibrato, l, r, m); }
+    void processRotary   (float& l, float& r, float m) noexcept { processSingle (rotary, amounts.rotary, targets.rotary, l, r, m); }
+    void processWah      (float& l, float& r, float m) noexcept { processSingle (wah, amounts.wah, targets.wah, l, r, m); }
+    void processComb     (float& l, float& r, float m) noexcept { processSingle (comb, amounts.comb, targets.comb, l, r, m); }
+    void processFormant  (float& l, float& r, float m) noexcept { processSingle (formant, amounts.formant, targets.formant, l, r, m); }
+    void processSpectral (float& l, float& r, float m) noexcept { processSingle (spectralGate, amounts.spectral, targets.spectral, l, r, m); }
+    void processRingMod  (float& l, float& r, float m) noexcept { processSingle (ringModulator, amounts.ringMod, targets.ringMod, l, r, m); }
+    void processVocoder  (float& l, float& r, float m) noexcept { processSingle (vocoder, amounts.vocoder, targets.vocoder, l, r, m); }
+
+    void processCrusher (float& left, float& right, float slotMix) noexcept
+    {
+        if (slotMix <= mixThreshold) return;
+        const auto dL = left, dR = right;
+        bool ran = false;
+        ran |= runOne (bitcrusher, amounts.bitcrusher, targets.bitcrusher, left, right);
+        ran |= runOne (rateCrusher, amounts.rateCrusher, targets.rateCrusher, left, right);
+        if (ran && slotMix < fullMixThreshold)
+        {
+            left = dL + (left - dL) * slotMix;
+            right = dR + (right - dR) * slotMix;
+        }
+    }
+
+    void processPitch (float& left, float& right, float slotMix) noexcept
+    {
+        if (slotMix <= mixThreshold) return;
+        const auto dL = left, dR = right;
+        bool ran = false;
+        ran |= runOne (octaver, amounts.octaver, targets.octaver, left, right);
+        step (amounts.pitch, targets.pitch);
+        if (amounts.pitch > threshold)
+        {
+            pitchShifter.setSemitones (amounts.pitch * 12.0f);
+            pitchShifter.process (left, right);
+            ran = true;
+        }
+        if (std::abs (targets.speed - 0.5f) > threshold)
+        {
+            speed.process (left, right, targets.speed);
+            ran = true;
+        }
+        if (ran && slotMix < fullMixThreshold)
+        {
+            left = dL + (left - dL) * slotMix;
+            right = dR + (right - dR) * slotMix;
+        }
+    }
+
+    void processGranular (float& left, float& right, float slotMix) noexcept
+    {
+        if (slotMix <= mixThreshold) return;
+        const auto dL = left, dR = right;
+        bool ran = false;
+        ran |= runOne (granular, amounts.granular, targets.granular, left, right);
+        ran |= runOne (stutter, amounts.stutter, targets.stutter, left, right);
+        if (ran && slotMix < fullMixThreshold)
+        {
+            left = dL + (left - dL) * slotMix;
+            right = dR + (right - dR) * slotMix;
+        }
+    }
+
+    /** Standalone combined pass (used by tests/fx/fx_test.cpp). */
+    void processSample (float& left, float& right) noexcept;
+
 private:
-    /** The single inventory for lifecycle operations. Keep every stage member in
-        this tuple so prepare() and reset() cannot drift apart. */
     auto stages() noexcept
     {
-        return std::tie (wah, antiSpike, gate, overdrive, fuzz, wavefolder, bitcrusher,
-                         rateCrusher, ringModulator, octaver, pitchShifter, comb, formant,
-                         dynamicEqualiser, deEsser, chorus, flanger, phaser, tremolo, vibrato,
-                         rotary, vocoder, granular, spectralGate, stutter, speed);
+        return std::tie (wah, gate, bitcrusher, rateCrusher, ringModulator, octaver,
+                         pitchShifter, comb, formant, dynamicEqualiser, deEsser, chorus,
+                         flanger, phaser, tremolo, vibrato, rotary, vocoder, granular,
+                         spectralGate, stutter, speed);
     }
 
     template <typename Operation>
@@ -159,123 +169,65 @@ private:
         std::apply ([&operation] (auto&... stage) { (operation (stage), ...); }, stages());
     }
 
-
-
-    /** Ordered stage/amount/target bindings shared by smoothing and dispatch. */
-    auto mappedStages() noexcept
+    template <typename Stage>
+    bool runOne (Stage& stage, float& amount, float target, float& left, float& right) noexcept
     {
-        return std::make_tuple (
-            std::tie (wah, amounts.wah, targets.wah),
-            std::tie (antiSpike, amounts.antiSpike, targets.antiSpike),
-            std::tie (gate, amounts.gate, targets.gate),
-            std::tie (overdrive, amounts.overdrive, targets.overdrive),
-            std::tie (fuzz, amounts.fuzz, targets.fuzz),
-            std::tie (wavefolder, amounts.wavefolder, targets.wavefolder),
-            std::tie (bitcrusher, amounts.bitcrusher, targets.bitcrusher),
-            std::tie (rateCrusher, amounts.rateCrusher, targets.rateCrusher),
-            std::tie (ringModulator, amounts.ringMod, targets.ringMod),
-            std::tie (octaver, amounts.octaver, targets.octaver),
-            std::tie (pitchShifter, amounts.pitch, targets.pitch),
-            std::tie (comb, amounts.comb, targets.comb),
-            std::tie (formant, amounts.formant, targets.formant),
-            std::tie (dynamicEqualiser, amounts.dynamicEq, targets.dynamicEq),
-            std::tie (deEsser, amounts.deEsser, targets.deEsser),
-            std::tie (chorus, amounts.chorus, targets.chorus),
-            std::tie (flanger, amounts.flanger, targets.flanger),
-            std::tie (phaser, amounts.phaser, targets.phaser),
-            std::tie (tremolo, amounts.tremolo, targets.tremolo),
-            std::tie (vibrato, amounts.vibrato, targets.vibrato),
-            std::tie (rotary, amounts.rotary, targets.rotary),
-            std::tie (vocoder, amounts.vocoder, targets.vocoder),
-            std::tie (granular, amounts.granular, targets.granular),
-            std::tie (spectralGate, amounts.spectral, targets.spectral),
-            std::tie (stutter, amounts.stutter, targets.stutter));
-    }
-
-
-
-    template <std::size_t Index, typename Stages>
-    void processMappedStage (Stages& stages, float& left, float& right) noexcept
-    {
-        auto& binding = std::get<Index> (stages);
-        auto& stage = std::get<0> (binding);
-        auto& amount = std::get<1> (binding);
-        step (amount, std::get<2> (binding));
-
+        step (amount, target);
         if (amount <= threshold)
-            return;
-
-        if constexpr (Index == 10)
-        {
-            stage.setSemitones (amount * 12.0f);
-            stage.process (left, right);
-        }
-        else
-        {
-            stage.process (left, right, amount);
-        }
+            return false;
+        stage.process (left, right, amount);
+        return true;
     }
 
-    template <typename Stages, std::size_t... Indices>
-    void processMappedStages (Stages& stages, float& left, float& right,
-                              std::index_sequence<Indices...>) noexcept
+    template <typename Stage>
+    void processSingle (Stage& stage, float& amount, float target,
+                        float& left, float& right, float slotMix) noexcept
     {
-        (processMappedStage<Indices> (stages, left, right), ...);
+        if (slotMix <= mixThreshold) return;
+        const auto dL = left, dR = right;
+        if (runOne (stage, amount, target, left, right) && slotMix < fullMixThreshold)
+        {
+            left = dL + (left - dL) * slotMix;
+            right = dR + (right - dR) * slotMix;
+        }
     }
 
     static constexpr float threshold = 1.0e-4f;
+    static constexpr float mixThreshold = 1.0e-5f;
+    static constexpr float fullMixThreshold = 0.999999f;
 
-    /** The targets' half of the gate, once per block from setTargets(). A table
-        rather than 26 conditions: this is the only place that has to know every
-        stage's name, and a table is one place to keep in step with Amounts. */
     bool anyTargetAboveThreshold() const noexcept
     {
-        const float* const stages[] = {
-            &targets.wah,        &targets.antiSpike,  &targets.gate,
-            &targets.overdrive,  &targets.fuzz,       &targets.wavefolder,
+        const float* const list[] = {
+            &targets.wah,        &targets.gate,
             &targets.bitcrusher, &targets.rateCrusher, &targets.ringMod,
-            &targets.octaver,    &targets.pitch,      &targets.comb,
-            &targets.formant,    &targets.dynamicEq,  &targets.deEsser,
-            &targets.chorus,     &targets.flanger,    &targets.phaser,
-            &targets.tremolo,    &targets.vibrato,    &targets.rotary,
-            &targets.vocoder,    &targets.granular,   &targets.spectral,
+            &targets.octaver,    &targets.pitch,       &targets.comb,
+            &targets.formant,    &targets.dynamicEq,   &targets.deEsser,
+            &targets.chorus,     &targets.flanger,     &targets.phaser,
+            &targets.tremolo,    &targets.vibrato,     &targets.rotary,
+            &targets.vocoder,    &targets.granular,    &targets.spectral,
             &targets.stutter,
         };
 
-        for (const auto* amount : stages)
-        {
+        for (const auto* amount : list)
             if (*amount > threshold)
                 return true;
-        }
 
-        // SPEED is the one control that is centred rather than zero-based: 0.5 is
-        // where the tape runs at its own rate.
         return std::abs (targets.speed - 0.5f) > threshold;
     }
 
-    /** One amount's smoothing step, and the only place the amount half of the
-        gate changes: a stage counts while its amount is non-zero, so the gate is
-        exact without re-reading the rack. A stage whose amount the step has just
-        zeroed stops counting here, which is the moment isActive() can close. */
     void step (float& value, float target) noexcept
     {
         const auto wasSilent = value <= 0.0f;
-
         value += (target - value) * smoothingCoefficient;
-
         if (value < threshold)
             value = 0.0f;
-
         if (wasSilent != (value <= 0.0f))
             activeAmounts += wasSilent ? 1 : -1;
     }
 
     j37dsp::fx::EnvelopeWah wah;
-    j37dsp::fx::AntiSpike antiSpike;
     j37dsp::fx::Gate gate;
-    j37dsp::fx::Overdrive overdrive;
-    j37dsp::fx::Fuzz fuzz;
-    j37dsp::fx::Wavefolder wavefolder;
     j37dsp::fx::Bitcrusher bitcrusher;
     j37dsp::fx::RateCrusher rateCrusher;
     j37dsp::fx::RingModulator ringModulator;
@@ -300,28 +252,30 @@ private:
     FxTargets targets;
     Amounts amounts;
 
-    /** How many amounts are non-zero, kept by step(). The gate's amount half. */
     int activeAmounts = 0;
-
-    /** Whether any TARGET is above the threshold, kept by setTargets(). The gate's
-        target half: a parameter that has moved must open the door before a single
-        sample has been through, or the rack could never be entered at all. */
     bool targetsAbove = false;
-
     double rate = 48000.0;
     float smoothingCoefficient = 0.001f;
 };
 
 inline void FxRack::processSample (float& left, float& right) noexcept
 {
-    auto stageBindings = mappedStages();
-    processMappedStages (stageBindings, left, right,
-                         std::make_index_sequence<std::tuple_size_v<decltype (stageBindings)>> {});
-
-    // SPEED is a rate, not an amount: its neutral value is 0.5 and changes are
-    // applied directly after the mapped effects.
-    if (std::abs (targets.speed - 0.5f) > threshold)
-        speed.process (left, right, targets.speed);
+    processWah (left, right, 1.0f);
+    processCleanup (left, right, 1.0f);
+    processCrusher (left, right, 1.0f);
+    processRingMod (left, right, 1.0f);
+    processComb (left, right, 1.0f);
+    processFormant (left, right, 1.0f);
+    processChorus (left, right, 1.0f);
+    processFlanger (left, right, 1.0f);
+    processPhaser (left, right, 1.0f);
+    processTremolo (left, right, 1.0f);
+    processVibrato (left, right, 1.0f);
+    processRotary (left, right, 1.0f);
+    processVocoder (left, right, 1.0f);
+    processGranular (left, right, 1.0f);
+    processSpectral (left, right, 1.0f);
+    processPitch (left, right, 1.0f);
 }
 
 } // namespace j37dsp

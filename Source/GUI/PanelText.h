@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 106;
+inline constexpr std::size_t controlCount = 102;
 
 namespace j37panel
 {
@@ -184,11 +184,7 @@ namespace j37panel
         //  Source/ParameterTable.cpp.
         // -------------------------------------------------------------------
         { "fx_wah",          "WAH",       0.0 },
-        { "fx_anti_spike",   "SPIKE",     0.0 },
         { "fx_gate",         "GATE",      0.0 },
-        { "fx_overdrive",    "DRIVE",     0.0 },
-        { "fx_fuzz",         "FUZZ",      0.0 },
-        { "fx_wavefolder",   "FOLD",      0.0 },
         { "fx_bitcrusher",   "BITS",      0.0 },
         { "fx_rate_crusher", "RATE",      0.0 },
         { "fx_ring_mod",     "RING",      0.0 },
@@ -256,7 +252,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 150> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 146> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -758,31 +754,10 @@ namespace j37panel
         ParameterTooltip{ "fx_wah", "WAH - an envelope filter: a resonant band whose centre "
           "is pushed up by the signal's own level, so quiet playing stays "
           "dark and a harder note opens it. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_anti_spike", "SPIKE - the guitarist's spike suppressor, for the "
-          "clicks a pick, a jack or a knocked cable put into a take. It is a "
-          "median of the last three samples plus a slew limit, so a "
-          "one-sample burst cannot pass; it does not act on the envelope. 0 "
-          "takes it out of the path." },
         ParameterTooltip{ "fx_gate", "GATE - a noise gate: below its threshold the stage "
           "closes. The threshold rises with the knob, from a gentle -60 dB "
           "floor to a firm -6 dB, with hysteresis so a signal near the line "
           "does not chatter. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_overdrive", "DRIVE - an antialiased soft-clip stage, the "
-          "symmetric one of the pair. Drive and make-up are tied together, "
-          "so the knob changes how much break-up there is rather than the "
-          "volume. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_fuzz", "FUZZ - the same antialiased curve with far more gain "
-          "and an asymmetric bias, which is where its octave-ish edge comes "
-          "from. The bias sits inside the curve rather than under the "
-          "signal, so both halves of the waveform survive it, and an 18 Hz "
-          "high-pass takes the curve's own DC back off the chain. The "
-          "make-up holds the stage at about the level it was given: a fuzz "
-          "compresses, it does not go quiet. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_wavefolder", "FOLD - a wavefolder: sin(x) as a transfer curve, "
-          "so past a quarter turn the curve turns back on itself. The "
-          "harmonics it add are not the odd series a clip makes, which is "
-          "why it is a different sound and not a stronger drive. 0 takes it "
-          "out of the path." },
         ParameterTooltip{ "fx_bitcrusher", "BITS - quantisation against the signal's own peak "
           "rather than against full scale, so the crunch is the same at any "
           "level: quiet material is crushed instead of rounded to silence. "

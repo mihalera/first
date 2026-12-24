@@ -127,11 +127,7 @@ namespace
     // of the path at zero, and SPEED is out of the path at its middle.
     const Control controls[] = {
         { "fx_wah", &j37dsp::FxTargets::wah, 0.0f },
-        { "fx_anti_spike", &j37dsp::FxTargets::antiSpike, 0.0f },
         { "fx_gate", &j37dsp::FxTargets::gate, 0.0f },
-        { "fx_overdrive", &j37dsp::FxTargets::overdrive, 0.0f },
-        { "fx_fuzz", &j37dsp::FxTargets::fuzz, 0.0f },
-        { "fx_wavefolder", &j37dsp::FxTargets::wavefolder, 0.0f },
         { "fx_bitcrusher", &j37dsp::FxTargets::bitcrusher, 0.0f },
         { "fx_rate_crusher", &j37dsp::FxTargets::rateCrusher, 0.0f },
         { "fx_ring_mod", &j37dsp::FxTargets::ringMod, 0.0f },

@@ -1596,7 +1596,7 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     const auto mutedCore = mutedCoreMask.load (std::memory_order_acquire);
     auto loadCoreMix = [mutedCore] (const std::atomic<float>* p, mibox::ModuleKind kind) noexcept -> float
     {
-        if ((mutedCore & (1u << static_cast<unsigned> (kind))) != 0u)
+        if ((mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (kind))) != 0u)
             return 0.0f;
         return p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f)
                             : 1.0f;
@@ -1613,7 +1613,12 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     coreTapeMixSmoothed.setTargetValue (loadCoreMix (coreTapeMixParam, mibox::ModuleKind::tape));
     coreDelayMixSmoothed.setTargetValue (loadCoreMix (coreDelayMixParam, mibox::ModuleKind::delay));
     coreDynamicsMixSmoothed.setTargetValue (loadCoreMix (coreDynamicsMixParam, mibox::ModuleKind::dynamics));
-    coreRackMixSmoothed.setTargetValue (loadCoreMix (coreRackMixParam, mibox::ModuleKind::rack));
+    for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
+    {
+        const auto kind = static_cast<mibox::ModuleKind> (
+            static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i));
+        coreFxMixSmoothers[i].setTargetValue (loadCoreMix (coreFxMixParams[i], kind));
+    }
     coreAutotuneMixSmoothed.setTargetValue (loadCoreMix (coreAutotuneMixParam, mibox::ModuleKind::autotune));
     coreSpaceMixSmoothed.setTargetValue (loadCoreMix (coreSpaceMixParam, mibox::ModuleKind::space));
     coreVinylMixSmoothed.setTargetValue (loadCoreMix (coreVinylMixParam, mibox::ModuleKind::vinyl));
@@ -1719,9 +1724,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  explained them moved with them.
     // -------------------------------------------------------------------------
     fxTargets = j37dsp::readFxTargets ({
-        .wah = fxWahParam,             .antiSpike = fxAntiSpikeParam,
-        .gate = fxGateParam,           .overdrive = fxOverdriveParam,
-        .fuzz = fxFuzzParam,           .wavefolder = fxWavefolderParam,
+        .wah = fxWahParam,             .gate = fxGateParam,
         .bitcrusher = fxBitcrusherParam, .rateCrusher = fxRateCrusherParam,
         .ringMod = fxRingModParam,     .octaver = fxOctaverParam,
         .pitch = fxPitchParam,         .comb = fxCombParam,
@@ -2519,11 +2522,14 @@ void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sampl
                                     machineDryInput, undertoneOutput,
                                     outputSignal, machineDry);
 
+    // Honest 01 - TAPE bypass/remove: blend toward unattenuated dry input (machineDryInput),
+    // leaving coreTapeMix == 1.0f bit-identical to existing golden renders.
     if (frame.coreTapeMix < 0.999999f)
         for (int c = 0; c < state.activeChannels; ++c)
         {
             const auto idx = static_cast<std::size_t> (c);
-            outputSignal[idx] = machineDry[idx] + (outputSignal[idx] - machineDry[idx]) * frame.coreTapeMix;
+            outputSignal[idx] = machineDryInput[idx]
+                              + (outputSignal[idx] - machineDryInput[idx]) * frame.coreTapeMix;
         }
 
     if (insertRackEngine.hasActiveMid() && state.activeChannels > 0)
@@ -2589,7 +2595,8 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
     frame.coreAmpCabMix = coreAmpCabMixSmoothed.getNextValue();
     frame.coreDelayMix = coreDelayMixSmoothed.getNextValue();
     frame.coreDynamicsMix = coreDynamicsMixSmoothed.getNextValue();
-    frame.coreRackMix = coreRackMixSmoothed.getNextValue();
+    for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
+        frame.coreFxMix[i] = coreFxMixSmoothers[i].getNextValue();
     return frame;
 }
 
@@ -3374,27 +3381,70 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         }
     };
 
-    const auto runFxRack = [&]() noexcept
+    const auto runFxModule = [&] (mibox::ModuleKind fxKind) noexcept
     {
-        if (auto& rack = activeFxRack(); rack.isActive())
+        auto& rack = activeFxRack();
+        if (! rack.isActive())
+            return;
+        const auto fi = static_cast<std::size_t> (
+            static_cast<int> (fxKind) - static_cast<int> (mibox::ModuleKind::fxChorus));
+        const float mix = frame.coreFxMix[fi];
+        if (mix <= 1.0e-5f)
+            return;
+        float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
+        float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
+        switch (fxKind)
         {
-            const std::array<float, 2> dryRack = outputSignal;
-            if (state.activeChannels >= 2)
-            {
-                rack.processSample (outputSignal[0], outputSignal[1]);
-            }
-            else
-            {
-                auto monoRight = outputSignal[0];
-                rack.processSample (outputSignal[0], monoRight);
-            }
-            if (frame.coreRackMix < 0.999999f)
-                for (int c = 0; c < state.activeChannels; ++c)
-                {
-                    const auto idx = static_cast<std::size_t> (c);
-                    outputSignal[idx] = dryRack[idx] + (outputSignal[idx] - dryRack[idx]) * frame.coreRackMix;
-                }
+            case mibox::ModuleKind::fxChorus:   rack.processChorus   (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxFlanger:  rack.processFlanger  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxPhaser:   rack.processPhaser   (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxTremolo:  rack.processTremolo  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxVibrato:  rack.processVibrato  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxRotary:   rack.processRotary   (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxWah:      rack.processWah      (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxComb:     rack.processComb     (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxFormant:  rack.processFormant  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxSpectral: rack.processSpectral (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxCrusher:  rack.processCrusher  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxRingMod:  rack.processRingMod  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxPitch:    rack.processPitch    (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxVocoder:  rack.processVocoder  (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxGranular: rack.processGranular (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::tape:
+            case mibox::ModuleKind::delay:
+            case mibox::ModuleKind::space:
+            case mibox::ModuleKind::vinyl:
+            case mibox::ModuleKind::dynamics:
+            case mibox::ModuleKind::autotune:
+            case mibox::ModuleKind::preamp:
+            case mibox::ModuleKind::diBox:
+            case mibox::ModuleKind::satValve:
+            case mibox::ModuleKind::satPentode:
+            case mibox::ModuleKind::satTriode:
+            case mibox::ModuleKind::satTransistor:
+            case mibox::ModuleKind::satTransformer:
+            case mibox::ModuleKind::satFold:
+            case mibox::ModuleKind::satGlass:
+            case mibox::ModuleKind::satDigital:
+            case mibox::ModuleKind::ampCab:
+            case mibox::ModuleKind::insertEq:
+            case mibox::ModuleKind::insertComp:
+            case mibox::ModuleKind::insertDrive:
+            case mibox::ModuleKind::insertFilter:
+            case mibox::ModuleKind::insertDelay:
+            case mibox::ModuleKind::insertSpace:
+                break;
         }
+    };
+
+    const auto runCleanup = [&]() noexcept
+    {
+        auto& rack = activeFxRack();
+        if (! rack.isActive() || frame.coreDynamicsMix <= 1.0e-5f)
+            return;
+        float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
+        float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
+        rack.processCleanup (outputSignal[0], outR, frame.coreDynamicsMix);
     };
 
     const auto runMultibandComp = [&]() noexcept
@@ -3422,7 +3472,6 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
 
     const auto runOutputTrimStage = [&]() noexcept
     {
-        const std::array<float, 2> dryOut = outputSignal;
         if (state.activeChannels == 2)
         {
             tracksBleedBuffer[0][static_cast<std::size_t> (tracksBleedWritePosition)]
@@ -3437,7 +3486,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             const float bleedToLeft  = tracksBleedBuffer[1][static_cast<std::size_t> (bleedReadPosition)];
             const float bleedToRight = tracksBleedBuffer[0][static_cast<std::size_t> (bleedReadPosition)];
 
-            if (j37dsp::MixCrossfader::isOpen (frame.mixNow))
+            if (j37dsp::MixCrossfader::isOpen (frame.mixNow) && frame.coreTapeMix > 1.0e-5f)
             {
                 const auto bleed = j37dsp::trackBleedFrame (outputSignal[0], outputSignal[1],
                                                             bleedToLeft, bleedToRight,
@@ -3490,7 +3539,10 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
     {
         runNeural();
         runTransient();
-        runFxRack();
+        runCleanup();
+        for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
+            runFxModule (static_cast<mibox::ModuleKind> (
+                static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i)));
         runMultibandComp();
         runOutputTrimStage();
     }
@@ -3502,6 +3554,11 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         {
             const auto kind = static_cast<mibox::ModuleKind> (
                 coreOrderKinds[slot].load (std::memory_order_relaxed));
+            if (mibox::isFxModuleKind (kind))
+            {
+                runFxModule (kind);
+                continue;
+            }
             switch (kind)
             {
                 case mibox::ModuleKind::ampCab:
@@ -3509,10 +3566,8 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                     break;
                 case mibox::ModuleKind::dynamics:
                     runTransient();
+                    runCleanup();
                     runMultibandComp();
-                    break;
-                case mibox::ModuleKind::rack:
-                    runFxRack();
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:
@@ -3529,6 +3584,21 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::satFold:
                 case mibox::ModuleKind::satGlass:
                 case mibox::ModuleKind::satDigital:
+                case mibox::ModuleKind::fxChorus:
+                case mibox::ModuleKind::fxFlanger:
+                case mibox::ModuleKind::fxPhaser:
+                case mibox::ModuleKind::fxTremolo:
+                case mibox::ModuleKind::fxVibrato:
+                case mibox::ModuleKind::fxRotary:
+                case mibox::ModuleKind::fxWah:
+                case mibox::ModuleKind::fxComb:
+                case mibox::ModuleKind::fxFormant:
+                case mibox::ModuleKind::fxSpectral:
+                case mibox::ModuleKind::fxCrusher:
+                case mibox::ModuleKind::fxRingMod:
+                case mibox::ModuleKind::fxPitch:
+                case mibox::ModuleKind::fxVocoder:
+                case mibox::ModuleKind::fxGranular:
                 case mibox::ModuleKind::insertEq:
                 case mibox::ModuleKind::insertComp:
                 case mibox::ModuleKind::insertDrive:

@@ -347,16 +347,17 @@ void checkTheRoundTrip()
     in it: a page re-pointed at a different id would still pass that one. */
 void checkTheMachineSession()
 {
-    std::printf ("the MIX page's nine shares and the MACHINE page's selectors\n");
+    std::printf ("the modular saturation drives, core mixes and MACHINE page selectors\n");
 
     FirstAudioProcessor saved;
 
-    const std::array<std::pair<const char*, float>, 9> shares {{
-        { "tape_source", 0.05f },          { "valve_source", 0.10f },
-        { "pentode_source", 0.15f },       { "triode_source", 0.20f },
-        { "transistor_source", 0.25f },    { "fold_source", 0.30f },
-        { "glass_source", 0.35f },         { "transformer_source", 0.40f },
-        { "digital_source", 0.45f } }};
+    const std::array<std::pair<const char*, float>, 11> shares {{
+        { "sat_valve_drive", 0.05f },       { "sat_pentode_drive", 0.10f },
+        { "sat_triode_drive", 0.15f },      { "sat_transistor_drive", 0.20f },
+        { "sat_transformer_drive", 0.25f }, { "sat_fold_drive", 0.30f },
+        { "sat_glass_drive", 0.35f },       { "sat_digital_drive", 0.40f },
+        { "core_preamp_mix", 65.0f },       { "core_di_box_mix", 75.0f },
+        { "core_amp_cab_mix", 85.0f } }};
 
     for (const auto& share : shares)
     {
@@ -495,14 +496,26 @@ void checkTheRetiredSources()
         tree.addChild (child, -1);
     };
 
-    // The SOURCE shares are 0..1. TAPE 0.40 + CASSETTE 0.20 + VINYL 0.10 must
-    // come back as TAPE 0.70; VALVE 0.05 + AMP 0.25 as VALVE 0.30.
-    setShare ("tape_source", 0.40f);
-    setShare ("valve_source", 0.05f);
+    // Legacy format 4 -> 8 -> 9 migration:
+    //   * drive 0.80 with valve_source 0.05 + amp_source 0.25 (= 0.30) migrates
+    //     to sat_valve_drive = 0.80 * 0.30 = 0.24.
+    //   * preamp 0.40 with core_input_mix 80.0 migrates core_preamp_mix = 80.0.
+    setShare ("drive", 0.80f);
+    setShare ("preamp", 0.40f);
+    addShare ("valve_source", 0.05f);
+    addShare ("tape_source", 0.40f);
     addShare ("cassette_source", 0.20f);
     addShare ("vinyl_source", 0.10f);
     addShare ("amp_source", 0.25f);
     addShare ("amp_type", 3.0f);
+    addShare ("in_low", 3.0f);
+    addShare ("out_low", -2.0f);
+    addShare ("core_input_mix", 80.0f);
+    addShare ("core_output_mix", 90.0f);
+    addShare ("core_neural_mix", 75.0f);
+    addShare ("core_rack_mix", 65.0f);
+    addShare ("fx_fuzz", 0.8f);
+    setShare ("fx_chorus", 0.5f);
 
     const auto block = blockFor (tree);
     FirstAudioProcessor restored;
@@ -510,10 +523,12 @@ void checkTheRetiredSources()
 
     const auto close = [] (float a, float b) { return std::abs (a - b) < 1.0e-4f; };
 
-    check (close (shareOf (restored, "tape_source"), 0.70f),
-           "cassette and vinyl fold onto TAPE");
-    check (close (shareOf (restored, "valve_source"), 0.30f),
-           "amp folds onto VALVE");
+    check (close (shareOf (restored, "sat_valve_drive"), 0.24f),
+           "valve and amp shares migrate onto sat_valve_drive");
+    check (close (shareOf (restored, "core_preamp_mix"), 80.0f),
+           "core_input_mix migrates onto core_preamp_mix when preamp is active");
+    check (close (shareOf (restored, "core_fx_chorus_mix"), 65.0f),
+           "core_rack_mix migrates onto active core_fx_chorus_mix");
 
     juce::MemoryBlock again;
     restored.getStateInformation (again);
@@ -525,8 +540,12 @@ void checkTheRetiredSources()
     {
         const auto written = juce::ValueTree::fromXml (*xml);
 
-        for (const char* retired : { "cassette_source", "vinyl_source",
-                                     "amp_source", "amp_type" })
+        for (const char* retired : { "cassette_source", "vinyl_source", "amp_source",
+                                     "amp_type", "tape_source", "valve_source",
+                                     "in_low", "out_low", "core_input_mix",
+                                     "core_output_mix", "core_neural_mix",
+                                     "core_rack_mix", "fx_anti_spike", "fx_overdrive",
+                                     "fx_fuzz", "fx_wavefolder" })
             check (! written.getChildWithProperty ("id", juce::var (retired)).isValid(),
                    std::string ("the re-saved state carries no ") + retired);
     }

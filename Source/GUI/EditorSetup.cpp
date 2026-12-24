@@ -1063,16 +1063,28 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
     //  RND - another machine, drawn at random.
     // ---------------------------------------------------------------------
     randomButton.setLookAndFeel(&customLookAndFeel);
-    setTip(randomButton, "RND - draws every sonic control again: knobs anywhere "
-                         "in their travel, type selectors and switches on random "
-                         "entries. BYPASS and DELTA are left alone - they are "
-                         "monitor positions, not part of the sound - so randomising "
-                         "never silences the machine you are listening to. Press "
-                         "it as often as you like; each press is one host "
-                         "parameter change per control, so the host's own undo "
-                         "can step back through it.");
-    randomButton.onClick = [this] { randomiseAllParameters(); };
+    setTip(randomButton, "RND (Dice) - click to randomise using the active mode. "
+                         "Hover over the die to open the mode selector (SUBTLE, "
+                         "CREATIVE, CHAOS, ALL+MAX); keep hovering briefly to pin it. "
+                         "Safety, engine, and output controls stay protected.");
+    randomButton.onClick = [this] {
+        closeDicePopover();
+        randomiseAllParameters();
+    };
+    randomButton.addMouseListener (&v4DiceHoverBridge, false);
+    addMouseListener (&v4DiceHoverBridge, true);
     addAndMakeVisible(randomButton);
+
+    v4DicePopover = std::make_unique<mibox::ui::DiceModePopover>();
+    v4DicePopover->onSelectMode = [this] (int modeInt)
+    {
+        diceMode = static_cast<DiceMode> (juce::jlimit (0, 3, modeInt));
+        syncDiceButtonVisualState();
+        closeDicePopover();
+    };
+    v4DicePopover->onRequestClose = [this] { closeDicePopover(); };
+    addChildComponent (*v4DicePopover);
+    syncDiceButtonVisualState();
 }
 
 void FirstAudioProcessorEditor::setUpOversamplingAndInstrument() {
@@ -2467,6 +2479,24 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         repaint();
     };
     addChildComponent (v4PickerSearch);
+
+    constexpr const char* categoryNames[6] { "ALL", "SAT", "MOD", "FILTER", "FX", "INS" };
+    for (std::size_t cat = 0; cat < v4PickerCategoryButtons.size(); ++cat)
+    {
+        v4PickerCategoryButtons[cat].setButtonText (xlat (categoryNames[cat]));
+        v4PickerCategoryButtons[cat].setClickingTogglesState (true);
+        v4PickerCategoryButtons[cat].setRadioGroupId (813);
+        v4PickerCategoryButtons[cat].setLookAndFeel (&inlineLookAndFeel);
+        v4PickerCategoryButtons[cat].setToggleState (static_cast<int> (cat) == v4PickerCategory,
+                                                     juce::dontSendNotification);
+        v4PickerCategoryButtons[cat].onClick = [this, nextCat = static_cast<int> (cat)]
+        {
+            v4PickerCategory = nextCat;
+            resized();
+            repaint();
+        };
+        addChildComponent (v4PickerCategoryButtons[cat]);
+    }
 
     constexpr const char* zoneNames[3] { "PRE", "MID", "POST" };
     constexpr mibox::InsertZone zones[3] {

@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 9;   // 8 = modular sat/amp/neural; 9 = remove IN/OUT EQ, PREAMP/DI BOX, merge AMP/NEURAL
+    constexpr int currentStateFormat = 10;  // 9 = remove IN/OUT EQ; 10 = split RACK into 15 FX modules + DYNAMICS CLEANUP
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -383,6 +383,135 @@ namespace
             {
                 setFloatParam ("core_amp_cab_mix", juce::jmax (readFloatProp ("core_amp_cab_mix", 0.0f), legacyNeuralMix));
                 ensureActive ("amp_cab");
+            }
+        }
+
+        if (sourceFormat < 10)
+        {
+            // Format 10 retires monolithic RACK (and Anti-Spike / Overdrive / Fuzz /
+            // Wavefolder duplicates), moves Gate / De-Esser / Dynamic EQ into DYNAMICS
+            // -> CLEANUP, and splits the remaining creative effects into 15 optional modules.
+            auto readFloatProp = [&tree] (const char* paramId, float fallback) -> float
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                    return static_cast<float> (child.getProperty ("value", fallback));
+                return fallback;
+            };
+            auto setFloatParam = [&tree] (const char* paramId, float value)
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                {
+                    child.setProperty ("value", value, nullptr);
+                }
+                else
+                {
+                    juce::ValueTree param ("PARAM");
+                    param.setProperty ("id", paramId, nullptr);
+                    param.setProperty ("value", value, nullptr);
+                    tree.addChild (param, -1, nullptr);
+                }
+            };
+            auto removeParam = [&tree] (const char* paramId)
+            {
+                if (auto child = tree.getChildWithProperty ("id", paramId); child.isValid())
+                    tree.removeChild (child, nullptr);
+            };
+
+            const float legacyRackMix = readFloatProp ("core_rack_mix", 100.0f);
+
+            static constexpr const char* retiredIds[] = {
+                "fx_anti_spike", "fx_overdrive", "fx_fuzz", "fx_wavefolder", "core_rack_mix"
+            };
+            for (const auto* id : retiredIds)
+                removeParam (id);
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+            chain.setProperty ("schema", 10, nullptr);
+
+            auto removed = chain.getChildWithName ("removed");
+            if (! removed.isValid())
+            {
+                removed = juce::ValueTree ("removed");
+                chain.addChild (removed, -1, nullptr);
+            }
+            auto ensureRemoved = [&removed] (const char* kindName)
+            {
+                for (int i = 0; i < removed.getNumChildren(); ++i)
+                    if (removed.getChild (i).getProperty ("kind", "").toString() == kindName)
+                        return;
+                juce::ValueTree node ("slot");
+                node.setProperty ("kind", kindName, nullptr);
+                removed.addChild (node, -1, nullptr);
+            };
+            auto ensureActive = [&removed] (const char* kindName)
+            {
+                for (int i = removed.getNumChildren() - 1; i >= 0; --i)
+                    if (removed.getChild (i).getProperty ("kind", "").toString() == kindName)
+                        removed.removeChild (i, nullptr);
+            };
+
+            // Remove legacy "rack" entry from removed/bypassed/order lists
+            ensureActive ("rack");
+            for (const char* listName : { "bypassed", "order" })
+            {
+                auto list = chain.getChildWithName (listName);
+                if (! list.isValid())
+                    continue;
+                for (int i = list.getNumChildren() - 1; i >= 0; --i)
+                    if (list.getChild (i).getProperty ("kind", "").toString() == "rack")
+                        list.removeChild (i, nullptr);
+            }
+
+            struct FxMigrateSpec
+            {
+                const char* kindName;
+                const char* mixId;
+                const char* p1;
+                const char* p2;
+                const char* p3;
+            };
+            static constexpr FxMigrateSpec fxSpecs[] = {
+                { "fx_chorus",   "core_fx_chorus_mix",   "fx_chorus",     nullptr,           nullptr },
+                { "fx_flanger",  "core_fx_flanger_mix",  "fx_flanger",    nullptr,           nullptr },
+                { "fx_phaser",   "core_fx_phaser_mix",   "fx_phaser",     nullptr,           nullptr },
+                { "fx_tremolo",  "core_fx_tremolo_mix",  "fx_tremolo",    nullptr,           nullptr },
+                { "fx_vibrato",  "core_fx_vibrato_mix",  "fx_vibrato",    nullptr,           nullptr },
+                { "fx_rotary",   "core_fx_rotary_mix",   "fx_rotary",     nullptr,           nullptr },
+                { "fx_wah",      "core_fx_wah_mix",      "fx_wah",        nullptr,           nullptr },
+                { "fx_comb",     "core_fx_comb_mix",     "fx_comb",       nullptr,           nullptr },
+                { "fx_formant",  "core_fx_formant_mix",  "fx_formant",    nullptr,           nullptr },
+                { "fx_spectral", "core_fx_spectral_mix", "fx_spectral",   nullptr,           nullptr },
+                { "fx_crusher",  "core_fx_crusher_mix",  "fx_bitcrusher", "fx_rate_crusher", nullptr },
+                { "fx_ring_mod", "core_fx_ring_mod_mix", "fx_ring_mod",   nullptr,           nullptr },
+                { "fx_pitch",    "core_fx_pitch_mix",    "fx_octaver",    "fx_pitch",        "fx_speed" },
+                { "fx_vocoder",  "core_fx_vocoder_mix",  "fx_vocoder",    nullptr,           nullptr },
+                { "fx_granular", "core_fx_granular_mix", "fx_granular",   "fx_stutter",      nullptr },
+            };
+            for (const auto& sp : fxSpecs)
+            {
+                bool active = false;
+                if (sp.p1 != nullptr && readFloatProp (sp.p1, 0.0f) > 0.01f) active = true;
+                if (sp.p2 != nullptr && readFloatProp (sp.p2, 0.0f) > 0.01f) active = true;
+                if (sp.p3 != nullptr && std::abs (readFloatProp (sp.p3, 0.5f) - 0.5f) > 0.01f) active = true;
+                if (active)
+                {
+                    setFloatParam (sp.mixId, legacyRackMix);
+                    ensureActive (sp.kindName);
+                }
+                else
+                {
+                    setFloatParam (sp.mixId, 100.0f);
+                    ensureRemoved (sp.kindName);
+                }
             }
         }
 

@@ -367,7 +367,6 @@
 "CARTRIDGE - the pickup fitted to the arm: how much surface and how much of the groove's own body it hands to the preamp." = "CARTRIDGE — звукознімач на тонармі: скільки поверхні й скільки власного тіла канавки він віддає преампу.";
 "DI PAD - a fixed attenuator in front of the DI stage, for a hot instrument or a loud pickup that would otherwise clip the input before the machine ever sees it. Default 0 percent - no pad." = "DI PAD — фіксований атенюатор перед каскадом DI, для гарячого інструмента чи гучного звукознімача, який інакше перевантажив би вхід ще до машини. Типове 0 відсотків — без атенюатора.";
 
-"FUZZ - the same antialiased curve with far more gain and an asymmetric bias, which is where its octave-ish edge comes from. The bias sits inside the curve rather than under the signal, so both halves of the waveform survive it, and an 18 Hz high-pass takes the curve's own DC back off the chain. The make-up holds the stage at about the level it was given: a fuzz compresses, it does not go quiet. 0 takes it out of the path." = "FUZZ — та сама згладжена крива з набагато більшим підсиленням і асиметричним зсувом, звідси його октавний край. Зсув живе всередині кривої, а не під сигналом, тож обидві півхвилі проходять крізь неї, а фільтр високих частот на 18 Гц знімає з тракту власну постійну складову кривої. Мейкап тримає каскад приблизно на тому рівні, який йому дали: фаз стискає, а не стишує. 0 прибирає його з тракту.";
 "BITS - quantisation against the signal's own peak rather than against full scale, so the crunch is the same at any level: quiet material is crushed instead of rounded to silence. The grid is held for about three milliseconds at a time, because a grid that chases the signal quantises nothing, and full travel is 4 bits of that signal while the bottom of the knob is 16 and transparent enough to leave in the path. 0 takes it out of the path." = "BITS — квантування відносно власного піку сигналу, а не повної шкали, тож хрускіт однаковий за будь-якого рівня: тихий матеріал розсипається, а не округляється в тишу. Сітка тримається близько трьох мілісекунд поспіль, бо сітка, що біжить за сигналом, не квантує нічого; повний хід це 4 біти цього сигналу, а низ крутилки — 16, досить прозорі, щоб лишати їх у тракті. 0 прибирає його з тракту.";
 "VOCODER - sixteen bands of the input's own spectrum imposed on a synthesised sawtooth carrier, because an insert has no second input to take a carrier from. The carrier's pitch follows the input's own fundamental through a 400 Hz low-pass, so the vocoded signal keeps the source's intonation instead of sitting on one fixed note; with nothing pitched to follow it holds at 110 Hz. The knob replaces the direct signal with the vocoded one. 0 takes it out of the path." = "VOCODER — шістнадцять смуг власного спектра входу, накладених на синтезований пилкоподібний носій, бо в інсерта немає другого входу, звідки взяти носій. Висота носія йде за власною основною частотою входу крізь фільтр низьких частот на 400 Гц, тож вокодерний сигнал зберігає інтонацію джерела, а не сидить на одній фіксованій ноті; коли слідувати нема за чим, він тримається на 110 Гц. Крутилка замінює прямий сигнал вокодерним. 0 прибирає його з тракту.";
 // -----------------------------------------------------------------------------
@@ -392,10 +391,7 @@
 "TRIODE TYPE - the voice of the TRIODE principle: how late it bends, how coldly it runs and how much even content it carries. A 12AT7 bends earliest, a 2A3 latest of all. OFF removes the principle." = "TRIODE TYPE — голос принципу TRIODE: як пізно гнеться, як холодно працює і скільки парного вмісту несе. 12AT7 гнеться найраніше, 2A3 — найпізніше. OFF прибирає принцип.";
 "TRANSISTOR TYPE - the voice of the TRANSISTOR principle: the crossover notch's width, the two halves' slopes and the even content. The germanium types cross the notch late and gritty, the silicon 2N3906 cleanly. OFF removes the principle." = "TRANSISTOR TYPE — голос принципу TRANSISTOR: ширина вирізу кросовера, нахили двох половин і парний вміст. Германієві типи проходять виріз пізно й зернисто, кремнієвий 2N3906 — чисто. OFF прибирає принцип.";
 "WAH - an envelope filter: a resonant band whose centre is pushed up by the signal's own level, so quiet playing stays dark and a harder note opens it. 0 takes it out of the path." = "WAH — конвертний фільтр: резонансна смуга, центр якої піднімається рівнем самого сигналу, тож тиха гра залишається темною, а сильніша нота відкриває її. 0 виводить його з тракту.";
-"SPIKE - the guitarist's spike suppressor, for the clicks a pick, a jack or a knocked cable put into a take. It is a median of the last three samples plus a slew limit, so a one-sample burst cannot pass; it does not act on the envelope. 0 takes it out of the path." = "SPIKE — придушувач клацань гітариста, для клацань медіатора, джека чи зачепленого кабелю у записі. Це медіана останніх трьох семплів плюс обмеження швидкості, тож односемпловий сплеск не пройде; він не діє на обвідну. 0 виводить його з тракту.";
 "GATE - a noise gate: below its threshold the stage closes. The threshold rises with the knob, from a gentle -60 dB floor to a firm -6 dB, with hysteresis so a signal near the line does not chatter. 0 takes it out of the path." = "GATE — нойз-гейт: нижче порогу стадія закривається. Поріг піднімається з крутилкою, від м’яких -60 дБ до твердих -6 дБ, з гістерезисом, щоб сигнал біля межі не брязкав. 0 виводить його з тракту.";
-"DRIVE - an antialiased soft-clip stage, the symmetric one of the pair. Drive and make-up are tied together, so the knob changes how much break-up there is rather than the volume. 0 takes it out of the path." = "DRIVE — антиаліасована стадія м’якого кліпу, симетрична з пари. Драйв і мейк-ап пов’язані, тож крутилка змінює, скільки розриву є, а не гучність. 0 виводить його з тракту.";
-"FOLD - a wavefolder: sin(x) as a transfer curve, so past a quarter turn the curve turns back on itself. The harmonics it add are not the odd series a clip makes, which is why it is a different sound and not a stronger drive. 0 takes it out of the path." = "FOLD — вейвфолдер: sin(x) як передавальна крива, тож після чверті оберту крива повертається на себе. Гармоніки, які він додає, — не непарний ряд, який робить кліп, тому це інший звук, а не сильніший драйв. 0 виводить його з тракту.";
 "RATE - sample-and-hold at a fraction of the engine rate: the alias-generating half of a bit-crush, kept separate because it is a different control. 0 takes it out of the path." = "RATE — sample-and-hold на частці швидкості рушія: половина біткрашу, що породжує аліаси, відокремлена, бо це інше керування. 0 виводить його з тракту.";
 "RING - a ring modulator. The carrier is mapped from 30 Hz to just under a kilohertz by this knob, and the knob also sets how much of the product is heard, so the stage fades in as a tremolo and arrives as a ring mod. 0 takes it out of the path." = "RING — кільцевий модулятор. Несуча відображається з 30 Гц до трохи нижче кілогерца цією крутилкою, і вона ж задає, скільки добутку чути, тож стадія входить як тремоло і приходить як кільцева модуляція. 0 виводить його з тракту.";
 "OCTAVE - the octave below: the shifter at -12 semitones with its top taken off, so the sub is felt rather than heard as grain. It tracks polyphonically, which the classic divider does not. 0 takes it out of the path." = "OCTAVE — октава нижче: шифтер на -12 півтонів із знятим верхом, тож суб відчувається, а не чується як зерно. Стежить поліфонічно, чого класичний дівайдер не робить. 0 виводить його з тракту.";
@@ -424,11 +420,7 @@
 "Transient Attack Time" = "Час атаки транзієнтів";
 "Transient Release Time" = "Час відновлення транзієнтів";
 "Wah" = "Вау-фільтр";
-"Anti-Spike" = "Анти-спайк";
 "Gate" = "Гейт";
-"Overdrive" = "Овердрайв";
-"Fuzz" = "Фаз";
-"Wavefolder" = "Вейвфолдер";
 "Bitcrusher" = "Біткрашер";
 "Rate Crusher" = "Зниження частоти";
 "Ring Mod" = "Кільцевий модулятор";
@@ -456,7 +448,6 @@
 "GLUE COMP - the machine's two glue compressors. ON the input stage keeps the record head inside its headroom and the output stage sits the mix together; OFF both are switched out and the machine runs without their squeeze. The switch is ramped, so turning it off fades the reduction out instead of stepping the level. Both COMP meters read 0 dB with it off." = "GLUE COMP — два клейові компресори машини. Коли УВІМКНЕНО, вхідна стадія тримає записувальну головку в межах запасу за рівнем, а вихідна склеює мікс; коли ВИМКНЕНО, обидва виведено з тракту, і машина працює без стиснення. Перемикач згладжений, тож при вимкненні ослаблення спадає плавно, а обидва індикатори COMP показують 0 дБ.";
 "GUIDE - opens the guide sheet: the signal path diagram, A/B comparison, the preset workflow and loading a model or impulse response. Escape or CLOSE returns to the panel." = "GUIDE — відкриває довідник: схему проходження сигналу, порівняння A/B, роботу з пресетами та завантаження нейромоделі чи імпульсної характеристики. Escape або CLOSE повертає до панелі.";
 "LEVELS - show or hide the input, output and compressor meters. Hiding them gives the controls panel more room." = "LEVELS — показує або приховує індикатори входу, виходу й компресорів. Якщо їх приховати, панель регуляторів отримує більше місця.";
-"RND - draws every sonic control again: knobs anywhere in their travel, type selectors and switches on random entries. BYPASS and DELTA are left alone - they are monitor positions, not part of the sound - so randomising never silences the machine you are listening to. Press it as often as you like; each press is one host parameter change per control, so the host's own undo can step back through it." = "RND — наново розкидає всі звукові параметри: крутилки, селектори типів і перемикачі стають у випадкові позиції. BYPASS і DELTA лишаються недоторканими — це моніторні режими, а не звук, тож рандомізація ніколи не заглушить сигнал. Натискайте скільки завгодно; кожне натискання записує по одній зміні параметра в хост, тож undo DAW може все повернути.";
 
 // -- Status badges, transport states, pickers, dialogs & sheets ---------------
 "LOAD FAILED" = "ПОМИЛКА ЗАВАНТАЖЕННЯ";
@@ -527,7 +518,6 @@
 "Core Tape Mix" = "Мікс ядра: Стрічка";
 "Core Delay Mix" = "Мікс ядра: Дилей";
 "Core Dynamics Mix" = "Мікс ядра: Динаміка";
-"Core Rack Mix" = "Мікс ядра: Рек FX";
 "Core Autotune Mix" = "Мікс ядра: Автотюн";
 "Core Space Mix" = "Мікс ядра: Простір";
 "Core Vinyl Mix" = "Мікс ядра: Вініл";
@@ -780,3 +770,28 @@
 "Core Amp / Neural Mix" = "Мікс модулів Amp / Neural";
 "Core DI Box Mix" = "Мікс модуля DI Box";
 "Core Preamp Mix" = "Мікс модуля Preamp";
+"CLEANUP" = "ОЧИЩЕННЯ";
+"ACTIVE" = "АКТИВНИЙ";
+"NEUTRAL" = "НЕЙТРАЛЬНО";
+"SUBTLE" = "М'ЯКО";
+"CREATIVE" = "ТВОРЧО";
+"CHAOS" = "ХАОС";
+"ALL+MAX" = "ВСІ+МАКС";
+"DICE MODE" = "РЕЖИМ КУБИКА";
+"PINNED" = "ЗАКРІПЛЕНО";
+"RND (Dice) - click to randomise using the active mode. Hover over the die to open the mode selector (SUBTLE, CREATIVE, CHAOS, ALL+MAX); keep hovering briefly to pin it. Safety, engine, and output controls stay protected." = "RND (Кубик) — натисніть для рандомізації за активним режимом. Наведіть на кубик, щоб відкрити вибір режиму (М'ЯКО, ТВОРЧО, ХАОС, ВСІ+МАКС); трохи утримайте курсор, щоб закріпити вікно. Параметри безпеки, рушія та виходу захищені.";
+"Core Chorus Mix" = "Мікс ядра: Хорус";
+"Core Flanger Mix" = "Мікс ядра: Фленджер";
+"Core Phaser Mix" = "Мікс ядра: Фейзер";
+"Core Tremolo Mix" = "Мікс ядра: Тремоло";
+"Core Vibrato Mix" = "Мікс ядра: Вібрато";
+"Core Rotary Mix" = "Мікс ядра: Ротарі";
+"Core Wah Mix" = "Мікс ядра: Вау";
+"Core Comb Mix" = "Мікс ядра: Гребінка";
+"Core Formant Mix" = "Мікс ядра: Форманта";
+"Core Spectral Mix" = "Мікс ядра: Спектрал";
+"Core Crusher Mix" = "Мікс ядра: Крашер";
+"Core Ring Mod Mix" = "Мікс ядра: Кільцевий модулятор";
+"Core Pitch Mix" = "Мікс ядра: Пітч";
+"Core Vocoder Mix" = "Мікс ядра: Вокодер";
+"Core Granular Mix" = "Мікс ядра: Грануляр";

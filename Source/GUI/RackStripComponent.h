@@ -229,19 +229,270 @@ namespace mibox::ui
                     g.fillEllipse (boxR.getX() + sz * 0.48f - 2.2f, boxR.getY() + sz * 0.48f - 2.2f, 4.4f, 4.4f);
                     break;
                 }
-                case ModuleKind::rack:
+                case ModuleKind::fxChorus:
                 {
-                    // Three vertical fader tracks with handles
-                    const float fh = juce::jmin (h * 0.78f, 20.0f);
-                    constexpr float pos[3] { 0.28f, 0.68f, 0.42f };
-                    for (int i = 0; i < 3; ++i)
+                    // Dual offset sine waves representing quadrature chorus
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float amp = h * 0.30f;
+                    for (int ch = 0; ch < 2; ++ch)
                     {
-                        const float fx = cx + static_cast<float> (i - 1) * 9.5f;
-                        g.setColour (neutral.withAlpha (0.35f));
-                        g.drawLine (fx, cy - fh * 0.5f, fx, cy + fh * 0.5f, 1.5f);
-                        const float hy = cy - fh * 0.5f + fh * pos[i];
-                        g.setColour (i == 1 ? accentSoft : col);
-                        g.fillRoundedRectangle (fx - 3.2f, hy - 2.0f, 6.4f, 4.0f, 1.5f);
+                        const float ph = ch == 0 ? 0.0f : 1.05f;
+                        juce::Path p;
+                        for (int i = 0; i <= 20; ++i)
+                        {
+                            const float u = static_cast<float> (i) / 20.0f;
+                            const float px = x0 + u * span;
+                            const float py = cy - std::sin (u * juce::MathConstants<float>::twoPi + ph) * amp;
+                            if (i == 0) p.startNewSubPath (px, py);
+                            else p.lineTo (px, py);
+                        }
+                        g.setColour (ch == 0 ? col : accentSoft.withAlpha (0.72f));
+                        g.strokePath (p, juce::PathStrokeType (1.45f, juce::PathStrokeType::curved,
+                                                                   juce::PathStrokeType::rounded));
+                    }
+                    break;
+                }
+                case ModuleKind::fxFlanger:
+                {
+                    // Swept comb interference arcs
+                    const float x0 = cx - w * 0.34f;
+                    const float span = w * 0.68f;
+                    juce::Path p;
+                    for (int i = 0; i <= 24; ++i)
+                    {
+                        const float u = static_cast<float> (i) / 24.0f;
+                        const float px = x0 + u * span;
+                        const float py = cy + h * 0.25f - std::abs (std::sin (u * juce::MathConstants<float>::pi * 3.0f)) * h * 0.52f;
+                        if (i == 0) p.startNewSubPath (px, py);
+                        else p.lineTo (px, py);
+                    }
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.45f, juce::PathStrokeType::curved,
+                                                               juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::fxPhaser:
+                {
+                    // Staggered phase-shift notch arcs
+                    const float r = juce::jmin (w * 0.22f, h * 0.36f);
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        const float dx = (k == 0 ? -r * 0.55f : r * 0.55f);
+                        g.setColour (k == 0 ? col : accentSoft.withAlpha (0.80f));
+                        g.drawEllipse (cx + dx - r, cy - r, r * 2.0f, r * 2.0f, 1.35f);
+                    }
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx - 1.8f, cy - 1.8f, 3.6f, 3.6f);
+                    break;
+                }
+                case ModuleKind::fxTremolo:
+                {
+                    // Amplitude-modulated envelope diamond wave
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    juce::Path p;
+                    for (int i = 0; i <= 24; ++i)
+                    {
+                        const float u = static_cast<float> (i) / 24.0f;
+                        const float env = 0.22f + 0.78f * (0.5f - 0.5f * std::cos (u * juce::MathConstants<float>::twoPi * 2.0f));
+                        const float s = std::sin (u * juce::MathConstants<float>::twoPi * 6.0f) * env;
+                        const float px = x0 + u * span;
+                        const float py = cy - s * h * 0.36f;
+                        if (i == 0) p.startNewSubPath (px, py);
+                        else p.lineTo (px, py);
+                    }
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.35f, juce::PathStrokeType::curved,
+                                                               juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::fxVibrato:
+                {
+                    // Frequency-chirp sine wave (varying pitch)
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    juce::Path p;
+                    float ph = 0.0f;
+                    for (int i = 0; i <= 28; ++i)
+                    {
+                        const float u = static_cast<float> (i) / 28.0f;
+                        ph += 0.35f + 0.55f * (0.5f + 0.5f * std::sin (u * juce::MathConstants<float>::twoPi));
+                        const float px = x0 + u * span;
+                        const float py = cy - std::sin (ph) * h * 0.32f;
+                        if (i == 0) p.startNewSubPath (px, py);
+                        else p.lineTo (px, py);
+                    }
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::fxRotary:
+                {
+                    // Spinning Doppler horn arcs around hub
+                    const float r = juce::jmin (w * 0.24f, h * 0.38f);
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        const float start = k == 0 ? 0.3f : 3.44f;
+                        juce::Path arc;
+                        arc.addCentredArc (cx, cy, r, r, 0.0f, start, start + 1.85f, true);
+                        g.setColour (k == 0 ? col : accentSoft);
+                        g.strokePath (arc, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                                   juce::PathStrokeType::rounded));
+                    }
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx - 2.3f, cy - 2.3f, 4.6f, 4.6f);
+                    break;
+                }
+                case ModuleKind::fxWah:
+                {
+                    // Resonant bandpass peak
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    juce::Path p;
+                    p.startNewSubPath (x0, cy + h * 0.26f);
+                    p.cubicTo (x0 + span * 0.28f, cy + h * 0.24f, x0 + span * 0.36f, cy - h * 0.38f, cx, cy - h * 0.38f);
+                    p.cubicTo (x0 + span * 0.64f, cy - h * 0.38f, x0 + span * 0.72f, cy + h * 0.24f, x0 + span, cy + h * 0.26f);
+                    g.setColour (accentSoft.withAlpha (0.18f));
+                    g.fillPath (p);
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::fxComb:
+                {
+                    // Vertical harmonic comb teeth
+                    const int teeth = 5;
+                    const float span = juce::jmin (w * 0.56f, 28.0f);
+                    const float x0 = cx - span * 0.5f;
+                    const float baseY = cy + h * 0.28f;
+                    g.setColour (neutral.withAlpha (0.35f));
+                    g.drawHorizontalLine (juce::roundToInt (baseY), x0 - 2.0f, x0 + span + 2.0f);
+                    for (int i = 0; i < teeth; ++i)
+                    {
+                        const float tx = x0 + span * static_cast<float> (i) / static_cast<float> (teeth - 1);
+                        const float th = h * (0.58f - 0.06f * static_cast<float> (i));
+                        g.setColour (i % 2 == 0 ? col : accentSoft);
+                        g.drawLine (tx, baseY, tx, baseY - th, 1.55f);
+                    }
+                    break;
+                }
+                case ModuleKind::fxFormant:
+                {
+                    // Triple vowel formant peaks
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float baseY = cy + h * 0.26f;
+                    juce::Path p;
+                    p.startNewSubPath (x0, baseY);
+                    p.quadraticTo (x0 + span * 0.18f, baseY - h * 0.58f, x0 + span * 0.34f, baseY - h * 0.08f);
+                    p.quadraticTo (x0 + span * 0.50f, baseY - h * 0.68f, x0 + span * 0.66f, baseY - h * 0.10f);
+                    p.quadraticTo (x0 + span * 0.82f, baseY - h * 0.44f, x0 + span, baseY);
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.55f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::fxSpectral:
+                {
+                    // 7-band spectral gate bar graph with threshold line
+                    constexpr float heights[7] { 0.32f, 0.72f, 0.46f, 0.86f, 0.54f, 0.28f, 0.62f };
+                    const float span = juce::jmin (w * 0.62f, 32.0f);
+                    const float bw = span / 9.0f;
+                    const float x0 = cx - span * 0.5f;
+                    const float baseY = cy + h * 0.32f;
+                    for (int i = 0; i < 7; ++i)
+                    {
+                        const float bh = h * 0.64f * heights[i];
+                        const bool open = heights[i] > 0.40f;
+                        g.setColour (open ? col : neutral.withAlpha (0.30f));
+                        g.fillRoundedRectangle (x0 + static_cast<float> (i) * (span / 7.0f), baseY - bh, bw, bh, 1.0f);
+                    }
+                    g.setColour (accentSoft.withAlpha (0.8f));
+                    g.drawHorizontalLine (juce::roundToInt (baseY - h * 0.64f * 0.40f), x0 - 2.0f, x0 + span + 2.0f);
+                    break;
+                }
+                case ModuleKind::fxCrusher:
+                {
+                    // Quantized staircase waveform
+                    const float x0 = cx - w * 0.34f;
+                    const float span = w * 0.68f;
+                    const float amp = h * 0.34f;
+                    juce::Path step;
+                    constexpr float levels[6] { 0.2f, 0.9f, 0.4f, -0.8f, -0.3f, 0.2f };
+                    const float seg = span / 5.0f;
+                    step.startNewSubPath (x0, cy - levels[0] * amp);
+                    for (int i = 1; i < 6; ++i)
+                    {
+                        const float sx = x0 + static_cast<float> (i) * seg;
+                        step.lineTo (sx, cy - levels[i - 1] * amp);
+                        step.lineTo (sx, cy - levels[i] * amp);
+                    }
+                    g.setColour (col);
+                    g.strokePath (step, juce::PathStrokeType (1.55f));
+                    break;
+                }
+                case ModuleKind::fxRingMod:
+                {
+                    // Intersecting dual modulation rings
+                    const float r = juce::jmin (w * 0.20f, h * 0.34f);
+                    g.setColour (col);
+                    g.drawEllipse (cx - r * 1.45f, cy - r, r * 2.0f, r * 2.0f, 1.45f);
+                    g.setColour (accentSoft);
+                    g.drawEllipse (cx - r * 0.55f, cy - r, r * 2.0f, r * 2.0f, 1.45f);
+                    break;
+                }
+                case ModuleKind::fxPitch:
+                {
+                    // Up/down pitch shift arrows
+                    const float hh = juce::jmin (h * 0.36f, 9.0f);
+                    const float off = 6.5f;
+                    juce::Path up, down;
+                    up.startNewSubPath (cx - off - 4.0f, cy + 1.5f);
+                    up.lineTo (cx - off, cy - hh);
+                    up.lineTo (cx - off + 4.0f, cy + 1.5f);
+                    down.startNewSubPath (cx + off - 4.0f, cy - 1.5f);
+                    down.lineTo (cx + off, cy + hh);
+                    down.lineTo (cx + off + 4.0f, cy - 1.5f);
+                    g.setColour (col);
+                    g.strokePath (up, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                                juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    g.strokePath (down, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved,
+                                                                  juce::PathStrokeType::rounded));
+                    g.drawLine (cx - off, cy - hh, cx - off, cy + hh * 0.85f, 1.35f);
+                    g.drawLine (cx + off, cy + hh, cx + off, cy - hh * 0.85f, 1.35f);
+                    break;
+                }
+                case ModuleKind::fxVocoder:
+                {
+                    // Symmetric speech-band vocoder bars
+                    constexpr float levels[7] { 0.25f, 0.55f, 0.90f, 0.65f, 0.82f, 0.45f, 0.22f };
+                    const float span = juce::jmin (w * 0.62f, 32.0f);
+                    const float bw = span / 10.5f;
+                    const float x0 = cx - span * 0.5f;
+                    for (int i = 0; i < 7; ++i)
+                    {
+                        const float bh = h * 0.72f * levels[i];
+                        g.setColour (i % 2 == 0 ? col : accentSoft);
+                        g.fillRoundedRectangle (x0 + static_cast<float> (i) * (span / 7.0f), cy - bh * 0.5f, bw, bh, 1.2f);
+                    }
+                    break;
+                }
+                case ModuleKind::fxGranular:
+                {
+                    // Floating grain cloud dots + soft halo
+                    constexpr float gx[7] { -0.32f, -0.14f, 0.04f, 0.24f, -0.22f, 0.14f, 0.34f };
+                    constexpr float gy[7] { -0.18f, 0.20f, -0.26f, 0.16f, 0.08f, -0.04f, -0.20f };
+                    constexpr float gr[7] { 2.4f, 3.1f, 2.2f, 2.9f, 1.8f, 2.6f, 1.9f };
+                    for (int i = 0; i < 7; ++i)
+                    {
+                        const float px = cx + gx[i] * w;
+                        const float py = cy + gy[i] * h;
+                        g.setColour ((i % 2 == 0 ? col : accentSoft).withAlpha (0.85f));
+                        g.fillEllipse (px - gr[i], py - gr[i], gr[i] * 2.0f, gr[i] * 2.0f);
                     }
                     break;
                 }
@@ -449,6 +700,17 @@ namespace mibox::ui
             cards[static_cast<std::size_t> (index)].mixPercent = mixPercent;
             if (index < static_cast<int> (cardWidgets.size()))
                 cardWidgets[static_cast<std::size_t> (index)]->setMixPercent (mixPercent);
+        }
+
+        void updateCardStatusNote (int index, const juce::String& note)
+        {
+            if (index < 0 || index >= static_cast<int> (cards.size()))
+                return;
+            if (cards[static_cast<std::size_t> (index)].statusNote == note)
+                return;
+            cards[static_cast<std::size_t> (index)].statusNote = note;
+            if (index < static_cast<int> (cardWidgets.size()))
+                cardWidgets[static_cast<std::size_t> (index)]->setStatusNote (note);
         }
 
         juce::Rectangle<int> getAddButtonBounds() const noexcept { return addButton.getBounds(); }
@@ -872,6 +1134,14 @@ namespace mibox::ui
                     model.mixPercent = mixPct;
                     repaint();
                 }
+            }
+
+            void setStatusNote (const juce::String& note)
+            {
+                if (model.statusNote == note)
+                    return;
+                model.statusNote = note;
+                repaint();
             }
 
             void mouseEnter (const juce::MouseEvent& e) override

@@ -154,7 +154,26 @@ fetch_ids = [name for name in fetch_ids if LOOKS_LIKE_AN_ID.match(name)]
 lookup_ids = [name for name in lookup_ids if LOOKS_LIKE_AN_ID.match(name)]
 table_rows = [row for row in table_rows if LOOKS_LIKE_AN_ID.match(row[0])]
 
-reached = set(fetch_ids) | set(lookup_ids) | {name for name, _, _, _ in table_rows}
+# The eight modular saturation stages and fifteen FX modules are fetched in loops
+# from satPrefixes/satMixIds and fxMixIds arrays rather than literal calls.
+proc_text = read(os.path.join(SOURCE, "PluginProcessor.cpp"))
+sat_prefix_match = re.search(r"satPrefixes\s*\{([^}]+)\}", proc_text)
+sat_mix_match = re.search(r"satMixIds\s*\{([^}]+)\}", proc_text)
+sat_loop_ids = set()
+if sat_prefix_match and sat_mix_match:
+    sat_prefixes = re.findall(r'"([a-z0-9_]+)"', sat_prefix_match.group(1))
+    sat_mix_ids = re.findall(r'"([a-z0-9_]+)"', sat_mix_match.group(1))
+    if ("satDriveParams[i] = parameters.getRawParameterValue" in proc_text
+            and "coreSatMixParams[i] = parameters.getRawParameterValue" in proc_text):
+        sat_loop_ids = {f"{p}_{s}" for p in sat_prefixes for s in ("drive", "bias", "tone")}
+        sat_loop_ids |= set(sat_mix_ids)
+
+fx_mix_match = re.search(r"fxMixIds\s*\{([^}]+)\}", proc_text)
+fx_loop_ids = set()
+if fx_mix_match and "coreFxMixParams[i] = parameters.getRawParameterValue" in proc_text:
+    fx_loop_ids = set(re.findall(r'"([a-z0-9_]+)"', fx_mix_match.group(1)))
+
+reached = set(fetch_ids) | set(lookup_ids) | {name for name, _, _, _ in table_rows} | sat_loop_ids | fx_loop_ids
 
 for name in sorted(reached - set(registered)):
     where = sorted({path for candidate, path, _ in hits(r"getParameter\s*\(\s*\"([^\"]+)\"")

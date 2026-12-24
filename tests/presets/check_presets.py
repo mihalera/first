@@ -254,9 +254,6 @@ for other_name, other in values.items():
 # zero, which is what makes this check catch a "minimum" that quietly processes.
 transparent = {
     "tone": 0.5, "character": 0.5, "stereo_width": 0.5, "fx_speed": 0.5,
-    "in_hp_freq": 20.0, "out_hp_freq": 20.0,
-    "in_lp_freq": 20000.0, "out_lp_freq": 20000.0,
-    "in_eq_order": 0, "out_eq_order": 0, "in_eq_q": 0.7, "out_eq_q": 0.7,
     "comp_threshold": 0.0, "comp_ratio": 1.0, "comp_attack": 0.1, "comp_release": 10.0,
     # Corners whose bottom is already above zero, so zero is out of range rather
     # than quieter: an echo and a room that cut nothing, and a one-semitone range.
@@ -265,7 +262,7 @@ transparent = {
     "transistor_type": 4, "transformer_type": 5,
     "digital_type": 5, "vinyl_type": 6, "speed": 1, "delay_type": 0,
     "transport": 1, "st_link": 1.0, "anti_phase_guard": 1, "auto_gain": 0,
-    "core_input_mix": 100.0, "core_tape_mix": 100.0, "core_saturation_mix": 100.0, "core_delay_mix": 100.0, "core_dynamics_mix": 100.0, "core_rack_mix": 100.0, "core_autotune_mix": 100.0, "core_space_mix": 100.0, "core_vinyl_mix": 100.0, "core_output_mix": 100.0,
+    "core_tape_mix": 100.0, "core_delay_mix": 100.0, "core_dynamics_mix": 100.0, "core_autotune_mix": 100.0, "core_space_mix": 100.0, "core_vinyl_mix": 100.0,
 }
 
 floor = values.get("minimum", {})

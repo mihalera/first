@@ -32,6 +32,7 @@ using namespace juce;
 #include <vector>
 
 #include "Diagnostics/ShutdownWatchdog.h"
+#include "GUI/DiceModePopover.h"
 #include "GUI/DwellTooltipWindow.h"
 #include "GUI/FormFactor.h"
 #include "GUI/HelpSheet.h"
@@ -435,9 +436,16 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     friend struct MixBoxRenderProbe;
 
     // Lifecycle & theme
+    enum class DiceMode : int { subtle = 0, creative = 1, chaos = 2, fullRack = 3 };
+
     void timerCallback() override;
     void applyTheme();
     void randomiseAllParameters();
+    void randomiseAllParametersWithMode (DiceMode mode);
+    void openDicePopover (bool pinImmediately = false);
+    void closeDicePopover();
+    void updateDicePopoverState();
+    void syncDiceButtonVisualState();
     void applyUiScale (int percent);
     float uiScale() const noexcept { return static_cast<float> (uiScalePercent) / 100.0f; }
     float uiFontSize (float baseSize) const noexcept;
@@ -502,6 +510,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void layoutV4Shell();
     void paintV4Shell (juce::Graphics& g);
     void syncV4RackFromProcessor();
+    juce::String computeCardStatusNote (const V4RackItem& item) const;
     void selectV4RackEntry (int index, bool openPortraitDetail = false);
     void toggleV4BypassAt (int index);
     void addV4Insert (mibox::ModuleKind kind);
@@ -583,6 +592,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Label v4GuideDrawerLabel;
     std::unique_ptr<mibox::ui::RackStripComponent> v4RackStrip;
     juce::TextEditor v4PickerSearch;
+    std::array<juce::TextButton, 6> v4PickerCategoryButtons;
+    int v4PickerCategory = 0; // 0=ALL, 1=SAT, 2=MOD, 3=FILTER, 4=FX, 5=INS
     std::array<juce::TextButton, 3> v4PickerZoneButtons;
     mibox::InsertZone v4PickerTargetZone = mibox::InsertZone::post;
     std::array<juce::TextButton, 6> v4PickerButtons;
@@ -621,7 +632,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
         v4MasterAttachments;
     std::vector<V4RackItem> v4RackEntries;
-    int v4SelectedIndex = 1; // 02 · TAPE on open
+    int v4SelectedIndex = 0; // 01 · TAPE on open
     std::array<int, j37panel::numContainers> v4SubViewPerContainer{};
     bool v4PickerOpen = false;
     bool v4AllExpanded = false;
@@ -772,6 +783,41 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::ToggleButton levelsButton{ "LEVELS" };
     bool levelsVisible = true;
     juce::TextButton randomButton{ "RND" };
+    std::unique_ptr<mibox::ui::DiceModePopover> v4DicePopover;
+    DiceMode diceMode = DiceMode::creative;
+    bool v4DicePopoverOpen = false;
+    bool v4DicePopoverPinned = false;
+    double v4DiceHoverStartMs = 0.0;
+    double v4DiceLeaveStartMs = 0.0;
+
+    struct DiceHoverBridge final : public juce::MouseListener
+    {
+        FirstAudioProcessorEditor& owner;
+        explicit DiceHoverBridge (FirstAudioProcessorEditor& o) : owner (o) {}
+
+        void mouseEnter (const juce::MouseEvent& e) override
+        {
+            if (e.eventComponent == &owner.randomButton && ! e.source.isTouch())
+                owner.openDicePopover (false);
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.eventComponent == &owner.randomButton && e.mods.isRightButtonDown())
+            {
+                owner.openDicePopover (true);
+                return;
+            }
+            if (! owner.v4DicePopoverOpen || owner.v4DicePopover == nullptr)
+                return;
+            const auto posInEditor = e.getEventRelativeTo (&owner).getPosition();
+            if (owner.v4DicePopover->getBounds().contains (posInEditor)
+                || owner.randomButton.getBounds().contains (posInEditor))
+                return;
+            owner.closeDicePopover();
+        }
+    };
+    DiceHoverBridge v4DiceHoverBridge { *this };
 
     j37panel::OscRing oscRing;
     bool oscPublishedOn = false;

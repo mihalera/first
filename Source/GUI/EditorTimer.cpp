@@ -449,10 +449,18 @@ void FirstAudioProcessorEditor::timerCallback()
         }
     }
 
+    updateDicePopoverState();
+
     if (isShowing() && ++compareMirrorTick >= j37panel::editorTimerHz / 5)
     {
         compareMirrorTick = 0;
         audioProcessor.updateActiveCompareSlot();
+        if (v4RackStrip != nullptr && ! panelCovered)
+        {
+            for (std::size_t i = 0; i < v4RackEntries.size(); ++i)
+                v4RackStrip->updateCardStatusNote (
+                    static_cast<int> (i), computeCardStatusNote (v4RackEntries[i]));
+        }
     }
 
     if (const auto* rawDrive = audioProcessor.parameters.getRawParameterValue ("drive"))

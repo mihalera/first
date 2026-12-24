@@ -533,7 +533,10 @@ public:
         float coreAmpCabMix = 1.0f;
         float coreDelayMix = 1.0f;
         float coreDynamicsMix = 1.0f;
-        float coreRackMix = 1.0f;
+        std::array<float, mibox::fxModuleCount> coreFxMix {
+            1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+            1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f
+        };
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -737,13 +740,13 @@ public:
     {
         insertRackEngine.setChainState (next);
         updateAtomicCoreOrder (next.order);
-        std::uint32_t muted = 0;
+        std::uint64_t muted = 0;
         for (const auto k : next.removedCore)
             if (mibox::isCoreKind (k))
-                muted |= (1u << static_cast<unsigned> (k));
+                muted |= (std::uint64_t { 1 } << static_cast<unsigned> (k));
         for (const auto k : next.bypassedCore)
             if (mibox::isCoreKind (k))
-                muted |= (1u << static_cast<unsigned> (k));
+                muted |= (std::uint64_t { 1 } << static_cast<unsigned> (k));
         mutedCoreMask.store (muted, std::memory_order_release);
         publishReportedLatency();
     }
@@ -1645,11 +1648,7 @@ private:
     // rack's own smoothed copies, which is the same split every other control in
     // this engine uses. See Source/DSP/FxRack.h for the order and the contract.
     std::atomic<float>* fxWahParam = nullptr;
-    std::atomic<float>* fxAntiSpikeParam = nullptr;
     std::atomic<float>* fxGateParam = nullptr;
-    std::atomic<float>* fxOverdriveParam = nullptr;
-    std::atomic<float>* fxFuzzParam = nullptr;
-    std::atomic<float>* fxWavefolderParam = nullptr;
     std::atomic<float>* fxBitcrusherParam = nullptr;
     std::atomic<float>* fxRateCrusherParam = nullptr;
     std::atomic<float>* fxRingModParam = nullptr;
@@ -1674,7 +1673,7 @@ private:
     std::atomic<float>* coreTapeMixParam = nullptr;
     std::atomic<float>* coreDelayMixParam = nullptr;
     std::atomic<float>* coreDynamicsMixParam = nullptr;
-    std::atomic<float>* coreRackMixParam = nullptr;
+    std::array<std::atomic<float>*, mibox::fxModuleCount> coreFxMixParams {};
     std::atomic<float>* coreAutotuneMixParam = nullptr;
     std::atomic<float>* coreSpaceMixParam = nullptr;
     std::atomic<float>* coreVinylMixParam = nullptr;
@@ -2086,7 +2085,7 @@ private:
     juce::LinearSmoothedValue<float> coreTapeMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreDelayMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreDynamicsMixSmoothed { 1.0f };
-    juce::LinearSmoothedValue<float> coreRackMixSmoothed { 1.0f };
+    std::array<juce::LinearSmoothedValue<float>, mibox::fxModuleCount> coreFxMixSmoothers {};
     juce::LinearSmoothedValue<float> coreAutotuneMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreSpaceMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreVinylMixSmoothed { 1.0f };
@@ -2100,7 +2099,7 @@ private:
     // P11: lock-free atomic core order snapshot for custom free-chain routing.
     std::array<std::atomic<int>, mibox::coreKindCount> coreOrderKinds {};
     std::atomic<bool> customCoreOrderActive { false };
-    std::atomic<std::uint32_t> mutedCoreMask { 0 };
+    std::atomic<std::uint64_t> mutedCoreMask { 0 };
 
     void updateAtomicCoreOrder (const std::vector<mibox::ChainEntry>& order) noexcept
     {
@@ -2112,11 +2111,13 @@ private:
             return;
         }
 
-        // Default audio order across all 18 core kinds.
+        // Default audio order across all 32 core kinds.
         std::size_t slot = 0;
         bool differsFromDefault = false;
         constexpr std::array<int, mibox::coreKindCount> canonicalAudioOrder {
-            7, 8, 0, 9, 10, 11, 12, 13, 14, 15, 16, 17, 1, 4, 5, 6, 2, 3
+            6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 4,
+            17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+            5, 2, 3
         };
         for (const auto& entry : order)
         {
@@ -2139,7 +2140,7 @@ private:
                                                               const std::atomic<float>* p,
                                                               mibox::ModuleKind kind) noexcept
         {
-            const bool isMuted = (muted & (1u << static_cast<unsigned> (kind))) != 0u;
+            const bool isMuted = (muted & (std::uint64_t { 1 } << static_cast<unsigned> (kind))) != 0u;
             const float current = preserveCurrent
                                       ? s.getCurrentValue()
                                       : (isMuted ? 0.0f
@@ -2152,7 +2153,12 @@ private:
         resetOne (coreTapeMixSmoothed, coreTapeMixParam, mibox::ModuleKind::tape);
         resetOne (coreDelayMixSmoothed, coreDelayMixParam, mibox::ModuleKind::delay);
         resetOne (coreDynamicsMixSmoothed, coreDynamicsMixParam, mibox::ModuleKind::dynamics);
-        resetOne (coreRackMixSmoothed, coreRackMixParam, mibox::ModuleKind::rack);
+        for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
+        {
+            const auto kind = static_cast<mibox::ModuleKind> (
+                static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i));
+            resetOne (coreFxMixSmoothers[i], coreFxMixParams[i], kind);
+        }
         resetOne (coreAutotuneMixSmoothed, coreAutotuneMixParam, mibox::ModuleKind::autotune);
         resetOne (coreSpaceMixSmoothed, coreSpaceMixParam, mibox::ModuleKind::space);
         resetOne (coreVinylMixSmoothed, coreVinylMixParam, mibox::ModuleKind::vinyl);

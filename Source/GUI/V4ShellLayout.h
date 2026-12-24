@@ -152,7 +152,7 @@ namespace mibox::ui
 
             if (pickerOpen)
             {
-                const int pickH = 78;
+                const int pickH = 108;
                 b.pickerBar = { b.outer.x, y, b.outer.w, pickH };
                 y = b.pickerBar.bottom() + gap;
             }
@@ -217,5 +217,97 @@ namespace mibox::ui
         };
 
         return b;
+    }
+
+    struct RotaryGridPlan
+    {
+        int cols = 1;
+        int rows = 1;
+        int cellW = 1;
+        int cellH = 1;
+        int labelH = 17;
+        int valueBoxH = 19;
+        int padX = 4;
+        int padY = 2;
+    };
+
+    inline RotaryGridPlan solveRotaryGrid (int areaW, int areaH, int count, bool compact) noexcept
+    {
+        RotaryGridPlan plan {};
+        if (count <= 0 || areaW <= 0 || areaH <= 0)
+            return plan;
+
+        const int minCellW = (areaW < 420) ? 84 : (compact ? 96 : 108);
+        const int maxCols = std::max (1, areaW / minCellW);
+
+        if (count <= maxCols && (count <= 7 || areaH < 155))
+        {
+            plan.rows = 1;
+            plan.cols = count;
+        }
+        else if (count >= 8 && areaH >= 148 && (count + 1) / 2 <= maxCols)
+        {
+            plan.rows = 2;
+            plan.cols = (count + 1) / 2;
+        }
+        else
+        {
+            plan.rows = std::max (1, (count + maxCols - 1) / maxCols);
+            plan.cols = std::min (maxCols, (count + plan.rows - 1) / plan.rows);
+        }
+
+        plan.cols = std::max (1, plan.cols);
+        plan.rows = std::max (1, plan.rows);
+        plan.cellW = std::max (1, areaW / plan.cols);
+        plan.cellH = std::max (1, areaH / plan.rows);
+
+        if (plan.cellH < 66)
+        {
+            plan.labelH = 12;
+            plan.valueBoxH = 14;
+            plan.padX = 2;
+            plan.padY = 1;
+        }
+        else if (compact || plan.cellH < 82)
+        {
+            plan.labelH = 14;
+            plan.valueBoxH = 16;
+            plan.padX = 3;
+            plan.padY = 2;
+        }
+        else
+        {
+            plan.labelH = 17;
+            plan.valueBoxH = 19;
+            plan.padX = 4;
+            plan.padY = 2;
+        }
+
+        return plan;
+    }
+
+    inline int solveVisualStageHeight (int bodyW,
+                                       int bodyH,
+                                       int knobCount,
+                                       int reservedBottomH,
+                                       int preferredPct,
+                                       int minStageH,
+                                       int maxStageH,
+                                       bool compact) noexcept
+    {
+        if (bodyW <= 0 || bodyH <= 0)
+            return 0;
+
+        const int knobRows = solveRotaryGrid (bodyW,
+                                              std::max (1, bodyH - reservedBottomH),
+                                              std::max (1, knobCount),
+                                              compact).rows;
+        const int minKnobsH = knobRows * (compact ? 76 : 88);
+        const int availForStage = bodyH - reservedBottomH - minKnobsH - 8;
+        if (availForStage < minStageH)
+            return 0;
+
+        const int target = (bodyH * preferredPct) / 100;
+        return std::clamp (target, minStageH, std::min (maxStageH, availForStage));
     }
 }

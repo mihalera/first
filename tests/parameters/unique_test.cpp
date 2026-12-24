@@ -116,8 +116,6 @@ std::string idOf (const juce::RangedAudioParameter& parameter)
 constexpr const char* const* noOptions = nullptr;
 
 // The option lists the table spells out, pinned exactly as written there.
-const char* const eqOrderOptions[] = { "6 dB/oct", "12 dB/oct", "18 dB/oct",
-                                       "24 dB/oct", "36 dB/oct", "48 dB/oct" };
 const char* const speedOptions[] = { "7.5 ips", "15 ips", "30 ips", "Off" };
 const char* const insertFilterModeOptions[] = { "LP", "HP", "BP" };
 const char* const insertEqBandTypeOptions[] = { "BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH" };
@@ -179,29 +177,6 @@ constexpr Expect uniqueExpectations[] =
     { "polarity", 'B', "Polarity Invert", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "auto_gain", 'B', "Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "glue_on", 'B', "Glue Compressors", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-
-    // -- addEqualiserControls: two EQs, three bands each, plus filters ----------
-    { "in_low", 'F', "In EQ Low", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    { "in_mid", 'F', "In EQ Mid", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    { "in_high", 'F', "In EQ High", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    { "out_low", 'F', "Out EQ Low", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    { "out_mid", 'F', "Out EQ Mid", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    { "out_high", 'F', "Out EQ High", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    { "in_hp_freq", 'F', "In EQ HP Freq", 20.0f, 20.0f, 500.0f, 1.0f, 100.0f, "Hz", 0, noOptions },
-    { "in_lp_freq", 'F', "In EQ LP Freq", 20000.0f, 2000.0f, 20000.0f, 10.0f, 8000.0f, "Hz", 0,
-      noOptions },
-    { "in_hp_on", 'B', "In EQ HP On", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "in_lp_on", 'B', "In EQ LP On", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "in_eq_order", 'C', "In EQ Order", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, eqOrderOptions },
-    { "in_eq_q", 'F', "In EQ Q", 0.7f, 0.5f, 1.5f, 0.01f, 0.0f, "Q", 0, noOptions },
-    { "out_hp_freq", 'F', "Out EQ HP Freq", 20.0f, 20.0f, 500.0f, 1.0f, 100.0f, "Hz", 0,
-      noOptions },
-    { "out_lp_freq", 'F', "Out EQ LP Freq", 20000.0f, 2000.0f, 20000.0f, 10.0f, 8000.0f, "Hz", 0,
-      noOptions },
-    { "out_hp_on", 'B', "Out EQ HP On", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "out_lp_on", 'B', "Out EQ LP On", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "out_eq_order", 'C', "Out EQ Order", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, eqOrderOptions },
-    { "out_eq_q", 'F', "Out EQ Q", 0.7f, 0.5f, 1.5f, 0.01f, 0.0f, "Q", 0, noOptions },
 
     // -- addSubFundAndWidthControls --------------------------------------------
     { "subfund", 'F', "Sub-Fundamental", 0.0f, 0.0f, 1.0f, 0.001f, 0.0f, "%", 0, noOptions },
@@ -269,18 +244,31 @@ constexpr Expect uniqueExpectations[] =
     // -- addLanguageControl -----------------------------------------------------
     { "language", 'C', "Language", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 2, languageOptions },
 
-    // -- addSaturationMixControls: the nine SOURCE knobs -----------------------
-    { "tape_source", 'F', "Tape", 1.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "valve_source", 'F', "Valve", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "pentode_source", 'F', "Pentode", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "triode_source", 'F', "Triode", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "transistor_source", 'F', "Transistor", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0,
-      noOptions },
-    { "fold_source", 'F', "Fold", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "glass_source", 'F', "Glass", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "transformer_source", 'F', "Transformer", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0,
-      noOptions },
-    { "digital_source", 'F', "Digital", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    // -- addSaturationMixControls: eight dedicated modular saturation stages ----
+    { "sat_valve_drive", 'F', "Valve Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_valve_bias", 'F', "Valve Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_valve_tone", 'F', "Valve Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_pentode_drive", 'F', "Pentode Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_pentode_bias", 'F', "Pentode Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_pentode_tone", 'F', "Pentode Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_triode_drive", 'F', "Triode Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_triode_bias", 'F', "Triode Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_triode_tone", 'F', "Triode Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_transistor_drive", 'F', "Transistor Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_transistor_bias", 'F', "Transistor Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_transistor_tone", 'F', "Transistor Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_transformer_drive", 'F', "Transformer Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_transformer_bias", 'F', "Transformer Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_transformer_tone", 'F', "Transformer Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_fold_drive", 'F', "Fold Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_fold_bias", 'F', "Fold Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_fold_tone", 'F', "Fold Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_glass_drive", 'F', "Glass Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_glass_bias", 'F', "Glass Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_glass_tone", 'F', "Glass Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_digital_drive", 'F', "Digital Drive", 0.35f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "sat_digital_bias", 'F', "Digital Bias", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "sat_digital_tone", 'F', "Digital Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
 
     // -- addAmpVoicingControls --------------------------------------------------
     { "sag", 'F', "Sag", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
@@ -361,16 +349,13 @@ constexpr Expect uniqueExpectations[] =
     { "transient_release_time", 'F', "Transient Release Time", 120.0f, 5.0f, 500.0f, 1.0f, 120.0f, "ms", 0, noOptions },
 
     // -- addModelMixControls ----------------------------------------------------
+    { "neural_drive", 'F', "Neural Drive", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "neural_mix", 'F', "Neural Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "ir_mix", 'F', "IR Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
 
     // -- addEffectsRackControls: one control per stage --------------------------
     { "fx_wah", 'F', "Wah", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "fx_anti_spike", 'F', "Anti-Spike", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_gate", 'F', "Gate", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "fx_overdrive", 'F', "Overdrive", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "fx_fuzz", 'F', "Fuzz", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "fx_wavefolder", 'F', "Wavefolder", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_bitcrusher", 'F', "Bitcrusher", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_rate_crusher", 'F', "Rate Crusher", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_ring_mod", 'F', "Ring Mod", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
@@ -393,16 +378,38 @@ constexpr Expect uniqueExpectations[] =
     { "fx_speed", 'F', "Speed", 0.5f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "comp_upward", 'F', "Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     // -- addCoreMixControls ----------------------------------------------------
-    { "core_input_mix", 'F', "Core Input Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_tape_mix", 'F', "Core Tape Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_saturation_mix", 'F', "Core Saturation Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_delay_mix", 'F', "Core Delay Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_dynamics_mix", 'F', "Core Dynamics Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_rack_mix", 'F', "Core Rack Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_autotune_mix", 'F', "Core Autotune Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_space_mix", 'F', "Core Space Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_vinyl_mix", 'F', "Core Vinyl Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_output_mix", 'F', "Core Output Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_preamp_mix", 'F', "Core Preamp Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_di_box_mix", 'F', "Core DI Box Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_valve_mix", 'F', "Core Valve Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_pentode_mix", 'F', "Core Pentode Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_triode_mix", 'F', "Core Triode Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_transistor_mix", 'F', "Core Transistor Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_transformer_mix", 'F', "Core Transformer Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_fold_mix", 'F', "Core Fold Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_glass_mix", 'F', "Core Glass Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_sat_digital_mix", 'F', "Core Digital Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_amp_cab_mix", 'F', "Core Amp / Neural Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_chorus_mix", 'F', "Core Chorus Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_flanger_mix", 'F', "Core Flanger Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_phaser_mix", 'F', "Core Phaser Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_tremolo_mix", 'F', "Core Tremolo Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_vibrato_mix", 'F', "Core Vibrato Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_rotary_mix", 'F', "Core Rotary Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_wah_mix", 'F', "Core Wah Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_comb_mix", 'F', "Core Comb Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_formant_mix", 'F', "Core Formant Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_spectral_mix", 'F', "Core Spectral Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_crusher_mix", 'F', "Core Crusher Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_ring_mod_mix", 'F', "Core Ring Mod Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_pitch_mix", 'F', "Core Pitch Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_vocoder_mix", 'F', "Core Vocoder Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_fx_granular_mix", 'F', "Core Granular Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     // -- addInsertEffectControls -----------------------------------------------
     { "ins_comp1_thresh", 'F', "Insert Comp 1 Thresh", 0.0f, -48.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_ratio", 'F', "Insert Comp 1 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },

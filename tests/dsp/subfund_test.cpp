@@ -1716,30 +1716,30 @@ void testSmootherTargets()
     std::printf ("\n16. The smoother targets\n");
 
     // A session that predates every one of these parameters: each target is the
-    // default its own comment names, and the two dB-to-gain pairs are exactly 1.0.
+    // default its own comment names.
     const auto defaults = j37targets::readSmootherTargets ({});
     check (defaults.tapeSource == 1.0f && defaults.presence == 0.5f && defaults.reverbSize == 0.4f
            && defaults.vinylRumble == 0.35f && defaults.noiseTrim == 1.0f && defaults.stLink == 1.0f,
            "a missing parameter falls back to its documented default: the stock's own starting point");
-    check (defaults.inputEqLow == 1.0f && defaults.outputEqHigh == 1.0f,
-           "0 dB of EQ converts to exactly 1.0, which is what keeps a neutral EQ transparent");
+    check (defaults.neuralDrive == 0.5f,
+           "neural drive falls back to its neutral midpoint default");
 
     std::atomic<float> shaperAmount { -3.0f };
     std::atomic<float> noiseAmount { 0.9f };
-    std::atomic<float> eqDb { 6.0f };
+    std::atomic<float> neuralAmount { 2.5f };
 
     j37targets::Handles handles;
     handles.transientAttack = &shaperAmount;
     handles.noise = &noiseAmount;
-    handles.inputEqLow = &eqDb;
+    handles.neuralDrive = &neuralAmount;
 
     const auto clamped = j37targets::readSmootherTargets (handles);
     check (clamped.transientAttack == -1.0f,
            "the bipolar shaper amount clamps at -1 rather than reaching the stage out of range");
     check (std::fabs (clamped.noiseTrim - 1.8f) < 1.0e-6f,
            "the NOISE mix is doubled before its clamp, because 0.5 is the knob's own unity");
-    check (std::fabs (clamped.inputEqLow - std::pow (10.0f, 6.0f / 20.0f)) < 1.0e-5f,
-           "+6 dB of band gain reaches the smoother as the linear gain, not as dB");
+    check (clamped.neuralDrive == 1.0f,
+           "neural drive clamps at 1 rather than reaching the stage out of range");
 }
 
 // -----------------------------------------------------------------------------
@@ -2026,7 +2026,7 @@ void testFxTargets()
     // its middle, because a missing SPEED at zero would mean half speed - an
     // octave down for a session that never stated the control.
     const auto defaults = j37dsp::readFxTargets ({});
-    check (defaults.wah == 0.0f && defaults.fuzz == 0.0f && defaults.antiSpike == 0.0f
+    check (defaults.wah == 0.0f && defaults.comb == 0.0f && defaults.gate == 0.0f
            && defaults.stutter == 0.0f && defaults.spectral == 0.0f
            && defaults.granular == 0.0f && defaults.vocoder == 0.0f,
            "a missing rack parameter reads as zero: every stage out of the path");
@@ -2036,23 +2036,23 @@ void testFxTargets()
     // The same handles, handed values: each amount reaches its own target, and
     // only its own, so a transposed pair of reads cannot hide.
     std::atomic<float> wah { 0.11f };
-    std::atomic<float> antiSpike { 0.22f };
-    std::atomic<float> fuzz { 0.33f };
+    std::atomic<float> gate { 0.22f };
+    std::atomic<float> comb { 0.33f };
     std::atomic<float> stutter { 0.44f };
     std::atomic<float> speed { 0.9f };
 
     j37dsp::FxHandles handles;
     handles.wah = &wah;
-    handles.antiSpike = &antiSpike;
-    handles.fuzz = &fuzz;
+    handles.gate = &gate;
+    handles.comb = &comb;
     handles.stutter = &stutter;
     handles.speed = &speed;
 
     const auto targets = j37dsp::readFxTargets (handles);
-    check (targets.wah == 0.11f && targets.antiSpike == 0.22f && targets.fuzz == 0.33f
+    check (targets.wah == 0.11f && targets.gate == 0.22f && targets.comb == 0.33f
            && targets.stutter == 0.44f,
            "each amount reaches the target that carries its name");
-    check (targets.overdrive == 0.0f && targets.chorus == 0.0f && targets.tremolo == 0.0f
+    check (targets.pitch == 0.0f && targets.chorus == 0.0f && targets.tremolo == 0.0f
            && targets.bitcrusher == 0.0f,
            "an amount whose handle was not handed over stays at zero");
     check (targets.speed == 0.9f,

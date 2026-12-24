@@ -106,10 +106,11 @@ public:
 
     void process (float& left, float& right, float amount) noexcept
     {
-        const auto resonance = clamp01 (amount) * 0.92f;
+        const auto depth = clamp01 (amount);
+        const auto resonance = depth * 0.88f;
 
-        leftDelay.push (left + flushDenormal (feedbackLeft * resonance));
-        rightDelay.push (right + flushDenormal (feedbackRight * resonance));
+        leftDelay.push (left + flushDenormal (std::tanh (feedbackLeft * resonance)));
+        rightDelay.push (right + flushDenormal (std::tanh (feedbackRight * resonance)));
 
         const auto delayedLeft = leftDelay.read (delaySamples);
         const auto delayedRight = rightDelay.read (delaySamples);
@@ -117,8 +118,9 @@ public:
         feedbackLeft = leftDamping.lowPass (delayedLeft);
         feedbackRight = rightDamping.lowPass (delayedRight);
 
-        left += delayedLeft * resonance;
-        right += delayedRight * resonance;
+        const auto norm = 1.0f / (1.0f + resonance * 3.0f);
+        left = (left + delayedLeft * resonance) * norm;
+        right = (right + delayedRight * resonance) * norm;
     }
 
 private:
@@ -305,6 +307,11 @@ public:
             rightEnvelopes[index].setTimes (2.0f, 120.0f, rate);
         }
 
+        // Sample-rate-independent smoothing coefficients (3 ms attack, 25..180 ms release).
+        openingCoefficient = 1.0f - std::exp (-1.0f / (0.003f * static_cast<float> (rate)));
+        closeFastCoefficient = 1.0f - std::exp (-1.0f / (0.025f * static_cast<float> (rate)));
+        closeSlowCoefficient = 1.0f - std::exp (-1.0f / (0.180f * static_cast<float> (rate)));
+
         reset();
     }
 
@@ -340,11 +347,9 @@ public:
     {
         const auto depth = clamp01 (amount);
 
-        // The share of the loudest band a band has to reach to stay open: half of
-        // it at a touch of the control (-6 dB), a fiftieth at full (-34 dB), and
-        // the fade's release lengthening with the same control - the blur.
-        const auto share = 0.5f - 0.45f * depth;
-        const auto close = 0.01f - 0.009f * depth;
+        // 0% = open/transparent, 100% = tight spectral gate with smooth blur release.
+        const auto share = 0.05f + 0.55f * depth;
+        const auto close = closeFastCoefficient + (closeSlowCoefficient - closeFastCoefficient) * depth;
 
         std::array<float, bands> bandLeft {};
         std::array<float, bands> bandRight {};
@@ -388,7 +393,7 @@ public:
         for (int band = 0; band < bands; ++band)
         {
             const auto index = static_cast<std::size_t> (band);
-            const auto target = energy[index] > level ? 1.0f : 0.0f;
+            const auto target = std::clamp (energy[index] / level, 0.0f, 1.0f);
             auto& gain = gains[index];
 
             gain += (target - gain) * (target > gain ? openingCoefficient : close);
@@ -427,7 +432,9 @@ private:
                                              / static_cast<float> (crossovers - 1));
     }
 
-    static constexpr float openingCoefficient = 0.05f;
+    float openingCoefficient = 0.007f;
+    float closeFastCoefficient = 0.0008f;
+    float closeSlowCoefficient = 0.0001f;
 
     std::array<Chain, crossovers> leftFilters, rightFilters;
     Chain leftTop, rightTop;

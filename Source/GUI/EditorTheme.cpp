@@ -288,6 +288,8 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
 
     v4InsertToggleButton.setColour (juce::ToggleButton::textColourId, palette.text);
 
+    for (auto& b : v4PickerCategoryButtons)
+        styleBtn (b);
     for (auto& b : v4PickerZoneButtons)
         styleBtn (b);
     for (auto& b : v4PickerButtons)
@@ -332,6 +334,13 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         styleLinear (s);
         s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
         s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    }
+
+    if (v4DicePopover != nullptr)
+    {
+        const auto popSurface = darkTheme ? palette.panel.brighter (0.06f) : palette.panel.brighter (0.03f);
+        const auto popBorder = darkTheme ? juce::Colours::white.withAlpha (0.16f) : palette.border.withAlpha (0.60f);
+        v4DicePopover->setPalette (popSurface, popBorder, palette.text, palette.secondary, palette.accent, darkTheme);
     }
 
     if (v4RackStrip != nullptr)

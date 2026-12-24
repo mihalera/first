@@ -117,19 +117,24 @@ namespace
             "transient_attack", "transient_sustain", "transient_mix",
             "transient_attack_time", "transient_release_time", "neural_drive", "neural_mix", "ir_mix",
             "glue_on",
-            "fx_wah", "fx_anti_spike", "fx_gate", "fx_overdrive", "fx_fuzz",
-            "fx_wavefolder", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
+            "fx_wah", "fx_gate", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
             "fx_pitch", "fx_comb", "fx_formant", "fx_dynamic_eq", "fx_de_esser",
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
             "fx_rotary", "fx_vocoder", "fx_granular", "fx_spectral", "fx_stutter", "fx_speed",
             "comp_upward",
             "core_tape_mix", "core_delay_mix",
-            "core_dynamics_mix", "core_rack_mix", "core_autotune_mix", "core_space_mix",
+            "core_dynamics_mix", "core_autotune_mix", "core_space_mix",
             "core_vinyl_mix", "core_preamp_mix", "core_di_box_mix",
             "core_sat_valve_mix", "core_sat_pentode_mix", "core_sat_triode_mix",
             "core_sat_transistor_mix", "core_sat_transformer_mix", "core_sat_fold_mix",
             "core_sat_glass_mix", "core_sat_digital_mix",
-            "core_amp_cab_mix", "ins_comp1_thresh", "ins_comp1_ratio",
+            "core_amp_cab_mix",
+            "core_fx_chorus_mix", "core_fx_flanger_mix", "core_fx_phaser_mix",
+            "core_fx_tremolo_mix", "core_fx_vibrato_mix", "core_fx_rotary_mix",
+            "core_fx_wah_mix", "core_fx_comb_mix", "core_fx_formant_mix",
+            "core_fx_spectral_mix", "core_fx_crusher_mix", "core_fx_ring_mod_mix",
+            "core_fx_pitch_mix", "core_fx_vocoder_mix", "core_fx_granular_mix",
+            "ins_comp1_thresh", "ins_comp1_ratio",
             "ins_comp1_attack", "ins_comp1_release", "ins_comp1_makeup", "ins_comp1_mix",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
             "ins_comp2_makeup", "ins_comp2_mix", "ins_drive1_drive", "ins_drive1_tone",
@@ -436,11 +441,7 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "ir_mix", &FirstAudioProcessor::irMixParam },
         { "glue_on", &FirstAudioProcessor::glueOnParam },
         { "fx_wah", &FirstAudioProcessor::fxWahParam },
-        { "fx_anti_spike", &FirstAudioProcessor::fxAntiSpikeParam },
         { "fx_gate", &FirstAudioProcessor::fxGateParam },
-        { "fx_overdrive", &FirstAudioProcessor::fxOverdriveParam },
-        { "fx_fuzz", &FirstAudioProcessor::fxFuzzParam },
-        { "fx_wavefolder", &FirstAudioProcessor::fxWavefolderParam },
         { "fx_bitcrusher", &FirstAudioProcessor::fxBitcrusherParam },
         { "fx_rate_crusher", &FirstAudioProcessor::fxRateCrusherParam },
         { "fx_ring_mod", &FirstAudioProcessor::fxRingModParam },
@@ -465,7 +466,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "core_tape_mix", &FirstAudioProcessor::coreTapeMixParam },
         { "core_delay_mix", &FirstAudioProcessor::coreDelayMixParam },
         { "core_dynamics_mix", &FirstAudioProcessor::coreDynamicsMixParam },
-        { "core_rack_mix", &FirstAudioProcessor::coreRackMixParam },
         { "core_autotune_mix", &FirstAudioProcessor::coreAutotuneMixParam },
         { "core_space_mix", &FirstAudioProcessor::coreSpaceMixParam },
         { "core_vinyl_mix", &FirstAudioProcessor::coreVinylMixParam },
@@ -500,6 +500,19 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         coreSatMixParams[i] = parameters.getRawParameterValue (satMixIds[i]);
         jassert (satDriveParams[i] != nullptr && satBiasParams[i] != nullptr
                  && satToneParams[i] != nullptr && coreSatMixParams[i] != nullptr);
+    }
+
+    static constexpr std::array<const char*, mibox::fxModuleCount> fxMixIds {
+        "core_fx_chorus_mix", "core_fx_flanger_mix", "core_fx_phaser_mix",
+        "core_fx_tremolo_mix", "core_fx_vibrato_mix", "core_fx_rotary_mix",
+        "core_fx_wah_mix", "core_fx_comb_mix", "core_fx_formant_mix",
+        "core_fx_spectral_mix", "core_fx_crusher_mix", "core_fx_ring_mod_mix",
+        "core_fx_pitch_mix", "core_fx_vocoder_mix", "core_fx_granular_mix"
+    };
+    for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
+    {
+        coreFxMixParams[i] = parameters.getRawParameterValue (fxMixIds[i]);
+        jassert (coreFxMixParams[i] != nullptr);
     }
 }
 
