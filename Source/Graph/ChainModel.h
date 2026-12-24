@@ -72,19 +72,16 @@ namespace mibox
         // Dedicated optional volume + Wavebalance-style auto-loudness rider
         rider = 32,
 
-        // Six modular insert types (2 instances at launch, 4 designed)
+        // Three modular insert types (2 instances at launch, 4 designed)
         insertEq = 33,
         insertComp = 34,
-        insertDrive = 35,
-        insertFilter = 36,
-        insertDelay = 37,
-        insertSpace = 38
+        insertFilter = 35
     };
 
     inline constexpr std::size_t baseCoreKindCount = 6;
     inline constexpr std::size_t coreKindCount = 33;
     inline constexpr std::size_t fxModuleCount = 15;
-    inline constexpr std::size_t insertTypeCount = 6;
+    inline constexpr std::size_t insertTypeCount = 3;
     inline constexpr int maxLaunchInsertInstances = 2;
     inline constexpr int maxDesignedInsertInstances = 4;
 
@@ -186,7 +183,7 @@ namespace mibox
     {
         const auto v = static_cast<int> (kind);
         return v >= static_cast<int> (ModuleKind::insertEq)
-               && v <= static_cast<int> (ModuleKind::insertSpace);
+               && v <= static_cast<int> (ModuleKind::insertFilter);
     }
 
     constexpr const char* moduleKindName (ModuleKind kind) noexcept
@@ -228,10 +225,7 @@ namespace mibox
             case ModuleKind::rider:          return "rider";
             case ModuleKind::insertEq:       return "ins_eq";
             case ModuleKind::insertComp:     return "ins_comp";
-            case ModuleKind::insertDrive:    return "ins_drive";
             case ModuleKind::insertFilter:   return "ins_filter";
-            case ModuleKind::insertDelay:    return "ins_delay";
-            case ModuleKind::insertSpace:    return "ins_space";
         }
         return "tape";
     }
@@ -258,7 +252,7 @@ namespace mibox
             return true;
         }
 
-        constexpr std::array<ModuleKind, 39> all {
+        constexpr std::array<ModuleKind, 36> all {
             ModuleKind::tape,           ModuleKind::delay,          ModuleKind::space,
             ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::autotune,
             ModuleKind::preamp,         ModuleKind::diBox,          ModuleKind::satValve,
@@ -270,8 +264,7 @@ namespace mibox
             ModuleKind::fxComb,         ModuleKind::fxFormant,      ModuleKind::fxSpectral,
             ModuleKind::fxCrusher,      ModuleKind::fxRingMod,      ModuleKind::fxPitch,
             ModuleKind::fxVocoder,      ModuleKind::fxGranular,     ModuleKind::rider,
-            ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertDrive,
-            ModuleKind::insertFilter,   ModuleKind::insertDelay,    ModuleKind::insertSpace
+            ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertFilter
         };
 
         for (const auto kind : all)

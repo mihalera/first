@@ -1191,32 +1191,13 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     else if (kind == mibox::ModuleKind::ampCab)
     {
         if (st.subView == 1)
-        {
-            const float neuralMix = v4ReadApvtsDenorm ("neural_mix", 0.0f);
-            const float irMix = v4ReadApvtsDenorm ("ir_mix", 0.0f);
-            st.drive = juce::jmax (neuralMix, irMix);
-            st.bias = 0.0f;
-            const auto modelName = audioProcessor.getLoadedNeuralName();
-            const auto irName = audioProcessor.getLoadedIrName();
-            st.hudLeft = "NEURAL " + juce::String (juce::roundToInt (neuralMix * 100.0f)) + "%"
-                         + sep + "IR " + juce::String (juce::roundToInt (irMix * 100.0f)) + "%";
-            if (modelName.isNotEmpty() && irName.isNotEmpty())
-                st.hudRight = modelName.toUpperCase() + " + " + irName.toUpperCase();
-            else if (modelName.isNotEmpty())
-                st.hudRight = modelName.toUpperCase();
-            else if (irName.isNotEmpty())
-                st.hudRight = irName.toUpperCase();
-            else
-                st.hudRight = juce::String ("NO MODEL / IR");
-        }
-        else
-        {
-            st.drive = v4ReadApvtsDenorm ("sag", 0.0f);
-            st.bias = (v4ReadApvtsDenorm ("amp_bias", 0.5f) - 0.5f) * 2.0f;
-            st.hudLeft = "SAG " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%" + sep
-                         + "PRESENCE " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("presence", 0.5f) * 100.0f)) + "%";
-            st.hudRight = "CABINET " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("cabinet", 0.0f) * 100.0f)) + "%";
-        }
+            return;
+
+        st.drive = v4ReadApvtsDenorm ("sag", 0.0f);
+        st.bias = (v4ReadApvtsDenorm ("amp_bias", 0.5f) - 0.5f) * 2.0f;
+        st.hudLeft = "SAG " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%" + sep
+                     + "PRESENCE " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("presence", 0.5f) * 100.0f)) + "%";
+        st.hudRight = "CABINET " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("cabinet", 0.0f) * 100.0f)) + "%";
     }
     else if (kind == mibox::ModuleKind::delay)
     {
@@ -2127,10 +2108,14 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                                                    : ((kind != mibox::ModuleKind::ampCab
                                                        && kind != mibox::ModuleKind::satFold
                                                        && kind != mibox::ModuleKind::satGlass) ? 54 : 0);
-                    placeOptionalStage (reservedBottom, 42, 92, 204);
+                    if (! showNeuralAndIr)
+                        placeOptionalStage (reservedBottom, 42, 92, 204);
 
                     if (showNeuralAndIr)
                     {
+                        if (! stackLoaders && body.getHeight() > 240)
+                            body = body.withSizeKeepingCentre (body.getWidth(), 220);
+
                         auto placeLoaderPair = [] (juce::Rectangle<int> area,
                                                    juce::Label& status,
                                                    juce::Component& loadBtn,

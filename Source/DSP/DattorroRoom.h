@@ -497,7 +497,7 @@ private:
         // RVB LOW: one-pole high-pass in front of the tank. It is smoothed with
         // the same 20 ms ramp as SIZE and DAMPING, and its coefficient is only
         // rebuilt when the smoothed value has actually moved.
-        const auto targetLowCut = juce::jlimit (20.0f, 500.0f, settings.lowCutHz);
+        const auto targetLowCut = juce::jlimit (20.0f, 1000.0f, settings.lowCutHz);
 
         if (currentLowCut < 0.0f)
             currentLowCut = targetLowCut;

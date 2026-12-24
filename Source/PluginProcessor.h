@@ -494,7 +494,6 @@ public:
         DelayConfig delay {};
         MachineConfig machine {};
         j37glueop::GlueOperatingPoints gluePoints {};
-        j37dsp::fx::MultibandCompressor::Settings multibandSettings {};
         j37dsp::RiderProcessor::Settings riderSettings {};
         float riderAutoAlpha = 0.0f;
         j37out::Setup outputStage {};
@@ -1570,12 +1569,6 @@ private:
     std::atomic<float>* autoTuneOctaveParam = nullptr;
     std::atomic<float>* autoTuneToleranceParam = nullptr;
     std::atomic<float>* autoTuneGateParam = nullptr;
-    std::atomic<float>* compressorThresholdParam = nullptr;
-    std::atomic<float>* compressorRatioParam = nullptr;
-    std::atomic<float>* compressorAttackParam = nullptr;
-    std::atomic<float>* compressorReleaseParam = nullptr;
-    std::atomic<float>* compressorMakeupParam = nullptr;
-    std::atomic<float>* compressorMixParam = nullptr;
     // Dedicated modular saturation parameters (8 flavors: DRIVE, BIAS, TONE).
     std::array<std::atomic<float>*, mibox::saturationFlavorCount> satDriveParams {};
     std::array<std::atomic<float>*, mibox::saturationFlavorCount> satBiasParams {};
@@ -1690,7 +1683,6 @@ private:
     std::atomic<float>* fxSpectralParam = nullptr;
     std::atomic<float>* fxStutterParam = nullptr;
     std::atomic<float>* fxSpeedParam = nullptr;
-    std::atomic<float>* compUpwardParam = nullptr;
     std::atomic<float>* coreTapeMixParam = nullptr;
     std::atomic<float>* coreDelayMixParam = nullptr;
     std::atomic<float>* coreDynamicsMixParam = nullptr;
@@ -2688,7 +2680,6 @@ private:
     {
         return *fxRacks[oversamplingSlot (currentOversampling)];
     }
-    j37dsp::fx::MultibandCompressor multibandCompressor;
     j37dsp::FxTargets fxTargets;
 
     SampleSmoother transientAttackSmoothed { sampleClock };

@@ -1,20 +1,20 @@
 // =============================================================================
 //  Mix Box modular insert engine (P6 / P6b / P6c).
 //
-//  Owns a persistent keyed pool of 12 MixNode-wrapped insert stages
-//  (6 types x 2 launch instances: EQ, COMP, DRIVE, FILTER, DELAY, SPACE) and
+//  Owns a persistent keyed pool of 6 MixNode-wrapped insert stages
+//  (3 types x 2 launch instances: EQ, COMP, FILTER) and
 //  three GraphSwapController zones (PRE, MID, POST).
 //
 //  Real-time guarantees:
 //    * All nodes, delay lines, biquads, and fade buffers are allocated in
 //      prepare() off the audio thread.
-//    * Changing one zone reuses existing pool nodes so unrelated Reverb/Delay
-//      tails are never reset.
+//    * Changing one zone reuses existing pool nodes so unrelated states are
+//      never reset.
 //    * Empty zones short-circuit on a single atomic bool (bit-exact bypass).
 // =============================================================================
 #pragma once
 
-#include "DSP/DattorroRoom.h"
+#include "DSP/Fx/FxDynamics.h"
 #include "DSP/ParametricEq.h"
 #include "DSP/StandardCompressor.h"
 #include "Graph/ChainModel.h"
@@ -39,12 +39,8 @@ namespace mibox
         float attackMs = 10.0f;
         float releaseMs = 100.0f;
         float makeupDb = 0.0f;
-    };
-
-    struct InsertDriveParams
-    {
-        float drive = 0.0f; // 0..1 (neutral at 0)
-        float tone = 0.5f;  // 0..1 tilt
+        float upward = 0.0f;
+        bool multiband = false;
     };
 
     struct InsertFilterParams
@@ -52,25 +48,6 @@ namespace mibox
         float cutoffHz = 20000.0f;
         float resonance = 0.707f;
         int mode = 0; // 0 = LP, 1 = HP, 2 = BP
-    };
-
-    struct InsertDelayParams
-    {
-        float timeMs = 250.0f;
-        float feedback = 0.35f;
-        float tone = 0.5f;
-        float lowCutHz = 80.0f;
-        float damp = 0.25f;
-        bool pingPong = false;
-    };
-
-    struct InsertSpaceParams
-    {
-        float size = 0.5f;
-        float preDelayMs = 20.0f;
-        float damp = 0.45f;
-        float width = 1.0f;
-        float lowCutHz = 120.0f;
     };
 
     class ParametricEqNode final : public ChainNode
@@ -116,11 +93,16 @@ namespace mibox
             attackMs.store (next.attackMs, std::memory_order_relaxed);
             releaseMs.store (next.releaseMs, std::memory_order_relaxed);
             makeupDb.store (next.makeupDb, std::memory_order_relaxed);
+            upward.store (juce::jlimit (0.0f, 1.0f, next.upward), std::memory_order_relaxed);
+            multiband.store (next.multiband, std::memory_order_relaxed);
         }
 
         void prepare (double sr, int, int) override
         {
             sampleRate = sr > 0.0 ? static_cast<float> (sr) : 48000.0f;
+            multibandComp.prepare (static_cast<double> (sampleRate));
+            upwardDetector.setTimes (20.0f, 200.0f, static_cast<double> (sampleRate));
+            upwardCoeff = 1.0f - std::exp (-1.0f / (0.200f * sampleRate));
             reset();
         }
 
@@ -128,6 +110,9 @@ namespace mibox
         {
             compL.reset();
             compR.reset();
+            multibandComp.reset();
+            upwardDetector.reset();
+            upwardGain = 1.0f;
         }
 
         void process (ProcessContext& ctx) noexcept override
@@ -142,80 +127,82 @@ namespace mibox
             const float att = attackMs.load (std::memory_order_relaxed);
             const float rel = releaseMs.load (std::memory_order_relaxed);
             const float mk = makeupDb.load (std::memory_order_relaxed);
-            if (rat <= 1.0001f && std::abs (mk) < 1.0e-4f)
+            const float up = juce::jlimit (0.0f, 1.0f, upward.load (std::memory_order_relaxed));
+            const bool mb = multiband.load (std::memory_order_relaxed);
+
+            if (! mb && rat <= 1.0001f && std::abs (mk) < 1.0e-4f && up <= 1.0e-5f)
                 return;
 
-            const auto coeffs = StandardCompressor::makeCoefficients (sampleRate, att, rel);
-            for (int c = 0; c < chs; ++c)
+            if (mb)
             {
-                auto& comp = (c == 0) ? compL : compR;
-                auto* data = ctx.audio.getWritePointer (c);
+                j37dsp::fx::MultibandCompressor::Settings s {};
+                s.thresholdDb = thr;
+                s.ratio = rat;
+                s.attackMs = att;
+                s.releaseMs = rel;
+                s.kneeDb = 6.0f;
+                s.makeupDb = mk;
+                s.mix = 1.0f; // Outer MixNode owns dry/wet blend
+                s.upward = up;
+
+                auto* dL = ctx.audio.getWritePointer (0);
+                auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
                 for (int i = 0; i < n; ++i)
-                    data[i] = comp.process (data[i], thr, rat, 3.0f, mk, coeffs);
+                {
+                    if (dR != nullptr)
+                    {
+                        multibandComp.process (dL[i], dR[i], s);
+                    }
+                    else
+                    {
+                        float monoRight = dL[i];
+                        multibandComp.process (dL[i], monoRight, s);
+                    }
+                }
+                return;
+            }
+
+            const auto coeffs = StandardCompressor::makeCoefficients (sampleRate, att, rel);
+            auto* dL = ctx.audio.getWritePointer (0);
+            auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
+            for (int i = 0; i < n; ++i)
+            {
+                float l = compL.process (dL[i], thr, rat, 3.0f, mk, coeffs);
+                float r = (dR != nullptr) ? compR.process (dR[i], thr, rat, 3.0f, mk, coeffs) : l;
+
+                if (up > 1.0e-5f)
+                {
+                    const float peak = std::max (std::abs (l), std::abs (r));
+                    upwardDetector.process (peak);
+                    const float levelDb = 20.0f * std::log10 (std::max (upwardDetector.value(), 1.0e-9f));
+                    const float deficit = std::clamp (-30.0f - levelDb, 0.0f, 18.0f);
+                    const float targetGain = std::pow (10.0f, deficit * up * 0.05f);
+                    upwardGain += (targetGain - upwardGain) * upwardCoeff;
+                    upwardGain = j37dsp::fx::flushDenormal (upwardGain);
+                    l *= upwardGain;
+                    r *= upwardGain;
+                }
+
+                dL[i] = l;
+                if (dR != nullptr)
+                    dR[i] = r;
             }
         }
 
     private:
         float sampleRate = 48000.0f;
         StandardCompressor compL, compR;
+        j37dsp::fx::MultibandCompressor multibandComp;
+        j37dsp::fx::EnvelopeFollower upwardDetector;
+        float upwardCoeff = 0.0001f;
+        float upwardGain = 1.0f;
         std::atomic<float> thresholdDb { -18.0f };
         std::atomic<float> ratio { 2.0f };
         std::atomic<float> attackMs { 10.0f };
         std::atomic<float> releaseMs { 100.0f };
         std::atomic<float> makeupDb { 0.0f };
-    };
-
-    class InsertDriveNode final : public ChainNode
-    {
-    public:
-        void setParams (const InsertDriveParams& next) noexcept
-        {
-            driveParam.store (juce::jlimit (0.0f, 1.0f, next.drive), std::memory_order_relaxed);
-            toneParam.store (juce::jlimit (0.0f, 1.0f, next.tone), std::memory_order_relaxed);
-        }
-
-        void prepare (double sr, int, int) override
-        {
-            sampleRate = sr > 0.0 ? sr : 48000.0;
-            reset();
-        }
-
-        void reset() noexcept override { lpState = { 0.0f, 0.0f }; }
-
-        void process (ProcessContext& ctx) noexcept override
-        {
-            const float drv = driveParam.load (std::memory_order_relaxed);
-            if (drv <= 1.0e-5f)
-                return;
-
-            const float tone = toneParam.load (std::memory_order_relaxed);
-            const float gain = 1.0f + drv * 6.0f;
-            const float norm = 1.0f / std::tanh (gain);
-            const float lpCutHz = 1200.0f + tone * 14000.0f;
-            const float lpAlpha = static_cast<float> (
-                1.0 - std::exp (-6.283185307179586 * lpCutHz / sampleRate));
-
-            const int n = ctx.audio.getNumSamples();
-            const int chs = juce::jmin (2, ctx.audio.getNumChannels());
-            for (int c = 0; c < chs; ++c)
-            {
-                auto* data = ctx.audio.getWritePointer (c);
-                float z = lpState[static_cast<std::size_t> (c)];
-                for (int i = 0; i < n; ++i)
-                {
-                    const float shaped = std::tanh (data[i] * gain) * norm;
-                    z += lpAlpha * (shaped - z);
-                    data[i] = z;
-                }
-                lpState[static_cast<std::size_t> (c)] = z;
-            }
-        }
-
-    private:
-        double sampleRate = 48000.0;
-        std::array<float, 2> lpState { 0.0f, 0.0f };
-        std::atomic<float> driveParam { 0.0f };
-        std::atomic<float> toneParam { 0.5f };
+        std::atomic<float> upward { 0.0f };
+        std::atomic<bool> multiband { false };
     };
 
     class InsertFilterNode final : public ChainNode
@@ -288,178 +275,6 @@ namespace mibox
         std::atomic<int> mode { 0 };
     };
 
-    class InsertDelayNode final : public ChainNode
-    {
-    public:
-        void setParams (const InsertDelayParams& next) noexcept
-        {
-            timeMs.store (juce::jlimit (1.0f, 1500.0f, next.timeMs), std::memory_order_relaxed);
-            feedback.store (juce::jlimit (0.0f, 0.95f, next.feedback), std::memory_order_relaxed);
-            tone.store (juce::jlimit (0.0f, 1.0f, next.tone), std::memory_order_relaxed);
-            lowCutHz.store (juce::jlimit (20.0f, 1000.0f, next.lowCutHz), std::memory_order_relaxed);
-            damp.store (juce::jlimit (0.0f, 0.95f, next.damp), std::memory_order_relaxed);
-            pingPong.store (next.pingPong, std::memory_order_relaxed);
-        }
-
-        void prepare (double sr, int, int numChannels) override
-        {
-            sampleRate = sr > 0.0 ? sr : 48000.0;
-            const int maxSamples = static_cast<int> (std::ceil (sampleRate * 1.6)) + 8;
-            ring.setSize (juce::jmax (2, numChannels), maxSamples, false, true, true);
-            reset();
-        }
-
-        void reset() noexcept override
-        {
-            ring.clear();
-            writePos = 0;
-            dampState = { 0.0f, 0.0f };
-            toneState = { 0.0f, 0.0f };
-            hpState = { 0.0f, 0.0f };
-            hpPrevIn = { 0.0f, 0.0f };
-        }
-
-        void process (ProcessContext& ctx) noexcept override
-        {
-            const int ringLen = ring.getNumSamples();
-            const int n = ctx.audio.getNumSamples();
-            const int chs = juce::jmin (2, ctx.audio.getNumChannels());
-            if (ringLen <= 8 || n <= 0 || chs <= 0)
-                return;
-
-            const float fb = feedback.load (std::memory_order_relaxed);
-            const float tn = tone.load (std::memory_order_relaxed);
-            const float lcHz = lowCutHz.load (std::memory_order_relaxed);
-            const float dmp = damp.load (std::memory_order_relaxed);
-            const bool pp = pingPong.load (std::memory_order_relaxed) && chs == 2;
-            const int delaySamples = juce::jlimit (
-                1, ringLen - 2,
-                static_cast<int> (timeMs.load (std::memory_order_relaxed) * 0.001 * sampleRate));
-
-            const float toneCut = 800.0f + tn * 15000.0f;
-            const float toneAlpha = static_cast<float> (
-                1.0 - std::exp (-6.283185307179586 * static_cast<double> (toneCut) / sampleRate));
-            const float hpR = static_cast<float> (
-                std::exp (-6.283185307179586 * static_cast<double> (lcHz) / sampleRate));
-
-            auto* rL = ring.getWritePointer (0);
-            auto* rR = ring.getWritePointer (1);
-            auto* dL = ctx.audio.getWritePointer (0);
-            auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
-
-            int w = writePos;
-            for (int i = 0; i < n; ++i)
-            {
-                const int rd = (w - delaySamples + ringLen) % ringLen;
-                const float rawTapL = rL[rd];
-                const float rawTapR = rR[rd];
-
-                hpState[0] = rawTapL - hpPrevIn[0] + hpR * hpState[0];
-                hpPrevIn[0] = rawTapL;
-                hpState[1] = rawTapR - hpPrevIn[1] + hpR * hpState[1];
-                hpPrevIn[1] = rawTapR;
-
-                toneState[0] += toneAlpha * (hpState[0] - toneState[0]);
-                toneState[1] += toneAlpha * (hpState[1] - toneState[1]);
-
-                const float tapL = toneState[0];
-                const float tapR = toneState[1];
-
-                dampState[0] = tapL * (1.0f - dmp) + dampState[0] * dmp;
-                dampState[1] = tapR * (1.0f - dmp) + dampState[1] * dmp;
-
-                const float inL = dL[i];
-                const float inR = dR != nullptr ? dR[i] : inL;
-
-                if (pp)
-                {
-                    rL[w] = inL + dampState[1] * fb;
-                    rR[w] = inR + dampState[0] * fb;
-                }
-                else
-                {
-                    rL[w] = inL + dampState[0] * fb;
-                    rR[w] = inR + dampState[1] * fb;
-                }
-
-                dL[i] = tapL;
-                if (dR != nullptr)
-                    dR[i] = tapR;
-                w = (w + 1) % ringLen;
-            }
-            writePos = w;
-        }
-
-    private:
-        double sampleRate = 48000.0;
-        juce::AudioBuffer<float> ring;
-        int writePos = 0;
-        std::array<float, 2> dampState { 0.0f, 0.0f };
-        std::array<float, 2> toneState { 0.0f, 0.0f };
-        std::array<float, 2> hpState { 0.0f, 0.0f };
-        std::array<float, 2> hpPrevIn { 0.0f, 0.0f };
-        std::atomic<float> timeMs { 250.0f };
-        std::atomic<float> feedback { 0.35f };
-        std::atomic<float> tone { 0.6f };
-        std::atomic<float> lowCutHz { 80.0f };
-        std::atomic<float> damp { 0.25f };
-        std::atomic<bool> pingPong { false };
-    };
-
-    class InsertSpaceNode final : public ChainNode
-    {
-    public:
-        void setParams (const InsertSpaceParams& next) noexcept
-        {
-            size.store (juce::jlimit (0.0f, 1.0f, next.size), std::memory_order_relaxed);
-            preDelayMs.store (juce::jlimit (0.0f, 200.0f, next.preDelayMs), std::memory_order_relaxed);
-            damp.store (juce::jlimit (0.0f, 1.0f, next.damp), std::memory_order_relaxed);
-            width.store (juce::jlimit (0.0f, 1.0f, next.width), std::memory_order_relaxed);
-            lowCutHz.store (juce::jlimit (20.0f, 1000.0f, next.lowCutHz), std::memory_order_relaxed);
-        }
-
-        void prepare (double sr, int, int) override
-        {
-            room.prepare (sr > 0.0 ? sr : 48000.0);
-        }
-
-        void reset() noexcept override { room.reset(); }
-
-        void process (ProcessContext& ctx) noexcept override
-        {
-            const int n = ctx.audio.getNumSamples();
-            const int chs = juce::jmin (2, ctx.audio.getNumChannels());
-            if (n <= 0 || chs <= 0)
-                return;
-
-            DattorroRoom::Settings s {};
-            s.size = size.load (std::memory_order_relaxed);
-            s.mix = 1.0f; // Outer MixNode owns dry/wet blend
-            s.preDelayMs = preDelayMs.load (std::memory_order_relaxed);
-            s.damping = damp.load (std::memory_order_relaxed);
-            s.width = width.load (std::memory_order_relaxed);
-            s.lowCutHz = lowCutHz.load (std::memory_order_relaxed);
-
-            float frame[2] {};
-            for (int i = 0; i < n; ++i)
-            {
-                for (int c = 0; c < chs; ++c)
-                    frame[c] = ctx.audio.getSample (c, i);
-                room.processFrame (frame, chs, s);
-                for (int c = 0; c < chs; ++c)
-                    ctx.audio.setSample (c, i, frame[c]);
-            }
-        }
-
-    private:
-        DattorroRoom room;
-        std::atomic<float> size { 0.5f };
-        std::atomic<float> preDelayMs { 20.0f };
-        std::atomic<float> damp { 0.45f };
-        std::atomic<float> width { 1.0f };
-        std::atomic<float> lowCutHz { 120.0f };
-    };
-
     class InsertRackEngine
     {
     public:
@@ -471,10 +286,7 @@ namespace mibox
             {
                 eqPool[i] = std::make_unique<MixNode> (std::make_unique<ParametricEqNode>());
                 compPool[i] = std::make_unique<MixNode> (std::make_unique<InsertCompNode>());
-                drivePool[i] = std::make_unique<MixNode> (std::make_unique<InsertDriveNode>());
                 filterPool[i] = std::make_unique<MixNode> (std::make_unique<InsertFilterNode>());
-                delayPool[i] = std::make_unique<MixNode> (std::make_unique<InsertDelayNode>());
-                spacePool[i] = std::make_unique<MixNode> (std::make_unique<InsertSpaceNode>());
             }
         }
 
@@ -484,10 +296,7 @@ namespace mibox
             {
                 eqPool[i]->prepare (engineSampleRate, maxBlockSize, numChannels);
                 compPool[i]->prepare (engineSampleRate, maxBlockSize, numChannels);
-                drivePool[i]->prepare (engineSampleRate, maxBlockSize, numChannels);
                 filterPool[i]->prepare (engineSampleRate, maxBlockSize, numChannels);
-                delayPool[i]->prepare (engineSampleRate, maxBlockSize, numChannels);
-                spacePool[i]->prepare (engineSampleRate, maxBlockSize, numChannels);
             }
             preSwap.prepare (maxBlockSize, numChannels);
             midSwap.prepare (maxBlockSize, numChannels);
@@ -500,10 +309,7 @@ namespace mibox
             {
                 eqPool[i]->reset();
                 compPool[i]->reset();
-                drivePool[i]->reset();
                 filterPool[i]->reset();
-                delayPool[i]->reset();
-                spacePool[i]->reset();
             }
         }
 
@@ -527,10 +333,7 @@ namespace mibox
             {
                 case ModuleKind::insertEq:     return eqPool[idx].get();
                 case ModuleKind::insertComp:   return compPool[idx].get();
-                case ModuleKind::insertDrive:  return drivePool[idx].get();
                 case ModuleKind::insertFilter: return filterPool[idx].get();
-                case ModuleKind::insertDelay:  return delayPool[idx].get();
-                case ModuleKind::insertSpace:  return spacePool[idx].get();
                 case ModuleKind::tape:
                 case ModuleKind::delay:
                 case ModuleKind::space:
@@ -607,17 +410,19 @@ namespace mibox
             }
         }
 
-        // Binds all 152 modular insert APVTS raw parameter atomics once in the
+        // Binds all modular insert APVTS raw parameter atomics once in the
         // processor constructor (off the audio thread).
         void bindParameters (juce::AudioProcessorValueTreeState& apvts)
         {
-            // COMP x2
+            // COMP x2 (unified single + 3-band upward compressor)
             compHandles[0] = {
                 apvts.getRawParameterValue ("ins_comp1_thresh"),
                 apvts.getRawParameterValue ("ins_comp1_ratio"),
                 apvts.getRawParameterValue ("ins_comp1_attack"),
                 apvts.getRawParameterValue ("ins_comp1_release"),
                 apvts.getRawParameterValue ("ins_comp1_makeup"),
+                apvts.getRawParameterValue ("ins_comp1_upward"),
+                apvts.getRawParameterValue ("ins_comp1_multiband"),
                 apvts.getRawParameterValue ("ins_comp1_mix")
             };
             compHandles[1] = {
@@ -626,19 +431,9 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp2_attack"),
                 apvts.getRawParameterValue ("ins_comp2_release"),
                 apvts.getRawParameterValue ("ins_comp2_makeup"),
+                apvts.getRawParameterValue ("ins_comp2_upward"),
+                apvts.getRawParameterValue ("ins_comp2_multiband"),
                 apvts.getRawParameterValue ("ins_comp2_mix")
-            };
-
-            // DRIVE x2
-            driveHandles[0] = {
-                apvts.getRawParameterValue ("ins_drive1_drive"),
-                apvts.getRawParameterValue ("ins_drive1_tone"),
-                apvts.getRawParameterValue ("ins_drive1_mix")
-            };
-            driveHandles[1] = {
-                apvts.getRawParameterValue ("ins_drive2_drive"),
-                apvts.getRawParameterValue ("ins_drive2_tone"),
-                apvts.getRawParameterValue ("ins_drive2_mix")
             };
 
             // FILTER x2
@@ -653,44 +448,6 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_filter2_resonance"),
                 apvts.getRawParameterValue ("ins_filter2_mode"),
                 apvts.getRawParameterValue ("ins_filter2_mix")
-            };
-
-            // DELAY x2
-            delayHandles[0] = {
-                apvts.getRawParameterValue ("ins_delay1_time"),
-                apvts.getRawParameterValue ("ins_delay1_feedback"),
-                apvts.getRawParameterValue ("ins_delay1_tone"),
-                apvts.getRawParameterValue ("ins_delay1_low_cut"),
-                apvts.getRawParameterValue ("ins_delay1_damp"),
-                apvts.getRawParameterValue ("ins_delay1_ping_pong"),
-                apvts.getRawParameterValue ("ins_delay1_mix")
-            };
-            delayHandles[1] = {
-                apvts.getRawParameterValue ("ins_delay2_time"),
-                apvts.getRawParameterValue ("ins_delay2_feedback"),
-                apvts.getRawParameterValue ("ins_delay2_tone"),
-                apvts.getRawParameterValue ("ins_delay2_low_cut"),
-                apvts.getRawParameterValue ("ins_delay2_damp"),
-                apvts.getRawParameterValue ("ins_delay2_ping_pong"),
-                apvts.getRawParameterValue ("ins_delay2_mix")
-            };
-
-            // SPACE x2
-            spaceHandles[0] = {
-                apvts.getRawParameterValue ("ins_space1_size"),
-                apvts.getRawParameterValue ("ins_space1_pre_delay"),
-                apvts.getRawParameterValue ("ins_space1_damp"),
-                apvts.getRawParameterValue ("ins_space1_width"),
-                apvts.getRawParameterValue ("ins_space1_low_cut"),
-                apvts.getRawParameterValue ("ins_space1_mix")
-            };
-            spaceHandles[1] = {
-                apvts.getRawParameterValue ("ins_space2_size"),
-                apvts.getRawParameterValue ("ins_space2_pre_delay"),
-                apvts.getRawParameterValue ("ins_space2_damp"),
-                apvts.getRawParameterValue ("ins_space2_width"),
-                apvts.getRawParameterValue ("ins_space2_low_cut"),
-                apvts.getRawParameterValue ("ins_space2_mix")
             };
 
             // EQ1 bands 1..12 + mix/out_gain
@@ -754,20 +511,11 @@ namespace mibox
                         loadOr (h.ratio, 2.0f),
                         loadOr (h.attack, 10.0f),
                         loadOr (h.release, 120.0f),
-                        loadOr (h.makeup, 0.0f)
+                        loadOr (h.makeup, 0.0f),
+                        loadOr (h.upward, 0.0f),
+                        loadOr (h.multiband, 0.0f) >= 0.5f
                     });
                     compPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
-                }
-
-                // DRIVE
-                if (auto* node = dynamic_cast<InsertDriveNode*> (drivePool[i]->getInner()))
-                {
-                    const auto& h = driveHandles[i];
-                    node->setParams ({
-                        loadOr (h.drive, 0.0f),
-                        loadOr (h.tone, 0.5f)
-                    });
-                    drivePool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
                 }
 
                 // FILTER
@@ -780,35 +528,6 @@ namespace mibox
                         static_cast<int> (std::lround (loadOr (h.mode, 0.0f)))
                     });
                     filterPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
-                }
-
-                // DELAY
-                if (auto* node = dynamic_cast<InsertDelayNode*> (delayPool[i]->getInner()))
-                {
-                    const auto& h = delayHandles[i];
-                    node->setParams ({
-                        loadOr (h.time, 250.0f),
-                        loadOr (h.feedback, 0.25f),
-                        loadOr (h.tone, 0.6f),
-                        loadOr (h.lowCut, 80.0f),
-                        loadOr (h.damp, 0.3f),
-                        loadOr (h.pingPong, 0.0f) >= 0.5f
-                    });
-                    delayPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
-                }
-
-                // SPACE
-                if (auto* node = dynamic_cast<InsertSpaceNode*> (spacePool[i]->getInner()))
-                {
-                    const auto& h = spaceHandles[i];
-                    node->setParams ({
-                        loadOr (h.size, 0.5f),
-                        loadOr (h.preDelay, 12.0f),
-                        loadOr (h.damp, 0.4f),
-                        loadOr (h.width, 1.0f),
-                        loadOr (h.lowCut, 80.0f)
-                    });
-                    spacePool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
                 }
 
                 // EQ (sync all 12 bands only when any APVTS value moved)
@@ -893,10 +612,7 @@ namespace mibox
 
         std::array<std::unique_ptr<MixNode>, instancesPerType> eqPool;
         std::array<std::unique_ptr<MixNode>, instancesPerType> compPool;
-        std::array<std::unique_ptr<MixNode>, instancesPerType> drivePool;
         std::array<std::unique_ptr<MixNode>, instancesPerType> filterPool;
-        std::array<std::unique_ptr<MixNode>, instancesPerType> delayPool;
-        std::array<std::unique_ptr<MixNode>, instancesPerType> spacePool;
 
         GraphSwapController preSwap;
         GraphSwapController midSwap;
@@ -909,12 +625,8 @@ namespace mibox
             std::atomic<float>* attack = nullptr;
             std::atomic<float>* release = nullptr;
             std::atomic<float>* makeup = nullptr;
-            std::atomic<float>* mix = nullptr;
-        };
-        struct DriveHandles
-        {
-            std::atomic<float>* drive = nullptr;
-            std::atomic<float>* tone = nullptr;
+            std::atomic<float>* upward = nullptr;
+            std::atomic<float>* multiband = nullptr;
             std::atomic<float>* mix = nullptr;
         };
         struct FilterHandles
@@ -922,25 +634,6 @@ namespace mibox
             std::atomic<float>* cutoff = nullptr;
             std::atomic<float>* resonance = nullptr;
             std::atomic<float>* mode = nullptr;
-            std::atomic<float>* mix = nullptr;
-        };
-        struct DelayHandles
-        {
-            std::atomic<float>* time = nullptr;
-            std::atomic<float>* feedback = nullptr;
-            std::atomic<float>* tone = nullptr;
-            std::atomic<float>* lowCut = nullptr;
-            std::atomic<float>* damp = nullptr;
-            std::atomic<float>* pingPong = nullptr;
-            std::atomic<float>* mix = nullptr;
-        };
-        struct SpaceHandles
-        {
-            std::atomic<float>* size = nullptr;
-            std::atomic<float>* preDelay = nullptr;
-            std::atomic<float>* damp = nullptr;
-            std::atomic<float>* width = nullptr;
-            std::atomic<float>* lowCut = nullptr;
             std::atomic<float>* mix = nullptr;
         };
         struct EqBandHandles
@@ -958,10 +651,7 @@ namespace mibox
         };
 
         std::array<CompHandles, instancesPerType> compHandles {};
-        std::array<DriveHandles, instancesPerType> driveHandles {};
         std::array<FilterHandles, instancesPerType> filterHandles {};
-        std::array<DelayHandles, instancesPerType> delayHandles {};
-        std::array<SpaceHandles, instancesPerType> spaceHandles {};
         std::array<EqHandles, instancesPerType> eqHandles {};
         std::array<ParametricEqParams, instancesPerType> eqLastApvts {};
         std::array<float, instancesPerType> eqLastMixPct { 100.0f, 100.0f };

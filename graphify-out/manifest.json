@@ -8652,9 +8652,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1798129776.618062,
-    "seen": 1798129851.3031833,
-    "ast_hash": "f0cefb30f6e41da2a81fd59e397e3f3d",
+    "mtime": 1798132644.9945838,
+    "seen": 1798132732.6285415,
+    "ast_hash": "501ec4134ab6022438d50f2d2b56725c",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8702,9 +8702,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/ModuleVisualStage.h": {
-    "mtime": 1798119053.2447746,
-    "seen": 1798128383.3002245,
-    "ast_hash": "7f1974b76ae4d650d62af524149c9131",
+    "mtime": 1798132645.1958241,
+    "seen": 1798132732.6285758,
+    "ast_hash": "ac4d12ef79844868446885ce31df0571",
     "semantic_hash": "",
     "language": "language=.cpp"
   },

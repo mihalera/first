@@ -57,28 +57,6 @@ struct Handles
     std::atomic<float>* inputDb = nullptr;
     std::atomic<float>* width = nullptr;
 
-    std::atomic<float>* compressorThreshold = nullptr;
-    std::atomic<float>* compressorRatio = nullptr;
-    std::atomic<float>* compressorAttack = nullptr;
-    std::atomic<float>* compressorRelease = nullptr;
-    std::atomic<float>* compressorMakeup = nullptr;
-    std::atomic<float>* compressorMix = nullptr;
-    std::atomic<float>* compressorUpward = nullptr;
-
-    std::atomic<float>* autoTuneAmount = nullptr;
-
-    std::atomic<float>* antiPhaseGuard = nullptr;
-    std::atomic<float>* tracks = nullptr;
-    std::atomic<float>* polarity = nullptr;
-    std::atomic<float>* autoGain = nullptr;
-    std::atomic<float>* glueOn = nullptr;
-    std::atomic<float>* bypass = nullptr;
-    std::atomic<float>* delta = nullptr;
-
-    std::atomic<float>* delayTime = nullptr;
-    std::atomic<float>* delayFeedback = nullptr;
-    std::atomic<float>* delayPingPong = nullptr;
-    std::atomic<float>* delayTone = nullptr;
     std::atomic<float>* delayLowCut = nullptr;
     std::atomic<float>* delayDamp = nullptr;
     std::atomic<float>* delaySync = nullptr;
@@ -139,15 +117,6 @@ struct Values
 
     // WIDTH is centred at 50%: 0 is mono, 50 is natural, 100 doubles SIDE.
     float stereoWidth = 1.0f;
-
-    // The glue compressor's own controls, and the two amounts the stages take.
-    float compressorThreshold = -18.0f;
-    float compressorRatio = 2.0f;
-    float compressorAttack = 10.0f;
-    float compressorRelease = 120.0f;
-    float compressorMakeup = 0.0f;
-    float compressorMixAmount = 0.0f;
-    float compressorUpwardAmount = 0.0f;
 
     float autoTuneStrength = 0.0f;
 
@@ -271,15 +240,6 @@ inline Values read (const Handles& handles) noexcept
                              ? j37dsp::stereoWidthFromControl (handles.width->load())
                              : 1.0f;
 
-    values.compressorThreshold = load (handles.compressorThreshold, -18.0f);
-    values.compressorRatio = load (handles.compressorRatio, 2.0f);
-    values.compressorAttack = load (handles.compressorAttack, 10.0f);
-    values.compressorRelease = load (handles.compressorRelease, 120.0f);
-    values.compressorMakeup = load (handles.compressorMakeup, 0.0f);
-    values.compressorMixAmount = juce::jlimit (0.0f, 1.0f, load (handles.compressorMix, 0.0f));
-    values.compressorUpwardAmount = juce::jlimit (0.0f, 1.0f,
-                                                  load (handles.compressorUpward, 0.0f));
-
     values.autoTuneStrength = juce::jlimit (0.0f, 1.0f, load (handles.autoTuneAmount, 0.0f));
 
     values.antiPhaseGuardOn = switched (handles.antiPhaseGuard, true);
@@ -294,7 +254,7 @@ inline Values read (const Handles& handles) noexcept
     values.delayFeedback = load (handles.delayFeedback, 0.0f);
     values.delayPingPong = load (handles.delayPingPong, 0.0f);
     values.delayTone = juce::jlimit (0.0f, 1.0f, load (handles.delayTone, 0.5f));
-    values.delayLowCut = juce::jlimit (20.0f, 500.0f, load (handles.delayLowCut, 80.0f));
+    values.delayLowCut = juce::jlimit (20.0f, 1000.0f, load (handles.delayLowCut, 80.0f));
     values.delayDamp = juce::jlimit (0.0f, 1.0f, load (handles.delayDamp, 0.0f));
     values.delaySyncOn = switched (handles.delaySync, false);
     values.delayRateIndex = handles.delayRate != nullptr

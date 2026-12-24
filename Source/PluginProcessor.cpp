@@ -113,7 +113,6 @@ namespace
             "digital_type", "vinyl_type",
             "delay_sync", "delay_rate", "tuning_tonic", "tuning_mode", "autotune_amount",
             "autotune_speed", "autotune_range", "autotune_octave", "autotune_tolerance", "autotune_gate",
-            "comp_threshold", "comp_ratio", "comp_attack", "comp_release", "comp_makeup", "comp_mix",
             "transient_attack", "transient_sustain", "transient_mix",
             "transient_attack_time", "transient_release_time", "neural_mix", "ir_mix",
             "rider_gain", "rider_target", "rider_speed", "rider_range", "rider_auto", "rider_mode",
@@ -122,7 +121,6 @@ namespace
             "fx_pitch", "fx_comb", "fx_formant", "fx_dynamic_eq", "fx_de_esser",
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
             "fx_rotary", "fx_vocoder", "fx_granular", "fx_spectral", "fx_stutter", "fx_speed",
-            "comp_upward",
             "core_tape_mix", "core_delay_mix",
             "core_dynamics_mix", "core_autotune_mix", "core_space_mix",
             "core_vinyl_mix", "core_preamp_mix", "core_di_box_mix",
@@ -427,12 +425,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "autotune_octave", &FirstAudioProcessor::autoTuneOctaveParam },
         { "autotune_tolerance", &FirstAudioProcessor::autoTuneToleranceParam },
         { "autotune_gate", &FirstAudioProcessor::autoTuneGateParam },
-        { "comp_threshold", &FirstAudioProcessor::compressorThresholdParam },
-        { "comp_ratio", &FirstAudioProcessor::compressorRatioParam },
-        { "comp_attack", &FirstAudioProcessor::compressorAttackParam },
-        { "comp_release", &FirstAudioProcessor::compressorReleaseParam },
-        { "comp_makeup", &FirstAudioProcessor::compressorMakeupParam },
-        { "comp_mix", &FirstAudioProcessor::compressorMixParam },
         { "transient_attack", &FirstAudioProcessor::transientAttackParam },
         { "transient_sustain", &FirstAudioProcessor::transientSustainParam },
         { "transient_mix", &FirstAudioProcessor::transientMixParam },
@@ -469,7 +461,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "fx_spectral", &FirstAudioProcessor::fxSpectralParam },
         { "fx_stutter", &FirstAudioProcessor::fxStutterParam },
         { "fx_speed", &FirstAudioProcessor::fxSpeedParam },
-        { "comp_upward", &FirstAudioProcessor::compUpwardParam },
         { "core_tape_mix", &FirstAudioProcessor::coreTapeMixParam },
         { "core_delay_mix", &FirstAudioProcessor::coreDelayMixParam },
         { "core_dynamics_mix", &FirstAudioProcessor::coreDynamicsMixParam },
@@ -689,20 +680,13 @@ void FirstAudioProcessor::auditFactoryPresets()
             "glue_on",
             // Modular insert slot parameters (ins_*) are scoped to active PRE/MID/POST
             // insert zones serialized in the chain block rather than fixed columns of the
-            // 35 legacy factory presets; user presets and chain presets capture all 317.
+            // 35 legacy factory presets; user presets and chain presets capture all 304.
             "ins_comp1_thresh", "ins_comp1_ratio", "ins_comp1_attack", "ins_comp1_release",
-            "ins_comp1_makeup", "ins_comp1_mix", "ins_comp2_thresh", "ins_comp2_ratio",
-            "ins_comp2_attack", "ins_comp2_release", "ins_comp2_makeup", "ins_comp2_mix",
-            "ins_drive1_drive", "ins_drive1_tone", "ins_drive1_mix", "ins_drive2_drive",
-            "ins_drive2_tone", "ins_drive2_mix", "ins_filter1_cutoff", "ins_filter1_resonance",
-            "ins_filter1_mode", "ins_filter1_mix", "ins_filter2_cutoff", "ins_filter2_resonance",
-            "ins_filter2_mode", "ins_filter2_mix", "ins_delay1_time", "ins_delay1_feedback",
-            "ins_delay1_tone", "ins_delay1_low_cut", "ins_delay1_damp", "ins_delay1_ping_pong",
-            "ins_delay1_mix", "ins_delay2_time", "ins_delay2_feedback", "ins_delay2_tone",
-            "ins_delay2_low_cut", "ins_delay2_damp", "ins_delay2_ping_pong", "ins_delay2_mix",
-            "ins_space1_size", "ins_space1_pre_delay", "ins_space1_damp", "ins_space1_width",
-            "ins_space1_low_cut", "ins_space1_mix", "ins_space2_size", "ins_space2_pre_delay",
-            "ins_space2_damp", "ins_space2_width", "ins_space2_low_cut", "ins_space2_mix",
+            "ins_comp1_makeup", "ins_comp1_upward", "ins_comp1_multiband", "ins_comp1_mix",
+            "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
+            "ins_comp2_makeup", "ins_comp2_upward", "ins_comp2_multiband", "ins_comp2_mix",
+            "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
+            "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
             "ins_eq1_b1_freq", "ins_eq1_b1_gain", "ins_eq1_b1_q", "ins_eq1_b1_type",
             "ins_eq1_b2_freq", "ins_eq1_b2_gain", "ins_eq1_b2_q", "ins_eq1_b2_type",
             "ins_eq1_b3_freq", "ins_eq1_b3_gain", "ins_eq1_b3_q", "ins_eq1_b3_type",
@@ -1226,7 +1210,7 @@ void FirstAudioProcessor::prepareRateDependentBuffers (double sampleRateToUse, i
     dcBlockYState.fill (0.0f);
 
     const double maxEngineRate = juce::jmax (44100.0, sampleRateToUse) * 8.0;
-    const int maxDelaySamples = static_cast<int> (std::ceil (0.25 * maxEngineRate)) + 4;
+    const int maxDelaySamples = static_cast<int> (std::ceil (1.0 * maxEngineRate)) + 4;
     delayBufferLength = juce::jmax (4, maxDelaySamples);
     delayBuffer.setSize (juce::jmax (1, juce::jmin (2, getTotalNumOutputChannels())),
                          delayBufferLength, false, true, true);
@@ -1427,10 +1411,6 @@ void FirstAudioProcessor::resetSampleRateDependentState()
         engineRateFloat);
     transientGainCoefficient = onePoleCoefficient (30.0f, engineRateFloat);
 
-    // The multiband compressor runs inside the oversampled engine loop, so it is
-    // prepared at the engine rate. The FxRack slots are prepared in
-    // prepareOversamplingStages().
-    multibandCompressor.prepare (engineRate);
     insertRackEngine.prepare (engineRate, juce::jmax (1, lastBlockSize * 8), 2);
     resetCoreMixSmoothers (engineRate, false);
     for (auto& s : satStages)
@@ -1535,7 +1515,6 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     // Allocation-free stages that run inside the oversampled loop must track the
     // new engine rate immediately; all slot-based allocating stages were
     // prepared for every factor in prepareOversamplingStages().
-    multibandCompressor.prepare (engineRate);
     antiPhaseGuard.prepare (engineRate);
     outputLoudness.prepare (engineRate);
     inputLoudness.prepare (engineRate);

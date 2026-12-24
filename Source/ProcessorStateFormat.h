@@ -53,7 +53,7 @@ namespace
     //  State, so this rides along without touching the parameters or the editor.
     // ==========================================================================
     constexpr const char* stateFormatProperty = "nonlinStateFormat";
-    constexpr int currentStateFormat = 11;  // 10 = split RACK into 15 FX modules; 11 = remove neural_drive, add optional RIDER module
+    constexpr int currentStateFormat = 12;  // 10 = split RACK into 15 FX modules; 11 = remove neural_drive, add optional RIDER module; 12 = merge duplicate COMP/DELAY/SPACE/DRIVE modules
 
     void migrateStateFormat (juce::ValueTree& tree)
     {
@@ -560,6 +560,116 @@ namespace
                 node.setProperty ("kind", "rider", nullptr);
                 removed.addChild (node, -1, nullptr);
             }
+        }
+
+        if (sourceFormat < 12)
+        {
+            auto readFloatProp = [&tree] (const char* id, float fallback) -> float
+            {
+                if (auto child = tree.getChildWithProperty ("id", id); child.isValid())
+                    return static_cast<float> (child.getProperty ("value", fallback));
+                return fallback;
+            };
+            auto setParam = [&tree] (const char* id, float value)
+            {
+                if (auto child = tree.getChildWithProperty ("id", id); child.isValid())
+                {
+                    child.setProperty ("value", value, nullptr);
+                }
+                else
+                {
+                    juce::ValueTree p ("PARAM");
+                    p.setProperty ("id", id, nullptr);
+                    p.setProperty ("value", value, nullptr);
+                    tree.addChild (p, -1, nullptr);
+                }
+            };
+            auto removeParam = [&tree] (const char* id)
+            {
+                if (auto child = tree.getChildWithProperty ("id", id); child.isValid())
+                    tree.removeChild (child, nullptr);
+            };
+
+            auto chain = tree.getChildWithName ("miboxChain");
+            if (! chain.isValid())
+            {
+                chain = juce::ValueTree ("miboxChain");
+                chain.addChild (juce::ValueTree ("pre"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("mid"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("post"), -1, nullptr);
+                chain.addChild (juce::ValueTree ("order"), -1, nullptr);
+                tree.addChild (chain, -1, nullptr);
+            }
+
+            // Migrate active legacy core compressor into ins_comp1 (multiband mode)
+            const float legacyCompMix = readFloatProp ("comp_mix", 0.0f);
+            if (legacyCompMix > 0.01f)
+            {
+                setParam ("ins_comp1_thresh", readFloatProp ("comp_threshold", -18.0f));
+                setParam ("ins_comp1_ratio", readFloatProp ("comp_ratio", 2.0f));
+                setParam ("ins_comp1_attack", readFloatProp ("comp_attack", 10.0f));
+                setParam ("ins_comp1_release", readFloatProp ("comp_release", 120.0f));
+                setParam ("ins_comp1_makeup", readFloatProp ("comp_makeup", 0.0f));
+                setParam ("ins_comp1_upward", readFloatProp ("comp_upward", 0.0f));
+                setParam ("ins_comp1_multiband", 1.0f);
+                setParam ("ins_comp1_mix", juce::jlimit (0.0f, 100.0f, legacyCompMix * 100.0f));
+
+                auto post = chain.getChildWithName ("post");
+                if (! post.isValid())
+                {
+                    post = juce::ValueTree ("post");
+                    chain.addChild (post, -1, nullptr);
+                }
+                bool hasComp1 = false;
+                for (int i = 0; i < post.getNumChildren(); ++i)
+                {
+                    const auto c = post.getChild (i);
+                    if (c.getProperty ("kind", "").toString() == "ins_comp"
+                        && static_cast<int> (c.getProperty ("instance", 0)) == 1)
+                        hasComp1 = true;
+                }
+                if (! hasComp1)
+                {
+                    juce::ValueTree slot ("slot");
+                    slot.setProperty ("kind", "ins_comp", nullptr);
+                    slot.setProperty ("instance", 1, nullptr);
+                    slot.setProperty ("bypass", false, nullptr);
+                    post.addChild (slot, -1, nullptr);
+                }
+            }
+
+            // Strip retired core comp & duplicate insert params
+            for (const char* id : {
+                "comp_threshold", "comp_ratio", "comp_attack", "comp_release",
+                "comp_makeup", "comp_mix", "comp_upward",
+                "ins_drive1_drive", "ins_drive1_tone", "ins_drive1_mix",
+                "ins_drive2_drive", "ins_drive2_tone", "ins_drive2_mix",
+                "ins_delay1_time", "ins_delay1_feedback", "ins_delay1_tone",
+                "ins_delay1_low_cut", "ins_delay1_damp", "ins_delay1_ping_pong", "ins_delay1_mix",
+                "ins_delay2_time", "ins_delay2_feedback", "ins_delay2_tone",
+                "ins_delay2_low_cut", "ins_delay2_damp", "ins_delay2_ping_pong", "ins_delay2_mix",
+                "ins_space1_size", "ins_space1_pre_delay", "ins_space1_damp",
+                "ins_space1_width", "ins_space1_low_cut", "ins_space1_mix",
+                "ins_space2_size", "ins_space2_pre_delay", "ins_space2_damp",
+                "ins_space2_width", "ins_space2_low_cut", "ins_space2_mix" })
+            {
+                removeParam (id);
+            }
+
+            // Prune retired insert slots from all chain zones
+            for (const char* zoneName : { "pre", "mid", "post", "order" })
+            {
+                auto zone = chain.getChildWithName (zoneName);
+                if (! zone.isValid())
+                    continue;
+                for (int i = zone.getNumChildren() - 1; i >= 0; --i)
+                {
+                    const auto k = zone.getChild (i).getProperty ("kind", "").toString();
+                    if (k == "ins_drive" || k == "ins_delay" || k == "ins_space")
+                        zone.removeChild (i, nullptr);
+                }
+            }
+            chain.setProperty ("schema", 12, nullptr);
         }
 
         tree.setProperty (stateFormatProperty, currentStateFormat, nullptr);

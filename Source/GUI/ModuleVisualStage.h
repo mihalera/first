@@ -218,7 +218,8 @@ namespace mibox::ui
                 case mibox::ModuleKind::satGlass:
                 case mibox::ModuleKind::satDigital:
                 case mibox::ModuleKind::ampCab:
-                    paintSaturationStage (g, frame, plot);
+                    if (state.subView == 0)
+                        paintSaturationStage (g, frame, plot);
                     break;
                 case mibox::ModuleKind::vinyl:
                     paintVinylStage (g, frame, plot);
@@ -380,11 +381,7 @@ namespace mibox::ui
                     return juce::jlimit (-1.0f, 1.0f, (y + 0.14f * y * y * y) / 1.14f);
                 }
                 if (k == K::ampCab)
-                {
-                    if (state.subView == 1)
-                        return juce::jlimit (-1.0f, 1.0f, std::tanh (gain * x) * 0.85f + 0.15f * std::sin (gain * 2.3f * x));
                     return std::tanh (gain * 0.9f * x) / std::tanh (gain * 0.9f);
-                }
                 return (std::tanh (gain * (x + asym)) - std::tanh (gain * asym)) / juce::jmax (0.2f, std::tanh (gain));
             };
 

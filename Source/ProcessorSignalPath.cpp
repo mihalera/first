@@ -1567,10 +1567,6 @@ j37params::Values FirstAudioProcessor::readTapeBlockParameters() const
         .flutter = flutterParam,                    .mix = mixParam,
         .outputDb = outputDbParam,                  .inputDb = inputDbParam,
         .width = widthParam,
-        .compressorThreshold = compressorThresholdParam,
-        .compressorRatio = compressorRatioParam,    .compressorAttack = compressorAttackParam,
-        .compressorRelease = compressorReleaseParam, .compressorMakeup = compressorMakeupParam,
-        .compressorMix = compressorMixParam,        .compressorUpward = compUpwardParam,
         .autoTuneAmount = autoTuneAmountParam,      .antiPhaseGuard = antiPhaseGuardParam,
         .tracks = tracksParam,                      .polarity = polarityParam,
         .autoGain = autoGainParam,                  .glueOn = glueOnParam,
@@ -1709,13 +1705,6 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  values and check what it produces (section 20 of tests/dsp/subfund_test.cpp).
     const auto snapshot = readTapeBlockParameters();
 
-    state.multibandSettings.thresholdDb = snapshot.compressorThreshold;
-    state.multibandSettings.ratio = snapshot.compressorRatio;
-    state.multibandSettings.attackMs = snapshot.compressorAttack;
-    state.multibandSettings.releaseMs = snapshot.compressorRelease;
-    state.multibandSettings.makeupDb = snapshot.compressorMakeup;
-    state.multibandSettings.mix = snapshot.compressorMixAmount;
-    state.multibandSettings.upward = snapshot.compressorUpwardAmount;
     state.riderSettings.manualGainDb = riderGainParam != nullptr
                                            ? juce::jlimit (-24.0f, 24.0f, riderGainParam->load (std::memory_order_relaxed))
                                            : 0.0f;
@@ -3472,29 +3461,6 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         rack.processCleanup (outputSignal[0], outR, frame.coreDynamicsMix);
     };
 
-    const auto runMultibandComp = [&]() noexcept
-    {
-        if (state.multibandSettings.mix > 1.0e-5f)
-        {
-            const std::array<float, 2> dryComp = outputSignal;
-            if (state.activeChannels >= 2)
-            {
-                multibandCompressor.process (outputSignal[0], outputSignal[1], state.multibandSettings);
-            }
-            else
-            {
-                auto monoRight = outputSignal[0];
-                multibandCompressor.process (outputSignal[0], monoRight, state.multibandSettings);
-            }
-            if (frame.coreDynamicsMix < 0.999999f)
-                for (int c = 0; c < state.activeChannels; ++c)
-                {
-                    const auto idx = static_cast<std::size_t> (c);
-                    outputSignal[idx] = dryComp[idx] + (outputSignal[idx] - dryComp[idx]) * frame.coreDynamicsMix;
-                }
-        }
-    };
-
     const auto runRider = [&]() noexcept
     {
         float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
@@ -3577,7 +3543,6 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
             runFxModule (static_cast<mibox::ModuleKind> (
                 static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i)));
-        runMultibandComp();
         runRider();
         runOutputTrimStage();
     }
@@ -3602,7 +3567,6 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::dynamics:
                     runTransient();
                     runCleanup();
-                    runMultibandComp();
                     break;
                 case mibox::ModuleKind::rider:
                     runRider();
@@ -3639,10 +3603,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::fxGranular:
                 case mibox::ModuleKind::insertEq:
                 case mibox::ModuleKind::insertComp:
-                case mibox::ModuleKind::insertDrive:
                 case mibox::ModuleKind::insertFilter:
-                case mibox::ModuleKind::insertDelay:
-                case mibox::ModuleKind::insertSpace:
                     break;
             }
         }

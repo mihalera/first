@@ -18,10 +18,10 @@ Use this file when the user asks you to create a screen, page, or app UI for the
    - Layout and adaptation: `layout`
    - Text and accessibility: `typography`, `accessibility`, `writing`
    - If the UI is in Brazilian Portuguese, also `pt-br-copy.md`.
-3. **Plan the tokens.** Start from `assets/apple-style.css.md`. Change the accent only if the product needs its own brand color, and then run the contrast check again. Keep the semantic names (`--label`, `--bg-grouped`) so the design still reads as Apple's system.
+3. **Plan the tokens.** Take the values from `tokens.md`. Change the accent only if the product needs its own brand color, and then run the contrast check again. Keep the semantic names (`--label`, `--bg-grouped`) so the design still reads as Apple's system.
 4. **Build two layers.** The content layer uses standard backgrounds and standard materials. Navigation and controls float above it, and only they may use Liquid Glass (`materials › Liquid Glass`).
 5. **Use system patterns before custom ones.** On narrow layouts, a bottom tab bar. On wide layouts, a sidebar on the left and a toolbar at the top. Grouped lists for settings. One or two prominent buttons per view. A segmented control for a choice between two to five equal options.
-6. **Adapt by layout, not by device.** Switch between narrow and wide layouts by the width of the viewport or container. The example switches at 900 px; that number is a skill suggestion (see `tokens.md`). Respect safe areas, and let text scale with `rem`.
+6. **Adapt by layout, not by device.** Switch between narrow and wide layouts by the width of the viewport or container. The switch at 900 px is a skill suggestion (see `tokens.md`). Respect safe areas, and let text and its line height scale with `rem`.
 7. **Keep motion short.** Sheets and transitions take 0.3 to 0.4 s. Everything must still work with reduced motion turned on.
 8. **Check before you deliver.** Run the checks in "Verify" below.
 9. **Deliver.** See "Delivery" below.
@@ -32,7 +32,7 @@ Run these before you call the work done.
 
 - Every text pair must reach 4.5:1 in both color schemes. If a pair fails, change the color, not the size. This skill uses 4.5:1 for all text, which is stricter than Apple's floor for large and bold text (3:1, `accessibility › Vision`).
 - Without the contrast script (the plugin has none), compute each ratio yourself, with a few lines of your own code if you can run any. Check every text color against each background it sits on:
-  1. Blend a semi-transparent color onto the color beneath it, per channel: `a × fg + (1 − a) × bg`. Repeat for stacked layers, down to an opaque background. The stylesheet's `--label-2` and `--placeholder` are semi-transparent.
+  1. Blend a semi-transparent color onto the color beneath it, per channel: `a × fg + (1 − a) × bg`. For stacked layers, start from the opaque background and repeat for each layer above it. `--label-2`, `--placeholder`, and `--fill-2`, for example, are semi-transparent.
   2. Linearize each blended channel v, from 0 to 255: `c = v / 255`, then `c ≤ 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4`.
   3. Relative luminance, from the linearized channels: `L = 0.2126 R + 0.7152 G + 0.0722 B`.
   4. Ratio: `(L1 + 0.05) / (L2 + 0.05)`, with L1 the lighter color. Report each pair with its ratio.
@@ -42,8 +42,7 @@ Run these before you call the work done.
 
 ## Delivery
 
-- In an artifact, put the whole stylesheet inside one `<style>` tag. Artifacts cannot use `<link>` to a local file.
-- Use `assets/exemplo.html.md` as the starting point when the screen is similar to its tab bar, list, and segmented control. It is self-contained.
+- In an artifact, put the whole stylesheet inside one `<style>` tag.
 - In two or three sentences, say what you applied. Cite the guideline page for each decision that comes from Apple, in the form `buttons › Style`. Label your own choices as suggestions.
 
 ## Rules of thumb for what you build
