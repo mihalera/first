@@ -131,3 +131,13 @@ ThirdParty/dr_libs/*
 ThirdParty/libebur128/*
 ThirdParty/sokol/*
 build-hiir/*
+
+# Graphify cache and temporary backup files
+graphify-out/cache/
+
+# Portable REAPER runtime files generated in tests/host-latency/
+tests/host-latency/*
+!tests/host-latency/README.md
+!tests/host-latency/*.lua
+!tests/host-latency/*.py
+!tests/host-latency/*.sh
