@@ -955,7 +955,16 @@ endif()
 # ==============================================================================
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/libebur128/ebur128/ebur128.c")
     set(J37_EBUR128_DIR "${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/libebur128/ebur128")
-    set(J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128.c")
+    # Upstream libebur128 calls FLUSH_MANUALLY(v1, v2, v3, v4) instead of v[1]..v[4]
+    # on Windows ARM64 MSVC (#else manual-FTZ branch). Patch into the build tree so
+    # ThirdParty/ stays untouched.
+    file(READ "${J37_EBUR128_DIR}/ebur128.c" _j37_ebur128_src)
+    string(REPLACE "FLUSH_MANUALLY(v1, v2, v3, v4);" "FLUSH_MANUALLY(v[1], v[2], v[3], v[4]);"
+           _j37_ebur128_src "${_j37_ebur128_src}")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/j37_ebur128")
+    set(J37_EBUR128_PATCHED_C "${CMAKE_CURRENT_BINARY_DIR}/j37_ebur128/ebur128.c")
+    file(WRITE "${J37_EBUR128_PATCHED_C}" "${_j37_ebur128_src}")
+    set(J37_EBUR128_SOURCES "${J37_EBUR128_PATCHED_C}")
     if(WIN32)
         list(APPEND J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128/once.windows.c")
     else()
