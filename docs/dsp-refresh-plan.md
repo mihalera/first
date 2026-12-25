@@ -394,7 +394,7 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 | 5a | 1, 5 (opt.) | Done | Upgrade 6 `CLEANUP` stages (zero hot-loop `pow`/`log10`, multi-param, `DELTA`); De-Hum, zero-alloc STFT Denoise, De-Reverb/De-Clip prototypes, offline spectral/ARA ADR |
 | 5b | 1 | Partial (2/3) | MicModelProcessor + provenance gate + intake protocol done; original licensed mic measurements remain pending |
 | 6 | 2+ | Done | Off-thread feature analyzer, bounded assistant suggestions with undo, searchable templates, parameter locking, chain transfer |
-| 7 | All selected | Partial (2/4) | Reference docs/tests/profiling/graph done; Stage 1 adapter retirement, live DAW/Android host checks, and listening remain pending |
+| 7 | All selected | Partial (3/4) | Adapters/migrations retired, Release VST3/CLAP/Standalone + full benchmarks passed; live DAW/Android/listening pending |
 
 ### Stage 0: establish the quantitative baseline
 
@@ -485,25 +485,44 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 
 ### Stage 7: complete the transition
 
-- [ ] Remove Stage 1 transitional adapters, monolithic tape-default paths, obsolete containers, and retired migrations after verifying zero callers remain. (`CoreStageNodes.h` adapters remain active until full per-slot APVTS migration.)
+- [x] Remove Stage 1 transitional adapters, monolithic tape-default paths, obsolete containers, and retired migrations after verifying zero callers remain. (`Source/Graph/CoreStageNodes.h` deleted and replaced by typed `PreZoneStageNode` / `CoreEngineStageNode` / `PostMachineStageNode` in `FirstAudioProcessor`; pre-release `< 14` migrations retired from `Source/ProcessorStateFormat.h` and `tests/state/state_test.cpp`; stale container banner updated in `Source/GUI/PanelContainers.h`.)
 - [x] Re-pin reference renders, update presets, [architecture.md](architecture.md), [signal-path.md](signal-path.md), and [tests/README.md](../tests/README.md).
-- [ ] Run desktop VST3/CLAP host validation, Android Standalone verification, profiling, and level-matched listening per [release-checklist.md](release-checklist.md). (Automated CTest, DSP harnesses, and `j37_process_block_profile` passed; interactive DAW VST3/CLAP, Android hardware, and human listening remain pending.)
-- [x] Run `graphify update .`. (`16,759` nodes, `29,098` edges, `942` communities.)
+- [ ] Run desktop VST3/CLAP host validation, Android Standalone verification, profiling, and level-matched listening per [release-checklist.md](release-checklist.md). (Desktop Release `MiBoX.vst3` / `MiBoX.clap` / `MiBoX.exe` built in `build-tests/` with 0 warnings, `moduleinfo.json` + `clap_entry` export verified, CTest `5/5`, Python `10/10`, Bash `state`/`parameters`/`dsp`/`unit` harnesses, `j37_oversampler_alias`, `j37_oversampler_null`, `j37_reference_render`, and `j37_process_block_profile --sweep` passed. Pending external items: interactive DAW VST3/CLAP GUI session tests, `pluginval`/`clap-validator` [not installed], physical Android Standalone device benchmark, and human level-matched listening.)
+- [x] Run `graphify update .`. (`16,770` nodes, `29,087` edges, `948` communities; refreshed at end of Stage 7.)
 
 **Checkpoint:** Single unified planar modular engine ships with zero hidden coloration, zero warnings, verified host recall, and passing release gates.
 
-### 9.1. Decisions to record before freezing contracts
+### 9.1. Decisions recorded across Stages 1–7
 
-| Decision | Blocking stage | Owner role | Required evidence |
+| Decision | Blocking stage | Status | Recorded outcome / evidence |
 | --- | --- | --- | --- |
-| Hidden safety limiter removal and opt-in Master guard | Stage 1 | DSP lead | Null tests with visible `LIMITER`/`CLIPPER` |
-| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Plugin architecture lead | VST3/CLAP automation test across duplicate, reorder, remove, reuse |
-| Fixed-latency PDC clamping vs stopped-transport latch | Stage 1 | Plugin architecture lead | CLAP/VST3 live drag test confirming zero restart dropouts |
-| Linear-phase FIR OS vs ADAA default per waveshaper | Stage 2 | DSP lead | Aliasing dB, IMD, phase null, latency, and CPU table across `1x-16x` |
-| Pitch engine default (`granular` vs `signalsmith-stretch`) | Stage 3 | DSP lead | Cents error, formant retention, duration, and latency table |
-| Multiband crossover phase modes | Stage 5 | DSP lead | Reconstruction error, ringing, latency, and CPU comparison |
-| Mic/restoration data and license approval | Stages 5a, 5b | Maintainer / product owner | Signed provenance, license terms, size/cost, fallback behavior |
-| Offline fragment editing / ARA / ML scope | Post-Stage 5a/6 | Product owner + DSP lead | Host feasibility memo, resource budget, privacy review |
+| Hidden safety limiter removal and opt-in Master guard | Stage 1 | Decided | Hidden `0.70` limiters retired behind opt-in `safety_guard` (default OFF); empty chain passes bit-exact (`0.0` diff); visible `LIMITER`/`CLIPPER` reach exact ceiling |
+| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Decided | `370 / 640` APVTS ceiling (`270` headroom); verified by `check_parameters.py`, `check_dirty_tracking.py`, and `tests/parameters/run.sh` |
+| Fixed-latency PDC clamping vs stopped-transport latch | Stage 1 | Decided | Dynamic `LimiterProcessor` lookahead + fixed-latency PDC in `ChainGraph`; note `j37_process_block_profile --sweep` reports `0` smp for `2x/4x/8x` OS while impulse lag measures `5/7/7` smp (follow-up if sample-exact OS PDC is needed) |
+| Linear-phase FIR OS vs ADAA default per waveshaper | Stage 2 | Decided | Local `LinearPhaseOversampler` (`1x..16x`) + `double` ADAA1 in `ClipperProcessor`; `j37_oversampler_alias` measures `JUCE -82.2/-77.6/-87.0 dB` vs `HIIR -71.6/-75.8/-81.2 dB` (`-47.0 dB` control) |
+| Pitch engine default (`granular` vs `signalsmith-stretch`) | Stage 3 | Decided | `signalsmith-stretch` when enabled (`J37_CORRECTOR_USE_STRETCH`) with 256-entry Hann LUT granular fallback, ZCR sibilant guard (`< 2%` false voiced), and `exactModeLatencyFrames` |
+| Multiband crossover phase modes | Stage 5 | Decided | `double` LR4 with `AP2` phase alignment shared by Pro-MB (6-band) and OTT (3-band) in `MultibandDynamics.h`; neutral reconstruction `<= 0.02 dB` |
+| Mic/restoration data and license approval | Stages 5a, 5b | Pending (5b #1) | Provenance gate shipped (`MIBOX_ENABLE_EXPERIMENTAL_MIC_PROFILES=0`, exposing only `Neutral Reference`); protocol documented in [mic-profile-provenance.md](mic-profile-provenance.md) |
+| Offline fragment editing / ARA / ML scope | Post-Stage 5a/6 | Decided | Deferred outside V2 real-time scope; recorded in [adr-offline-spectral-ara.md](adr-offline-spectral-ara.md) |
+
+### 9.2. Post-Stage-7 verification & benchmark summary (`2026-12-25`, Windows x64, `build-tests/` Release Ninja)
+
+- **Release plugin artefacts (`0` warnings from `Source/` & `tests/`):**
+  - `MiBoX.vst3` (`24,651,776` B; `moduleinfo.json` valid: `MiBoX` / `MCsmes` / `VST 3.8.0` / `CID ABCDEF019182FAEB4D616E755A793539`)
+  - `MiBoX.clap` (`24,225,792` B; COFF export table includes `clap_entry`)
+  - `MiBoX.exe` Standalone (`24,280,064` B)
+- **Automated gates:** CTest **5/5 PASSED** (`115.58 s`: `processor_boundaries` `4.48 s`, `parameter_audio` `103.20 s`, `reference_render` `0.55 s`, `header_render` `3.41 s`, `graph_nodes` `3.93 s`); Python gates **10/10 PASS**; Bash harnesses `state` (`108` checks, format-14), `parameters` (`370/370`), `dsp` (0 failures), and `unit` (**834,095 assertions in 263 test cases**) all **PASS** with **0 warnings**.
+- **`j37_reference_render`:** `tape` `2fdf068eb5f3cd02`, `tape2x` `6317b3239fb0cbd9`, `tape_char` `ecdcbb5295356fb1` (`0 failures`).
+- **`j37_oversampler_alias` (`48 kHz`, tanh drive `8.0`):** control `-47.0 dB`; `2x` `JUCE -82.2 / HIIR -71.6 dB`; `4x` `JUCE -77.6 / HIIR -75.8 dB`; `8x` `JUCE -87.0 / HIIR -81.2 dB`.
+- **`j37_oversampler_null`:** `44.1 kHz` null `-45.1 to -15.3 dB` (matches baseline), `48 kHz` null `-46.9 to -15.3 dB` (matches baseline), level `0.05 dB` (matches baseline).
+- **`j37_process_block_profile --sweep` (Peak RSS `136.50 MB`, `alloc 0/0` across all 20 rate × block cells):**
+  - `44.1 kHz / 64`: `54.4 us` mean (`3.75%` / `4.71%` p99 core, `27.8x RT`)
+  - `48.0 kHz / 256`: `211.9 us` mean (`3.97%` / `4.23%` p99 core, `25.2x RT`)
+  - `192.0 kHz / 1024`: `847.4 us` mean (`15.89%` / `17.91%` p99 core, `6.4x RT`)
+  - `GraphSwapController` (256 rapid swaps): `0.51 us` mean / `0.60 us` p99, `alloc 0/0`
+  - Denormal decay (`256` silent blocks): `ParametricEq 57.55 us`, `DattorroRoom 15.40 us`, `FirstAudioProcessor 195.29 us` (all `<=` active cost)
+  - Isolated modules (`48 kHz / 256`, stereo, all `alloc 0/0`): `Comp 0.08%`, `Limiter TP 0/5 ms 0.62%/0.61%`, `Clipper Hard/Soft 0.18%/0.18%`, `Sat Valve 0.38%`, `TransientShaper 0.07%`, `Rider 0.31%`, `ParametricEq 12b/4dyn 1.29%` (note: above draft `0.8%` target), `FxDynamics 0.02%–0.14%` (`Multiband 0.65%`), `CorrectorStage 0.51%`, `DattorroRoom 0.29%`
+  - OS impulse lag vs `getLatencySamples()`: `OFF 0/0 smp`, `2x 0/5 smp`, `4x 0/7 smp`, `8x 0/7 smp` (follow-up if sample-exact OS PDC reporting is desired).
 
 ---
 
@@ -613,7 +632,7 @@ See [tests/README.md](../tests/README.md) for what each harness compiles and its
 | **C: Vocals** | 3 | Done | Pitch engine resolution, Voices, Harmony, Ducking Vocal Space, Breath evaluation |
 | **D: Creative and modulation** | 4 | Done | Saturation and 15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl, 8-macro `ModulationFrame`, Exciter |
 | **E: Expansion** | 5, 5a, 5b, 6 | Done (except Stage 5b #1) | Auxiliary sidechain, Pro-MB/OTT multiband, Unmask, Spatial EQ, 6-tool Cleanup + De-Hum/STFT Denoise, Mic Modeling (awaiting measurements/licensing), non-blocking Assistant |
-| **F: Completion** | 7 | Partial (docs, tests, profiling done) | Docs/tests/profiling refreshed; Stage 1 adapter retirement, live DAW/Android checks, and listening remain pending |
+| **F: Completion** | 7 | Partial (3/4) | Adapters/migrations retired, Release VST3/CLAP/Standalone + full benchmarks passed; live DAW/Android/listening pending |
 
 When closing any task against this roadmap:
 

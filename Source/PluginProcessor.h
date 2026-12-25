@@ -293,7 +293,6 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 #include "DSP/CorrectorStage.h"
 #include "DSP/AutoTuneInputDelay.h"
 #include "Graph/ChainStateCodec.h"
-#include "Graph/CoreStageNodes.h"
 #include "Graph/InsertRackEngine.h"
 #include "Graph/ModulationEngine.h"
 
@@ -2184,9 +2183,74 @@ private:
     // Mix Box modular insert engine (PRE / MID / POST zones). Empty by default
     // so existing sessions remain bit-exact pass-through at zero CPU cost.
     mibox::InsertRackEngine insertRackEngine;
-    mibox::CallbackChainNode preZoneAdapterNode;
-    mibox::CallbackChainNode coreEngineAdapterNode;
-    mibox::CallbackChainNode postMachineAdapterNode;
+
+    struct MasterGraphRunState
+    {
+        FirstAudioProcessor* self = nullptr;
+        juce::dsp::AudioBlock<float>* block = nullptr;
+        EngineBlockContext* state = nullptr;
+        const BlockContext* blockContext = nullptr;
+        int numSamples = 0;
+    };
+
+    class PreZoneStageNode final : public mibox::ChainNode
+    {
+    public:
+        explicit PreZoneStageNode (MasterGraphRunState& runIn) noexcept : run (runIn) {}
+        void prepare (double, int, int) override {}
+        void reset() noexcept override {}
+        void process (mibox::ProcessContext& ctx) noexcept override
+        {
+            if (run.self != nullptr && run.state != nullptr
+                && run.self->insertRackEngine.hasActivePre()
+                && run.state->activeChannels > 0 && run.numSamples > 0)
+                run.self->insertRackEngine.processPre (ctx);
+        }
+        int latencySamples() const noexcept override { return 0; }
+
+    private:
+        MasterGraphRunState& run;
+    };
+
+    class CoreEngineStageNode final : public mibox::ChainNode
+    {
+    public:
+        explicit CoreEngineStageNode (MasterGraphRunState& runIn) noexcept : run (runIn) {}
+        void prepare (double, int, int) override {}
+        void reset() noexcept override {}
+        void process (mibox::ProcessContext&) noexcept override
+        {
+            if (run.self != nullptr && run.state != nullptr)
+                for (int sample = 0; sample < run.numSamples; ++sample)
+                    run.self->processOneSample (*run.state, sample);
+        }
+        int latencySamples() const noexcept override { return 0; }
+
+    private:
+        MasterGraphRunState& run;
+    };
+
+    class PostMachineStageNode final : public mibox::ChainNode
+    {
+    public:
+        explicit PostMachineStageNode (MasterGraphRunState& runIn) noexcept : run (runIn) {}
+        void prepare (double, int, int) override {}
+        void reset() noexcept override {}
+        void process (mibox::ProcessContext& ctx) noexcept override
+        {
+            if (run.self != nullptr && run.block != nullptr && run.blockContext != nullptr)
+                run.self->processPostMachineStages (*run.block, *run.blockContext, ctx.midi);
+        }
+        int latencySamples() const noexcept override { return 0; }
+
+    private:
+        MasterGraphRunState& run;
+    };
+
+    MasterGraphRunState activeMasterRunState;
+    PreZoneStageNode preZoneStageNode { activeMasterRunState };
+    CoreEngineStageNode coreEngineStageNode { activeMasterRunState };
+    PostMachineStageNode postMachineStageNode { activeMasterRunState };
     mibox::ChainGraph masterChainGraph;
     mibox::ModulationEngine modulationEngine;
     std::atomic<bool> sidechainConnectedPublished { false };

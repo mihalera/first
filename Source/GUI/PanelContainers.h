@@ -1,7 +1,7 @@
 // =============================================================================
-//  The Mix Box container table: the single source of truth for the 33
-//  core containers (6 base + 27 optional), their sub-views, stage badges, and
-//  exact partition (with globalControlIndices) of all 105 rotary controls
+//  The Mix Box container table: the single source of truth for the 36
+//  core containers, their sub-views, stage badges, and exact partition
+//  (with globalControlIndices) of all 115 rotary controls
 //  in PanelText.h::controlSpecs.
 // =============================================================================
 #pragma once

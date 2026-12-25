@@ -284,7 +284,7 @@ FirstAudioProcessor::FirstAudioProcessor()
     // meter read of zero, never a dereference of a bad pointer.
     cacheRawParameterPointers();
     insertRackEngine.bindParameters (parameters);
-    masterChainGraph.setNodes ({ &preZoneAdapterNode, &coreEngineAdapterNode, &postMachineAdapterNode });
+    masterChainGraph.setNodes ({ &preZoneStageNode, &coreEngineStageNode, &postMachineStageNode });
     setChainState (mibox::makeDefaultChainState());
 
     spindownHeld.store (spindownParam != nullptr && spindownParam->load() >= 0.5f,

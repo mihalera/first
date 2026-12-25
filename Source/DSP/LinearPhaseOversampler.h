@@ -67,7 +67,7 @@ public:
         }
 
         // Exact unity DC gain: 0.5 center tap + 2 * sum(c) == 1.0.
-        const double scale = (sum != 0.0) ? (0.25 / sum) : 0.0;
+        const double scale = (std::abs (sum) > 1.0e-15) ? (0.25 / sum) : 0.0;
         for (std::size_t j = 0; j < HalfTaps; ++j)
         {
             downCoeffs[j] = static_cast<float> (raw[j] * scale);

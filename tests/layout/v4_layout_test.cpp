@@ -115,17 +115,17 @@ namespace
 
     void checkContainers()
     {
-        constexpr std::size_t expectedControls = 105; // matches PanelText.h controlCount
-        static_assert (j37panel::numContainers == 33, "Mix Box V4 has 33 core containers");
+        constexpr std::size_t expectedControls = 115; // matches PanelText.h controlCount
+        static_assert (j37panel::numContainers == 36, "Mix Box V4 has 36 core containers");
         static_assert (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
-                       "All 105 core controls must belong to exactly one V4 container or globalControlIndices");
+                       "All 115 core controls must belong to exactly one V4 container or globalControlIndices");
         check (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
                "containersCoverAllControls()");
 
         std::array<int, expectedControls> seen {};
         for (const auto idx : j37panel::globalControlIndices)
         {
-            check (idx < seen.size(), "global control index within 0..105");
+            check (idx < seen.size(), "global control index within 0..115");
             if (idx < seen.size())
                 ++seen[idx];
         }
@@ -137,7 +137,7 @@ namespace
             for (std::size_t i = 0; i < spec.count; ++i)
             {
                 const auto idx = spec.controls[i];
-                check (idx < seen.size(), "control index within 0..105");
+                check (idx < seen.size(), "control index within 0..115");
                 if (idx < seen.size())
                     ++seen[idx];
             }

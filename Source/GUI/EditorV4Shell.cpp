@@ -460,57 +460,67 @@ juce::String FirstAudioProcessorEditor::computeCardStatusNote (const V4RackItem&
         return false;
     };
 
-    switch (kind)
+    if (kind == mibox::ModuleKind::tape)
     {
-        case mibox::ModuleKind::tape:
-            if (anyNonDefault ({ "tape_type", "speed", "instrument", "tracks" })) return "ON";
-            break;
-        case mibox::ModuleKind::delay:
-            if (anyNonDefault ({ "delay_type", "delay_sync", "delay_rate" })) return "ON";
-            break;
-        case mibox::ModuleKind::vinyl:
-            if (anyNonDefault ({ "vinyl_type", "vinyl_speed", "vinyl_generation", "vinyl_turntable", "vinyl_cartridge" })
-                || audioProcessor.hasNoisePrint()) return "ON";
-            break;
-        case mibox::ModuleKind::diBox:
-            if (anyNonDefault ({ "di_pad" })) return "ON";
-            break;
-        case mibox::ModuleKind::ampCab:
-            if (audioProcessor.hasNeuralModel() || audioProcessor.hasIr()) return "ON";
-            break;
-        case mibox::ModuleKind::satValve:
-            if (isNonDefault ("valve_type")) return "ON";
-            break;
-        case mibox::ModuleKind::satPentode:
-            if (isNonDefault ("pentode_type")) return "ON";
-            break;
-        case mibox::ModuleKind::satTriode:
-            if (isNonDefault ("triode_type")) return "ON";
-            break;
-        case mibox::ModuleKind::satTransistor:
-            if (isNonDefault ("transistor_type")) return "ON";
-            break;
-        case mibox::ModuleKind::satTransformer:
-            if (isNonDefault ("transformer_type")) return "ON";
-            break;
-        case mibox::ModuleKind::satDigital:
-            if (isNonDefault ("digital_type")) return "ON";
-            break;
-        case mibox::ModuleKind::rider:
-            if (anyNonDefault ({ "rider_auto", "rider_gain", "rider_mode" })) return "ON";
-            break;
-        case mibox::ModuleKind::cleanup:
-            if (anyNonDefault ({ "fx_gate", "fx_de_esser", "fx_de_harsh",
-                                 "fx_de_box", "fx_mouth_declick", "fx_anti_spike" })) return "ON";
-            break;
-        case mibox::ModuleKind::limiter:
-            if (anyNonDefault ({ "limiter_gain", "limiter_ceiling", "limiter_mode" })) return "ON";
-            break;
-        case mibox::ModuleKind::clipper:
-            if (anyNonDefault ({ "clipper_drive", "clipper_ceiling", "clipper_soft_mode", "clipper_out" })) return "ON";
-            break;
-        default:
-            break;
+        if (anyNonDefault ({ "tape_type", "speed", "instrument", "tracks" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::delay)
+    {
+        if (anyNonDefault ({ "delay_type", "delay_sync", "delay_rate" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::vinyl)
+    {
+        if (anyNonDefault ({ "vinyl_type", "vinyl_speed", "vinyl_generation", "vinyl_turntable", "vinyl_cartridge" })
+            || audioProcessor.hasNoisePrint()) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::diBox)
+    {
+        if (anyNonDefault ({ "di_pad" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::ampCab)
+    {
+        if (audioProcessor.hasNeuralModel() || audioProcessor.hasIr()) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::satValve)
+    {
+        if (isNonDefault ("valve_type")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::satPentode)
+    {
+        if (isNonDefault ("pentode_type")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::satTriode)
+    {
+        if (isNonDefault ("triode_type")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::satTransistor)
+    {
+        if (isNonDefault ("transistor_type")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::satTransformer)
+    {
+        if (isNonDefault ("transformer_type")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::satDigital)
+    {
+        if (isNonDefault ("digital_type")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::rider)
+    {
+        if (anyNonDefault ({ "rider_auto", "rider_gain", "rider_mode" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::cleanup)
+    {
+        if (anyNonDefault ({ "fx_gate", "fx_de_esser", "fx_de_harsh",
+                             "fx_de_box", "fx_mouth_declick", "fx_anti_spike" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::limiter)
+    {
+        if (anyNonDefault ({ "limiter_gain", "limiter_ceiling", "limiter_mode" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::clipper)
+    {
+        if (anyNonDefault ({ "clipper_drive", "clipper_ceiling", "clipper_soft_mode", "clipper_out" })) return "ON";
     }
 
     return {};
@@ -942,54 +952,58 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
                 if (ctrlIdx < controlCount)
                     resetParam (j37panel::controlSpecs[ctrlIdx].id);
             }
-            switch (kind)
+            if (kind == mibox::ModuleKind::tape)
             {
-                case mibox::ModuleKind::tape:
-                    for (const char* id : { "tape_type", "speed", "instrument", "tracks" })
-                        resetParam (id);
-                    break;
-                case mibox::ModuleKind::delay:
-                    for (const char* id : { "delay_type", "delay_sync", "delay_rate" })
-                        resetParam (id);
-                    break;
-                case mibox::ModuleKind::vinyl:
-                    for (const char* id : { "vinyl_type", "vinyl_speed", "vinyl_generation",
-                                            "vinyl_turntable", "vinyl_cartridge" })
-                        resetParam (id);
-                    break;
-                case mibox::ModuleKind::diBox:
-                    resetParam ("di_pad");
-                    break;
-                case mibox::ModuleKind::satValve:       resetParam ("valve_type"); break;
-                case mibox::ModuleKind::satPentode:     resetParam ("pentode_type"); break;
-                case mibox::ModuleKind::satTriode:      resetParam ("triode_type"); break;
-                case mibox::ModuleKind::satTransistor:  resetParam ("transistor_type"); break;
-                case mibox::ModuleKind::satTransformer: resetParam ("transformer_type"); break;
-                case mibox::ModuleKind::satDigital:     resetParam ("digital_type"); break;
-                case mibox::ModuleKind::autotune:
-                    for (const char* id : { "autotune_amount", "autotune_speed", "autotune_range",
-                                            "autotune_octave", "autotune_tolerance", "autotune_gate",
-                                            "tuning_tonic", "tuning_mode" })
-                        resetParam (id);
-                    break;
-                case mibox::ModuleKind::rider:
-                    resetParam ("rider_auto");
-                    resetParam ("rider_mode");
-                    break;
-                case mibox::ModuleKind::cleanup:
-                    for (const char* id : { "fx_gate", "fx_de_esser", "fx_de_harsh",
-                                            "fx_de_box", "fx_mouth_declick", "fx_anti_spike" })
-                        resetParam (id);
-                    break;
-                case mibox::ModuleKind::limiter:
-                    resetParam ("limiter_mode");
-                    break;
-                case mibox::ModuleKind::clipper:
-                    resetParam ("clipper_soft_mode");
-                    resetParam ("clipper_curve");
-                    break;
-                default:
-                    break;
+                for (const char* id : { "tape_type", "speed", "instrument", "tracks" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::delay)
+            {
+                for (const char* id : { "delay_type", "delay_sync", "delay_rate" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::vinyl)
+            {
+                for (const char* id : { "vinyl_type", "vinyl_speed", "vinyl_generation",
+                                        "vinyl_turntable", "vinyl_cartridge" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::diBox)
+            {
+                resetParam ("di_pad");
+            }
+            else if (kind == mibox::ModuleKind::satValve)       { resetParam ("valve_type"); }
+            else if (kind == mibox::ModuleKind::satPentode)     { resetParam ("pentode_type"); }
+            else if (kind == mibox::ModuleKind::satTriode)      { resetParam ("triode_type"); }
+            else if (kind == mibox::ModuleKind::satTransistor)  { resetParam ("transistor_type"); }
+            else if (kind == mibox::ModuleKind::satTransformer) { resetParam ("transformer_type"); }
+            else if (kind == mibox::ModuleKind::satDigital)     { resetParam ("digital_type"); }
+            else if (kind == mibox::ModuleKind::autotune)
+            {
+                for (const char* id : { "autotune_amount", "autotune_speed", "autotune_range",
+                                        "autotune_octave", "autotune_tolerance", "autotune_gate",
+                                        "tuning_tonic", "tuning_mode" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::rider)
+            {
+                resetParam ("rider_auto");
+                resetParam ("rider_mode");
+            }
+            else if (kind == mibox::ModuleKind::cleanup)
+            {
+                for (const char* id : { "fx_gate", "fx_de_esser", "fx_de_harsh",
+                                        "fx_de_box", "fx_mouth_declick", "fx_anti_spike" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::limiter)
+            {
+                resetParam ("limiter_mode");
+            }
+            else if (kind == mibox::ModuleKind::clipper)
+            {
+                resetParam ("clipper_soft_mode");
+                resetParam ("clipper_curve");
             }
         }
     }

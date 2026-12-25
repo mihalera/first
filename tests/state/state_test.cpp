@@ -12,14 +12,15 @@
 //
 // What this harness runs:
 //
-//   * createParameterLayout(), cut out of Source/ as its twenty-three group
-//     functions - so the table under test is the plugin's own 109 parameters,
-//     not a handful written out here to match it
+//   * createParameterLayout(), cut out of Source/ as its parameter group
+//     functions - so the table under test is the plugin's own shipping table
+//     (expectedParameterCount parameters), not a copy written here
 //   * getStateInformation() and setStateInformation(), cut whole
 //   * copyToCompareSlot() and updateCompareDirty(), which a session load ends
 //     with
-//   * migrateStateFormat() and captureState(), the format marker and the one
-//     migration it drives
+//   * migrateStateFormat() and captureState(), the format-14 marker and
+//     canonical miboxChain normalization (pre-release < 14 migrations were
+//     retired in Stage 7)
 //
 // and it compiles them against a stand-in for the toolkit (juce_stub.h) that
 // models the state tree, the block a state travels through and the
@@ -412,52 +413,17 @@ void checkTheMachineSession()
 }
 
 //==============================================================================
-void checkTheMigration()
+void checkFormatVersioning()
 {
-    std::printf ("states written by older builds\n");
-
-    // A session from before the rescale: MIX stored 0..1, no marker.
-    {
-        FirstAudioProcessor processor;
-        const auto block = blockFor (sessionTree (processor, 0.5, -1));
-        processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
-        checkEqual (mixOf (processor), 50.0f, "MIX 0.5 loads as 50 percent");
-    }
-
-    // The same bytes twice must not rescale twice - the failure mode a
-    // value-based migration has and a marker-based one does not.
-    {
-        FirstAudioProcessor processor;
-        const auto block = blockFor (sessionTree (processor, 0.5, -1));
-        processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
-        processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
-        checkEqual (mixOf (processor), 50.0f, "loading the same session twice does not rescale twice");
-    }
-
-    // The ends of the old scale: 1.0 was full wet, and a small value was a small
-    // percentage rather than a second 100.
-    {
-        FirstAudioProcessor processor;
-        const auto block = blockFor (sessionTree (processor, 1.0, -1));
-        processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
-        checkEqual (mixOf (processor), 100.0f, "MIX 1.0 loads as 100 percent");
-    }
-
-    {
-        FirstAudioProcessor processor;
-        const auto block = blockFor (sessionTree (processor, 0.01, -1));
-        processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
-        checkEqual (mixOf (processor), 1.0f, "MIX 0.01 loads as 1 percent");
-    }
+    std::printf ("format-14 state versioning\n");
 
     // A state this build writes is already current, so it must come back
-    // untouched - including a MIX below 1 percent, which the old value test
-    // would have rewritten.
+    // untouched - including a small MIX value such as 0.5 percent.
     {
         FirstAudioProcessor processor;
         const auto block = blockFor (sessionTree (processor, 0.5, currentStateFormat));
         processor.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
-        checkEqual (mixOf (processor), 0.5f, "a current state is not migrated");
+        checkEqual (mixOf (processor), 0.5f, "a current format-14 state is not modified");
     }
 
     // A state from a LATER build: the marker says it is newer than anything this
@@ -477,96 +443,99 @@ void checkTheMigration()
 }
 
 //==============================================================================
-/** A session from before the nine-model set: CASSETTE, VINYL and AMP were shares
-    of their own and AMP TYPE re-voiced a curve that is no longer here.
-
-    The migration's contract is that the sound survives: the retired shares are
-    ADDED to the curves they were folded onto, not dropped, and the ids that no
-    longer exist do not ride along into the next save. */
-void checkTheRetiredSources()
+void checkCanonicalChainNormalization()
 {
-    std::printf ("states that name the retired saturation models\n");
+    std::printf ("format-14 canonical miboxChain normalization\n");
 
-    FirstAudioProcessor saved;
-    auto tree = saved.parameters.copyState();
-    tree.setProperty ("nonlinStateFormat", juce::var (4), nullptr);
-
-    const auto setShare = [&tree] (const char* id, float value)
+    // Minimal unversioned state without miboxChain receives all canonical zones
+    // and the currentStateFormat stamp without altering parameter values.
     {
-        if (auto child = tree.getChildWithProperty ("id", juce::var (id)); child.isValid())
-            child.setProperty ("value", juce::var (value), nullptr);
-    };
+        FirstAudioProcessor saved;
+        auto tree = sessionTree (saved, 42.0, -1);
+        const auto block = blockFor (tree);
 
-    const auto addShare = [&tree] (const char* id, float value)
+        FirstAudioProcessor restored;
+        restored.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
+        checkEqual (mixOf (restored), 42.0f, "unversioned state keeps parameter value intact");
+
+        juce::MemoryBlock again;
+        restored.getStateInformation (again);
+        std::unique_ptr<juce::XmlElement> xml (
+            juce::AudioProcessor::getXmlFromBinary (again.getData(), static_cast<int> (again.getSize())));
+        check (xml != nullptr, "normalized unversioned state writes back out");
+        if (xml != nullptr)
+        {
+            const auto written = juce::ValueTree::fromXml (*xml);
+            checkEqual (static_cast<float> (static_cast<int> (written.getProperty (stateFormatProperty, 0))),
+                        static_cast<float> (currentStateFormat),
+                        "normalized state is stamped with currentStateFormat");
+            const auto chain = written.getChildWithName ("miboxChain");
+            check (chain.isValid(), "normalized state contains miboxChain");
+            if (chain.isValid())
+            {
+                for (const char* zone : { "pre", "mid", "post", "order", "removed" })
+                    check (chain.getChildWithName (zone).isValid(),
+                           std::string ("normalized miboxChain has ") + zone);
+            }
+        }
+    }
+
+    // State with duplicate/unknown entries in miboxChain/order is deduplicated
+    // and completed cleanly on load; unknown parameter IDs are not registered.
     {
-        juce::ValueTree child ("PARAM");
-        child.setProperty ("id", juce::var (id), nullptr);
-        child.setProperty ("value", juce::var (value), nullptr);
-        tree.addChild (child, -1);
-    };
+        FirstAudioProcessor saved;
+        auto tree = sessionTree (saved, 61.0, 13);
+        juce::ValueTree chain ("miboxChain");
+        juce::ValueTree order ("order");
 
-    // Legacy format 4 -> 8 -> 9 migration:
-    //   * drive 0.80 with valve_source 0.05 + amp_source 0.25 (= 0.30) migrates
-    //     to sat_valve_drive = 0.80 * 0.30 = 0.24.
-    //   * preamp 0.40 with core_input_mix 80.0 migrates core_preamp_mix = 80.0.
-    setShare ("drive", 0.80f);
-    setShare ("preamp", 0.40f);
-    addShare ("valve_source", 0.05f);
-    addShare ("tape_source", 0.40f);
-    addShare ("cassette_source", 0.20f);
-    addShare ("vinyl_source", 0.10f);
-    addShare ("amp_source", 0.25f);
-    addShare ("amp_type", 3.0f);
-    addShare ("in_low", 3.0f);
-    addShare ("out_low", -2.0f);
-    addShare ("core_input_mix", 80.0f);
-    addShare ("core_output_mix", 90.0f);
-    addShare ("core_neural_mix", 75.0f);
-    addShare ("core_rack_mix", 65.0f);
-    addShare ("neural_drive", 0.7f);
-    addShare ("fx_fuzz", 0.8f);
-    setShare ("fx_chorus", 0.5f);
+        auto addSlot = [&order] (const char* kind)
+        {
+            juce::ValueTree slot ("slot");
+            slot.setProperty ("kind", kind, nullptr);
+            slot.setProperty ("instance", 0, nullptr);
+            slot.setProperty ("bypass", false, nullptr);
+            order.addChild (slot, -1, nullptr);
+        };
+        addSlot ("tape");
+        addSlot ("unknown_obsolete_kind");
+        addSlot ("tape");
+        addSlot ("delay");
+        chain.addChild (order, -1, nullptr);
+        tree.addChild (chain, -1, nullptr);
 
-    const auto block = blockFor (tree);
-    FirstAudioProcessor restored;
-    restored.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
+        juce::ValueTree stranger ("PARAM");
+        stranger.setProperty ("id", juce::var ("no_such_parameter"), nullptr);
+        stranger.setProperty ("value", juce::var (1.0), nullptr);
+        tree.addChild (stranger, -1, nullptr);
 
-    const auto close = [] (float a, float b) { return std::abs (a - b) < 1.0e-4f; };
+        const auto block = blockFor (tree);
+        FirstAudioProcessor restored;
+        restored.setStateInformation (block.getData(), static_cast<int> (block.getSize()));
+        checkEqual (mixOf (restored), 61.0f, "normalized custom-order state preserves mix");
+        checkEqual (static_cast<float> (restored.parameters.getNumParameters()),
+                    static_cast<float> (expectedParameterCount),
+                    "unknown parameter id is never registered");
 
-    check (close (shareOf (restored, "sat_valve_drive"), 0.24f),
-           "valve and amp shares migrate onto sat_valve_drive");
-    check (close (shareOf (restored, "core_preamp_mix"), 80.0f),
-           "core_input_mix migrates onto core_preamp_mix when preamp is active");
-    check (close (shareOf (restored, "core_fx_chorus_mix"), 65.0f),
-           "core_rack_mix migrates onto active core_fx_chorus_mix");
-
-    juce::MemoryBlock again;
-    restored.getStateInformation (again);
-    std::unique_ptr<juce::XmlElement> xml (
-        juce::AudioProcessor::getXmlFromBinary (again.getData(), static_cast<int> (again.getSize())));
-    check (xml != nullptr, "the migrated state writes back out");
-
-    if (xml != nullptr)
-    {
-        const auto written = juce::ValueTree::fromXml (*xml);
-
-        for (const char* retired : { "cassette_source", "vinyl_source", "amp_source",
-                                     "amp_type", "tape_source", "valve_source",
-                                     "in_low", "out_low", "core_input_mix",
-                                     "core_output_mix", "core_neural_mix",
-                                     "core_rack_mix", "fx_dynamic_eq", "fx_overdrive",
-                                     "fx_fuzz", "fx_wavefolder", "neural_drive" })
-            check (! written.getChildWithProperty ("id", juce::var (retired)).isValid(),
-                   std::string ("the re-saved state carries no ") + retired);
-
-        const auto chainNode = written.getChildWithName ("miboxChain");
-        const auto removedNode = chainNode.isValid() ? chainNode.getChildWithName ("removed") : juce::ValueTree();
-        bool riderRemoved = false;
-        if (removedNode.isValid())
-            for (int i = 0; i < removedNode.getNumChildren(); ++i)
-                if (removedNode.getChild (i).getProperty ("kind", "").toString() == "rider")
-                    riderRemoved = true;
-        check (riderRemoved, "v11 migration keeps optional rider module removed by default");
+        const auto normChain = restored.lastChainTree;
+        check (normChain.isValid(), "lastChainTree populated from normalized order");
+        if (normChain.isValid())
+        {
+            checkEqual (static_cast<float> (static_cast<int> (normChain.getProperty ("schema", 0))),
+                        static_cast<float> (currentStateFormat),
+                        "miboxChain schema stamped to format 14");
+            const auto normOrder = normChain.getChildWithName ("order");
+            check (normOrder.isValid(), "normalized miboxChain retains order");
+            if (normOrder.isValid())
+            {
+                checkEqual (static_cast<float> (normOrder.getNumChildren()),
+                            static_cast<float> (mibox::coreKindCount),
+                            "order deduplicated and completed to coreKindCount");
+                check (normOrder.getChild (0).getProperty ("kind", "").toString() == "tape",
+                       "first valid kind preserved");
+                check (normOrder.getChild (1).getProperty ("kind", "").toString() == "delay",
+                       "duplicate and unknown kinds stripped");
+            }
+        }
     }
 }
 
@@ -720,8 +689,8 @@ int main()
     checkTheTable();
     checkTheModelLists();
     checkTheRoundTrip();
-    checkTheMigration();
-    checkTheRetiredSources();
+    checkFormatVersioning();
+    checkCanonicalChainNormalization();
     checkTheMachineSession();
     checkTheSessionLoad();
     checkRefusal();

@@ -1835,37 +1835,7 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                        numSamples);
     }
 
-    // Unified Stage 1 planar ChainGraph execution (PRE inserts -> core engine -> POST stages/inserts).
-    struct MasterGraphRunState
-    {
-        FirstAudioProcessor* self = nullptr;
-        juce::dsp::AudioBlock<float>* block = nullptr;
-        EngineBlockContext* state = nullptr;
-        const BlockContext* blockContext = nullptr;
-        int numSamples = 0;
-    };
-
-    MasterGraphRunState runState { this, &block, &state, &blockContext, numSamples };
-
-    preZoneAdapterNode.bind (&runState, [] (void* user, mibox::ProcessContext& ctx) noexcept
-    {
-        auto* r = static_cast<MasterGraphRunState*> (user);
-        if (r->self->insertRackEngine.hasActivePre()
-            && r->state->activeChannels > 0 && r->numSamples > 0)
-            r->self->insertRackEngine.processPre (ctx);
-    });
-    coreEngineAdapterNode.bind (&runState, [] (void* user, mibox::ProcessContext&) noexcept
-    {
-        auto* r = static_cast<MasterGraphRunState*> (user);
-        for (int sample = 0; sample < r->numSamples; ++sample)
-            r->self->processOneSample (*r->state, sample);
-    });
-    postMachineAdapterNode.bind (&runState, [] (void* user, mibox::ProcessContext& ctx) noexcept
-    {
-        auto* r = static_cast<MasterGraphRunState*> (user);
-        r->self->processPostMachineStages (*r->block, *r->blockContext, ctx.midi);
-    });
-
+    // Unified planar ChainGraph execution (PRE inserts -> core engine -> POST stages/inserts).
     if (state.activeChannels > 0 && numSamples > 0)
     {
         const int viewCh = juce::jmin (2, state.activeChannels);
@@ -1882,6 +1852,7 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                                        modulationEngine.offsets().size());
         liveModFrame.creativeIntensity = modulationEngine.getCreativeIntensity();
 
+        activeMasterRunState = { this, &block, &state, &blockContext, numSamples };
         juce::AudioBuffer<float> masterView (ptrs, viewCh, numSamples);
         mibox::ProcessContext masterCtx { masterView, state.midiMessages, &liveModFrame,
                                           blockContext.sampleRate, tempoBpm,
@@ -1889,6 +1860,7 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                           activeSidechainBuffer,
                                           activeSidechainBuffer != nullptr, 0 };
         masterChainGraph.process (masterCtx);
+        activeMasterRunState = {};
     }
     else
     {

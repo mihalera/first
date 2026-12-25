@@ -388,7 +388,7 @@ bool checkProcessBlockBypassedAndCorruptState() {
     }
 
     // Dynamic getTailLengthSeconds(): 0.0 when bypassed, positive when active.
-    if (!setParameter(processor, "bypass", 1.0f) || processor.getTailLengthSeconds() != 0.0) {
+    if (!setParameter(processor, "bypass", 1.0f) || std::abs(processor.getTailLengthSeconds()) > 1e-12) {
         std::cerr << "getTailLengthSeconds did not return 0.0 while bypassed\n";
         return false;
     }

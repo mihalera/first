@@ -130,7 +130,7 @@ private:
                 double sum = 0.0;
                 for (std::size_t k = 0; k < tapsPerPhase; ++k)
                     sum += raw[p][k];
-                const double inv = (sum != 0.0) ? (1.0 / sum) : 1.0;
+                const double inv = (std::abs (sum) > 1.0e-15) ? (1.0 / sum) : 1.0;
                 for (std::size_t k = 0; k < tapsPerPhase; ++k)
                     out[p][k] = static_cast<float> (raw[p][k] * inv);
             }
@@ -177,7 +177,7 @@ private:
                 raw[k] = sinc * win;
                 sum += raw[k];
             }
-            const double inv = (sum != 0.0) ? (1.0 / sum) : 1.0;
+            const double inv = (std::abs (sum) > 1.0e-15) ? (1.0 / sum) : 1.0;
             for (std::size_t k = 0; k < tapsPerPhase; ++k)
                 extraPhases8x[p][k] = static_cast<float> (raw[k] * inv);
         }
