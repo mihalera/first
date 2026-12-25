@@ -3052,14 +3052,14 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                     const int gap = 6;
                     const int totalW = juce::jmin (420, row2.getWidth());
                     const int bw = juce::jmax (44, (totalW - gap * 4) / 5);
-                    auto rx = row2.getCentreX() - (bw * 5 + gap * 4) / 2;
+                    auto utilRowX = row2.getCentreX() - (bw * 5 + gap * 4) / 2;
                     juce::ToggleButton* toggles[5] {
                         &utilInvertLButton, &utilInvertRButton, &utilMonoButton,
                         &utilSwapLrButton, &utilDcBlockButton
                     };
                     for (int i = 0; i < 5; ++i)
                     {
-                        toggles[i]->setBounds (rx + i * (bw + gap), row2.getY(), bw, 26);
+                        toggles[i]->setBounds (utilRowX + i * (bw + gap), row2.getY(), bw, 26);
                         toggles[i]->setVisible (true);
                     }
                     placeRotaryGrid (body, knobItems, compactGrid);

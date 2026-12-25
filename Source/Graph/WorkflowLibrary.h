@@ -282,9 +282,9 @@ namespace mibox
         static std::uint32_t fnv1a (const std::string& data) noexcept
         {
             std::uint32_t h = 2166136261u;
-            for (unsigned char c : data)
+            for (char ch : data)
             {
-                h ^= static_cast<std::uint32_t> (c);
+                h ^= static_cast<std::uint32_t> (static_cast<unsigned char> (ch));
                 h *= 16777619u;
             }
             return h;

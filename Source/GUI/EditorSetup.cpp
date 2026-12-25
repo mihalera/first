@@ -2887,8 +2887,8 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     {
         referenceFileChooser = std::make_unique<juce::FileChooser> (
             xlat ("Select Reference Track"), juce::File {}, "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
-        auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-        referenceFileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
+        auto chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+        referenceFileChooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& fc)
         {
             const auto file = fc.getResult();
             if (file.existsAsFile() && audioProcessor.loadReferenceFile (file))

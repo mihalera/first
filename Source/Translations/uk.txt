@@ -1049,3 +1049,4 @@
 "Capture audio and press ANALYZE." = "Захопіть аудіо та натисніть ANALYZE.";
 "Capturing live audio..." = "Захоплення аудіо...";
 "Open the Reference A/B and DSP Assistant drawer (loudness-matched reference monitor, audio capture, analyze, apply, undo)." = "Відкрити панель Референс A/B і DSP-асистента (прослуховування референсу з вирівнюванням гучності, захоплення, аналіз, застосування, скасування).";
+"Target rule profile for the off-thread DSP Assistant analyzer." = "Цільовий профіль правил для фонового аналізатора DSP-асистента.";
