@@ -535,7 +535,13 @@ namespace
             mibox::ModuleKind::fxRingMod,      mibox::ModuleKind::fxPitch,
             mibox::ModuleKind::fxVocoder,      mibox::ModuleKind::fxGranular,
             mibox::ModuleKind::rider,          mibox::ModuleKind::cleanup,
-            mibox::ModuleKind::limiter,        mibox::ModuleKind::clipper
+            mibox::ModuleKind::limiter,        mibox::ModuleKind::clipper,
+            mibox::ModuleKind::subfund,        mibox::ModuleKind::antiResonant,
+            mibox::ModuleKind::gate,           mibox::ModuleKind::utility,
+            mibox::ModuleKind::stereoControl,  mibox::ModuleKind::dither,
+            mibox::ModuleKind::dehum,          mibox::ModuleKind::denoise,
+            mibox::ModuleKind::exciter,        mibox::ModuleKind::unmask,
+            mibox::ModuleKind::vocalVoices,    mibox::ModuleKind::vocalSpace
         };
 
         std::uint32_t rng = 0x51a7c0deu;
@@ -684,6 +690,520 @@ namespace
             }
             expect (peak > 0.90f && peak <= 0.97f,
                     "visible LIMITER (-0.3 dB) outputs honest ceiling (>0.90, <=0.97) with safety_guard off");
+        }
+
+        // Insert COMP 8 modes (VCA..OTT) stay finite and react distinctly.
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.prepareToPlay (48000.0, 256);
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            st.post.push_back ({ mibox::ModuleKind::insertComp, 1, false });
+            proc.setChainState (st);
+            if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_thresh")) p->store (-24.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_ratio")) p->store (6.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_mix")) p->store (100.0f);
+
+            bool allModesFinite = true;
+            for (int mode = 0; mode < 8; ++mode)
+            {
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_mode"))
+                    p->store (static_cast<float> (mode));
+                juce::AudioBuffer<float> buf (2, 256);
+                juce::MidiBuffer midi;
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float s = 0.5f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+                proc.processBlock (buf, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 256; ++i)
+                        if (! std::isfinite (buf.getSample (ch, i)))
+                            allModesFinite = false;
+            }
+            expect (allModesFinite, "all 8 Insert COMP modes (VCA..OTT) produce finite audio");
+        }
+
+        // Anti-Resonant module stays finite and reports latency when active vs 0 when depth == 0.
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.prepareToPlay (48000.0, 256);
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            st.removedCore.erase (
+                std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::antiResonant),
+                st.removedCore.end());
+            proc.setChainState (st);
+            if (auto* p = proc.parameters.getRawParameterValue ("anti_res_depth")) p->store (0.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("anti_res_delta")) p->store (0.0f);
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            buf.clear();
+            proc.processBlock (buf, midi);
+            const int bypassLat = proc.getRequestedLatencySamples();
+            if (auto* p = proc.parameters.getRawParameterValue ("anti_res_depth")) p->store (0.8f);
+            if (auto* p = proc.parameters.getRawParameterValue ("core_anti_resonant_mix")) p->store (100.0f);
+            for (int blk = 0; blk < 6; ++blk)
+            {
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float s = 0.4f * std::sin (6.2831853f * 1200.0f * static_cast<float> (blk * 256 + i) / 48000.0f);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+                proc.processBlock (buf, midi);
+            }
+            bool finite = true;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    if (! std::isfinite (buf.getSample (ch, i)))
+                        finite = false;
+            expect (finite && proc.getRequestedLatencySamples() >= bypassLat + 1024,
+                    "Anti-Resonant stays finite and adds 1024-sample latency when active");
+        }
+
+        // Dedicated GATE module stays finite and reports lookahead latency when active.
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.prepareToPlay (48000.0, 256);
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            st.removedCore.erase (
+                std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::gate),
+                st.removedCore.end());
+            proc.setChainState (st);
+            if (auto* p = proc.parameters.getRawParameterValue ("gate_lookahead")) p->store (0.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("gate_threshold")) p->store (-30.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("core_gate_mix")) p->store (100.0f);
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            buf.clear();
+            proc.processBlock (buf, midi);
+            const int zeroLaLat = proc.getRequestedLatencySamples();
+            if (auto* p = proc.parameters.getRawParameterValue ("gate_lookahead")) p->store (5.0f);
+            for (int blk = 0; blk < 4; ++blk)
+            {
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float s = 0.4f * std::sin (6.2831853f * 440.0f * static_cast<float> (blk * 256 + i) / 48000.0f);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+                proc.processBlock (buf, midi);
+            }
+            bool finite = true;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    if (! std::isfinite (buf.getSample (ch, i)))
+                        finite = false;
+            expect (finite && proc.getRequestedLatencySamples() >= zeroLaLat + 240,
+                    "GATE stays finite and reports 5 ms (240-sample) lookahead latency");
+        }
+
+        // Batch 1 standalone modules: UTILITY, STEREO, DITHER active + bit-exact neutral bypass.
+        {
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            for (const auto k : { mibox::ModuleKind::utility, mibox::ModuleKind::stereoControl, mibox::ModuleKind::dither })
+                st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), k), st.removedCore.end());
+
+            juce::AudioBuffer<float> in (2, 256), ref (2, 256), neutral (2, 256), active (2, 256);
+            juce::MidiBuffer midi;
+            for (int i = 0; i < 256; ++i)
+            {
+                const float s = 0.25f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                in.setSample (0, i, s);
+                in.setSample (1, i, s);
+            }
+
+            {
+                auto refProc = std::make_unique<FirstAudioProcessor>();
+                refProc->setChainState (st);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_utility_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_stereo_control_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_dither_mix")) p->store (0.0f);
+                refProc->prepareToPlay (48000.0, 256);
+                ref.makeCopyOf (in);
+                refProc->processBlock (ref, midi);
+            }
+
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.setChainState (st);
+            proc.prepareToPlay (48000.0, 256);
+            neutral.makeCopyOf (in);
+            proc.processBlock (neutral, midi);
+            double maxDiff = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                    maxDiff = std::max (maxDiff, std::abs (static_cast<double> (neutral.getSample (ch, i) - ref.getSample (ch, i))));
+            expect (maxDiff <= 1.0e-7, "UTILITY+STEREO+DITHER neutral passthrough is bit-exact");
+
+            // Active trim +6 dB & invert L & 16-bit dither
+            if (auto* p = proc.parameters.getRawParameterValue ("util_trim")) p->store (6.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("util_invert_l")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("dither_on")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("dither_bits")) p->store (0.0f);
+            active.makeCopyOf (in);
+            proc.processBlock (active, midi);
+            bool finite = true;
+            double activeDiff = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float v = active.getSample (ch, i);
+                    if (! std::isfinite (v))
+                        finite = false;
+                    activeDiff = std::max (activeDiff, std::abs (static_cast<double> (v - neutral.getSample (ch, i))));
+                }
+            expect (finite && activeDiff > 0.05, "UTILITY+STEREO+DITHER active output stays finite and alters audio");
+        }
+
+        // Batch 2 standalone modules: DE-HUM (0 latency) and DENOISE (1024-sample PDC only when active).
+        {
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            for (const auto k : { mibox::ModuleKind::dehum, mibox::ModuleKind::denoise })
+                st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), k), st.removedCore.end());
+
+            constexpr int block = 256;
+            juce::AudioBuffer<float> in (2, block), ref (2, block), neutral (2, block), humBuf (2, block);
+            juce::MidiBuffer midi;
+            for (int i = 0; i < block; ++i)
+            {
+                const float s = 0.25f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                in.setSample (0, i, s);
+                in.setSample (1, i, s);
+            }
+
+            {
+                auto refProc = std::make_unique<FirstAudioProcessor>();
+                refProc->setChainState (st);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_dehum_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_denoise_mix")) p->store (0.0f);
+                refProc->prepareToPlay (48000.0, block);
+                ref.makeCopyOf (in);
+                refProc->processBlock (ref, midi);
+            }
+
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.setChainState (st);
+            proc.prepareToPlay (48000.0, block);
+            const int baseLat = proc.getLatencySamples();
+            neutral.makeCopyOf (in);
+            proc.processBlock (neutral, midi);
+            double maxDiff = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < block; ++i)
+                    maxDiff = std::max (maxDiff, std::abs (static_cast<double> (neutral.getSample (ch, i) - ref.getSample (ch, i))));
+            expect (maxDiff <= 1.0e-7, "DE-HUM+DENOISE neutral passthrough is bit-exact");
+            expect (proc.getRequestedLatencySamples() == baseLat, "DE-HUM+DENOISE neutral adds 0 latency");
+
+            // Active DE-HUM attenuates 50 Hz + 100 Hz hum by > 6 dB with 0 extra latency.
+            if (auto* p = proc.parameters.getRawParameterValue ("dehum_freq")) p->store (50.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("dehum_amount")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("dehum_depth")) p->store (24.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("dehum_adaptive")) p->store (0.0f);
+            double inRmsSq = 0.0, outRmsSq = 0.0;
+            for (int b = 0; b < 64; ++b)
+            {
+                for (int i = 0; i < block; ++i)
+                {
+                    const int n = b * block + i;
+                    const float t = static_cast<float> (n) / 48000.0f;
+                    const float s = 0.3f * std::sin (6.2831853f * 50.0f * t)
+                                  + 0.15f * std::sin (6.2831853f * 100.0f * t);
+                    humBuf.setSample (0, i, s);
+                    humBuf.setSample (1, i, s);
+                    if (b >= 48)
+                        inRmsSq += static_cast<double> (s) * static_cast<double> (s);
+                }
+                proc.processBlock (humBuf, midi);
+                if (b >= 48)
+                {
+                    for (int i = 0; i < block; ++i)
+                    {
+                        const float v = humBuf.getSample (0, i);
+                        outRmsSq += static_cast<double> (v) * static_cast<double> (v);
+                    }
+                }
+            }
+            const double humAttenDb = 10.0 * std::log10 (std::max (1.0e-18, inRmsSq) / std::max (1.0e-18, outRmsSq));
+            expect (humAttenDb > 6.0, "DE-HUM attenuates 50+100 Hz hum by > 6 dB");
+            expect (proc.getRequestedLatencySamples() == baseLat, "DE-HUM active adds 0 latency");
+
+            // Active DENOISE reports 1024-sample PDC latency, then drops back to baseLat when idle.
+            if (auto* p = proc.parameters.getRawParameterValue ("dehum_amount")) p->store (0.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("denoise_reduction")) p->store (12.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("denoise_learn")) p->store (1.0f);
+            uint32_t rng = 0xCAFEBABEu;
+            double noiseInSq = 0.0, noiseOutSq = 0.0;
+            for (int b = 0; b < 64; ++b)
+            {
+                if (b == 16)
+                    if (auto* p = proc.parameters.getRawParameterValue ("denoise_learn")) p->store (0.0f);
+                for (int i = 0; i < block; ++i)
+                {
+                    rng = rng * 1664525u + 1013904223u;
+                    const float s = ((static_cast<float> (rng >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.2f;
+                    humBuf.setSample (0, i, s);
+                    humBuf.setSample (1, i, s);
+                    if (b >= 48)
+                        noiseInSq += static_cast<double> (s) * static_cast<double> (s);
+                }
+                proc.processBlock (humBuf, midi);
+                if (b >= 48)
+                {
+                    for (int i = 0; i < block; ++i)
+                    {
+                        const float v = humBuf.getSample (0, i);
+                        noiseOutSq += static_cast<double> (v) * static_cast<double> (v);
+                    }
+                }
+            }
+            expect (proc.getRequestedLatencySamples() == baseLat + static_cast<int> (j37dsp::AdaptiveSpectralDenoise::fftSize),
+                    "DENOISE active reports 1024-sample PDC latency");
+            expect (noiseOutSq < noiseInSq * 0.65, "DENOISE reduces stationary noise energy");
+
+            if (auto* p = proc.parameters.getRawParameterValue ("denoise_reduction")) p->store (0.0f);
+            humBuf.makeCopyOf (in);
+            proc.processBlock (humBuf, midi);
+            expect (proc.getRequestedLatencySamples() == baseLat,
+                    "DENOISE returns to 0 extra latency when idle");
+        }
+
+        // Batch 3 standalone modules: EXCITER, UNMASK, VOICES, VOCAL SPACE.
+        {
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            for (const auto k : { mibox::ModuleKind::exciter, mibox::ModuleKind::unmask,
+                                  mibox::ModuleKind::vocalVoices, mibox::ModuleKind::vocalSpace })
+                st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), k), st.removedCore.end());
+
+            constexpr int block = 256;
+            juce::AudioBuffer<float> in (2, block), ref (2, block), neutral (2, block), work (2, block);
+            juce::MidiBuffer midi;
+            for (int i = 0; i < block; ++i)
+            {
+                const float s = 0.30f * std::sin (6.2831853f * 4000.0f * static_cast<float> (i) / 48000.0f);
+                in.setSample (0, i, s);
+                in.setSample (1, i, s);
+            }
+
+            {
+                auto refProc = std::make_unique<FirstAudioProcessor>();
+                refProc->setChainState (st);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_exciter_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_unmask_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_vocal_voices_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_vocal_space_mix")) p->store (0.0f);
+                refProc->prepareToPlay (48000.0, block);
+                ref.makeCopyOf (in);
+                refProc->processBlock (ref, midi);
+            }
+
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.setChainState (st);
+            proc.prepareToPlay (48000.0, block);
+            const int baseLat = proc.getRequestedLatencySamples();
+            neutral.makeCopyOf (in);
+            proc.processBlock (neutral, midi);
+            double maxDiff = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < block; ++i)
+                    maxDiff = std::max (maxDiff, std::abs (static_cast<double> (neutral.getSample (ch, i) - ref.getSample (ch, i))));
+            expect (maxDiff <= 1.0e-7, "Batch 3 neutral passthrough is bit-exact");
+
+            // Active EXCITER (2x OS) reports linear-phase PDC and alters HF content, then drops back to 0.
+            if (auto* p = proc.parameters.getRawParameterValue ("exciter_os")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("exciter_drive")) p->store (1.0f);
+            work.makeCopyOf (in);
+            proc.processBlock (work, midi);
+            expect (proc.getRequestedLatencySamples() == baseLat + j37dsp::LinearPhaseOversampler::latencySamples (j37dsp::LinearPhaseOversampler::Factor::x2),
+                    "EXCITER 2x active reports exact OS PDC latency");
+            double excDiff = 0.0;
+            for (int i = 0; i < block; ++i)
+                excDiff = std::max (excDiff, std::abs (static_cast<double> (work.getSample (0, i) - neutral.getSample (0, i))));
+            expect (excDiff > 0.05 && std::isfinite (work.getMagnitude (0, 0, block)),
+                    "EXCITER active output is finite and adds harmonics");
+            if (auto* p = proc.parameters.getRawParameterValue ("exciter_drive")) p->store (0.0f);
+            work.makeCopyOf (in);
+            proc.processBlock (work, midi);
+            expect (proc.getRequestedLatencySamples() == baseLat,
+                    "EXCITER returns to 0 extra latency when idle");
+
+            // UNMASK in Ext SC mode: disconnected = bit-exact bypass; connected 4ch SC carves > 2 dB at 1 kHz.
+            {
+                mibox::ChainState umSt = mibox::makeEmptyChainState();
+                umSt.removedCore.erase (std::remove (umSt.removedCore.begin(), umSt.removedCore.end(), mibox::ModuleKind::unmask), umSt.removedCore.end());
+                auto umPtr = std::make_unique<FirstAudioProcessor>();
+                auto& um = *umPtr;
+                um.setChainState (umSt);
+                juce::AudioProcessor::BusesLayout layout;
+                layout.inputBuses.add (juce::AudioChannelSet::stereo());
+                layout.inputBuses.add (juce::AudioChannelSet::stereo());
+                layout.outputBuses.add (juce::AudioChannelSet::stereo());
+                expect (um.setBusesLayout (layout), "UNMASK accepts stereo main + stereo SC");
+                if (auto* p = um.parameters.getRawParameterValue ("unmask_amount")) p->store (1.0f);
+                if (auto* p = um.parameters.getRawParameterValue ("unmask_sc_source")) p->store (0.0f);
+                um.prepareToPlay (48000.0, block);
+
+                juce::AudioBuffer<float> buf4 (4, block);
+                double inSq = 0.0, outSq = 0.0;
+                for (int b = 0; b < 48; ++b)
+                {
+                    for (int i = 0; i < block; ++i)
+                    {
+                        const float t = static_cast<float> (b * block + i) / 48000.0f;
+                        const float m = 0.25f * std::sin (6.2831853f * 1000.0f * t);
+                        const float sc = 0.80f * std::sin (6.2831853f * 1000.0f * t);
+                        buf4.setSample (0, i, m);
+                        buf4.setSample (1, i, m);
+                        buf4.setSample (2, i, sc);
+                        buf4.setSample (3, i, sc);
+                        if (b >= 36)
+                            inSq += static_cast<double> (m) * static_cast<double> (m);
+                    }
+                    um.processBlock (buf4, midi);
+                    if (b >= 36)
+                        for (int i = 0; i < block; ++i)
+                        {
+                            const float v = buf4.getSample (0, i);
+                            outSq += static_cast<double> (v) * static_cast<double> (v);
+                        }
+                }
+                const double cutDb = 10.0 * std::log10 (std::max (1.0e-18, inSq) / std::max (1.0e-18, outSq));
+                expect (cutDb > 2.0 && um.isUnmaskSidechainActive(),
+                        "UNMASK external SC carves > 2 dB at 1 kHz");
+            }
+
+            // Active VOICES + VOCAL SPACE produce finite altered audio and ducking gain < 0.9.
+            if (auto* p = proc.parameters.getRawParameterValue ("voices_doubler_mix")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("voices_dim_amount")) p->store (0.8f);
+            if (auto* p = proc.parameters.getRawParameterValue ("vspace_reverb_mix")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("vspace_duck")) p->store (1.0f);
+            double vDiff = 0.0;
+            for (int b = 0; b < 32; ++b)
+            {
+                work.makeCopyOf (in);
+                proc.processBlock (work, midi);
+            }
+            for (int i = 0; i < block; ++i)
+                vDiff = std::max (vDiff, std::abs (static_cast<double> (work.getSample (0, i) - neutral.getSample (0, i))));
+            expect (std::isfinite (work.getMagnitude (0, 0, block)) && vDiff > 0.05,
+                    "VOICES+VOCAL SPACE active output stays finite and alters audio");
+            expect (proc.getVocalSpaceDuckGain() < 0.9f,
+                    "VOCAL SPACE ducking engages under sustained vocal signal");
+        }
+
+        // Batch 4 non-rack studio tools: REFERENCE A/B and DSP ASSISTANT.
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.prepareToPlay (48000.0, 256);
+
+            // 1. Reference A/B: bit-exact when off, smooth crossfade when on, clean return.
+            constexpr std::size_t refLen = 4096;
+            std::vector<float> refL (refLen), refR (refLen);
+            for (std::size_t i = 0; i < refLen; ++i)
+            {
+                const float s = 0.5f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                refL[i] = s;
+                refR[i] = -s;
+            }
+            expect (proc.loadReferenceSamples (refL.data(), refR.data(), refLen, 48000.0, "test_ref.wav"),
+                    "Reference A/B loads stereo float track");
+            expect (proc.hasReferenceTrack() && std::isfinite (proc.getReferenceTrackLufs()),
+                    "Reference A/B publishes track metadata and finite LUFS");
+
+            juce::AudioBuffer<float> in (2, 256), outOff (2, 256), outRef (2, 256), outBack (2, 256);
+            juce::MidiBuffer midi;
+            for (int i = 0; i < 256; ++i)
+            {
+                const float s = 0.1f * std::sin (6.2831853f * 1000.0f * static_cast<float> (i) / 48000.0f);
+                in.setSample (0, i, s);
+                in.setSample (1, i, s);
+            }
+
+            // Reference off -> identical to reference-less processor
+            auto cleanPtr = std::make_unique<FirstAudioProcessor>();
+            cleanPtr->prepareToPlay (48000.0, 256);
+            juce::AudioBuffer<float> outClean (2, 256);
+            outClean.makeCopyOf (in);
+            cleanPtr->processBlock (outClean, midi);
+            outOff.makeCopyOf (in);
+            proc.processBlock (outOff, midi);
+            double offDiff = 0.0;
+            for (int i = 0; i < 256; ++i)
+                offDiff = std::max (offDiff, std::abs (static_cast<double> (outOff.getSample (0, i) - outClean.getSample (0, i))));
+            expect (offDiff <= 1.0e-7, "Reference A/B idle path is bit-exact");
+
+            // Reference listen on -> crossfades to loaded reference
+            proc.setReferenceLoudnessMatch (false);
+            proc.setReferenceListen (true);
+            for (int b = 0; b < 6; ++b)
+            {
+                outRef.makeCopyOf (in);
+                proc.processBlock (outRef, midi);
+            }
+            double refDiff = 0.0;
+            for (int i = 0; i < 256; ++i)
+                refDiff = std::max (refDiff, std::abs (static_cast<double> (outRef.getSample (0, i) - outOff.getSample (0, i))));
+            expect (refDiff > 0.05 && std::isfinite (outRef.getMagnitude (0, 0, 256)),
+                    "Reference A/B crossfades to reference audio cleanly");
+
+            // Return to mix after >10 ms fade tail
+            proc.setReferenceListen (false);
+            for (int b = 0; b < 8; ++b)
+            {
+                outBack.makeCopyOf (in);
+                proc.processBlock (outBack, midi);
+            }
+            expect (std::isfinite (outBack.getMagnitude (0, 0, 256)),
+                    "Reference A/B returns cleanly after fade-out");
+
+            // 2. DSP Assistant: analyze, bounded apply, exact 1-step undo across all APVTS params.
+            constexpr int anaLen = 48000;
+            std::vector<float> aL (static_cast<std::size_t> (anaLen)), aR (static_cast<std::size_t> (anaLen));
+            for (int i = 0; i < anaLen; ++i)
+            {
+                const float t = static_cast<float> (i) / 48000.0f;
+                aL[static_cast<std::size_t> (i)] = 0.35f * std::sin (6.2831853f * 300.0f * t)
+                                                 + 0.20f * std::sin (6.2831853f * 7000.0f * t);
+                aR[static_cast<std::size_t> (i)] = -0.35f * std::sin (6.2831853f * 300.0f * t)
+                                                 + 0.20f * std::sin (6.2831853f * 7000.0f * t);
+            }
+            const auto sugVoc = proc.analyzeBufferForAssistant (
+                aL.data(), aR.data(), anaLen, 48000.0, mibox::AssistantProfile::vocal);
+            const auto sugMas = proc.analyzeBufferForAssistant (
+                aL.data(), aR.data(), anaLen, 48000.0, mibox::AssistantProfile::mastering);
+            expect (std::isfinite (sugVoc.report.integratedLufs) && ! sugVoc.deltas.empty(),
+                    "DSP Assistant Vocal profile produces finite report and bounded deltas");
+            expect (std::isfinite (sugMas.report.stereoCorrelation) && ! sugMas.deltas.empty(),
+                    "DSP Assistant Mastering profile produces finite report and bounded deltas");
+
+            std::vector<std::pair<juce::String, float>> before;
+            for (auto* p : proc.getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                    before.emplace_back (rp->getParameterID(), rp->getValue());
+
+            expect (proc.applyAssistantSuggestion (sugMas) && proc.canUndoAssistant(),
+                    "DSP Assistant applies Mastering deltas and arms undo");
+            double maxChanged = 0.0;
+            for (const auto& kv : before)
+                if (auto* p = proc.parameters.getParameter (kv.first))
+                    maxChanged = std::max (maxChanged, std::abs (static_cast<double> (p->getValue() - kv.second)));
+            expect (maxChanged > 1.0e-4, "DSP Assistant modifies live APVTS parameters");
+
+            expect (proc.undoAssistantSuggestion() && ! proc.canUndoAssistant(),
+                    "DSP Assistant undo completes cleanly");
+            double maxRestoreErr = 0.0;
+            for (const auto& kv : before)
+                if (auto* p = proc.parameters.getParameter (kv.first))
+                    maxRestoreErr = std::max (maxRestoreErr, std::abs (static_cast<double> (p->getValue() - kv.second)));
+            expect (maxRestoreErr <= 1.0e-6, "DSP Assistant undo restores all APVTS parameters identically");
         }
     }
 

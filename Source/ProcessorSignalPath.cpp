@@ -862,6 +862,410 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         insertRackEngine.processPost (postCtx);
     }
 
+    // Dynamic spectral resonance suppressor (ANTI-RESONANT module, session rate).
+    {
+        const bool antiResMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::antiResonant))) != 0u;
+        const float arDepth = antiResMuted ? 0.0f
+                                           : (antiResDepthParam != nullptr ? antiResDepthParam->load (std::memory_order_relaxed) : 0.0f);
+        const bool arDelta = ! antiResMuted && antiResDeltaParam != nullptr
+                             && antiResDeltaParam->load (std::memory_order_relaxed) >= 0.5f;
+        const float arMixPct = antiResMuted ? 0.0f
+                                            : (coreAntiResMixParam != nullptr ? coreAntiResMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float arMix01 = juce::jlimit (0.0f, 1.0f, arMixPct * 0.01f);
+        const bool arActive = (arDepth > 1.0e-4f || arDelta) && arMix01 > 1.0e-4f;
+        const int newArLat = arActive ? j37dsp::AntiResonantProcessor::latencySamplesActive() : 0;
+        if (publishedAntiResLatencySamples.load (std::memory_order_relaxed) != newArLat)
+        {
+            publishedAntiResLatencySamples.store (newArLat, std::memory_order_release);
+            publishReportedLatency();
+        }
+        if (arActive)
+        {
+            anyStageRan = true;
+            j37dsp::AntiResonantProcessor::Settings ars {};
+            ars.depth01 = arDepth;
+            ars.sharpness01 = antiResSharpnessParam != nullptr ? antiResSharpnessParam->load (std::memory_order_relaxed) : 0.55f;
+            ars.selectivity01 = antiResSelectivityParam != nullptr ? antiResSelectivityParam->load (std::memory_order_relaxed) : 0.50f;
+            ars.lowHz = antiResLowFreqParam != nullptr ? antiResLowFreqParam->load (std::memory_order_relaxed) : 200.0f;
+            ars.highHz = antiResHighFreqParam != nullptr ? antiResHighFreqParam->load (std::memory_order_relaxed) : 12000.0f;
+            ars.attackMs = antiResAttackParam != nullptr ? antiResAttackParam->load (std::memory_order_relaxed) : 12.0f;
+            ars.releaseMs = antiResReleaseParam != nullptr ? antiResReleaseParam->load (std::memory_order_relaxed) : 120.0f;
+            ars.hardMode = antiResModeParam != nullptr && antiResModeParam->load (std::memory_order_relaxed) >= 0.5f;
+            ars.deltaListen = arDelta;
+            ars.mix01 = arMix01;
+            antiResonantProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, ars);
+        }
+        else
+        {
+            j37dsp::AntiResonantProcessor::Settings bypassArs {};
+            bypassArs.depth01 = 0.0f;
+            bypassArs.deltaListen = false;
+            antiResonantProcessor.processBlock (block.getChannelPointer (0), nullptr, samples, bypassArs);
+        }
+    }
+
+    // Mains hum notch bank (DE-HUM module, session rate, 0 latency).
+    {
+        const bool dehumMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::dehum))) != 0u;
+        const float dhBaseHz = dehumFreqParam != nullptr ? dehumFreqParam->load (std::memory_order_relaxed) : 50.0f;
+        const float dhAmount01 = dehumMuted ? 0.0f
+                                            : juce::jlimit (0.0f, 1.0f, dehumAmountParam != nullptr ? dehumAmountParam->load (std::memory_order_relaxed) : 0.0f);
+        const bool dhDelta = ! dehumMuted && dehumDeltaParam != nullptr
+                             && dehumDeltaParam->load (std::memory_order_relaxed) >= 0.5f;
+        const float dhMixPct = dehumMuted ? 0.0f
+                                          : (coreDeHumMixParam != nullptr ? coreDeHumMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float dhMix01 = juce::jlimit (0.0f, 1.0f, dhMixPct * 0.01f);
+        const bool dhActive = (dhAmount01 > 1.0e-4f || dhDelta) && dhMix01 > 1.0e-4f;
+        if (dhActive)
+        {
+            anyStageRan = true;
+            const bool needBlend = dhMix01 < 0.999999f && dehumDryScratch.getNumSamples() >= samples;
+            const int frameWidth = juce::jmin (2, channels);
+            if (needBlend)
+            {
+                for (int c = 0; c < frameWidth; ++c)
+                {
+                    dehumDryScratch.copyFrom (c, 0,
+                                              block.getChannelPointer (static_cast<std::size_t> (c)),
+                                              samples);
+                }
+            }
+            j37dsp::DeHumProcessor::Settings dhs {};
+            dhs.baseFreqHz = dhBaseHz;
+            dhs.harmonics = juce::roundToInt (dehumHarmonicsParam != nullptr ? dehumHarmonicsParam->load (std::memory_order_relaxed) : 6.0f);
+            dhs.amount01 = dhAmount01;
+            dhs.maxDepthDb = dehumDepthParam != nullptr ? dehumDepthParam->load (std::memory_order_relaxed) : 24.0f;
+            dhs.q = dehumQParam != nullptr ? dehumQParam->load (std::memory_order_relaxed) : 28.0f;
+            dhs.adaptiveTracking = dehumAdaptiveParam == nullptr || dehumAdaptiveParam->load (std::memory_order_relaxed) >= 0.5f;
+            dhs.deltaListen = dhDelta;
+            dehumProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, dhs);
+            if (needBlend)
+            {
+                const float dryGain = 1.0f - dhMix01;
+                for (int c = 0; c < frameWidth; ++c)
+                {
+                    const auto* dry = dehumDryScratch.getReadPointer (c);
+                    auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                    for (int i = 0; i < samples; ++i)
+                        data[i] = dry[i] * dryGain + data[i] * dhMix01;
+                }
+            }
+            dehumTrackedHzPublished.store (dehumProcessor.getTrackedFreqHz(), std::memory_order_relaxed);
+        }
+        else
+        {
+            dehumTrackedHzPublished.store (dhBaseHz, std::memory_order_relaxed);
+        }
+    }
+
+    // Adaptive STFT spectral denoiser (DENOISE module, session rate, 1024-sample PDC only when active).
+    {
+        const bool denoiseMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::denoise))) != 0u;
+        const float dnReductionDb = denoiseMuted ? 0.0f
+                                                 : (denoiseReductionParam != nullptr ? denoiseReductionParam->load (std::memory_order_relaxed) : 0.0f);
+        const bool dnLearn = ! denoiseMuted && denoiseLearnParam != nullptr
+                             && denoiseLearnParam->load (std::memory_order_relaxed) >= 0.5f;
+        const bool dnDelta = ! denoiseMuted && denoiseDeltaParam != nullptr
+                             && denoiseDeltaParam->load (std::memory_order_relaxed) >= 0.5f;
+        const float dnMixPct = denoiseMuted ? 0.0f
+                                            : (coreDenoiseMixParam != nullptr ? coreDenoiseMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float dnMix01 = juce::jlimit (0.0f, 1.0f, dnMixPct * 0.01f);
+        const bool dnActive = (dnReductionDb > 1.0e-4f || dnLearn || dnDelta) && dnMix01 > 1.0e-4f;
+        const int newDnLat = dnActive ? static_cast<int> (j37dsp::AdaptiveSpectralDenoise::fftSize) : 0;
+        if (publishedDenoiseLatencySamples.load (std::memory_order_relaxed) != newDnLat)
+        {
+            publishedDenoiseLatencySamples.store (newDnLat, std::memory_order_release);
+            publishReportedLatency();
+        }
+        if (dnActive)
+        {
+            anyStageRan = true;
+            j37dsp::AdaptiveSpectralDenoise::Settings dns {};
+            dns.reductionDb = dnReductionDb;
+            dns.sensitivity = denoiseSensitivityParam != nullptr ? denoiseSensitivityParam->load (std::memory_order_relaxed) : 1.0f;
+            dns.smoothing01 = juce::jlimit (0.0f, 0.98f,
+                                            (denoiseSmoothParam != nullptr ? denoiseSmoothParam->load (std::memory_order_relaxed) : 85.0f) * 0.01f);
+            dns.learnNoiseProfile = dnLearn;
+            dns.adaptiveFloor = denoiseAdaptiveParam == nullptr || denoiseAdaptiveParam->load (std::memory_order_relaxed) >= 0.5f;
+            dns.mix01 = dnMix01;
+            dns.deltaListen = dnDelta;
+            spectralDenoiseProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, dns);
+        }
+        denoiseProfileLearnedPublished.store (spectralDenoiseProcessor.hasLearnedProfile(), std::memory_order_relaxed);
+    }
+
+    // Band-limited harmonic exciter (EXCITER module, session rate, 0 latency when idle).
+    {
+        const bool excMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::exciter))) != 0u;
+        const float excDrive01 = excMuted ? 0.0f
+                                          : juce::jlimit (0.0f, 1.0f, exciterDriveParam != nullptr ? exciterDriveParam->load (std::memory_order_relaxed) : 0.0f);
+        const float excMixPct = excMuted ? 0.0f
+                                         : (coreExciterMixParam != nullptr ? coreExciterMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float excMix01 = juce::jlimit (0.0f, 1.0f, excMixPct * 0.01f);
+        const int osIdx = juce::jlimit (0, 2, exciterOsParam != nullptr ? static_cast<int> (std::lround (exciterOsParam->load (std::memory_order_relaxed))) : 1);
+        const int osFactor = (osIdx == 2) ? 4 : ((osIdx == 1) ? 2 : 1);
+        exciterProcessor.setOversampleFactor (osFactor);
+        const bool excActive = excDrive01 > 1.0e-4f && excMix01 > 1.0e-4f;
+        const int newExcLat = excActive ? exciterProcessor.getLatencySamples() : 0;
+        if (publishedExciterLatencySamples.load (std::memory_order_relaxed) != newExcLat)
+        {
+            publishedExciterLatencySamples.store (newExcLat, std::memory_order_release);
+            publishReportedLatency();
+        }
+        if (excActive)
+        {
+            anyStageRan = true;
+            j37dsp::ExciterProcessor::Settings exs {};
+            exs.freqHz = exciterFreqParam != nullptr ? exciterFreqParam->load (std::memory_order_relaxed) : 3500.0f;
+            exs.drive01 = excDrive01;
+            exs.harmonics01 = exciterHarmonicsParam != nullptr ? exciterHarmonicsParam->load (std::memory_order_relaxed) : 0.50f;
+            exs.mix01 = excMix01;
+            exs.outputTrimDb = exciterTrimParam != nullptr ? exciterTrimParam->load (std::memory_order_relaxed) : 0.0f;
+            exs.creativeIntensity01 = 1.0f;
+            exciterProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, exs);
+        }
+    }
+
+    // 8-band external/self-sidechain spectral unmasker (UNMASK module, session rate, 0 latency).
+    {
+        const bool umMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::unmask))) != 0u;
+        const float umAmount01 = umMuted ? 0.0f
+                                         : juce::jlimit (0.0f, 1.0f, unmaskAmountParam != nullptr ? unmaskAmountParam->load (std::memory_order_relaxed) : 0.0f);
+        const bool umDelta = ! umMuted && unmaskDeltaParam != nullptr
+                             && unmaskDeltaParam->load (std::memory_order_relaxed) >= 0.5f;
+        const bool umSelf = unmaskScSourceParam != nullptr
+                            && unmaskScSourceParam->load (std::memory_order_relaxed) >= 0.5f;
+        const float umMixPct = umMuted ? 0.0f
+                                       : (coreUnmaskMixParam != nullptr ? coreUnmaskMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float umMix01 = juce::jlimit (0.0f, 1.0f, umMixPct * 0.01f);
+
+        const float* scL = nullptr;
+        const float* scR = nullptr;
+        if (umSelf)
+        {
+            scL = block.getChannelPointer (0);
+            scR = channels > 1 ? block.getChannelPointer (1) : nullptr;
+        }
+        else if (activeSidechainBuffer != nullptr && activeSidechainBuffer->getNumChannels() > 0
+                 && activeSidechainBuffer->getNumSamples() >= samples)
+        {
+            scL = activeSidechainBuffer->getReadPointer (0);
+            scR = activeSidechainBuffer->getNumChannels() > 1
+                      ? activeSidechainBuffer->getReadPointer (1)
+                      : nullptr;
+        }
+
+        const bool umActive = ! umMuted && scL != nullptr && (umAmount01 > 1.0e-4f || umDelta) && umMix01 > 1.0e-4f;
+        if (umActive)
+        {
+            anyStageRan = true;
+            j37dsp::UnmaskProcessor::Settings ums {};
+            ums.amount01 = umAmount01;
+            ums.maxCutDb = unmaskMaxCutParam != nullptr ? unmaskMaxCutParam->load (std::memory_order_relaxed) : 12.0f;
+            ums.sensitivityDb = unmaskSensitivityParam != nullptr ? unmaskSensitivityParam->load (std::memory_order_relaxed) : -24.0f;
+            ums.attackMs = unmaskAttackParam != nullptr ? unmaskAttackParam->load (std::memory_order_relaxed) : 5.0f;
+            ums.releaseMs = unmaskReleaseParam != nullptr ? unmaskReleaseParam->load (std::memory_order_relaxed) : 120.0f;
+            ums.lowFreqHz = unmaskLowFreqParam != nullptr ? unmaskLowFreqParam->load (std::memory_order_relaxed) : 80.0f;
+            ums.highFreqHz = unmaskHighFreqParam != nullptr ? unmaskHighFreqParam->load (std::memory_order_relaxed) : 12000.0f;
+            ums.mix01 = umMix01;
+            ums.deltaListen = umDelta;
+            unmaskProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, scL, scR, ums);
+            for (std::size_t b = 0; b < j37dsp::UnmaskProcessor::numBands; ++b)
+                unmaskBandCutsPublished[b].store (unmaskProcessor.getBandCutDb (b), std::memory_order_relaxed);
+            unmaskSidechainActivePublished.store (true, std::memory_order_relaxed);
+        }
+        else
+        {
+            for (auto& g : unmaskBandCutsPublished)
+                g.store (0.0f, std::memory_order_relaxed);
+            unmaskSidechainActivePublished.store (false, std::memory_order_relaxed);
+        }
+    }
+
+    // Vocal Doubler + 4-Voice Harmony + Stereo Dimension (VOICES module, session rate, 0 latency).
+    {
+        const bool vvMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::vocalVoices))) != 0u;
+        const float dblMix01 = vvMuted ? 0.0f
+                                       : juce::jlimit (0.0f, 1.0f, voicesDoublerMixParam != nullptr ? voicesDoublerMixParam->load (std::memory_order_relaxed) : 0.0f);
+        const float harmMix01 = vvMuted ? 0.0f
+                                        : juce::jlimit (0.0f, 1.0f, voicesHarmMixParam != nullptr ? voicesHarmMixParam->load (std::memory_order_relaxed) : 0.0f);
+        const float dimAmt01 = vvMuted ? 0.0f
+                                       : juce::jlimit (0.0f, 1.0f, voicesDimAmountParam != nullptr ? voicesDimAmountParam->load (std::memory_order_relaxed) : 0.0f);
+        const float vvMixPct = vvMuted ? 0.0f
+                                       : (coreVocalVoicesMixParam != nullptr ? coreVocalVoicesMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float vvMix01 = juce::jlimit (0.0f, 1.0f, vvMixPct * 0.01f);
+        const bool vvActive = ! vvMuted && vvMix01 > 1.0e-4f
+                              && (dblMix01 > 1.0e-4f || harmMix01 > 1.0e-4f || dimAmt01 > 1.0e-4f);
+        if (vvActive)
+        {
+            anyStageRan = true;
+            const int frameWidth = juce::jmin (2, channels);
+            const bool needBlend = vvMix01 < 0.999999f && dehumDryScratch.getNumSamples() >= samples;
+            if (needBlend)
+                for (int c = 0; c < frameWidth; ++c)
+                    dehumDryScratch.copyFrom (c, 0, block.getChannelPointer (static_cast<std::size_t> (c)), samples);
+
+            const int harmModeIdx = juce::jlimit (0, 2, voicesHarmModeParam != nullptr ? static_cast<int> (std::lround (voicesHarmModeParam->load (std::memory_order_relaxed))) : 0);
+            if (harmModeIdx == 2 && midiMessages != nullptr)
+            {
+                for (const auto metadata : *midiMessages)
+                {
+                    const auto msg = metadata.getMessage();
+                    if (msg.isNoteOn())
+                        vocalHarmony.noteOn (msg.getNoteNumber(), msg.getFloatVelocity());
+                    else if (msg.isNoteOff())
+                        vocalHarmony.noteOff (msg.getNoteNumber());
+                }
+            }
+
+            j37dsp::VocalDoubler::Settings ds {};
+            const float detuneCt = voicesDoublerDetuneParam != nullptr ? voicesDoublerDetuneParam->load (std::memory_order_relaxed) : 11.0f;
+            const float delayMs = voicesDoublerDelayParam != nullptr ? voicesDoublerDelayParam->load (std::memory_order_relaxed) : 15.0f;
+            const bool fourVoices = voicesDoublerVoicesParam != nullptr && voicesDoublerVoicesParam->load (std::memory_order_relaxed) >= 0.5f;
+            ds.voices[0] = { -detuneCt, juce::jmax (0.0f, delayMs - 3.0f), -0.80f, 0.55f, true };
+            ds.voices[1] = {  detuneCt, juce::jlimit (0.0f, 40.0f, delayMs + 4.0f), 0.80f, 0.55f, true };
+            ds.voices[2] = { -detuneCt * 1.6f, juce::jlimit (0.0f, 40.0f, delayMs + 10.0f), -0.45f, 0.35f, fourVoices };
+            ds.voices[3] = {  detuneCt * 1.6f, juce::jlimit (0.0f, 40.0f, delayMs + 16.0f),  0.45f, 0.35f, fourVoices };
+            ds.mix01 = dblMix01;
+
+            static constexpr j37dsp::VocalHarmony::ScaleMode kScaleMap[6] {
+                j37dsp::VocalHarmony::ScaleMode::chromatic,
+                j37dsp::VocalHarmony::ScaleMode::major,
+                j37dsp::VocalHarmony::ScaleMode::naturalMinor,
+                j37dsp::VocalHarmony::ScaleMode::dorian,
+                j37dsp::VocalHarmony::ScaleMode::pentatonicMajor,
+                j37dsp::VocalHarmony::ScaleMode::pentatonicMinor
+            };
+            j37dsp::VocalHarmony::Settings hs {};
+            hs.mode = static_cast<j37dsp::VocalHarmony::Mode> (harmModeIdx);
+            const int tmIdx = juce::jlimit (0, 5, tuningModeParam != nullptr ? static_cast<int> (std::lround (tuningModeParam->load (std::memory_order_relaxed))) : 0);
+            hs.scale = kScaleMap[tmIdx];
+            hs.tonicSemitone = juce::jlimit (0, 11, tuningTonicParam != nullptr ? static_cast<int> (std::lround (tuningTonicParam->load (std::memory_order_relaxed))) : 0);
+            const float intervalSt = voicesHarmIntervalParam != nullptr ? voicesHarmIntervalParam->load (std::memory_order_relaxed) : 4.0f;
+            const float spread01 = juce::jlimit (0.0f, 1.0f, voicesHarmSpreadParam != nullptr ? voicesHarmSpreadParam->load (std::memory_order_relaxed) : 0.65f);
+            const int deg = juce::jlimit (-7, 7, static_cast<int> (std::lround (intervalSt * 0.5f)));
+            hs.voices[0] = { deg, intervalSt, -spread01, 0.65f, true };
+            hs.voices[1] = { -deg, -intervalSt, spread01, 0.50f, spread01 > 0.50f };
+            hs.mix01 = harmMix01;
+
+            j37dsp::VocalDimension::Settings dims {};
+            dims.amount01 = dimAmt01;
+            dims.airGainDb = voicesDimAirParam != nullptr ? voicesDimAirParam->load (std::memory_order_relaxed) : 2.0f;
+
+            const float trackedHz = autoTuneDetectedHzPublished.load (std::memory_order_relaxed);
+            const float detHz = trackedHz > 40.0f ? trackedHz : 220.0f;
+            float* lPtr = block.getChannelPointer (0);
+            float* rPtr = frameWidth > 1 ? block.getChannelPointer (1) : nullptr;
+            for (int i = 0; i < samples; ++i)
+            {
+                float l = lPtr[i];
+                float r = rPtr != nullptr ? rPtr[i] : l;
+                if (dblMix01 > 1.0e-4f)
+                    vocalDoubler.processFrame (l, r, frameWidth, ds);
+                if (harmMix01 > 1.0e-4f)
+                    vocalHarmony.processFrame (l, r, frameWidth, hs, detHz);
+                if (dimAmt01 > 1.0e-4f && frameWidth >= 2)
+                    vocalDimension.processFrame (l, r, frameWidth, dims);
+                lPtr[i] = l;
+                if (rPtr != nullptr)
+                    rPtr[i] = r;
+            }
+
+            if (needBlend)
+            {
+                const float dryGain = 1.0f - vvMix01;
+                for (int c = 0; c < frameWidth; ++c)
+                {
+                    const auto* dry = dehumDryScratch.getReadPointer (c);
+                    auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                    for (int i = 0; i < samples; ++i)
+                        data[i] = dry[i] * dryGain + data[i] * vvMix01;
+                }
+            }
+        }
+    }
+
+    // Tempo-synced vocal delay + reverb with dry-vocal ducking (VOCAL SPACE module, 0 latency).
+    {
+        const bool vsMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::vocalSpace))) != 0u;
+        const float vsDlyMix01 = vsMuted ? 0.0f
+                                         : juce::jlimit (0.0f, 1.0f, vspaceDelayMixParam != nullptr ? vspaceDelayMixParam->load (std::memory_order_relaxed) : 0.0f);
+        const float vsRevMix01 = vsMuted ? 0.0f
+                                         : juce::jlimit (0.0f, 1.0f, vspaceReverbMixParam != nullptr ? vspaceReverbMixParam->load (std::memory_order_relaxed) : 0.0f);
+        const float vsCoreMixPct = vsMuted ? 0.0f
+                                           : (coreVocalSpaceMixParam != nullptr ? coreVocalSpaceMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float vsCoreMix01 = juce::jlimit (0.0f, 1.0f, vsCoreMixPct * 0.01f);
+        const bool vsActive = ! vsMuted && vsCoreMix01 > 1.0e-4f
+                              && (vsDlyMix01 > 1.0e-4f || vsRevMix01 > 1.0e-4f);
+        if (vsActive)
+        {
+            anyStageRan = true;
+            const int frameWidth = juce::jmin (2, channels);
+            const bool needBlend = vsCoreMix01 < 0.999999f && dehumDryScratch.getNumSamples() >= samples;
+            if (needBlend)
+                for (int c = 0; c < frameWidth; ++c)
+                    dehumDryScratch.copyFrom (c, 0, block.getChannelPointer (static_cast<std::size_t> (c)), samples);
+
+            j37dsp::VocalSpace::Settings vss {};
+            vss.delayMs = vspaceDelayMsParam != nullptr ? vspaceDelayMsParam->load (std::memory_order_relaxed) : 250.0f;
+            vss.syncOn = vspaceSyncParam != nullptr && vspaceSyncParam->load (std::memory_order_relaxed) >= 0.5f;
+            vss.delayRateIndex = juce::jlimit (0, 7, vspaceRateParam != nullptr ? static_cast<int> (std::lround (vspaceRateParam->load (std::memory_order_relaxed))) : 2);
+            vss.hostTempoBpm = hostTempoBpm.load (std::memory_order_relaxed);
+            vss.feedback = juce::jlimit (0.0f, 0.90f, (vspaceFeedbackParam != nullptr ? vspaceFeedbackParam->load (std::memory_order_relaxed) : 35.0f) * 0.01f);
+            vss.pingPong01 = vspacePingPongParam != nullptr ? vspacePingPongParam->load (std::memory_order_relaxed) : 0.50f;
+            vss.delayMix01 = vsDlyMix01;
+            vss.reverbMix01 = vsRevMix01;
+            vss.dampingHz = vspaceDampingParam != nullptr ? vspaceDampingParam->load (std::memory_order_relaxed) : 5000.0f;
+            vss.lowCutHz = vspaceLowCutParam != nullptr ? vspaceLowCutParam->load (std::memory_order_relaxed) : 120.0f;
+            vss.duckAmount01 = vspaceDuckParam != nullptr ? vspaceDuckParam->load (std::memory_order_relaxed) : 0.0f;
+            vss.duckThresholdDb = vspaceDuckThreshParam != nullptr ? vspaceDuckThreshParam->load (std::memory_order_relaxed) : -24.0f;
+            const auto coeffs = j37dsp::VocalSpace::computeBlockCoeffs (context.sampleRate, vss);
+
+            float* lPtr = block.getChannelPointer (0);
+            float* rPtr = frameWidth > 1 ? block.getChannelPointer (1) : nullptr;
+            for (int i = 0; i < samples; ++i)
+            {
+                float l = lPtr[i];
+                float r = rPtr != nullptr ? rPtr[i] : l;
+                vocalSpaceProcessor.processFrame (l, r, frameWidth, vss, coeffs);
+                lPtr[i] = l;
+                if (rPtr != nullptr)
+                    rPtr[i] = r;
+            }
+            if (needBlend)
+            {
+                const float dryGain = 1.0f - vsCoreMix01;
+                for (int c = 0; c < frameWidth; ++c)
+                {
+                    const auto* dry = dehumDryScratch.getReadPointer (c);
+                    auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                    for (int i = 0; i < samples; ++i)
+                        data[i] = dry[i] * dryGain + data[i] * vsCoreMix01;
+                }
+            }
+            vocalSpaceDuckGainPublished.store (vocalSpaceProcessor.getDuckGain(), std::memory_order_relaxed);
+        }
+        else
+        {
+            vocalSpaceDuckGainPublished.store (1.0f, std::memory_order_relaxed);
+        }
+    }
+
     // Apply BYPASS / DELTA after post-machine stages & POST inserts so bypassing
     // or auditing delta covers the full chain with zero abrupt hard-cut clicks.
     const bool bypassTarget = bypassParam != nullptr && bypassParam->load() >= 0.5f;
@@ -901,6 +1305,50 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
 
     if (anyStageRan)
         processPostEffectsSafetyLimiter (block, channels, samples);
+
+    // Lock-free DSP Assistant audio capture (strictly gated by atomic flag; zero overhead when off).
+    if (assistantCapturing.load (std::memory_order_acquire) && ! assistantCaptureL.empty()
+        && assistantCaptureL.size() == assistantCaptureR.size())
+    {
+        const std::size_t cap = assistantCaptureL.size();
+        const float* srcL = block.getChannelPointer (0);
+        const float* srcR = channels > 1 ? block.getChannelPointer (1) : srcL;
+        for (int i = 0; i < samples && assistantCaptureWritePos < cap; ++i)
+        {
+            assistantCaptureL[assistantCaptureWritePos] = srcL[i];
+            assistantCaptureR[assistantCaptureWritePos] = srcR[i];
+            ++assistantCaptureWritePos;
+        }
+        assistantCaptureCount.store (static_cast<std::uint64_t> (assistantCaptureWritePos),
+                                     std::memory_order_release);
+        if (assistantCaptureWritePos >= cap)
+            assistantCapturing.store (false, std::memory_order_release);
+    }
+
+    // Click-free loudness-matched Reference A/B monitoring (bit-exact bypass when off and fade tail finished).
+    const bool listenRef = referenceListen.load (std::memory_order_acquire);
+    if (listenRef && referenceAb.hasTrack())
+        referenceFadeTailSamples = static_cast<int> (context.sampleRate * 0.015) + 64;
+
+    if (listenRef || referenceFadeTailSamples > 0)
+    {
+        const int frameWidth = juce::jmin (2, channels);
+        const bool matchOn = referenceLoudnessMatch.load (std::memory_order_relaxed);
+        const float liveLufs = getOutputLufs();
+        float* lPtr = block.getChannelPointer (0);
+        float* rPtr = frameWidth > 1 ? block.getChannelPointer (1) : nullptr;
+        for (int i = 0; i < samples; ++i)
+        {
+            float l = lPtr[i];
+            float r = rPtr != nullptr ? rPtr[i] : l;
+            referenceAb.processFrame (l, r, frameWidth, listenRef, matchOn, liveLufs, 0);
+            lPtr[i] = l;
+            if (rPtr != nullptr)
+                rPtr[i] = r;
+        }
+        if (! listenRef)
+            referenceFadeTailSamples = juce::jmax (0, referenceFadeTailSamples - samples);
+    }
 
     return anyStageRan;
 }
@@ -1761,12 +2209,11 @@ j37params::Values FirstAudioProcessor::readTapeBlockParameters() const
 {
     return j37params::read ({
         .tapeType = tapeTypeParam,                 .speed = speedParam,
-        .instrument = instrumentParam,              .drive = driveParam,
-        .bias = biasParam,                          .tone = toneParam,
-        .character = characterParam,                .wow = wowParam,
-        .flutter = flutterParam,                    .mix = mixParam,
-        .outputDb = outputDbParam,                  .inputDb = inputDbParam,
-        .width = widthParam,
+        .drive = driveParam,                        .bias = biasParam,
+        .tone = toneParam,                          .character = characterParam,
+        .wow = wowParam,                            .flutter = flutterParam,
+        .mix = mixParam,                            .outputDb = outputDbParam,
+        .inputDb = inputDbParam,                    .width = widthParam,
         .autoTuneAmount = autoTuneAmountParam,      .antiPhaseGuard = antiPhaseGuardParam,
         .tracks = tracksParam,                      .polarity = polarityParam,
         .autoGain = autoGainParam,                  .glueOn = glueOnParam,
@@ -1774,9 +2221,8 @@ j37params::Values FirstAudioProcessor::readTapeBlockParameters() const
         .delayTime = delayTimeParam,                .delayFeedback = delayFeedbackParam,
         .delayPingPong = delayPingPongParam,        .delayTone = delayToneParam,
         .delayLowCut = delayLowCutParam,            .delayDamp = delayDampParam,
-        .delaySync = delaySyncParam,                .delayRate = delayRateParam,
-        .stOffset = stOffsetParam,                  .transportState = transportParam,
-        .cabinet = cabinetParam,
+        .delaySync = delaySyncParam,                .stOffset = stOffsetParam,
+        .transportState = transportParam,           .cabinet = cabinetParam,
         .vinylSpeed = vinylSpeedParam,              .vinylGeneration = vinylGenerationParam,
         .vinylTurntable = vinylTurntableParam,      .vinylCartridge = vinylCartridgeParam,
         .vinylDust = vinylDustParam,                .vinylScratch = vinylScratchParam,
@@ -1822,6 +2268,11 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     coreCleanupMixSmoothed.setTargetValue (loadCoreMix (coreCleanupMixParam, mibox::ModuleKind::cleanup));
     coreLimiterMixSmoothed.setTargetValue (loadCoreMix (coreLimiterMixParam, mibox::ModuleKind::limiter));
     coreClipperMixSmoothed.setTargetValue (loadCoreMix (coreClipperMixParam, mibox::ModuleKind::clipper));
+    coreSubfundMixSmoothed.setTargetValue (loadCoreMix (coreSubfundMixParam, mibox::ModuleKind::subfund));
+    coreGateMixSmoothed.setTargetValue (loadCoreMix (coreGateMixParam, mibox::ModuleKind::gate));
+    coreUtilityMixSmoothed.setTargetValue (loadCoreMix (coreUtilityMixParam, mibox::ModuleKind::utility));
+    coreStereoControlMixSmoothed.setTargetValue (loadCoreMix (coreStereoControlMixParam, mibox::ModuleKind::stereoControl));
+    coreDitherMixSmoothed.setTargetValue (loadCoreMix (coreDitherMixParam, mibox::ModuleKind::dither));
 
     // Sync modular insert parameters ONCE per block (never per sample in MID zone).
     insertRackEngine.syncFromParameters();
@@ -1902,6 +2353,17 @@ void FirstAudioProcessor::finishTapeEngineBlock (EngineBlockContext& state,
     activeClip.finishBlockMeters();
     clipperModuleClipDbPublished.store (activeClip.getLastClipDb(), std::memory_order_relaxed);
     clipperModuleInDbPublished.store (activeClip.getLastInputPeakDb(), std::memory_order_relaxed);
+    auto& activeGate = activeGateProcessor();
+    activeGate.finishBlockMeters();
+    gateModuleGrDbPublished.store (activeGate.getLastGainReductionDb(), std::memory_order_relaxed);
+    gateModuleInDbPublished.store (activeGate.getLastInputPeakDb(), std::memory_order_relaxed);
+    gateModuleStatePublished.store (static_cast<int> (activeGate.getLastGateState()), std::memory_order_relaxed);
+    const bool stereoCtrlActive = ((mutedCoreMask.load (std::memory_order_acquire)
+                                    & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::stereoControl))) == 0u)
+                                  && coreStereoControlMixSmoothed.getCurrentValue() > 1.0e-5f;
+    stereoCtrlCorrelationPublished.store (
+        stereoCtrlActive ? activeStereoControlProcessor().getCorrelation() : 1.0f,
+        std::memory_order_relaxed);
 
     publishBlockTelemetry (blockContext, state.meters.inputPeak, inputRms, state.meters.outputPeak, outputRms,
                            state.meters.inputPeakReductionDb, state.meters.peakReductionDb,
@@ -2082,6 +2544,124 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
             : 0);
     state.clipperCoeffs = j37dsp::ClipperProcessor::computeBlockCoeffs (
         state.engineSampleRate, state.clipperSettings);
+
+    state.gateSettings.thresholdDb = gateThresholdParam != nullptr
+                                         ? juce::jlimit (-80.0f, 0.0f, gateThresholdParam->load (std::memory_order_relaxed))
+                                         : -80.0f;
+    state.gateSettings.rangeDb = gateRangeParam != nullptr
+                                     ? juce::jlimit (-90.0f, 0.0f, gateRangeParam->load (std::memory_order_relaxed))
+                                     : -60.0f;
+    state.gateSettings.hysteresisDb = gateHysteresisParam != nullptr
+                                          ? juce::jlimit (0.0f, 24.0f, gateHysteresisParam->load (std::memory_order_relaxed))
+                                          : 4.0f;
+    state.gateSettings.attackMs = gateAttackParam != nullptr
+                                      ? juce::jlimit (0.05f, 100.0f, gateAttackParam->load (std::memory_order_relaxed))
+                                      : 0.5f;
+    state.gateSettings.holdMs = gateHoldParam != nullptr
+                                    ? juce::jlimit (0.0f, 500.0f, gateHoldParam->load (std::memory_order_relaxed))
+                                    : 20.0f;
+    state.gateSettings.releaseMs = gateReleaseParam != nullptr
+                                       ? juce::jlimit (5.0f, 2000.0f, gateReleaseParam->load (std::memory_order_relaxed))
+                                       : 80.0f;
+    state.gateSettings.scHpfHz = gateScHpfParam != nullptr
+                                     ? juce::jlimit (20.0f, 2000.0f, gateScHpfParam->load (std::memory_order_relaxed))
+                                     : 20.0f;
+    state.gateSettings.scLpfHz = gateScLpfParam != nullptr
+                                     ? juce::jlimit (500.0f, 20000.0f, gateScLpfParam->load (std::memory_order_relaxed))
+                                     : 20000.0f;
+    state.gateSettings.lookaheadMs = gateLookaheadParam != nullptr
+                                         ? juce::jlimit (0.0f, 10.0f, gateLookaheadParam->load (std::memory_order_relaxed))
+                                         : 0.0f;
+    state.gateSettings.mode = static_cast<j37dsp::GateProcessor::Mode> (
+        gateModeParam != nullptr
+            ? juce::jlimit (0, 2, static_cast<int> (std::lround (gateModeParam->load (std::memory_order_relaxed))))
+            : 0);
+    state.gateSettings.flipListen = gateFlipParam != nullptr
+                                    && gateFlipParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.gateCoeffs = j37dsp::GateProcessor::computeBlockCoeffs (
+        state.engineSampleRate, state.gateSettings);
+
+    state.utilitySettings.trimDb = utilTrimParam != nullptr
+                                       ? juce::jlimit (-48.0f, 48.0f, utilTrimParam->load (std::memory_order_relaxed))
+                                       : 0.0f;
+    state.utilitySettings.pan = utilPanParam != nullptr
+                                    ? juce::jlimit (-1.0f, 1.0f, utilPanParam->load (std::memory_order_relaxed) * 0.01f)
+                                    : 0.0f;
+    state.utilitySettings.balance = utilBalanceParam != nullptr
+                                        ? juce::jlimit (-1.0f, 1.0f, utilBalanceParam->load (std::memory_order_relaxed) * 0.01f)
+                                        : 0.0f;
+    state.utilitySettings.invertL = utilInvertLParam != nullptr && utilInvertLParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.utilitySettings.invertR = utilInvertRParam != nullptr && utilInvertRParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.utilitySettings.monoFold = utilMonoParam != nullptr && utilMonoParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.utilitySettings.swapLR = utilSwapLrParam != nullptr && utilSwapLrParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.utilitySettings.msMode = static_cast<j37dsp::UtilityProcessor::MsMode> (
+        utilMsModeParam != nullptr
+            ? juce::jlimit (0, 2, static_cast<int> (std::lround (utilMsModeParam->load (std::memory_order_relaxed))))
+            : 0);
+    state.utilitySettings.dcBlock = utilDcBlockParam != nullptr && utilDcBlockParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.utilityCoeffs = j37dsp::UtilityProcessor::computeBlockCoeffs (
+        state.engineSampleRate, state.utilitySettings);
+
+    state.stereoControlSettings.lowWidth = stereoLowWidthParam != nullptr
+                                               ? juce::jlimit (0.0f, 2.0f, stereoLowWidthParam->load (std::memory_order_relaxed) * 0.01f)
+                                               : 1.0f;
+    state.stereoControlSettings.midWidth = stereoMidWidthParam != nullptr
+                                               ? juce::jlimit (0.0f, 2.0f, stereoMidWidthParam->load (std::memory_order_relaxed) * 0.01f)
+                                               : 1.0f;
+    state.stereoControlSettings.highWidth = stereoHighWidthParam != nullptr
+                                                ? juce::jlimit (0.0f, 2.0f, stereoHighWidthParam->load (std::memory_order_relaxed) * 0.01f)
+                                                : 1.0f;
+    state.stereoControlSettings.lowSplitHz = stereoLowSplitParam != nullptr
+                                                 ? juce::jlimit (40.0f, 2000.0f, stereoLowSplitParam->load (std::memory_order_relaxed))
+                                                 : 250.0f;
+    state.stereoControlSettings.highSplitHz = stereoHighSplitParam != nullptr
+                                                  ? juce::jlimit (500.0f, 16000.0f, stereoHighSplitParam->load (std::memory_order_relaxed))
+                                                  : 3500.0f;
+    state.stereoControlSettings.bassMonoHz = stereoBassMonoParam != nullptr
+                                                 ? juce::jlimit (0.0f, 400.0f, stereoBassMonoParam->load (std::memory_order_relaxed))
+                                                 : 0.0f;
+    state.stereoControlSettings.minCorrelation = stereoMinCorrParam != nullptr
+                                                     ? juce::jlimit (-1.0f, 1.0f, stereoMinCorrParam->load (std::memory_order_relaxed))
+                                                     : -1.0f;
+    state.stereoControlSettings.multiband = stereoMultibandParam != nullptr
+                                            && stereoMultibandParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.stereoControlCoeffs = j37dsp::StereoControl::computeBlockCoeffs (
+        state.engineSampleRate, state.stereoControlSettings);
+
+    state.ditherSettings.enabled = ditherOnParam != nullptr
+                                   && ditherOnParam->load (std::memory_order_relaxed) >= 0.5f;
+    state.ditherSettings.bitDepth = (ditherBitsParam != nullptr
+                                     && ditherBitsParam->load (std::memory_order_relaxed) < 0.5f)
+                                        ? j37dsp::DitherProcessor::BitDepth::bit16
+                                        : j37dsp::DitherProcessor::BitDepth::bit24;
+    state.ditherSettings.shaping = static_cast<j37dsp::DitherProcessor::ShapingMode> (
+        ditherShapingParam != nullptr
+            ? juce::jlimit (0, 4, static_cast<int> (std::lround (ditherShapingParam->load (std::memory_order_relaxed))))
+            : 1);
+    {
+        const bool gateActive = ((mutedCoreMask.load (std::memory_order_acquire)
+                                  & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::gate))) == 0u)
+                                && (coreGateMixParam == nullptr
+                                    || coreGateMixParam->load (std::memory_order_relaxed) > 0.01f);
+        const int gateSessionLat = gateActive
+                                       ? j37dsp::GateProcessor::lookaheadSamplesFor (
+                                             static_cast<double> (juce::jmax (1.0f, sampleRate)),
+                                             state.gateSettings.lookaheadMs)
+                                       : 0;
+        const int prevGateLat = publishedGateLatencySamples.load (std::memory_order_relaxed);
+        const bool lookaheadToggled = (gateSessionLat > 0) != (prevGateLat > 0);
+        const bool rolling = hostRollingPublished.load (std::memory_order_relaxed);
+        const bool shouldUpdatePdc = (! rolling) || isNonRealtime()
+                                     || (gateActive != lastPublishedGateActive)
+                                     || lookaheadToggled;
+        if (shouldUpdatePdc
+            && (gateSessionLat != prevGateLat || gateActive != lastPublishedGateActive))
+        {
+            publishedGateLatencySamples.store (gateSessionLat, std::memory_order_release);
+            lastPublishedGateActive = gateActive;
+            publishReportedLatency();
+        }
+    }
     state.autoTuneStrength = snapshot.autoTuneStrength;
     state.antiPhaseGuardOn = snapshot.antiPhaseGuardOn;
     state.polaritySign = snapshot.polaritySign;
@@ -2095,7 +2675,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     //  explained them moved with them.
     // -------------------------------------------------------------------------
     fxTargets = j37dsp::readFxTargets ({
-        .wah = fxWahParam,             .gate = fxGateParam,
+        .wah = fxWahParam,             .gate = nullptr,
         .bitcrusher = fxBitcrusherParam, .rateCrusher = fxRateCrusherParam,
         .ringMod = fxRingModParam,     .octaver = fxOctaverParam,
         .pitch = fxPitchParam,         .comb = fxCombParam,
@@ -2208,8 +2788,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // Source/DSP/DelayTime.h - a header the DSP harness calls directly.
     const float effectiveDelayMs = juce::jlimit (
         0.0f, 1000.0f,
-        j37delay::effectiveDelayMs (snapshot.delayMs, snapshot.delaySyncOn,
-                                    snapshot.delayRateIndex, hostTempoBpm));
+        j37delay::effectiveDelayMs (snapshot.delayMs, snapshot.delaySyncOn, hostTempoBpm));
 
     delaySamplesSmoothed.setTargetValue (
         juce::jlimit (0.0f, static_cast<float> (juce::jmax (0, delayBufferLength - 1)),
@@ -2560,13 +3139,12 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
                    "Source/DSP/TapeVoicing.h's OFF index must be the tape table's modelOffIndex");
     jassert (snapshot.tapeType >= 0 && snapshot.tapeType < tapeStockCount);
 
-    const auto voicing = j37voice::makeTapeVoicing (snapshot.character, snapshot.tapeType, snapshot.instrument);
+    const auto voicing = j37voice::makeTapeVoicing (snapshot.character, snapshot.tapeType);
     state.machine.tapeCurve = voicing.tapeCurve;
     float tapeAsymmetry = voicing.tapeAsymmetry;
     state.machine.tapeHiss = voicing.tapeHiss;
     float headDampingHz = voicing.headDampingHz;
     float hysteresis = voicing.hysteresis;
-    const float instrumentTransportScale = voicing.instrumentTransportScale;
 
     // TAPE TYPE = OFF is the one part of the voicing that is not the stage's answer:
     // it also tells the saturation core that the tape principle is absent, so the
@@ -2611,7 +3189,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // from the voicing above.
     const auto modulationDepths = j37mod::makeModulationDepths (wowCurve, flutterCurve,
                                                                 speedScale,
-                                                                instrumentTransportScale);
+                                                                1.0f);
     state.machine.wowDepth = modulationDepths.wowDepth;
     state.machine.flutterDepth = modulationDepths.flutterDepth;
     state.machine.speedBias = modulationDepths.speedBias;
@@ -2973,6 +3551,11 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
     frame.coreCleanupMix = coreCleanupMixSmoothed.getNextValue();
     frame.coreLimiterMix = coreLimiterMixSmoothed.getNextValue();
     frame.coreClipperMix = coreClipperMixSmoothed.getNextValue();
+    frame.coreSubfundMix = coreSubfundMixSmoothed.getNextValue();
+    frame.coreGateMix = coreGateMixSmoothed.getNextValue();
+    frame.coreUtilityMix = coreUtilityMixSmoothed.getNextValue();
+    frame.coreStereoControlMix = coreStereoControlMixSmoothed.getNextValue();
+    frame.coreDitherMix = coreDitherMixSmoothed.getNextValue();
     return frame;
 }
 
@@ -3715,6 +4298,7 @@ void FirstAudioProcessor::processPostTapeSyncAndAutoGain (
     for (int channel = 0; channel < state.activeChannels; ++channel)
         outputSignal[static_cast<std::size_t> (channel)] +=
             undertoneOutput[static_cast<std::size_t> (channel)] * frame.mixGains.wet
+            * frame.coreSubfundMix
             * state.outputStage.finalOutputGain * frame.transport.platterSpeed;
 }
 
@@ -3799,6 +4383,18 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::cleanup:
             case mibox::ModuleKind::limiter:
             case mibox::ModuleKind::clipper:
+            case mibox::ModuleKind::subfund:
+            case mibox::ModuleKind::antiResonant:
+            case mibox::ModuleKind::gate:
+            case mibox::ModuleKind::utility:
+            case mibox::ModuleKind::stereoControl:
+            case mibox::ModuleKind::dither:
+            case mibox::ModuleKind::dehum:
+            case mibox::ModuleKind::denoise:
+            case mibox::ModuleKind::exciter:
+            case mibox::ModuleKind::unmask:
+            case mibox::ModuleKind::vocalVoices:
+            case mibox::ModuleKind::vocalSpace:
             case mibox::ModuleKind::tape:
             case mibox::ModuleKind::delay:
             case mibox::ModuleKind::space:
@@ -3858,6 +4454,86 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         activeLimiterProcessor().processFrame (outputSignal[0], outR, state.activeChannels,
                                                state.limiterSettings, frame.coreLimiterMix,
                                                state.limiterCoeffs);
+    };
+
+    const auto runGate = [&]() noexcept
+    {
+        float monoR = state.activeChannels >= 2 ? outputSignal[1] : outputSignal[0];
+        float& outR = state.activeChannels >= 2 ? outputSignal[1] : monoR;
+        activeGateProcessor().processFrame (outputSignal[0], outR, state.activeChannels,
+                                            state.gateSettings, frame.coreGateMix,
+                                            state.gateCoeffs);
+    };
+
+    const auto runUtility = [&]() noexcept
+    {
+        if (frame.coreUtilityMix <= 1.0e-5f)
+            return;
+        const float dryL = outputSignal[0];
+        const float dryR = state.activeChannels >= 2 ? outputSignal[1] : dryL;
+        float wetL = dryL;
+        float wetR = dryR;
+        activeUtilityProcessor().processFrame (wetL, wetR, state.activeChannels,
+                                               state.utilitySettings, state.utilityCoeffs);
+        if (frame.coreUtilityMix < 0.999999f)
+        {
+            outputSignal[0] = dryL + (wetL - dryL) * frame.coreUtilityMix;
+            if (state.activeChannels >= 2)
+                outputSignal[1] = dryR + (wetR - dryR) * frame.coreUtilityMix;
+        }
+        else
+        {
+            outputSignal[0] = wetL;
+            if (state.activeChannels >= 2)
+                outputSignal[1] = wetR;
+        }
+    };
+
+    const auto runStereoControl = [&]() noexcept
+    {
+        if (frame.coreStereoControlMix <= 1.0e-5f)
+            return;
+        const float dryL = outputSignal[0];
+        const float dryR = state.activeChannels >= 2 ? outputSignal[1] : dryL;
+        float wetL = dryL;
+        float wetR = dryR;
+        activeStereoControlProcessor().processFrame (wetL, wetR, state.activeChannels,
+                                                     state.stereoControlSettings, state.stereoControlCoeffs);
+        if (frame.coreStereoControlMix < 0.999999f)
+        {
+            outputSignal[0] = dryL + (wetL - dryL) * frame.coreStereoControlMix;
+            if (state.activeChannels >= 2)
+                outputSignal[1] = dryR + (wetR - dryR) * frame.coreStereoControlMix;
+        }
+        else
+        {
+            outputSignal[0] = wetL;
+            if (state.activeChannels >= 2)
+                outputSignal[1] = wetR;
+        }
+    };
+
+    const auto runDither = [&]() noexcept
+    {
+        if (! state.ditherSettings.enabled || frame.coreDitherMix <= 1.0e-5f)
+            return;
+        const float dryL = outputSignal[0];
+        const float dryR = state.activeChannels >= 2 ? outputSignal[1] : dryL;
+        float wetL = dryL;
+        float wetR = dryR;
+        activeDitherProcessor().processFrame (wetL, wetR, state.activeChannels, state.ditherSettings);
+        if (frame.coreDitherMix < 0.999999f)
+        {
+            outputSignal[0] = dryL + (wetL - dryL) * frame.coreDitherMix;
+            if (state.activeChannels >= 2)
+                outputSignal[1] = dryR + (wetR - dryR) * frame.coreDitherMix;
+        }
+        else
+        {
+            outputSignal[0] = wetL;
+            if (state.activeChannels >= 2)
+                outputSignal[1] = wetR;
+        }
     };
 
     const auto runOutputTrimStage = [&]() noexcept
@@ -3927,15 +4603,19 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
 
     if (! customCoreOrderActive.load (std::memory_order_acquire))
     {
+        runUtility();
         runNeural();
         runTransient();
+        runGate();
         runCleanup();
         for (std::size_t i = 0; i < mibox::fxModuleCount; ++i)
             runFxModule (static_cast<mibox::ModuleKind> (
                 static_cast<int> (mibox::ModuleKind::fxChorus) + static_cast<int> (i)));
         runRider();
+        runStereoControl();
         runClipper();
         runLimiter();
+        runDither();
         runOutputTrimStage();
     }
     else
@@ -3971,6 +4651,26 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::limiter:
                     runLimiter();
                     break;
+                case mibox::ModuleKind::gate:
+                    runGate();
+                    break;
+                case mibox::ModuleKind::utility:
+                    runUtility();
+                    break;
+                case mibox::ModuleKind::stereoControl:
+                    runStereoControl();
+                    break;
+                case mibox::ModuleKind::dither:
+                    runDither();
+                    break;
+                case mibox::ModuleKind::subfund:
+                case mibox::ModuleKind::antiResonant:
+                case mibox::ModuleKind::dehum:
+                case mibox::ModuleKind::denoise:
+                case mibox::ModuleKind::exciter:
+                case mibox::ModuleKind::unmask:
+                case mibox::ModuleKind::vocalVoices:
+                case mibox::ModuleKind::vocalSpace:
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:
                 case mibox::ModuleKind::space:

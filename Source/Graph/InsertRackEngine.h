@@ -15,6 +15,7 @@
 #pragma once
 
 #include "DSP/Fx/FxDynamics.h"
+#include "DSP/MultibandDynamics.h"
 #include "DSP/ParametricEq.h"
 #include "DSP/StandardCompressor.h"
 #include "Graph/ChainModel.h"
@@ -41,12 +42,11 @@ namespace mibox
         float releaseMs = 100.0f;
         float makeupDb = 0.0f;
         float upward = 0.0f;
-        bool multiband = false;
+        int mode = 0; // 0=VCA, 1=FET, 2=Opto, 3=Tube, 4=Bus, 5=Clean, 6=Multiband, 7=OTT
         float kneeDb = 3.0f;
         float lookaheadMs = 0.0f;
         float scHpfHz = 0.0f;
         int channelMode = 0; // 0 = Linked, 1 = DualMono, 2 = MidSide
-        int topology = 0;    // 0 = Clean, 1 = Opto, 2 = VCA, 3 = FET, 4 = Bus
         bool externalSidechain = false;
     };
 
@@ -162,12 +162,11 @@ namespace mibox
             releaseMs.store (next.releaseMs, std::memory_order_relaxed);
             makeupDb.store (next.makeupDb, std::memory_order_relaxed);
             upward.store (juce::jlimit (0.0f, 1.0f, next.upward), std::memory_order_relaxed);
-            multiband.store (next.multiband, std::memory_order_relaxed);
+            compMode.store (juce::jlimit (0, 7, next.mode), std::memory_order_relaxed);
             kneeDb.store (juce::jlimit (0.0f, 24.0f, next.kneeDb), std::memory_order_relaxed);
             lookaheadMs.store (juce::jlimit (0.0f, 5.0f, next.lookaheadMs), std::memory_order_relaxed);
             scHpfHz.store (juce::jlimit (0.0f, 400.0f, next.scHpfHz), std::memory_order_relaxed);
             channelMode.store (juce::jlimit (0, 2, next.channelMode), std::memory_order_relaxed);
-            topology.store (juce::jlimit (0, 4, next.topology), std::memory_order_relaxed);
             externalSc.store (next.externalSidechain, std::memory_order_relaxed);
         }
 
@@ -192,15 +191,25 @@ namespace mibox
         void reset() noexcept override
         {
             stereoComp.reset();
-            multibandComp.reset();
+            multibandEngine.reset();
             upwardDetector.reset();
             upwardGain = 1.0f;
             lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
+            for (auto& g : lastBandGrDb)
+                g.store (0.0f, std::memory_order_relaxed);
         }
 
         float getLastGainReductionDb() const noexcept
         {
             return lastGainReductionDb.load (std::memory_order_relaxed);
+        }
+
+        std::array<float, j37dsp::MultibandDynamics::maxBands> getLastBandGrDb() const noexcept
+        {
+            std::array<float, j37dsp::MultibandDynamics::maxBands> out {};
+            for (std::size_t b = 0; b < out.size(); ++b)
+                out[b] = lastBandGrDb[b].load (std::memory_order_relaxed);
+            return out;
         }
 
         void process (ProcessContext& ctx) noexcept override
@@ -219,52 +228,97 @@ namespace mibox
             const float rel = releaseMs.load (std::memory_order_relaxed);
             const float mk = makeupDb.load (std::memory_order_relaxed);
             const float up = juce::jlimit (0.0f, 1.0f, upward.load (std::memory_order_relaxed));
-            const bool mb = multiband.load (std::memory_order_relaxed);
+            const int modeVal = juce::jlimit (0, 7, compMode.load (std::memory_order_relaxed));
+            const bool isMultiband = (modeVal == 6);
+            const bool isOtt = (modeVal == 7);
             const float kn = juce::jlimit (0.0f, 24.0f, kneeDb.load (std::memory_order_relaxed));
             const float la = juce::jlimit (0.0f, 5.0f, lookaheadMs.load (std::memory_order_relaxed));
             const float hp = juce::jlimit (0.0f, 400.0f, scHpfHz.load (std::memory_order_relaxed));
             const auto chMode = static_cast<StereoCompressor::ChannelMode> (
                 juce::jlimit (0, 2, channelMode.load (std::memory_order_relaxed)));
-            const auto topo = static_cast<StereoCompressor::Topology> (
-                juce::jlimit (0, 4, topology.load (std::memory_order_relaxed)));
 
-            if (! mb && rat <= 1.0001f && std::abs (mk) < 1.0e-4f
+            static constexpr StereoCompressor::Topology modeToTopo[6] {
+                StereoCompressor::Topology::vca,
+                StereoCompressor::Topology::fet,
+                StereoCompressor::Topology::opto,
+                StereoCompressor::Topology::tube,
+                StereoCompressor::Topology::bus,
+                StereoCompressor::Topology::clean
+            };
+            const auto topo = modeToTopo[juce::jlimit (0, 5, modeVal)];
+
+            if (! isMultiband && ! isOtt && rat <= 1.0001f && std::abs (mk) < 1.0e-4f
                 && up <= 1.0e-5f && std::abs (upwardGain - 1.0f) < 1.0e-4f
                 && la <= 1.0e-4f)
             {
                 lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
+                for (auto& g : lastBandGrDb)
+                    g.store (0.0f, std::memory_order_relaxed);
                 return;
             }
 
-            if (mb)
+            const bool useExtSc = externalSc.load (std::memory_order_relaxed)
+                               && ctx.sidechainConnected
+                               && ctx.sidechain != nullptr
+                               && ctx.sidechain->getNumChannels() > 0;
+            const int scChs = useExtSc ? ctx.sidechain->getNumChannels() : 0;
+            const int scLen = useExtSc ? ctx.sidechain->getNumSamples() : 0;
+            const float* scPtrL = useExtSc ? (ctx.sidechain->getReadPointer (0) + ctx.sidechainOffset) : nullptr;
+            const float* scPtrR = (useExtSc && scChs > 1)
+                                      ? (ctx.sidechain->getReadPointer (1) + ctx.sidechainOffset)
+                                      : scPtrL;
+
+            if (isMultiband || isOtt)
             {
-                j37dsp::fx::MultibandCompressor::Settings s {};
-                s.thresholdDb = thr;
-                s.ratio = rat;
-                s.attackMs = att;
-                s.releaseMs = rel;
-                s.kneeDb = kn;
-                s.makeupDb = mk;
-                s.mix = 1.0f; // Outer MixNode owns dry/wet blend
-                s.upward = up;
+                j37dsp::MultibandDynamics::Settings ms {};
+                if (isOtt)
+                {
+                    const float timeScale = std::clamp (rel / 200.0f, 0.25f, 4.0f);
+                    const float downDepth = std::clamp ((rat - 1.0f) / 7.0f, 0.15f, 1.0f);
+                    const float upDepth = std::clamp (0.45f + up * 0.55f, 0.0f, 1.0f);
+                    ms = j37dsp::MultibandDynamics::makeExpressiveSettings (
+                        1.0f, upDepth, downDepth, timeScale, 0.0f, mk);
+                }
+                else
+                {
+                    ms.mode = j37dsp::MultibandDynamics::Mode::precision;
+                    ms.numBands = 6;
+                    ms.crossoversHz = { 80.0f, 250.0f, 1000.0f, 3500.0f, 10000.0f };
+                    ms.outputGainDb = mk;
+                    ms.mix01 = 1.0f;
+                    for (std::size_t b = 0; b < ms.bands.size(); ++b)
+                    {
+                        auto& bd = ms.bands[b];
+                        bd.enabled = true;
+                        bd.thresholdDb = thr;
+                        bd.ratio = rat;
+                        bd.kneeDb = kn;
+                        bd.attackMs = att;
+                        bd.releaseMs = rel;
+                        bd.upwardRatio = 1.0f + up * 3.0f;
+                        bd.upwardThresholdDb = -36.0f;
+                        bd.upwardMaxGainDb = 12.0f;
+                        bd.upwardFloorDb = -60.0f;
+                    }
+                }
 
                 auto* dL = ctx.audio.getWritePointer (0);
                 auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
-                float peakGrDb = 0.0f;
-                for (int i = 0; i < n; ++i)
+                const bool alignedSc = (useExtSc && scLen == n);
+                multibandEngine.processBlock (dL, dR, n, ms,
+                                              alignedSc ? scPtrL : nullptr,
+                                              alignedSc ? scPtrR : nullptr);
+                float minGr = 0.0f;
+                for (std::size_t b = 0; b < j37dsp::MultibandDynamics::maxBands; ++b)
                 {
-                    if (dR != nullptr)
-                    {
-                        multibandComp.process (dL[i], dR[i], s);
-                    }
-                    else
-                    {
-                        float monoRight = dL[i];
-                        multibandComp.process (dL[i], monoRight, s);
-                    }
-                    peakGrDb = std::min (peakGrDb, multibandComp.getLastReductionDb());
+                    const float val = (b < static_cast<std::size_t> (ms.numBands))
+                                          ? multibandEngine.getBandGainDb (b)
+                                          : 0.0f;
+                    lastBandGrDb[b].store (val, std::memory_order_relaxed);
+                    if (val < minGr)
+                        minGr = val;
                 }
-                lastGainReductionDb.store (peakGrDb, std::memory_order_relaxed);
+                lastGainReductionDb.store (minGr, std::memory_order_relaxed);
                 return;
             }
 
@@ -301,14 +355,6 @@ namespace mibox
 
             auto* dL = ctx.audio.getWritePointer (0);
             auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
-            const bool useExtSc = externalSc.load (std::memory_order_relaxed)
-                               && ctx.sidechainConnected
-                               && ctx.sidechain != nullptr
-                               && ctx.sidechain->getNumChannels() > 0;
-            const int scChs = useExtSc ? ctx.sidechain->getNumChannels() : 0;
-            const int scLen = useExtSc ? ctx.sidechain->getNumSamples() : 0;
-            const float* scPtrL = useExtSc ? ctx.sidechain->getReadPointer (0) : nullptr;
-            const float* scPtrR = (useExtSc && scChs > 1) ? ctx.sidechain->getReadPointer (1) : scPtrL;
             float minGainLin = 1.0f;
             for (int i = 0; i < n; ++i)
             {
@@ -317,8 +363,8 @@ namespace mibox
                 if (useExtSc && scLen > 0)
                 {
                     const int scIdx = (scLen != n)
-                                          ? std::min (ctx.sidechainOffset + (i * scLen) / n, ctx.sidechainOffset + scLen - 1)
-                                          : (ctx.sidechainOffset + i);
+                                          ? std::min ((i * scLen) / n, scLen - 1)
+                                          : i;
                     stereoComp.processFrame (l, r, chs, cs, cachedStereoCoeffs,
                                              scPtrL[scIdx], scPtrR[scIdx], true);
                 }
@@ -360,7 +406,7 @@ namespace mibox
     private:
         void updateRateCoefficients() noexcept
         {
-            multibandComp.setSampleRate (static_cast<double> (sampleRate));
+            multibandEngine.prepare (static_cast<double> (sampleRate));
             upwardDetector.setTimes (20.0f, 200.0f, static_cast<double> (sampleRate));
             upwardAttackCoeff = 1.0f - std::exp (-1.0f / (0.003f * sampleRate));
             upwardReleaseCoeff = 1.0f - std::exp (-1.0f / (0.200f * sampleRate));
@@ -386,24 +432,24 @@ namespace mibox
         float cachedLookaheadMs = 0.0f;
         float cachedScHpfHz = 0.0f;
         int cachedTopology = 0;
-        j37dsp::fx::MultibandCompressor multibandComp;
+        j37dsp::MultibandDynamics multibandEngine;
         j37dsp::fx::EnvelopeFollower upwardDetector;
         float upwardAttackCoeff = 0.007f;
         float upwardReleaseCoeff = 0.0001f;
         float upwardGain = 1.0f;
         std::atomic<float> lastGainReductionDb { 0.0f };
+        std::array<std::atomic<float>, j37dsp::MultibandDynamics::maxBands> lastBandGrDb {};
         std::atomic<float> thresholdDb { -18.0f };
         std::atomic<float> ratio { 2.0f };
         std::atomic<float> attackMs { 10.0f };
         std::atomic<float> releaseMs { 100.0f };
         std::atomic<float> makeupDb { 0.0f };
         std::atomic<float> upward { 0.0f };
-        std::atomic<bool> multiband { false };
+        std::atomic<int> compMode { 0 };
         std::atomic<float> kneeDb { 3.0f };
         std::atomic<float> lookaheadMs { 0.0f };
         std::atomic<float> scHpfHz { 0.0f };
         std::atomic<int> channelMode { 0 };
-        std::atomic<int> topology { 0 };
         std::atomic<bool> externalSc { false };
     };
 
@@ -591,6 +637,14 @@ namespace mibox
             return node != nullptr ? node->getLastGainReductionDb() : 0.0f;
         }
 
+        std::array<float, j37dsp::MultibandDynamics::maxBands> getCompBandGrDb (int instance) const noexcept
+        {
+            if (instance < 1 || instance > static_cast<int> (instancesPerType))
+                return {};
+            const auto* node = compNodes[static_cast<std::size_t> (instance - 1)];
+            return node != nullptr ? node->getLastBandGrDb() : std::array<float, j37dsp::MultibandDynamics::maxBands> {};
+        }
+
         void prepare (double engineSampleRate, int maxBlockSize, int numChannels)
         {
             for (std::size_t i = 0; i < instancesPerType; ++i)
@@ -679,6 +733,18 @@ namespace mibox
                 case ModuleKind::cleanup:
                 case ModuleKind::limiter:
                 case ModuleKind::clipper:
+                case ModuleKind::subfund:
+                case ModuleKind::antiResonant:
+                case ModuleKind::gate:
+                case ModuleKind::utility:
+                case ModuleKind::stereoControl:
+                case ModuleKind::dither:
+                case ModuleKind::dehum:
+                case ModuleKind::denoise:
+                case ModuleKind::exciter:
+                case ModuleKind::unmask:
+                case ModuleKind::vocalVoices:
+                case ModuleKind::vocalSpace:
                     return nullptr;
             }
             return nullptr;
@@ -725,7 +791,7 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp1_release"),
                 apvts.getRawParameterValue ("ins_comp1_makeup"),
                 apvts.getRawParameterValue ("ins_comp1_upward"),
-                apvts.getRawParameterValue ("ins_comp1_multiband"),
+                apvts.getRawParameterValue ("ins_comp1_mode"),
                 apvts.getRawParameterValue ("ins_comp1_mix")
             };
             compHandles[1] = {
@@ -735,7 +801,7 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp2_release"),
                 apvts.getRawParameterValue ("ins_comp2_makeup"),
                 apvts.getRawParameterValue ("ins_comp2_upward"),
-                apvts.getRawParameterValue ("ins_comp2_multiband"),
+                apvts.getRawParameterValue ("ins_comp2_mode"),
                 apvts.getRawParameterValue ("ins_comp2_mix")
             };
 
@@ -816,7 +882,7 @@ namespace mibox
                         loadOr (h.release, 120.0f),
                         loadOr (h.makeup, 0.0f),
                         loadOr (h.upward, 0.0f),
-                        loadOr (h.multiband, 0.0f) >= 0.5f
+                        static_cast<int> (std::lround (loadOr (h.mode, 0.0f)))
                     });
                     compPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
                 }
@@ -936,7 +1002,7 @@ namespace mibox
             std::atomic<float>* release = nullptr;
             std::atomic<float>* makeup = nullptr;
             std::atomic<float>* upward = nullptr;
-            std::atomic<float>* multiband = nullptr;
+            std::atomic<float>* mode = nullptr;
             std::atomic<float>* mix = nullptr;
         };
         struct FilterHandles

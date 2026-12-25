@@ -84,9 +84,119 @@ namespace mibox::ui
         float compThreshDb = -18.0f;
         float compRatio = 4.0f;
         float compUpward = 0.0f;
-        bool compMultiband = false;
+        int compMode = 0; // 0=VCA, 1=FET, 2=OPTO, 3=TUBE, 4=BUS, 5=CLEAN, 6=MULTIBAND, 7=OTT
+        std::array<float, 6> compBandGrDb {};
         float transAttack = 0.0f;
         float transSustain = 0.0f;
+
+        // Subfund
+        float subfundTrackedHz = 0.0f;
+        float subfundConfidence = 0.0f;
+        float subfundAmount = 0.0f;
+
+        // Anti-Resonant (Soothe-style)
+        std::array<float, 24> antiResReductionDb {};
+        float antiResPeakDb = 0.0f;
+        float antiResLowHz = 200.0f;
+        float antiResHighHz = 12000.0f;
+        bool antiResHard = false;
+        bool antiResDelta = false;
+
+        // Gate / Expander / Duck
+        float gateThreshDb = -80.0f;
+        float gateRangeDb = -60.0f;
+        float gateHysteresisDb = 4.0f;
+        float gateGrDb = 0.0f;
+        float gateInDb = -120.0f;
+        float gateScHpfHz = 20.0f;
+        float gateScLpfHz = 20000.0f;
+        float gateLookaheadMs = 0.0f;
+        int gateMode = 0;   // 0=Gate, 1=Expander, 2=Duck
+        int gateState = 2;  // 0=Closed, 1=Hold, 2=Open
+        bool gateFlip = false;
+
+        // Utility
+        float utilTrimDb = 0.0f;
+        float utilPanPct = 0.0f;
+        float utilBalancePct = 0.0f;
+        bool utilInvertL = false;
+        bool utilInvertR = false;
+        bool utilMono = false;
+        bool utilSwapLr = false;
+        int utilMsMode = 0;
+        bool utilDcBlock = false;
+
+        // Stereo Control
+        float stereoLowWidthPct = 100.0f;
+        float stereoMidWidthPct = 100.0f;
+        float stereoHighWidthPct = 100.0f;
+        float stereoLowSplitHz = 250.0f;
+        float stereoHighSplitHz = 3500.0f;
+        float stereoBassMonoHz = 0.0f;
+        float stereoMinCorr = -1.0f;
+        bool stereoMultiband = false;
+        float stereoCorrelation = 1.0f;
+
+        // Dither
+        bool ditherEnabled = false;
+        int ditherBits = 1; // 0 = 16-bit, 1 = 24-bit
+        int ditherShaping = 1; // 0=None, 1=TPDF, 2=HP-TPDF, 3=Lipshitz, 4=F-Weighted
+
+        // De-Hum
+        float dehumBaseHz = 50.0f;
+        float dehumTrackedHz = 50.0f;
+        int dehumHarmonics = 6;
+        float dehumAmount01 = 0.0f;
+        float dehumDepthDb = 24.0f;
+        float dehumQ = 28.0f;
+        bool dehumAdaptive = true;
+        bool dehumDelta = false;
+
+        // Denoise
+        float denoiseReductionDb = 0.0f;
+        float denoiseSensitivity = 1.0f;
+        float denoiseSmooth01 = 0.85f;
+        bool denoiseLearn = false;
+        bool denoiseAdaptive = true;
+        bool denoiseDelta = false;
+        bool denoiseLearned = false;
+
+        // Exciter
+        float exciterFreqHz = 3500.0f;
+        float exciterDrive01 = 0.0f;
+        float exciterHarmonics01 = 0.50f;
+        float exciterTrimDb = 0.0f;
+        int exciterOsIndex = 1;
+
+        // Unmask
+        float unmaskAmount01 = 0.0f;
+        float unmaskMaxCutDb = 12.0f;
+        float unmaskLowHz = 80.0f;
+        float unmaskHighHz = 12000.0f;
+        bool unmaskSelfSc = false;
+        bool unmaskDelta = false;
+        bool unmaskScActive = false;
+        std::array<float, 8> unmaskBandCutsDb {};
+
+        // Vocal Voices
+        float voicesDoublerMix01 = 0.0f;
+        bool voicesDoubler4 = false;
+        float voicesHarmMix01 = 0.0f;
+        int voicesHarmMode = 0;
+        int voicesHarmInterval = 4;
+        float voicesHarmSpread01 = 0.65f;
+        float voicesDimAmt01 = 0.0f;
+
+        // Vocal Space
+        float vspaceDelayMix01 = 0.0f;
+        float vspaceDelayMs = 250.0f;
+        float vspaceFeedback01 = 0.35f;
+        float vspacePingPong01 = 0.50f;
+        float vspaceReverbMix01 = 0.0f;
+        float vspaceDuck01 = 0.0f;
+        bool vspaceSync = false;
+        int vspaceRateIndex = 2;
+        float vspaceDuckGain = 1.0f;
 
         // Filter insert
         float filterCutoffHz = 1200.0f;
@@ -201,8 +311,65 @@ namespace mibox::ui
                            || std::abs (state.clipperInDb - next.clipperInDb) > 0.08f
                            || state.clipperSoftMode != next.clipperSoftMode
                            || state.clipperCurve != next.clipperCurve
-                           || state.compMultiband != next.compMultiband
+                           || state.compMode != next.compMode
                            || std::abs (state.compUpward - next.compUpward) > 0.002f
+                           || std::abs (state.subfundTrackedHz - next.subfundTrackedHz) > 0.5f
+                           || std::abs (state.subfundConfidence - next.subfundConfidence) > 0.01f
+                           || std::abs (state.subfundAmount - next.subfundAmount) > 0.005f
+                           || std::abs (state.antiResPeakDb - next.antiResPeakDb) > 0.05f
+                           || std::abs (state.antiResLowHz - next.antiResLowHz) > 1.0f
+                           || std::abs (state.antiResHighHz - next.antiResHighHz) > 10.0f
+                           || state.antiResHard != next.antiResHard
+                           || state.antiResDelta != next.antiResDelta
+                           || std::abs (state.gateThreshDb - next.gateThreshDb) > 0.1f
+                           || std::abs (state.gateRangeDb - next.gateRangeDb) > 0.2f
+                           || std::abs (state.gateHysteresisDb - next.gateHysteresisDb) > 0.1f
+                           || std::abs (state.gateGrDb - next.gateGrDb) > 0.08f
+                           || std::abs (state.gateInDb - next.gateInDb) > 0.15f
+                           || std::abs (state.gateScHpfHz - next.gateScHpfHz) > 1.0f
+                           || std::abs (state.gateScLpfHz - next.gateScLpfHz) > 10.0f
+                           || std::abs (state.gateLookaheadMs - next.gateLookaheadMs) > 0.05f
+                           || state.gateMode != next.gateMode
+                           || state.gateState != next.gateState
+                           || state.gateFlip != next.gateFlip
+                           || std::abs (state.dehumBaseHz - next.dehumBaseHz) > 0.05f
+                           || std::abs (state.dehumTrackedHz - next.dehumTrackedHz) > 0.05f
+                           || state.dehumHarmonics != next.dehumHarmonics
+                           || std::abs (state.dehumAmount01 - next.dehumAmount01) > 0.005f
+                           || std::abs (state.dehumDepthDb - next.dehumDepthDb) > 0.1f
+                           || std::abs (state.dehumQ - next.dehumQ) > 0.2f
+                           || state.dehumAdaptive != next.dehumAdaptive
+                           || state.dehumDelta != next.dehumDelta
+                           || std::abs (state.denoiseReductionDb - next.denoiseReductionDb) > 0.05f
+                           || std::abs (state.denoiseSensitivity - next.denoiseSensitivity) > 0.01f
+                           || std::abs (state.denoiseSmooth01 - next.denoiseSmooth01) > 0.005f
+                           || state.denoiseLearn != next.denoiseLearn
+                           || state.denoiseAdaptive != next.denoiseAdaptive
+                           || state.denoiseDelta != next.denoiseDelta
+                           || state.denoiseLearned != next.denoiseLearned
+                           || std::abs (state.exciterFreqHz - next.exciterFreqHz) > 5.0f
+                           || std::abs (state.exciterDrive01 - next.exciterDrive01) > 0.004f
+                           || std::abs (state.exciterHarmonics01 - next.exciterHarmonics01) > 0.004f
+                           || state.exciterOsIndex != next.exciterOsIndex
+                           || std::abs (state.unmaskAmount01 - next.unmaskAmount01) > 0.004f
+                           || std::abs (state.unmaskMaxCutDb - next.unmaskMaxCutDb) > 0.1f
+                           || state.unmaskSelfSc != next.unmaskSelfSc
+                           || state.unmaskDelta != next.unmaskDelta
+                           || state.unmaskScActive != next.unmaskScActive
+                           || std::abs (state.voicesDoublerMix01 - next.voicesDoublerMix01) > 0.004f
+                           || state.voicesDoubler4 != next.voicesDoubler4
+                           || std::abs (state.voicesHarmMix01 - next.voicesHarmMix01) > 0.004f
+                           || state.voicesHarmMode != next.voicesHarmMode
+                           || state.voicesHarmInterval != next.voicesHarmInterval
+                           || std::abs (state.voicesDimAmt01 - next.voicesDimAmt01) > 0.004f
+                           || std::abs (state.vspaceDelayMix01 - next.vspaceDelayMix01) > 0.004f
+                           || std::abs (state.vspaceDelayMs - next.vspaceDelayMs) > 0.5f
+                           || std::abs (state.vspaceFeedback01 - next.vspaceFeedback01) > 0.004f
+                           || std::abs (state.vspaceReverbMix01 - next.vspaceReverbMix01) > 0.004f
+                           || std::abs (state.vspaceDuck01 - next.vspaceDuck01) > 0.004f
+                           || state.vspaceSync != next.vspaceSync
+                           || state.vspaceRateIndex != next.vspaceRateIndex
+                           || std::abs (state.vspaceDuckGain - next.vspaceDuckGain) > 0.01f
                            || std::abs (state.spacePreDelayMs - next.spacePreDelayMs) > 0.1f
                            || std::abs (state.spaceWidth - next.spaceWidth) > 0.002f
                            || std::abs (state.delayTone - next.delayTone) > 0.002f
@@ -217,7 +384,14 @@ namespace mibox::ui
                     changed = true;
 
             for (std::size_t i = 0; ! changed && i < 24; ++i)
-                if (std::abs (state.spectrumDb[i] - next.spectrumDb[i]) > 0.35f)
+                if (std::abs (state.spectrumDb[i] - next.spectrumDb[i]) > 0.35f
+                    || std::abs (state.antiResReductionDb[i] - next.antiResReductionDb[i]) > 0.08f)
+                    changed = true;
+            for (std::size_t i = 0; ! changed && i < 6; ++i)
+                if (std::abs (state.compBandGrDb[i] - next.compBandGrDb[i]) > 0.08f)
+                    changed = true;
+            for (std::size_t i = 0; ! changed && i < 8; ++i)
+                if (std::abs (state.unmaskBandCutsDb[i] - next.unmaskBandCutsDb[i]) > 0.08f)
                     changed = true;
 
             state = next;
@@ -312,6 +486,42 @@ namespace mibox::ui
                     break;
                 case mibox::ModuleKind::clipper:
                     paintClipperStage (g, plot);
+                    break;
+                case mibox::ModuleKind::subfund:
+                    paintSubfundStage (g, plot);
+                    break;
+                case mibox::ModuleKind::antiResonant:
+                    paintAntiResonantStage (g, plot);
+                    break;
+                case mibox::ModuleKind::gate:
+                    paintGateStage (g, plot);
+                    break;
+                case mibox::ModuleKind::utility:
+                    paintUtilityStage (g, plot);
+                    break;
+                case mibox::ModuleKind::stereoControl:
+                    paintStereoControlStage (g, plot);
+                    break;
+                case mibox::ModuleKind::dither:
+                    paintDitherStage (g, plot);
+                    break;
+                case mibox::ModuleKind::dehum:
+                    paintDeHumStage (g, plot);
+                    break;
+                case mibox::ModuleKind::denoise:
+                    paintDenoiseStage (g, plot);
+                    break;
+                case mibox::ModuleKind::exciter:
+                    paintExciterStage (g, plot);
+                    break;
+                case mibox::ModuleKind::unmask:
+                    paintUnmaskStage (g, plot);
+                    break;
+                case mibox::ModuleKind::vocalVoices:
+                    paintVocalVoicesStage (g, plot);
+                    break;
+                case mibox::ModuleKind::vocalSpace:
+                    paintVocalSpaceStage (g, plot);
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::ampCab:
@@ -886,40 +1096,86 @@ namespace mibox::ui
                 g.setColour (state.text);
                 g.fillEllipse (kx - 3.5f, ky - 3.5f, 7.0f, 7.0f);
 
-                // Subtle 3-BAND / SINGLE pill in top-left of curve box
-                if (state.compMultiband)
-                {
-                    const auto mbPill = juce::Rectangle<float> (curveBox.getX() + 5.0f, curveBox.getY() + 5.0f, 46.0f, 14.0f);
-                    g.setColour (state.accent.withAlpha (0.22f));
-                    g.fillRoundedRectangle (mbPill, 3.0f);
-                    g.setColour (state.accent);
-                    g.setFont (j37panel::panelFont (8.0f, juce::Font::bold));
-                    g.drawText ("3-BAND", mbPill.toNearestInt(), juce::Justification::centred, false);
-                }
+                // Active Comp Mode badge (VCA, FET, OPTO, TUBE, BUS, CLEAN, MULTIBAND, OTT)
+                static constexpr const char* modeTags[8] {
+                    "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "6-BAND", "OTT"
+                };
+                const int mIdx = juce::jlimit (0, 7, state.compMode);
+                const auto mbPill = juce::Rectangle<float> (curveBox.getX() + 5.0f, curveBox.getY() + 5.0f, 52.0f, 14.0f);
+                g.setColour (state.accent.withAlpha (0.22f));
+                g.fillRoundedRectangle (mbPill, 3.0f);
+                g.setColour (state.accent);
+                g.setFont (j37panel::panelFont (8.0f, juce::Font::bold));
+                g.drawText (modeTags[mIdx], mbPill.toNearestInt(), juce::Justification::centred, false);
 
-                // Right live GR meter capsule
-                const auto grBox = juce::Rectangle<float> (
-                    curveBox.getRight() + 20.0f, curveBox.getCentreY() - 16.0f,
-                    juce::jmin (160.0f, area.getRight() - curveBox.getRight() - 24.0f), 32.0f);
-                if (grBox.getWidth() >= 60.0f)
+                // Right live GR meter capsule (or multi-band per-band GR bars for MB/OTT!)
+                const auto rightArea = juce::Rectangle<float> (
+                    curveBox.getRight() + 18.0f, area.getY() + 6.0f,
+                    juce::jmin (220.0f, area.getRight() - curveBox.getRight() - 22.0f),
+                    area.getHeight() - 12.0f);
+                if (mIdx >= 6 && rightArea.getWidth() >= 84.0f)
                 {
-                    g.setColour (state.darkTheme ? juce::Colour (0xaa080b10) : state.bg.darker (0.08f));
-                    g.fillRoundedRectangle (grBox, 6.0f);
-                    const float grNorm = juce::jlimit (0.0f, 1.0f, -state.grDb / 18.0f);
-                    if (grNorm > 0.01f)
+                    const int nBands = (mIdx == 7) ? 3 : 6;
+                    constexpr const char* mbLabels[6] { "80", "250", "1k", "3.5k", "10k", "HI" };
+                    constexpr const char* ottLabels[3] { "LOW", "MID", "HIGH" };
+                    const float gap = 6.0f;
+                    const float bw = (rightArea.getWidth() - gap * static_cast<float> (nBands - 1))
+                                     / static_cast<float> (nBands);
+                    const float midY = rightArea.getCentreY();
+                    g.setColour (state.muted.withAlpha (0.30f));
+                    g.drawHorizontalLine (juce::roundToInt (midY), rightArea.getX(), rightArea.getRight());
+                    for (int b = 0; b < nBands; ++b)
                     {
-                        const float fw = grNorm * (grBox.getWidth() - 4.0f);
-                        g.setColour ((state.darkTheme ? juce::Colour (0xfff59e0b) : juce::Colour (0xff9a5200))
-                                         .withAlpha (0.85f));
-                        g.fillRoundedRectangle (grBox.getRight() - 2.0f - fw, grBox.getY() + 2.0f,
-                                                fw, grBox.getHeight() - 4.0f, 4.0f);
+                        const float x = rightArea.getX() + static_cast<float> (b) * (bw + gap);
+                        const float gDb = juce::jlimit (-18.0f, 15.0f, state.compBandGrDb[static_cast<std::size_t> (b)]);
+                        g.setColour (state.darkTheme ? juce::Colour (0x88080b10) : state.bg.darker (0.08f));
+                        g.fillRoundedRectangle (x, rightArea.getY(), bw, rightArea.getHeight() - 14.0f, 3.0f);
+                        const float halfH = (rightArea.getHeight() - 14.0f) * 0.48f;
+                        const float trackMid = rightArea.getY() + (rightArea.getHeight() - 14.0f) * 0.5f;
+                        if (gDb < -0.05f)
+                        {
+                            const float h = juce::jlimit (0.0f, 1.0f, -gDb / 18.0f) * halfH;
+                            g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.88f));
+                            g.fillRoundedRectangle (x + 2.0f, trackMid, bw - 4.0f, h, 2.0f);
+                        }
+                        else if (gDb > 0.05f)
+                        {
+                            const float h = juce::jlimit (0.0f, 1.0f, gDb / 15.0f) * halfH;
+                            g.setColour (juce::Colour (0xff34d399).withAlpha (0.88f));
+                            g.fillRoundedRectangle (x + 2.0f, trackMid - h, bw - 4.0f, h, 2.0f);
+                        }
+                        g.setColour (state.muted);
+                        g.setFont (j37panel::numericFont (8.0f, juce::Font::bold));
+                        g.drawText (mIdx == 7 ? ottLabels[b] : mbLabels[b],
+                                    juce::Rectangle<float> (x, rightArea.getBottom() - 13.0f, bw, 13.0f).toNearestInt(),
+                                    juce::Justification::centred, false);
                     }
-                    const float cleanGr = std::round (state.grDb * 10.0f) * 0.1f + 0.0f;
-                    g.setColour (state.text);
-                    g.setFont (j37panel::numericFont (10.5f, juce::Font::bold));
-                    g.drawText ("GR " + juce::String (cleanGr, 1) + " dB",
-                                grBox.reduced (8.0f, 0.0f).toNearestInt(),
-                                juce::Justification::centredLeft, false);
+                }
+                else
+                {
+                    const auto grBox = juce::Rectangle<float> (
+                        curveBox.getRight() + 20.0f, curveBox.getCentreY() - 16.0f,
+                        juce::jmin (160.0f, area.getRight() - curveBox.getRight() - 24.0f), 32.0f);
+                    if (grBox.getWidth() >= 60.0f)
+                    {
+                        g.setColour (state.darkTheme ? juce::Colour (0xaa080b10) : state.bg.darker (0.08f));
+                        g.fillRoundedRectangle (grBox, 6.0f);
+                        const float grNorm = juce::jlimit (0.0f, 1.0f, -state.grDb / 18.0f);
+                        if (grNorm > 0.01f)
+                        {
+                            const float fw = grNorm * (grBox.getWidth() - 4.0f);
+                            g.setColour ((state.darkTheme ? juce::Colour (0xfff59e0b) : juce::Colour (0xff9a5200))
+                                             .withAlpha (0.85f));
+                            g.fillRoundedRectangle (grBox.getRight() - 2.0f - fw, grBox.getY() + 2.0f,
+                                                    fw, grBox.getHeight() - 4.0f, 4.0f);
+                        }
+                        const float cleanGr = std::round (state.grDb * 10.0f) * 0.1f + 0.0f;
+                        g.setColour (state.text);
+                        g.setFont (j37panel::numericFont (10.5f, juce::Font::bold));
+                        g.drawText ("GR " + juce::String (cleanGr, 1) + " dB",
+                                    grBox.reduced (8.0f, 0.0f).toNearestInt(),
+                                    juce::Justification::centredLeft, false);
+                    }
                 }
             }
         }
@@ -1206,6 +1462,277 @@ namespace mibox::ui
             g.drawVerticalLine (juce::roundToInt (cx), area.getY(), area.getBottom());
         }
 
+        void paintSubfundStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (20.0f).reduced (10.0f, 6.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 34.0f)
+                return;
+
+            // Left: tracked pitch & lock bar; Right: 9-stage undertone staircase (/2 .. /10)
+            auto left = area.withWidth (juce::jmin (180.0f, area.getWidth() * 0.34f));
+            auto right = area.withTrimmedLeft (left.getWidth() + 14.0f);
+
+            const bool locked = state.subfundTrackedHz > 20.0f && state.subfundConfidence > 0.25f;
+            const juce::String hzTxt = locked ? (juce::String (state.subfundTrackedHz, 1) + " Hz") : "-- Hz";
+            g.setColour (locked ? state.accent : state.muted);
+            g.setFont (j37panel::numericFont (18.0f, juce::Font::bold));
+            g.drawText (hzTxt, left.removeFromTop (24.0f).toNearestInt(), juce::Justification::centredLeft, false);
+
+            g.setColour (state.muted);
+            g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
+            g.drawText ("LOCK " + juce::String (juce::roundToInt (state.subfundConfidence * 100.0f)) + "%",
+                        left.removeFromTop (14.0f).toNearestInt(), juce::Justification::centredLeft, false);
+            auto lockBar = left.removeFromTop (6.0f).withWidth (juce::jmax (40.0f, left.getWidth() - 8.0f));
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.fillRoundedRectangle (lockBar, 3.0f);
+            g.setColour (locked ? state.accent : state.muted.withAlpha (0.4f));
+            g.fillRoundedRectangle (lockBar.withWidth (lockBar.getWidth() * juce::jlimit (0.0f, 1.0f, state.subfundConfidence)), 3.0f);
+
+            // 9-stage undertone bars (/2 through /10)
+            const float gap = 5.0f;
+            const float bw = (right.getWidth() - gap * 8.0f) / 9.0f;
+            const float amt = juce::jlimit (0.0f, 1.0f, state.subfundAmount);
+            for (int i = 0; i < 9; ++i)
+            {
+                const float x = right.getX() + static_cast<float> (i) * (bw + gap);
+                const float baseH = std::pow (0.76f, static_cast<float> (i));
+                const float h = (right.getHeight() - 16.0f) * baseH * (0.18f + 0.82f * amt);
+                g.setColour (state.accent.withAlpha (0.22f + 0.65f * amt * baseH));
+                g.fillRoundedRectangle (x, right.getBottom() - 14.0f - h, bw, h, 3.0f);
+                g.setColour (state.muted);
+                g.setFont (j37panel::numericFont (8.0f, juce::Font::bold));
+                g.drawText ("/" + juce::String (i + 2),
+                            juce::Rectangle<float> (x, right.getBottom() - 13.0f, bw, 13.0f).toNearestInt(),
+                            juce::Justification::centred, false);
+            }
+        }
+
+        void paintAntiResonantStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (20.0f).reduced (10.0f, 4.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 34.0f)
+                return;
+
+            // Log-Hz focus window highlight (lowHz .. highHz)
+            const auto hzToX = [&area] (float hz) noexcept
+            {
+                const float norm = std::log (juce::jlimit (40.0f, 18000.0f, hz) / 40.0f)
+                                   / std::log (18000.0f / 40.0f);
+                return area.getX() + norm * area.getWidth();
+            };
+            const float fx0 = hzToX (state.antiResLowHz);
+            const float fx1 = hzToX (state.antiResHighHz);
+            g.setColour (state.accent.withAlpha (0.09f));
+            g.fillRect (fx0, area.getY(), juce::jmax (2.0f, fx1 - fx0), area.getHeight());
+            g.setColour (state.accent.withAlpha (0.38f));
+            g.drawVerticalLine (juce::roundToInt (fx0), area.getY(), area.getBottom());
+            g.drawVerticalLine (juce::roundToInt (fx1), area.getY(), area.getBottom());
+
+            // Subtle live spectrum backdrop
+            juce::Path specPath;
+            for (std::size_t b = 0; b < 24; ++b)
+            {
+                const float x = area.getX() + (static_cast<float> (b) + 0.5f) / 24.0f * area.getWidth();
+                const float norm = juce::jlimit (0.0f, 1.0f, (state.spectrumDb[b] + 72.0f) / 72.0f);
+                const float y = area.getBottom() - norm * area.getHeight() * 0.90f;
+                if (b == 0) specPath.startNewSubPath (x, y);
+                else specPath.lineTo (x, y);
+            }
+            g.setColour (state.muted.withAlpha (0.32f));
+            g.strokePath (specPath, juce::PathStrokeType (1.1f));
+
+            // Top 0 dB reference line + Soothe-style inverted glowing reduction curve
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawHorizontalLine (juce::roundToInt (area.getY() + 2.0f), area.getX(), area.getRight());
+
+            juce::Path cutFill, cutLine;
+            for (std::size_t b = 0; b < 24; ++b)
+            {
+                const float x = area.getX() + (static_cast<float> (b) + 0.5f) / 24.0f * area.getWidth();
+                const float cutNorm = juce::jlimit (0.0f, 1.0f, -state.antiResReductionDb[b] / 24.0f);
+                const float y = area.getY() + 2.0f + cutNorm * (area.getHeight() - 4.0f);
+                if (b == 0)
+                {
+                    cutFill.startNewSubPath (area.getX(), area.getY() + 2.0f);
+                    cutFill.lineTo (x, y);
+                    cutLine.startNewSubPath (x, y);
+                }
+                else
+                {
+                    cutFill.lineTo (x, y);
+                    cutLine.lineTo (x, y);
+                }
+            }
+            cutFill.lineTo (area.getRight(), area.getY() + 2.0f);
+            cutFill.closeSubPath();
+
+            const auto cutCol = state.antiResDelta ? juce::Colour (0xff38bdf8) : juce::Colour (0xfff59e0b);
+            juce::ColourGradient grad (cutCol.withAlpha (0.38f), 0.0f, area.getY(),
+                                       cutCol.withAlpha (0.05f), 0.0f, area.getBottom(), false);
+            g.setGradientFill (grad);
+            g.fillPath (cutFill);
+            g.setColour (cutCol.withAlpha (0.95f));
+            g.strokePath (cutLine, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                         juce::PathStrokeType::rounded));
+
+            // Mode / DELTA badge in top-right
+            const auto badgeTxt = state.antiResDelta ? juce::String ("DELTA")
+                                                     : (state.antiResHard ? juce::String ("HARD") : juce::String ("SOFT"));
+            const auto badge = juce::Rectangle<float> (area.getRight() - 48.0f, area.getY() + 6.0f, 44.0f, 15.0f);
+            g.setColour (cutCol.withAlpha (0.22f));
+            g.fillRoundedRectangle (badge, 3.0f);
+            g.setColour (cutCol);
+            g.setFont (j37panel::panelFont (8.5f, juce::Font::bold));
+            g.drawText (badgeTxt, badge.toNearestInt(), juce::Justification::centred, false);
+        }
+
+        void paintGateStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (22.0f).reduced (10.0f, 6.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                return;
+
+            const float meterW = 14.0f;
+            const auto grArea = juce::Rectangle<float> (area.getRight() - meterW, area.getY(), meterW, area.getHeight());
+            const auto graph = area.withTrimmedRight (meterW + 10.0f);
+
+            const auto dbToX = [&graph] (float db) noexcept -> float {
+                return graph.getX() + juce::jlimit (0.0f, 1.0f, (db + 80.0f) / 80.0f) * graph.getWidth();
+            };
+            const auto dbToY = [&graph] (float db) noexcept -> float {
+                return graph.getBottom() - juce::jlimit (0.0f, 1.0f, (db + 80.0f) / 80.0f) * graph.getHeight();
+            };
+
+            // Grid lines at -60, -40, -20 dB
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.09f)
+                                         : state.muted.withAlpha (0.24f));
+            for (float db : { -60.0f, -40.0f, -20.0f })
+            {
+                const float x = dbToX (db);
+                const float y = dbToY (db);
+                g.drawVerticalLine (juce::roundToInt (x), graph.getY(), graph.getBottom());
+                g.drawHorizontalLine (juce::roundToInt (y), graph.getX(), graph.getRight());
+            }
+
+            // Unity reference diagonal
+            g.setColour (state.muted.withAlpha (0.28f));
+            const float dashDiag[2] { 3.0f, 4.0f };
+            juce::Path diag;
+            diag.startNewSubPath (graph.getX(), graph.getBottom());
+            diag.lineTo (graph.getRight(), graph.getY());
+            juce::PathStrokeType (1.0f).createDashedStroke (diag, diag, dashDiag, 2);
+            g.strokePath (diag, juce::PathStrokeType (1.0f));
+
+            const float threshDb = juce::jlimit (-80.0f, 0.0f, state.gateThreshDb);
+            const float closeDb = juce::jlimit (-80.0f, 0.0f, threshDb - juce::jmax (0.0f, state.gateHysteresisDb));
+            const float rangeDb = juce::jlimit (-80.0f, 0.0f, state.gateRangeDb);
+            const float openX = dbToX (threshDb);
+            const float closeX = dbToX (closeDb);
+
+            // Hysteresis band shading
+            if (openX > closeX + 1.0f)
+            {
+                g.setColour (state.accent.withAlpha (0.10f));
+                g.fillRect (juce::Rectangle<float> (closeX, graph.getY(), openX - closeX, graph.getHeight()));
+            }
+            g.setColour (state.accent.withAlpha (0.55f));
+            g.drawLine (openX, graph.getY(), openX, graph.getBottom(), 1.1f);
+            if (closeX < openX - 1.0f)
+            {
+                juce::Path cl;
+                cl.startNewSubPath (closeX, graph.getY());
+                cl.lineTo (closeX, graph.getBottom());
+                juce::PathStrokeType (1.0f).createDashedStroke (cl, cl, dashDiag, 2);
+                g.setColour (state.muted.withAlpha (0.55f));
+                g.strokePath (cl, juce::PathStrokeType (1.0f));
+            }
+
+            // Transfer curve for Gate / Expander / Duck
+            juce::Path curve;
+            const int steps = 48;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float inDb = -80.0f + (80.0f * static_cast<float> (i) / static_cast<float> (steps));
+                float outDb = inDb;
+                if (state.gateMode == 0) // Gate
+                {
+                    if (inDb < threshDb)
+                        outDb = juce::jmax (-80.0f, inDb + rangeDb);
+                }
+                else if (state.gateMode == 1) // Expander (~3.5:1)
+                {
+                    if (inDb < threshDb)
+                    {
+                        const float cut = juce::jmin (-rangeDb, (threshDb - inDb) * 2.5f);
+                        outDb = juce::jmax (-80.0f, inDb - cut);
+                    }
+                }
+                else // Duck
+                {
+                    if (inDb > threshDb)
+                        outDb = juce::jmax (-80.0f, inDb + rangeDb);
+                }
+                const float x = dbToX (inDb);
+                const float y = dbToY (outDb);
+                if (i == 0)
+                    curve.startNewSubPath (x, y);
+                else
+                    curve.lineTo (x, y);
+            }
+
+            const auto curveCol = state.gateFlip ? juce::Colour (0xff38bdf8) : state.accent;
+            g.setColour (curveCol.withAlpha (0.95f));
+            g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::mitered,
+                                                       juce::PathStrokeType::rounded));
+
+            // Live input dot on curve
+            if (state.gateInDb > -79.0f)
+            {
+                const float inClamped = juce::jlimit (-80.0f, 0.0f, state.gateInDb);
+                const float outLive = juce::jlimit (-80.0f, 0.0f, inClamped + state.gateGrDb);
+                const float dx = dbToX (inClamped);
+                const float dy = dbToY (outLive);
+                g.setColour (curveCol.withAlpha (0.30f));
+                g.fillEllipse (dx - 6.0f, dy - 6.0f, 12.0f, 12.0f);
+                g.setColour (curveCol);
+                g.fillEllipse (dx - 3.2f, dy - 3.2f, 6.4f, 6.4f);
+            }
+
+            // Live GR bar on right
+            g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.06f) : state.muted.withAlpha (0.14f));
+            g.fillRoundedRectangle (grArea, 3.0f);
+            const float grNorm = juce::jlimit (0.0f, 1.0f, -state.gateGrDb / 60.0f);
+            if (grNorm > 0.005f)
+            {
+                const float fh = grArea.getHeight() * grNorm;
+                const auto grCol = state.gateFlip ? juce::Colour (0xff38bdf8) : juce::Colour (0xfff59e0b);
+                g.setColour (grCol.withAlpha (0.88f));
+                g.fillRoundedRectangle (grArea.getX(), grArea.getY(), grArea.getWidth(), fh, 3.0f);
+            }
+
+            // State pill (OPEN / HOLD / CLOSED) + Mode/FLIP badge
+            const char* stateTxt = (state.gateState == 2) ? "OPEN"
+                                   : (state.gateState == 1) ? "HOLD" : "CLOSED";
+            const auto stateCol = (state.gateState == 2) ? juce::Colour (0xff4ade80)
+                                  : (state.gateState == 1) ? juce::Colour (0xfffacc15)
+                                                           : juce::Colour (0xfff87171);
+            const auto pill = juce::Rectangle<float> (graph.getX() + 4.0f, graph.getY() + 4.0f, 50.0f, 15.0f);
+            g.setColour (stateCol.withAlpha (0.20f));
+            g.fillRoundedRectangle (pill, 3.0f);
+            g.setColour (stateCol);
+            g.setFont (j37panel::panelFont (8.2f, juce::Font::bold));
+            g.drawText (stateTxt, pill.toNearestInt(), juce::Justification::centred, false);
+
+            if (state.gateFlip)
+            {
+                const auto flipPill = juce::Rectangle<float> (pill.getRight() + 6.0f, pill.getY(), 36.0f, 15.0f);
+                g.setColour (juce::Colour (0xff38bdf8).withAlpha (0.22f));
+                g.fillRoundedRectangle (flipPill, 3.0f);
+                g.setColour (juce::Colour (0xff38bdf8));
+                g.drawText ("FLIP", flipPill.toNearestInt(), juce::Justification::centred, false);
+            }
+        }
+
         void paintRiderStage (juce::Graphics& g, juce::Rectangle<float> plot) const
         {
             const auto area = plot.withTrimmedBottom (24.0f).reduced (10.0f, 6.0f);
@@ -1468,6 +1995,482 @@ namespace mibox::ui
             const float cleanClip = std::round (state.clipperClipDb * 10.0f) * 0.1f;
             g.drawText (cleanClip > 0.05f ? ("-" + juce::String (cleanClip, 1)) : "0.0",
                         clipBox.withHeight (16.0f).toNearestInt(), juce::Justification::centred, false);
+        }
+
+        void paintUtilityStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (24.0f).reduced (16.0f, 10.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                return;
+
+            const float trackX = area.getX() + 48.0f;
+            const float trackW = area.getWidth() - 56.0f;
+            const float midX = trackX + trackW * 0.5f;
+            const float barH = juce::jlimit (10.0f, 16.0f, area.getHeight() * 0.22f);
+
+            auto drawBipolar = [&] (const char* lbl, float y, float norm, float scaleText, const char* unit)
+            {
+                g.setFont (j37panel::numericFont (9.0f, juce::Font::bold));
+                g.setColour (state.muted);
+                g.drawText (lbl, juce::Rectangle<float> (area.getX(), y, 42.0f, barH).toNearestInt(),
+                            juce::Justification::centredRight, false);
+                const auto track = juce::Rectangle<float> (trackX, y, trackW, barH);
+                g.setColour (state.darkTheme ? juce::Colour (0xaa070a10) : state.bg.darker (0.10f));
+                g.fillRoundedRectangle (track, 4.0f);
+                const float clamped = juce::jlimit (-1.0f, 1.0f, norm);
+                if (std::abs (clamped) > 0.005f)
+                {
+                    const float x0 = clamped >= 0.0f ? midX : midX + clamped * trackW * 0.5f;
+                    const float bw = std::abs (clamped) * trackW * 0.5f;
+                    g.setColour (state.accent.withAlpha (0.82f));
+                    g.fillRoundedRectangle (x0, y + 1.0f, bw, barH - 2.0f, 3.0f);
+                }
+                g.setColour (state.muted.withAlpha (0.55f));
+                g.drawVerticalLine (juce::roundToInt (midX), y - 1.5f, y + barH + 1.5f);
+                g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.10f) : state.muted.withAlpha (0.30f));
+                g.drawRoundedRectangle (track, 4.0f, 1.0f);
+                (void) scaleText;
+                (void) unit;
+            };
+
+            const float yTrim = area.getY() + 2.0f;
+            const float yPan = yTrim + barH + 7.0f;
+            const float yBal = yPan + barH + 7.0f;
+            drawBipolar ("TRIM", yTrim, state.utilTrimDb / 48.0f, state.utilTrimDb, "dB");
+            drawBipolar ("PAN", yPan, state.utilPanPct / 100.0f, state.utilPanPct, "%");
+            drawBipolar ("BAL", yBal, state.utilBalancePct / 100.0f, state.utilBalancePct, "%");
+
+            // Status pills along bottom of plot
+            const float pillY = juce::jmin (area.getBottom() - 18.0f, yBal + barH + 10.0f);
+            struct Pill { const char* name; bool on; };
+            static constexpr const char* msNames[3] { "L/R", "ENC M/S", "DEC L/R" };
+            const Pill pills[6] {
+                { "Ø L", state.utilInvertL },
+                { "Ø R", state.utilInvertR },
+                { "MONO", state.utilMono },
+                { "SWAP", state.utilSwapLr },
+                { msNames[juce::jlimit (0, 2, state.utilMsMode)], state.utilMsMode != 0 },
+                { "DC", state.utilDcBlock }
+            };
+            const float gap = 6.0f;
+            const float pw = (area.getWidth() - gap * 5.0f) / 6.0f;
+            g.setFont (j37panel::numericFont (8.5f, juce::Font::bold));
+            for (int i = 0; i < 6; ++i)
+            {
+                const auto r = juce::Rectangle<float> (area.getX() + static_cast<float> (i) * (pw + gap), pillY, pw, 17.0f);
+                g.setColour (pills[i].on ? state.accent.withAlpha (0.28f)
+                                         : (state.darkTheme ? juce::Colour (0x660b0f15) : state.bg.darker (0.06f)));
+                g.fillRoundedRectangle (r, 4.0f);
+                g.setColour (pills[i].on ? state.accent : state.muted.withAlpha (0.28f));
+                g.drawRoundedRectangle (r, 4.0f, 1.0f);
+                g.setColour (pills[i].on ? state.text : state.muted.withAlpha (0.65f));
+                g.drawText (pills[i].name, r.toNearestInt(), juce::Justification::centred, false);
+            }
+        }
+
+        void paintStereoControlStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (24.0f).reduced (14.0f, 8.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                return;
+
+            // Top: 3-band width bars (or single wide bar when multiband is OFF)
+            const float barAreaH = area.getHeight() * 0.62f;
+            const auto barArea = area.withHeight (barAreaH);
+            const char* labels[3] { "LOW", "MID", "HIGH" };
+            const float vals[3] {
+                state.stereoMultiband ? state.stereoLowWidthPct : state.stereoMidWidthPct,
+                state.stereoMidWidthPct,
+                state.stereoMultiband ? state.stereoHighWidthPct : state.stereoMidWidthPct
+            };
+            const float colW = (barArea.getWidth() - 16.0f) / 3.0f;
+            for (int b = 0; b < 3; ++b)
+            {
+                const auto r = juce::Rectangle<float> (barArea.getX() + static_cast<float> (b) * (colW + 8.0f),
+                                                       barArea.getY(), colW, barArea.getHeight() - 14.0f);
+                g.setColour (state.darkTheme ? juce::Colour (0x88070a10) : state.bg.darker (0.08f));
+                g.fillRoundedRectangle (r, 5.0f);
+                const float norm = juce::jlimit (0.0f, 1.0f, vals[b] / 200.0f);
+                const float midY = r.getY() + r.getHeight() * 0.5f;
+                const float fillH = norm * r.getHeight();
+                const float alpha = (state.stereoMultiband || b == 1) ? 0.78f : 0.25f;
+                g.setColour (state.accent.withAlpha (alpha));
+                g.fillRoundedRectangle (r.withTrimmedTop (r.getHeight() - fillH).reduced (2.0f, 1.0f), 4.0f);
+                g.setColour (state.muted.withAlpha (0.45f));
+                g.drawHorizontalLine (juce::roundToInt (midY), r.getX(), r.getRight());
+                g.setColour (state.muted.withAlpha (0.30f));
+                g.drawRoundedRectangle (r, 5.0f, 1.0f);
+                g.setFont (j37panel::numericFont (9.0f, juce::Font::bold));
+                g.setColour (state.text.withAlpha (0.90f));
+                g.drawText (juce::String (juce::roundToInt (vals[b])) + "%", r.toNearestInt(),
+                            juce::Justification::centred, false);
+                g.setColour (state.muted);
+                g.drawText (labels[b], juce::Rectangle<float> (r.getX(), r.getBottom() + 1.0f, r.getWidth(), 13.0f).toNearestInt(),
+                            juce::Justification::centred, false);
+            }
+
+            // Bottom: live phase correlation bar (-1 .. 0 .. +1) + min corr guard marker
+            const float corrY = barArea.getBottom() + 8.0f;
+            const auto corrTrack = juce::Rectangle<float> (area.getX() + 24.0f, corrY, area.getWidth() - 48.0f, 12.0f);
+            g.setColour (state.darkTheme ? juce::Colour (0xaa070a10) : state.bg.darker (0.10f));
+            g.fillRoundedRectangle (corrTrack, 4.0f);
+            const float corrMid = corrTrack.getCentreX();
+            const float corrNorm = juce::jlimit (-1.0f, 1.0f, state.stereoCorrelation);
+            const float cX0 = corrNorm >= 0.0f ? corrMid : corrMid + corrNorm * corrTrack.getWidth() * 0.5f;
+            const float cW = std::abs (corrNorm) * corrTrack.getWidth() * 0.5f;
+            g.setColour (corrNorm < 0.0f ? juce::Colour (0xfff97316) : state.accent);
+            g.fillRoundedRectangle (cX0, corrY + 1.0f, juce::jmax (2.0f, cW), 10.0f, 3.0f);
+            if (state.stereoMinCorr > -0.99f)
+            {
+                const float gx = corrTrack.getX() + (state.stereoMinCorr * 0.5f + 0.5f) * corrTrack.getWidth();
+                g.setColour (juce::Colours::white.withAlpha (0.85f));
+                g.drawLine (gx, corrY - 2.0f, gx, corrY + 14.0f, 1.5f);
+            }
+            g.setColour (state.muted.withAlpha (0.55f));
+            g.drawVerticalLine (juce::roundToInt (corrMid), corrY - 1.5f, corrY + 13.5f);
+            g.setColour (state.muted.withAlpha (0.30f));
+            g.drawRoundedRectangle (corrTrack, 4.0f, 1.0f);
+            g.setFont (j37panel::numericFont (8.5f, juce::Font::bold));
+            g.setColour (state.muted);
+            g.drawText ("-1", juce::Rectangle<float> (area.getX(), corrY - 1.0f, 20.0f, 14.0f).toNearestInt(),
+                        juce::Justification::centredRight, false);
+            g.drawText ("+1", juce::Rectangle<float> (corrTrack.getRight() + 4.0f, corrY - 1.0f, 20.0f, 14.0f).toNearestInt(),
+                        juce::Justification::centredLeft, false);
+        }
+
+        void paintDitherStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto area = plot.withTrimmedBottom (24.0f).reduced (16.0f, 10.0f);
+            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                return;
+
+            // Noise-shaping spectral profile across normalized frequency (0 .. Fs/2)
+            g.setColour (state.darkTheme ? juce::Colour (0x66070a10) : state.bg.darker (0.06f));
+            g.fillRoundedRectangle (area, 6.0f);
+            g.setColour (state.muted.withAlpha (0.22f));
+            g.drawRoundedRectangle (area, 6.0f, 1.0f);
+
+            const int mode = juce::jlimit (0, 4, state.ditherShaping);
+            juce::Path curve;
+            constexpr int steps = 48;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float f = static_cast<float> (i) / static_cast<float> (steps);
+                float mag = 0.50f;
+                switch (mode)
+                {
+                    case 0: mag = 0.20f; break;                                   // None (truncation)
+                    case 1: mag = 0.50f; break;                                   // Flat TPDF
+                    case 2: mag = 0.16f + 0.72f * std::sin (f * 1.5707963f); break; // HP-TPDF
+                    case 3: mag = 0.12f + 0.78f * std::pow (f, 1.65f); break;     // Lipshitz
+                    case 4: mag = 0.14f + 0.76f * std::sin (f * 2.15f) * std::sin (f * 2.15f) + 0.12f * f; break; // F-Weighted
+                    default: break;
+                }
+                mag = juce::jlimit (0.05f, 0.94f, mag);
+                const float px = area.getX() + 6.0f + f * (area.getWidth() - 12.0f);
+                const float py = area.getBottom() - 6.0f - mag * (area.getHeight() - 12.0f);
+                if (i == 0) curve.startNewSubPath (px, py);
+                else curve.lineTo (px, py);
+            }
+            g.setColour (state.ditherEnabled ? state.accent : state.muted.withAlpha (0.55f));
+            g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+
+            g.setFont (j37panel::numericFont (10.5f, juce::Font::bold));
+            g.setColour (state.ditherEnabled ? state.text : state.muted);
+            g.drawText (state.ditherEnabled ? (state.ditherBits == 0 ? "16-BIT ACTIVE" : "24-BIT ACTIVE") : "BYPASSED",
+                        area.reduced (10.0f, 8.0f).toNearestInt(), juce::Justification::topRight, false);
+        }
+
+        void paintDeHumStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float fMin = 30.0f;
+            const float fMax = 800.0f;
+            const float logSpan = std::log (fMax / fMin);
+            auto freqToX = [&] (float hz) noexcept
+            {
+                const float norm = juce::jlimit (0.0f, 1.0f, std::log (juce::jmax (fMin, hz) / fMin) / logSpan);
+                return area.getX() + 10.0f + norm * (area.getWidth() - 20.0f);
+            };
+            const float zeroY = area.getY() + 16.0f;
+            const float maxDropPx = juce::jmax (24.0f, area.getHeight() - 36.0f);
+            auto dbToY = [&] (float db) noexcept
+            {
+                return zeroY + juce::jlimit (0.0f, 30.0f, -db) / 30.0f * maxDropPx;
+            };
+
+            // Subtle frequency grid
+            g.setColour (state.muted.withAlpha (0.18f));
+            for (float f : { 50.0f, 60.0f, 100.0f, 150.0f, 200.0f, 300.0f, 400.0f, 600.0f })
+            {
+                const float gx = freqToX (f);
+                g.drawVerticalLine (juce::roundToInt (gx), area.getY() + 6.0f, area.getBottom() - 6.0f);
+            }
+            g.drawHorizontalLine (juce::roundToInt (zeroY), area.getX() + 8.0f, area.getRight() - 8.0f);
+
+            const float f0 = juce::jlimit (45.0f, 65.0f, state.dehumTrackedHz);
+            const float activeDepthDb = state.dehumDepthDb * state.dehumAmount01;
+            const float qScale = juce::jlimit (6.0f, 60.0f, state.dehumQ);
+            const int nHarm = juce::jlimit (1, 8, state.dehumHarmonics);
+
+            juce::Path resp;
+            juce::Path fill;
+            constexpr int steps = 200;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (steps);
+                const float hz = fMin * std::exp (t * logSpan);
+                float totalCutDb = 0.0f;
+                for (int h = 1; h <= nHarm; ++h)
+                {
+                    const float fc = f0 * static_cast<float> (h);
+                    if (fc > fMax * 1.15f)
+                        break;
+                    const float bw = fc / qScale;
+                    const float d = (hz - fc) / juce::jmax (0.5f, bw * 0.65f);
+                    const float notch = activeDepthDb / (1.0f + d * d);
+                    totalCutDb = juce::jmax (totalCutDb, notch);
+                }
+                const float px = area.getX() + 10.0f + t * (area.getWidth() - 20.0f);
+                const float py = dbToY (-totalCutDb);
+                if (i == 0)
+                {
+                    resp.startNewSubPath (px, py);
+                    fill.startNewSubPath (px, zeroY);
+                    fill.lineTo (px, py);
+                }
+                else
+                {
+                    resp.lineTo (px, py);
+                    fill.lineTo (px, py);
+                }
+            }
+            fill.lineTo (area.getRight() - 10.0f, zeroY);
+            fill.closeSubPath();
+
+            const auto col = state.dehumDelta ? juce::Colour (0xfffbbf24)
+                                              : (activeDepthDb > 0.05f ? state.accent : state.muted.withAlpha (0.55f));
+            g.setColour (col.withAlpha (0.20f));
+            g.fillPath (fill);
+            g.setColour (col);
+            g.strokePath (resp, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+
+            g.setFont (j37panel::numericFont (10.0f, juce::Font::bold));
+            g.setColour (col);
+            g.drawText (state.dehumDelta ? "DELTA HUM"
+                                         : (juce::String (f0, 1) + " Hz" + (state.dehumAdaptive ? " TRACK" : " FIXED")),
+                        area.reduced (10.0f, 6.0f).toNearestInt(), juce::Justification::topRight, false);
+        }
+
+        void paintDenoiseStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float x0 = area.getX() + 10.0f;
+            const float w = area.getWidth() - 20.0f;
+            const float topY = area.getY() + 14.0f;
+            const float h = juce::jmax (24.0f, area.getHeight() - 28.0f);
+            const float botY = topY + h;
+
+            g.setColour (state.muted.withAlpha (0.16f));
+            for (int r = 0; r <= 4; ++r)
+            {
+                const float gy = topY + h * (static_cast<float> (r) / 4.0f);
+                g.drawHorizontalLine (juce::roundToInt (gy), x0, x0 + w);
+            }
+
+            // Representative broadband noise floor + threshold line + post-reduction curve
+            const float sensNorm = juce::jlimit (0.0f, 1.0f, (state.denoiseSensitivity - 0.25f) / 2.75f);
+            const float redNorm = juce::jlimit (0.0f, 1.0f, state.denoiseReductionDb / 24.0f);
+            const float floorY = botY - h * (0.28f + 0.30f * sensNorm);
+
+            juce::Path floorPath;
+            juce::Path cleanPath;
+            constexpr int pts = 64;
+            for (int i = 0; i <= pts; ++i)
+            {
+                const float t = static_cast<float> (i) / static_cast<float> (pts);
+                const float ripple = 0.055f * std::sin (t * 21.0f) + 0.035f * std::cos (t * 37.0f + 0.8f);
+                const float rawY = juce::jlimit (topY + 4.0f, botY - 2.0f, floorY + ripple * h);
+                const float smoothedDrop = redNorm * h * (0.42f * (0.65f + 0.35f * state.denoiseSmooth01));
+                const float cleanY = juce::jlimit (topY + 4.0f, botY - 2.0f, rawY + smoothedDrop);
+                const float px = x0 + t * w;
+                if (i == 0)
+                {
+                    floorPath.startNewSubPath (px, rawY);
+                    cleanPath.startNewSubPath (px, cleanY);
+                }
+                else
+                {
+                    floorPath.lineTo (px, rawY);
+                    cleanPath.lineTo (px, cleanY);
+                }
+            }
+
+            g.setColour (state.muted.withAlpha (0.48f));
+            g.strokePath (floorPath, juce::PathStrokeType (1.25f));
+
+            const auto col = state.denoiseLearn ? juce::Colour (0xfffbbf24)
+                                                : (state.denoiseDelta ? juce::Colour (0xfff97316)
+                                                                      : (redNorm > 0.005f ? state.accent : state.muted.withAlpha (0.6f)));
+            g.setColour (col);
+            g.strokePath (cleanPath, juce::PathStrokeType (2.1f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
+
+            g.setFont (j37panel::numericFont (10.0f, juce::Font::bold));
+            g.setColour (col);
+            const juce::String status = state.denoiseLearn
+                                            ? "LEARNING PROFILE"
+                                            : (state.denoiseDelta
+                                                   ? "DELTA NOISE"
+                                                   : (state.denoiseReductionDb > 0.05f ? "1024 PDC ACTIVE" : "0 LATENCY BYPASS"));
+            g.drawText (status, area.reduced (10.0f, 6.0f).toNearestInt(),
+                        juce::Justification::topRight, false);
+        }
+
+        void paintExciterStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float x0 = area.getX() + 10.0f;
+            const float w = area.getWidth() - 20.0f;
+            const float topY = area.getY() + 14.0f;
+            const float h = juce::jmax (24.0f, area.getHeight() - 26.0f);
+            const float botY = topY + h;
+
+            const float splitNorm = juce::jlimit (0.0f, 1.0f,
+                std::log (juce::jmax (1500.0f, state.exciterFreqHz) / 1500.0f) / std::log (10000.0f / 1500.0f));
+            const float splitX = x0 + w * (0.18f + 0.42f * splitNorm);
+
+            g.setColour (state.accent.withAlpha (0.10f));
+            g.fillRect (juce::Rectangle<float> (splitX, topY, x0 + w - splitX, h));
+            g.setColour (state.accent.withAlpha (0.75f));
+            g.drawVerticalLine (juce::roundToInt (splitX), topY, botY);
+
+            // Harmonic bar spectrum (even vs odd tint)
+            const int bars = 8;
+            const float barW = juce::jmax (6.0f, (x0 + w - splitX - 18.0f) / static_cast<float> (bars) - 4.0f);
+            for (int b = 0; b < bars; ++b)
+            {
+                const bool isOdd = (b % 2) == 0;
+                const float weight = isOdd ? (0.35f + 0.65f * state.exciterHarmonics01)
+                                           : (0.35f + 0.65f * (1.0f - state.exciterHarmonics01));
+                const float bh = h * (0.10f + 0.78f * state.exciterDrive01 * weight * (1.0f - 0.08f * static_cast<float> (b)));
+                const float bx = splitX + 10.0f + static_cast<float> (b) * (barW + 4.0f);
+                g.setColour (isOdd ? state.accent : juce::Colour (0xfffbbf24).withAlpha (0.85f));
+                g.fillRoundedRectangle (bx, botY - bh, barW, bh, 2.0f);
+            }
+            g.setFont (j37panel::numericFont (10.0f, juce::Font::bold));
+            g.setColour (state.text.withAlpha (0.85f));
+            g.drawText ("LR4 SPLIT", area.reduced (10.0f, 6.0f).toNearestInt(), juce::Justification::topLeft, false);
+        }
+
+        void paintUnmaskStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float x0 = area.getX() + 10.0f;
+            const float w = area.getWidth() - 20.0f;
+            const float topY = area.getY() + 16.0f;
+            const float h = juce::jmax (24.0f, area.getHeight() - 28.0f);
+            const float step = w / 8.0f;
+            static constexpr float freqs[8] { 120.f, 250.f, 500.f, 1000.f, 2000.f, 3500.f, 6000.f, 9500.f };
+
+            g.setColour (state.muted.withAlpha (0.25f));
+            g.drawHorizontalLine (juce::roundToInt (topY), x0, x0 + w);
+            for (int b = 0; b < 8; ++b)
+            {
+                const bool inRange = freqs[b] >= state.unmaskLowHz && freqs[b] <= state.unmaskHighHz;
+                const float cut = juce::jlimit (0.0f, 24.0f, -state.unmaskBandCutsDb[static_cast<std::size_t> (b)]);
+                const float bh = (cut / 24.0f) * h;
+                const float bx = x0 + static_cast<float> (b) * step + 4.0f;
+                const float bw = juce::jmax (6.0f, step - 8.0f);
+                g.setColour (inRange ? state.muted.withAlpha (0.14f) : state.muted.withAlpha (0.05f));
+                g.fillRoundedRectangle (bx, topY, bw, h, 2.0f);
+                if (bh > 1.0f)
+                {
+                    g.setColour (state.unmaskDelta ? juce::Colour (0xfffbbf24) : state.accent);
+                    g.fillRoundedRectangle (bx, topY, bw, bh, 2.0f);
+                }
+            }
+            g.setFont (j37panel::numericFont (10.0f, juce::Font::bold));
+            g.setColour (state.unmaskScActive ? state.accent : state.muted);
+            g.drawText (state.unmaskDelta ? "DELTA CARVE" : (state.unmaskSelfSc ? "SELF CARVE" : "EXT SC CARVE"),
+                        area.reduced (10.0f, 6.0f).toNearestInt(), juce::Justification::topRight, false);
+        }
+
+        void paintVocalVoicesStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float cx = area.getCentreX();
+            const float cy = area.getCentreY() + 2.0f;
+            const float rx = area.getWidth() * 0.40f;
+            const float ry = area.getHeight() * 0.34f;
+
+            // Stereo field arc
+            g.setColour (state.muted.withAlpha (0.20f));
+            g.drawEllipse (cx - rx, cy - ry, rx * 2.0f, ry * 2.0f, 1.0f);
+            if (state.voicesDimAmt01 > 0.01f)
+            {
+                const float dimR = 0.45f + 0.55f * state.voicesDimAmt01;
+                g.setColour (state.accent.withAlpha (0.18f));
+                g.fillEllipse (cx - rx * dimR, cy - ry * dimR, rx * 2.0f * dimR, ry * 2.0f * dimR);
+            }
+            // Lead center voice
+            g.setColour (state.text);
+            g.fillEllipse (cx - 5.0f, cy - 5.0f, 10.0f, 10.0f);
+
+            // Doubler nodes
+            if (state.voicesDoublerMix01 > 0.01f)
+            {
+                g.setColour (juce::Colour (0xff38bdf8).withAlpha (0.35f + 0.65f * state.voicesDoublerMix01));
+                const int n = state.voicesDoubler4 ? 4 : 2;
+                const float offs[4] { -0.68f, 0.68f, -0.38f, 0.38f };
+                for (int i = 0; i < n; ++i)
+                    g.fillEllipse (cx + offs[i] * rx - 4.0f, cy - 4.0f + (i >= 2 ? 10.0f : -6.0f), 8.0f, 8.0f);
+            }
+            // Harmony nodes
+            if (state.voicesHarmMix01 > 0.01f)
+            {
+                g.setColour (state.accent.withAlpha (0.35f + 0.65f * state.voicesHarmMix01));
+                const float sp = state.voicesHarmSpread01;
+                g.fillEllipse (cx - sp * rx - 5.0f, cy - ry * 0.48f - 5.0f, 10.0f, 10.0f);
+                if (sp > 0.50f)
+                    g.fillEllipse (cx + sp * rx - 5.0f, cy - ry * 0.48f - 5.0f, 10.0f, 10.0f);
+            }
+        }
+
+        void paintVocalSpaceStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float x0 = area.getX() + 14.0f;
+            const float w = area.getWidth() - 28.0f;
+            const float botY = area.getBottom() - 10.0f;
+            const float h = juce::jmax (24.0f, area.getHeight() - 24.0f);
+
+            // Diffused reverb envelope
+            if (state.vspaceReverbMix01 > 0.005f)
+            {
+                juce::Path env;
+                env.startNewSubPath (x0, botY);
+                for (int i = 0; i <= 32; ++i)
+                {
+                    const float t = static_cast<float> (i) / 32.0f;
+                    env.lineTo (x0 + t * w, botY - h * 0.72f * state.vspaceReverbMix01 * std::exp (-t * 3.0f));
+                }
+                env.lineTo (x0 + w, botY);
+                env.closeSubPath();
+                g.setColour (state.accent.withAlpha (0.18f));
+                g.fillPath (env);
+            }
+
+            // Delay echo taps with ducking scaling
+            float amp = 0.85f * state.vspaceDuckGain * juce::jmax (0.15f, state.vspaceDelayMix01);
+            for (int tap = 0; tap < 6; ++tap)
+            {
+                const float tx = x0 + (static_cast<float> (tap) / 5.5f) * (w - 8.0f);
+                const float th = h * juce::jlimit (0.04f, 0.90f, amp);
+                g.setColour (tap % 2 == 0 ? state.accent : state.accent.brighter (0.25f));
+                g.fillRoundedRectangle (tx, botY - th, 6.0f, th, 2.0f);
+                amp *= juce::jlimit (0.15f, 0.92f, state.vspaceFeedback01 + 0.15f);
+            }
+            g.setFont (j37panel::numericFont (10.0f, juce::Font::bold));
+            g.setColour (state.text.withAlpha (0.85f));
+            g.drawText (state.vspaceDuckGain < 0.95f ? "DUCKING ACTIVE" : "TAIL READY",
+                        area.reduced (10.0f, 6.0f).toNearestInt(), juce::Justification::topRight, false);
         }
 
         void paintHudCapsules (juce::Graphics& g, juce::Rectangle<float> frame) const

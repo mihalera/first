@@ -1,7 +1,7 @@
 // =============================================================================
-//  The Mix Box container table: the single source of truth for the 36
+//  The Mix Box container table: the single source of truth for the 39
 //  core containers, their sub-views, stage badges, and exact partition
-//  (with globalControlIndices) of all 115 rotary controls
+//  (with globalControlIndices) of all 130 rotary controls
 //  in PanelText.h::controlSpecs.
 // =============================================================================
 #pragma once
@@ -12,7 +12,7 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 36;
+    inline constexpr std::size_t numContainers = 48;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
     inline constexpr std::size_t globalControlCount = 5;
@@ -64,13 +64,13 @@ namespace j37panel
             "tape",
             "TAPE",
             "TAPE",
-            "Magnetic tape: drive, bias, brightness, tone, wow, flutter, flux, wear, mechanics, and sub-fundamental.",
+            "Magnetic tape: drive, bias, brightness, tone, wow, flutter, flux, wear, and mechanics.",
             ContainerAccent::brass,
             1,
             1,
             0,
             {},
-            10, { 1, 2, 3, 4, 5, 6, 30, 31, 32, 27 }
+            9, { 1, 2, 3, 4, 5, 6, 30, 31, 32 }
         },
         {
             "delay",
@@ -86,7 +86,7 @@ namespace j37panel
         },
         {
             "space",
-            "SPACE",
+            "REVERB",
             "RVB",
             "Dattorro plate room reverb: level, size, pre-delay, damping, width, and low cut.",
             ContainerAccent::blue,
@@ -470,13 +470,13 @@ namespace j37panel
             "cleanup",
             "CLEANUP",
             "CLN",
-            "Audio restoration toolkit: Gate, De-Esser, De-Harsh, De-Box, Mouth De-Click, and Anti-Spike.",
+            "Audio restoration toolkit: De-Esser, De-Harsh, De-Box, Mouth De-Click, and Anti-Spike.",
             ContainerAccent::olive,
-            62,
+            71,
             -1,
             0,
             {},
-            6, { 62, 71, 70, 104, 105, 106 }
+            5, { 71, 70, 104, 105, 106 }
         },
         {
             "limiter",
@@ -501,6 +501,150 @@ namespace j37panel
             0,
             {},
             4, { 111, 112, 113, 114 }
+        },
+        {
+            "subfund",
+            "SUBFUND",
+            "SUB",
+            "Phase-locked subharmonic undertone cascade (/2 through /10) with live fundamental pitch tracking.",
+            ContainerAccent::violet,
+            27,
+            -1,
+            0,
+            {},
+            1, { 27 }
+        },
+        {
+            "anti_resonant",
+            "ANTI-RESONANT",
+            "ARES",
+            "Dynamic spectral resonance suppressor (Soothe-style) with focus band, sharpness, selectivity, Soft/Hard modes, and DELTA.",
+            ContainerAccent::orange,
+            115,
+            -1,
+            0,
+            {},
+            7, { 115, 116, 117, 118, 119, 120, 121 }
+        },
+        {
+            "gate",
+            "GATE",
+            "GATE",
+            "Precision noise gate, expander, and ducker with hysteresis, hold, sidechain HPF/LPF key filter, lookahead, and FLIP audition.",
+            ContainerAccent::olive,
+            62,
+            -1,
+            0,
+            {},
+            9, { 62, 122, 123, 124, 125, 126, 127, 128, 129 }
+        },
+        {
+            "utility",
+            "UTILITY",
+            "UTIL",
+            "Clean channel utility: trim, constant-power pan, balance, polarity invert, mono fold, L/R swap, M/S encode/decode, and DC blocker.",
+            ContainerAccent::teal,
+            130,
+            -1,
+            0,
+            {},
+            3, { 130, 131, 132 }
+        },
+        {
+            "stereo_control",
+            "STEREO",
+            "IMG",
+            "Multiband stereo width, LR4 bass-mono crossover, minimum correlation safety guard, and live phase correlation meter.",
+            ContainerAccent::teal,
+            134,
+            -1,
+            0,
+            {},
+            7, { 133, 134, 135, 136, 137, 138, 139 }
+        },
+        {
+            "dither",
+            "DITHER",
+            "OUT",
+            "16/24-bit TPDF dither with psychoacoustic noise shaping (None, TPDF, HP-TPDF, Lipshitz, F-Weighted) and deterministic PRNG.",
+            ContainerAccent::orange,
+            -1,
+            -1,
+            0,
+            {},
+            0, {}
+        },
+        {
+            "dehum",
+            "DE-HUM",
+            "HUM",
+            "Mains hum notch bank (50/60 Hz + harmonics 1-8) with depth cap, adaptive Goertzel pitch tracking, and DELTA audition.",
+            ContainerAccent::olive,
+            142,
+            -1,
+            0,
+            {},
+            5, { 140, 141, 142, 143, 144 }
+        },
+        {
+            "denoise",
+            "DENOISE",
+            "NR",
+            "Adaptive STFT spectral denoiser with learnable noise profile, floor tracking, temporal smoothing, and 1024-sample PDC.",
+            ContainerAccent::blue,
+            145,
+            -1,
+            0,
+            {},
+            3, { 145, 146, 147 }
+        },
+        {
+            "exciter",
+            "EXCITER",
+            "EXC",
+            "Band-limited even/odd harmonic exciter with LR4 crossover and 1x/2x/4x linear-phase oversampling.",
+            ContainerAccent::orange,
+            149,
+            -1,
+            0,
+            {},
+            4, { 148, 149, 150, 151 }
+        },
+        {
+            "unmask",
+            "UNMASK",
+            "UMK",
+            "8-band external/self-sidechain dynamic spectral unmasker with focus range and DELTA audition.",
+            ContainerAccent::teal,
+            152,
+            -1,
+            0,
+            {},
+            7, { 152, 153, 154, 155, 156, 157, 158 }
+        },
+        {
+            "vocal_voices",
+            "VOICES",
+            "VOX",
+            "ADT micro-pitch vocal doubler, 4-voice Diatonic/Manual/MIDI harmony, and mono-safe stereo dimension shimmer.",
+            ContainerAccent::violet,
+            159,
+            -1,
+            0,
+            {},
+            8, { 159, 160, 161, 162, 163, 164, 165, 166 }
+        },
+        {
+            "vocal_space",
+            "VOCAL SPACE",
+            "VSP",
+            "Tempo-synced stereo vocal delay and diffused reverb tail with automatic dry-vocal ducking.",
+            ContainerAccent::blue,
+            167,
+            -1,
+            0,
+            {},
+            9, { 167, 168, 169, 170, 171, 172, 173, 174, 175 }
         }
     } };
 

@@ -83,14 +83,22 @@ void FirstAudioProcessorEditor::attachButtonSounds()
     for (auto* button : transportKeys)
         attachVoice (*button, UiSoundEngine::Voice::press);
 
-    const std::array<juce::Button*, 16> utilityButtons { {
+    const std::array<juce::Button*, 36> utilityButtons { {
         &uiSoundsButton, &antiPhaseGuardButton, &safetyGuardButton, &reducedMotionButton, &parameterSheetButton,
         &userThemeButton, &loadNeuralButton, &clearNeuralButton, &loadIrButton,
         &clearIrButton, &loadNoiseButton, &clearNoiseButton,
-        &v4EngineButton, &v4SettingsButton, &v4IoSheetButton, &v4DrawerCloseButton
+        &v4EngineButton, &v4AssistButton, &v4SettingsButton, &v4IoSheetButton, &v4DrawerCloseButton,
+        &antiResDeltaButton, &gateFlipButton, &v4EqDynToggleButton,
+        &dehumAdaptiveButton, &dehumDeltaButton,
+        &denoiseLearnButton, &denoiseAdaptiveButton, &denoiseDeltaButton,
+        &unmaskDeltaButton, &vspaceSyncButton,
+        &refLoadButton, &refListenButton, &refMatchButton, &refRewindButton, &refClearButton,
+        &assistCaptureButton, &assistAnalyzeButton, &assistApplyButton, &assistUndoButton
     } };
     for (auto* button : utilityButtons)
         attachVoice (*button, UiSoundEngine::Voice::click);
+    for (auto& b : v4CompModeButtons)
+        attachVoice (b, UiSoundEngine::Voice::click);
 }
 
 void FirstAudioProcessorEditor::attachSliderSounds()
@@ -116,8 +124,10 @@ void FirstAudioProcessorEditor::attachComboBoxSounds()
 
     for (auto* box : { &tapeTypeBox, &valveTypeBox, &pentodeTypeBox, &triodeTypeBox,
                        &transistorTypeBox, &transformerTypeBox, &digitalTypeBox,
-                       &vinylTypeBox, &vinylSpeedBox, &speedBox, &instrumentBox,
-                       &oversamplingBox, &delayTypeBox, &delayRateBox,
+                       &vinylTypeBox, &vinylSpeedBox, &speedBox,
+                       &oversamplingBox, &delayTypeBox, &antiResModeBox, &gateModeBox,
+                       &exciterOsBox, &unmaskScSourceBox, &voicesDoublerVoicesBox,
+                       &voicesHarmModeBox, &vspaceRateBox, &assistProfileBox,
                        &vinylGenerationBox, &vinylTurntableBox, &vinylCartridgeBox })
     {
         if (box != nullptr)
@@ -546,7 +556,6 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     glueButton.setLookAndFeel (nullptr);
     levelsButton.setLookAndFeel (nullptr);
     oversamplingBox.setLookAndFeel (nullptr);
-    instrumentBox.setLookAndFeel (nullptr);
     pentodeTypeBox.setLookAndFeel (nullptr);
     triodeTypeBox.setLookAndFeel (nullptr);
     transistorTypeBox.setLookAndFeel (nullptr);
@@ -564,12 +573,27 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     limiterModeBox.setLookAndFeel (nullptr);
     clipperSoftButton.setLookAndFeel (nullptr);
     clipperCurveBox.setLookAndFeel (nullptr);
+    antiResModeBox.setLookAndFeel (nullptr);
+    antiResDeltaButton.setLookAndFeel (nullptr);
+    gateModeBox.setLookAndFeel (nullptr);
+    gateFlipButton.setLookAndFeel (nullptr);
+    dehumAdaptiveButton.setLookAndFeel (nullptr);
+    dehumDeltaButton.setLookAndFeel (nullptr);
+    denoiseLearnButton.setLookAndFeel (nullptr);
+    denoiseAdaptiveButton.setLookAndFeel (nullptr);
+    denoiseDeltaButton.setLookAndFeel (nullptr);
+    exciterOsBox.setLookAndFeel (nullptr);
+    unmaskScSourceBox.setLookAndFeel (nullptr);
+    unmaskDeltaButton.setLookAndFeel (nullptr);
+    voicesDoublerVoicesBox.setLookAndFeel (nullptr);
+    voicesHarmModeBox.setLookAndFeel (nullptr);
+    vspaceSyncButton.setLookAndFeel (nullptr);
+    vspaceRateBox.setLookAndFeel (nullptr);
     transportStopButton.setLookAndFeel (nullptr);
     transportPlayButton.setLookAndFeel (nullptr);
     transportStartButton.setLookAndFeel (nullptr);
     spindownButton.setLookAndFeel (nullptr);
     delayTypeBox.setLookAndFeel (nullptr);
-    delayRateBox.setLookAndFeel (nullptr);
     delaySyncButton.setLookAndFeel (nullptr);
     modeCycleButton.setLookAndFeel (nullptr);
     presetBrowserButton.setLookAndFeel (nullptr);
@@ -590,7 +614,18 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     clearNoiseButton.setLookAndFeel (nullptr);
 
     v4EngineButton.setLookAndFeel (nullptr);
+    v4AssistButton.setLookAndFeel (nullptr);
     v4SettingsButton.setLookAndFeel (nullptr);
+    refLoadButton.setLookAndFeel (nullptr);
+    refListenButton.setLookAndFeel (nullptr);
+    refMatchButton.setLookAndFeel (nullptr);
+    refRewindButton.setLookAndFeel (nullptr);
+    refClearButton.setLookAndFeel (nullptr);
+    assistProfileBox.setLookAndFeel (nullptr);
+    assistCaptureButton.setLookAndFeel (nullptr);
+    assistAnalyzeButton.setLookAndFeel (nullptr);
+    assistApplyButton.setLookAndFeel (nullptr);
+    assistUndoButton.setLookAndFeel (nullptr);
     v4IoSheetButton.setLookAndFeel (nullptr);
     v4DrawerCloseButton.setLookAndFeel (nullptr);
     for (auto& b : v4PickerCategoryButtons)
@@ -609,6 +644,9 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4EqAddBandButton.setLookAndFeel (nullptr);
     v4EqRemoveBandButton.setLookAndFeel (nullptr);
     v4EqFlatButton.setLookAndFeel (nullptr);
+    v4EqDynToggleButton.setLookAndFeel (nullptr);
+    for (auto& b : v4CompModeButtons)
+        b.setLookAndFeel (nullptr);
     for (auto& b : v4PickerButtons)
         b.setLookAndFeel (nullptr);
     for (auto& b : v4CoreRestoreButtons)
@@ -879,10 +917,14 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
 {
     auto& random = juce::Random::getSystemRandom();
 
-    const std::array<const char*, 16> alwaysProtected {
+    const std::array<const char*, 35> alwaysProtected {
         "bypass", "delta", "polarity", "auto_gain", "osc_on", "glue_on",
         "transport", "spindown", "ui_sounds", "language", "lofi_mode",
-        "modern_mode", "anti_phase_guard", "oversampling", "output", "st_link"
+        "modern_mode", "anti_phase_guard", "oversampling", "output", "st_link",
+        "util_invert_l", "util_invert_r", "util_mono", "util_swap_lr",
+        "util_ms_mode", "util_dc_block", "dither_on", "dither_bits", "dither_shaping",
+        "dehum_adaptive", "dehum_delta", "denoise_learn", "denoise_adaptive", "denoise_delta",
+        "exciter_os", "unmask_sc_source", "unmask_delta", "voices_harm_mode", "vspace_sync"
     };
     const bool protectGlobalGain = (mode == DiceMode::subtle || mode == DiceMode::creative);
 
@@ -912,7 +954,7 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             if (id == mixId)
                 return static_cast<int> (c);
         }
-        if (id == "tape_type" || id == "speed" || id == "tracks" || id == "instrument")
+        if (id == "tape_type" || id == "speed" || id == "tracks")
             return static_cast<int> (mibox::ModuleKind::tape);
         if (id.startsWith ("delay_"))
             return static_cast<int> (mibox::ModuleKind::delay);
@@ -930,9 +972,31 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             return static_cast<int> (mibox::ModuleKind::limiter);
         if (id.startsWith ("clipper_"))
             return static_cast<int> (mibox::ModuleKind::clipper);
-        if (id == "fx_gate" || id == "fx_de_esser" || id == "fx_de_harsh"
+        if (id.startsWith ("anti_res_"))
+            return static_cast<int> (mibox::ModuleKind::antiResonant);
+        if (id == "fx_de_esser" || id == "fx_de_harsh"
             || id == "fx_de_box" || id == "fx_mouth_declick" || id == "fx_anti_spike")
             return static_cast<int> (mibox::ModuleKind::cleanup);
+        if (id.startsWith ("gate_"))
+            return static_cast<int> (mibox::ModuleKind::gate);
+        if (id.startsWith ("util_"))
+            return static_cast<int> (mibox::ModuleKind::utility);
+        if (id.startsWith ("stereo_"))
+            return static_cast<int> (mibox::ModuleKind::stereoControl);
+        if (id.startsWith ("dither_"))
+            return static_cast<int> (mibox::ModuleKind::dither);
+        if (id.startsWith ("dehum_"))
+            return static_cast<int> (mibox::ModuleKind::dehum);
+        if (id.startsWith ("denoise_"))
+            return static_cast<int> (mibox::ModuleKind::denoise);
+        if (id.startsWith ("exciter_"))
+            return static_cast<int> (mibox::ModuleKind::exciter);
+        if (id.startsWith ("unmask_"))
+            return static_cast<int> (mibox::ModuleKind::unmask);
+        if (id.startsWith ("voices_"))
+            return static_cast<int> (mibox::ModuleKind::vocalVoices);
+        if (id.startsWith ("vspace_"))
+            return static_cast<int> (mibox::ModuleKind::vocalSpace);
         if (id == "valve_type")       return static_cast<int> (mibox::ModuleKind::satValve);
         if (id == "pentode_type")     return static_cast<int> (mibox::ModuleKind::satPentode);
         if (id == "triode_type")      return static_cast<int> (mibox::ModuleKind::satTriode);

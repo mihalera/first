@@ -100,7 +100,7 @@ def main():
 
     for block in blocks:
         header = re.search(
-            r'^\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 /&]+)",\s*"([^"]+)",',
+            r'^\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 /&-]+)",\s*"([^"]+)",',
             block,
             re.S,
         )

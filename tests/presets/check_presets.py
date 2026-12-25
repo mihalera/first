@@ -257,11 +257,32 @@ transparent = {
     # Corners whose bottom is already above zero, so zero is out of range rather
     # than quieter: an echo and a room that cut nothing, and a one-semitone range.
     "delay_lowcut": 20.0, "reverb_lowcut": 20.0, "autotune_range": 1.0,
+    "anti_res_low_freq": 40.0, "anti_res_high_freq": 1000.0,
+    "anti_res_attack": 1.0, "anti_res_release": 20.0,
+    "gate_threshold": -80.0, "gate_attack": 0.05, "gate_release": 5.0,
+    "gate_sc_hpf": 20.0, "gate_sc_lpf": 20000.0,
+    "stereo_low_width": 100.0, "stereo_mid_width": 100.0, "stereo_high_width": 100.0,
+    "stereo_low_split": 250.0, "stereo_high_split": 3500.0, "stereo_min_corr": -1.0,
+    "dither_bits": 1, "dither_shaping": 1,
     "tape_type": 12, "valve_type": 6, "pentode_type": 4, "triode_type": 4,
     "transistor_type": 4, "transformer_type": 5,
     "digital_type": 5, "vinyl_type": 6, "speed": 1, "delay_type": 0,
     "transport": 1, "st_link": 1.0, "anti_phase_guard": 1, "auto_gain": 0, "limiter_release": 10.0,
     "core_tape_mix": 100.0, "core_delay_mix": 100.0, "core_dynamics_mix": 100.0, "core_autotune_mix": 100.0, "core_space_mix": 100.0, "core_vinyl_mix": 100.0,
+    "core_utility_mix": 100.0, "core_stereo_control_mix": 100.0, "core_dither_mix": 100.0,
+    "dehum_freq": 50.0, "dehum_harmonics": 6.0, "dehum_depth": 24.0, "dehum_q": 28.0,
+    "dehum_adaptive": 1, "core_dehum_mix": 100.0,
+    "denoise_sensitivity": 1.0, "denoise_smooth": 85.0, "denoise_adaptive": 1,
+    "core_denoise_mix": 100.0,
+    "exciter_freq": 3500.0, "exciter_harmonics": 0.5, "exciter_os": 1, "core_exciter_mix": 100.0,
+    "unmask_max_cut": 12.0, "unmask_sensitivity": -24.0, "unmask_attack": 5.0, "unmask_release": 120.0,
+    "unmask_low_freq": 80.0, "unmask_high_freq": 12000.0, "core_unmask_mix": 100.0,
+    "voices_doubler_detune": 11.0, "voices_doubler_delay": 15.0,
+    "voices_harm_interval": 4.0, "voices_harm_spread": 0.65, "voices_dim_air": 2.0,
+    "core_vocal_voices_mix": 100.0,
+    "vspace_delay_ms": 250.0, "vspace_feedback": 35.0, "vspace_pingpong": 0.5,
+    "vspace_damping": 5000.0, "vspace_lowcut": 120.0, "vspace_duck_thresh": -24.0,
+    "vspace_rate": 2, "core_vocal_space_mix": 100.0,
 }
 
 floor = values.get("minimum", {})

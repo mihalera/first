@@ -744,10 +744,10 @@
     {
       "file": "parameter_glyphs.png",
       "columns": 8,
-      "rows": 15,
+      "rows": 22,
       "tile_size": 64,
       "width": 512,
-      "height": 960,
+      "height": 1408,
       "items": [
         {
           "key": "parameter.input",
@@ -1184,8 +1184,8 @@
           "tile": 61
         },
         {
-          "key": "parameter.fx_gate",
-          "label": "FX GATE",
+          "key": "parameter.gate_threshold",
+          "label": "GATE THRESHOLD",
           "family": "parameter",
           "shape": "silence",
           "tile": 62
@@ -1553,6 +1553,433 @@
           "family": "parameter",
           "shape": "output",
           "tile": 114
+        },
+        {
+          "key": "parameter.anti_res_depth",
+          "label": "ANTI RES DEPTH",
+          "family": "parameter",
+          "shape": "eq_mid",
+          "tile": 115
+        },
+        {
+          "key": "parameter.anti_res_sharpness",
+          "label": "ANTI RES SHARPNESS",
+          "family": "parameter",
+          "shape": "filter",
+          "tile": 116
+        },
+        {
+          "key": "parameter.anti_res_selectivity",
+          "label": "ANTI RES SELECTIVITY",
+          "family": "parameter",
+          "shape": "spark",
+          "tile": 117
+        },
+        {
+          "key": "parameter.anti_res_low_freq",
+          "label": "ANTI RES LOW FREQ",
+          "family": "parameter",
+          "shape": "eq_low",
+          "tile": 118
+        },
+        {
+          "key": "parameter.anti_res_high_freq",
+          "label": "ANTI RES HIGH FREQ",
+          "family": "parameter",
+          "shape": "eq_high",
+          "tile": 119
+        },
+        {
+          "key": "parameter.anti_res_attack",
+          "label": "ANTI RES ATTACK",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 120
+        },
+        {
+          "key": "parameter.anti_res_release",
+          "label": "ANTI RES RELEASE",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 121
+        },
+        {
+          "key": "parameter.gate_range",
+          "label": "GATE RANGE",
+          "family": "parameter",
+          "shape": "steps",
+          "tile": 122
+        },
+        {
+          "key": "parameter.gate_hysteresis",
+          "label": "GATE HYSTERESIS",
+          "family": "parameter",
+          "shape": "envelope",
+          "tile": 123
+        },
+        {
+          "key": "parameter.gate_attack",
+          "label": "GATE ATTACK",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 124
+        },
+        {
+          "key": "parameter.gate_hold",
+          "label": "GATE HOLD",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 125
+        },
+        {
+          "key": "parameter.gate_release",
+          "label": "GATE RELEASE",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 126
+        },
+        {
+          "key": "parameter.gate_sc_hpf",
+          "label": "GATE SC HPF",
+          "family": "parameter",
+          "shape": "eq_low",
+          "tile": 127
+        },
+        {
+          "key": "parameter.gate_sc_lpf",
+          "label": "GATE SC LPF",
+          "family": "parameter",
+          "shape": "eq_high",
+          "tile": 128
+        },
+        {
+          "key": "parameter.gate_lookahead",
+          "label": "GATE LOOKAHEAD",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 129
+        },
+        {
+          "key": "parameter.util_trim",
+          "label": "UTILITY TRIM",
+          "family": "parameter",
+          "shape": "fader",
+          "tile": 130
+        },
+        {
+          "key": "parameter.util_pan",
+          "label": "UTILITY PAN",
+          "family": "parameter",
+          "shape": "slider",
+          "tile": 131
+        },
+        {
+          "key": "parameter.util_balance",
+          "label": "UTILITY BALANCE",
+          "family": "parameter",
+          "shape": "balance",
+          "tile": 132
+        },
+        {
+          "key": "parameter.stereo_low_width",
+          "label": "STEREO LOW WIDTH",
+          "family": "parameter",
+          "shape": "arc",
+          "tile": 133
+        },
+        {
+          "key": "parameter.stereo_mid_width",
+          "label": "STEREO MID WIDTH",
+          "family": "parameter",
+          "shape": "arrows",
+          "tile": 134
+        },
+        {
+          "key": "parameter.stereo_high_width",
+          "label": "STEREO HIGH WIDTH",
+          "family": "parameter",
+          "shape": "arc",
+          "tile": 135
+        },
+        {
+          "key": "parameter.stereo_low_split",
+          "label": "STEREO LOW SPLIT",
+          "family": "parameter",
+          "shape": "crossover",
+          "tile": 136
+        },
+        {
+          "key": "parameter.stereo_high_split",
+          "label": "STEREO HIGH SPLIT",
+          "family": "parameter",
+          "shape": "crossover",
+          "tile": 137
+        },
+        {
+          "key": "parameter.stereo_bass_mono",
+          "label": "STEREO BASS MONO",
+          "family": "parameter",
+          "shape": "dot",
+          "tile": 138
+        },
+        {
+          "key": "parameter.stereo_min_corr",
+          "label": "STEREO MIN CORR",
+          "family": "parameter",
+          "shape": "circle",
+          "tile": 139
+        },
+        {
+          "key": "parameter.dehum_freq",
+          "label": "DEHUM FREQ",
+          "family": "parameter",
+          "shape": "wave",
+          "tile": 140
+        },
+        {
+          "key": "parameter.dehum_harmonics",
+          "label": "DEHUM HARM",
+          "family": "parameter",
+          "shape": "bars",
+          "tile": 141
+        },
+        {
+          "key": "parameter.dehum_amount",
+          "label": "DEHUM AMOUNT",
+          "family": "parameter",
+          "shape": "notch",
+          "tile": 142
+        },
+        {
+          "key": "parameter.dehum_depth",
+          "label": "DEHUM DEPTH",
+          "family": "parameter",
+          "shape": "arrow_down",
+          "tile": 143
+        },
+        {
+          "key": "parameter.dehum_q",
+          "label": "DEHUM Q",
+          "family": "parameter",
+          "shape": "peak",
+          "tile": 144
+        },
+        {
+          "key": "parameter.denoise_reduction",
+          "label": "DENOISE REDUCE",
+          "family": "parameter",
+          "shape": "clean",
+          "tile": 145
+        },
+        {
+          "key": "parameter.denoise_sensitivity",
+          "label": "DENOISE SENS",
+          "family": "parameter",
+          "shape": "lens",
+          "tile": 146
+        },
+        {
+          "key": "parameter.denoise_smooth",
+          "label": "DENOISE SMOOTH",
+          "family": "parameter",
+          "shape": "curve",
+          "tile": 147
+        },
+        {
+          "key": "parameter.exciter_freq",
+          "label": "EXCITER FREQ",
+          "family": "parameter",
+          "shape": "wave",
+          "tile": 148
+        },
+        {
+          "key": "parameter.exciter_drive",
+          "label": "EXCITER DRIVE",
+          "family": "parameter",
+          "shape": "bars",
+          "tile": 149
+        },
+        {
+          "key": "parameter.exciter_harmonics",
+          "label": "EXCITER EVEN ODD",
+          "family": "parameter",
+          "shape": "split",
+          "tile": 150
+        },
+        {
+          "key": "parameter.exciter_trim",
+          "label": "EXCITER TRIM",
+          "family": "parameter",
+          "shape": "knob",
+          "tile": 151
+        },
+        {
+          "key": "parameter.unmask_amount",
+          "label": "UNMASK AMOUNT",
+          "family": "parameter",
+          "shape": "carve",
+          "tile": 152
+        },
+        {
+          "key": "parameter.unmask_max_cut",
+          "label": "UNMASK MAX CUT",
+          "family": "parameter",
+          "shape": "arrow_down",
+          "tile": 153
+        },
+        {
+          "key": "parameter.unmask_sensitivity",
+          "label": "UNMASK SENS",
+          "family": "parameter",
+          "shape": "lens",
+          "tile": 154
+        },
+        {
+          "key": "parameter.unmask_attack",
+          "label": "UNMASK ATTACK",
+          "family": "parameter",
+          "shape": "env",
+          "tile": 155
+        },
+        {
+          "key": "parameter.unmask_release",
+          "label": "UNMASK RELEASE",
+          "family": "parameter",
+          "shape": "env",
+          "tile": 156
+        },
+        {
+          "key": "parameter.unmask_low_freq",
+          "label": "UNMASK LOW HZ",
+          "family": "parameter",
+          "shape": "bracket",
+          "tile": 157
+        },
+        {
+          "key": "parameter.unmask_high_freq",
+          "label": "UNMASK HIGH HZ",
+          "family": "parameter",
+          "shape": "bracket",
+          "tile": 158
+        },
+        {
+          "key": "parameter.voices_doubler_mix",
+          "label": "VOICES DOUBLER",
+          "family": "parameter",
+          "shape": "dots",
+          "tile": 159
+        },
+        {
+          "key": "parameter.voices_doubler_detune",
+          "label": "DOUBLER DETUNE",
+          "family": "parameter",
+          "shape": "wave",
+          "tile": 160
+        },
+        {
+          "key": "parameter.voices_doubler_delay",
+          "label": "DOUBLER DELAY",
+          "family": "parameter",
+          "shape": "echo",
+          "tile": 161
+        },
+        {
+          "key": "parameter.voices_harm_mix",
+          "label": "VOICES HARMONY",
+          "family": "parameter",
+          "shape": "arc",
+          "tile": 162
+        },
+        {
+          "key": "parameter.voices_harm_interval",
+          "label": "HARMONY INTERVAL",
+          "family": "parameter",
+          "shape": "steps",
+          "tile": 163
+        },
+        {
+          "key": "parameter.voices_harm_spread",
+          "label": "HARMONY SPREAD",
+          "family": "parameter",
+          "shape": "wide",
+          "tile": 164
+        },
+        {
+          "key": "parameter.voices_dim_amount",
+          "label": "VOICES DIMENSION",
+          "family": "parameter",
+          "shape": "ring",
+          "tile": 165
+        },
+        {
+          "key": "parameter.voices_dim_air",
+          "label": "DIMENSION AIR",
+          "family": "parameter",
+          "shape": "rise",
+          "tile": 166
+        },
+        {
+          "key": "parameter.vspace_delay_mix",
+          "label": "VOCAL DLY MIX",
+          "family": "parameter",
+          "shape": "echo",
+          "tile": 167
+        },
+        {
+          "key": "parameter.vspace_delay_ms",
+          "label": "VOCAL DELAY TIME",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 168
+        },
+        {
+          "key": "parameter.vspace_feedback",
+          "label": "VOCAL FEEDBACK",
+          "family": "parameter",
+          "shape": "loop",
+          "tile": 169
+        },
+        {
+          "key": "parameter.vspace_pingpong",
+          "label": "VOCAL PINGPONG",
+          "family": "parameter",
+          "shape": "wide",
+          "tile": 170
+        },
+        {
+          "key": "parameter.vspace_reverb_mix",
+          "label": "VOCAL REV MIX",
+          "family": "parameter",
+          "shape": "decay",
+          "tile": 171
+        },
+        {
+          "key": "parameter.vspace_damping",
+          "label": "VOCAL DAMPING",
+          "family": "parameter",
+          "shape": "curve",
+          "tile": 172
+        },
+        {
+          "key": "parameter.vspace_lowcut",
+          "label": "VOCAL LOW CUT",
+          "family": "parameter",
+          "shape": "hpf",
+          "tile": 173
+        },
+        {
+          "key": "parameter.vspace_duck",
+          "label": "VOCAL DUCK",
+          "family": "parameter",
+          "shape": "arrow_down",
+          "tile": 174
+        },
+        {
+          "key": "parameter.vspace_duck_thresh",
+          "label": "VOCAL THRESH",
+          "family": "parameter",
+          "shape": "line",
+          "tile": 175
         }
       ],
       "tintable": true

@@ -14,9 +14,8 @@ was measured, and the command that measures it is in
 
 `first` (exposed via CMake alias `mibox_core`) is a VST3 / CLAP / Standalone audio effect: **one** `AudioProcessor`
 (`FirstAudioProcessor` / `mibox::MixBoxProcessor`) and **one** editor (`FirstAudioProcessorEditor`). The
-processor owns a parameter tree of **370** parameters (within the `640` host APVTS ceiling; `155` core + `10` per-container `core_*_mix` + modular `ins_*` insert parameters across 6 insert types × 2 instances + expanded dynamics/limiter/clipper/EQ/rider controls), an optional stereo `Sidechain` input bus (`getBusBuffer()` split before `Oversampler` and DSP), a tape-machine + modular `PRE`/`MID`/`POST` insert and P11 free-chain signal path
-that runs entirely on the audio thread, and a saved state (`nonlinStateFormat = 7`) with
-a deterministic `v1..v5 -> v6 -> v7` migration path. The editor owns the Mix Box V4 shell (`Source/GUI/EditorV4Shell.cpp`, `V4ShellLayout.h`, `FormFactor.h`, `RackStripComponent.h`, `ParametricEqComponent.h`, `MixBoxLookAndFeel.cpp`), six themes, multiple
+processor owns a parameter tree of **467** parameters (within the `640` host APVTS ceiling; `48` core containers + `3` insert types × 2 instances, including modular saturation, FX, dynamics, limiter, clipper, EQ, rider, subfund, anti-resonant, gate, utility, stereo control, dither, de-hum, denoise, exciter, unmask, vocal voices, and vocal space controls), an optional stereo `Sidechain` input bus (`getBusBuffer()` split before `Oversampler` and DSP), a tape-machine + modular `PRE`/`MID`/`POST` insert and P11 free-chain signal path
+that runs entirely on the audio thread, and a saved state (`nonlinStateFormat = 14`) with canonical `miboxChain` normalization. The editor owns the Mix Box V4 shell (`Source/GUI/EditorV4Shell.cpp`, `V4ShellLayout.h`, `FormFactor.h`, `RackStripComponent.h`, `ParametricEqComponent.h`, `MixBoxLookAndFeel.cpp`), six themes, multiple
 renderers (Sokol, native GPU adapters, or CPU software path), a metallic 3D tape deck inside `02 · TAPE` (`TapeScene`), unified tagged Preset Browser (`PresetBrowserOverlay`), floating `ENGINE` / `SETTINGS` / `I/O` drawers, and modern vertical stereo bar meters. Nothing in the audio path allocates, locks or touches the
 editor; the editor reads published numbers.
 
@@ -26,7 +25,7 @@ editor; the editor reads published numbers.
 | --- | --- |
 | `Source/PluginProcessor.h/.cpp` | the processor's lifecycle: the constructor, `prepareToPlay`, `processBlock`, the state save/load, and the declarations everything else in the tree needs |
 | `Source/ProcessorSignalPath.cpp` | the signal path itself: `processBlock`'s body, `processTapeEngine`, `processOneSample`, and the stages that run before and after the machine |
-| `Source/ParameterTable.cpp` | `createParameterLayout()` - 27 groups, 370 parameters (within `640` APVTS ceiling), and the range constants the table is built from |
+| `Source/ParameterTable.cpp` | `createParameterLayout()` - 39 groups, 467 parameters (within `640` APVTS ceiling), and the range constants the table is built from |
 | `Source/Graph/*.h` | Mix Box modular graph core: `ChainModel.h`, `ChainNode.h` (`ProcessContext` with MIDI/transport/sidechain/`ModulationFrame`, `SynthVoiceContract`, `MixNode`, `ChainGraph`), `ChainStateCodec.h`, `GraphSwapController.h`, `InsertRackEngine.h`, `ModulationEngine.h`, `CreativeChainNodes.h`, `ParallelBranchNode.h`, and `WorkflowLibrary.h` (typed `PreZoneStageNode` / `CoreEngineStageNode` / `PostMachineStageNode` live inside `FirstAudioProcessor`; Stage 1 `CoreStageNodes.h` retired in Stage 7) |
 | `Source/DSP/ParametricEq.h` | 5-to-12-band `double` Cytomic TPT/ZDF SVF parametric & dynamic EQ with `6-96 dB/oct` cascaded slopes, per-band `Stereo/L/R/M/S`, natural/linear-phase modes, solo audition, external sidechain, Spatial EQ, and bit-exact flat bypass |
 | `Source/ProcessorPresets.h/.cpp` | the 38 tagged/categorized factory presets (including `Empty`, `Mixing`, and `Mastering` workflow templates), preset search, user preset directory (`.miboxpreset` with chain state), A/B compare, whole-state & chain undo/redo |
@@ -76,6 +75,14 @@ by stage, with the rate domain of each - and the short version is
 | clean utility (trim, pan, balance, polarity, mono fold, `L/R` swap, `M/S`) | `Source/DSP/UtilityProcessor.h` |
 | multiband stereo width, bass-mono crossover, and correlation meter | `Source/DSP/StereoControl.h` |
 | 16/24-bit TPDF dither with noise shaping and deterministic PRNG | `Source/DSP/DitherProcessor.h` |
+| Mains hum notch bank (50/60 Hz + harmonics, Goertzel tracking, DELTA) | `Source/DSP/DeHumProcessor.h` |
+| Adaptive STFT spectral denoiser (learnable profile, 1024-sample PDC when active) | `Source/DSP/SpectralDenoise.h` |
+| Band-limited even/odd harmonic exciter (1x/2x/4x linear-phase OS) | `Source/DSP/ExciterProcessor.h` |
+| 8-band external/self-sidechain spectral unmasker | `Source/DSP/UnmaskProcessor.h` |
+| Vocal doubler, 4-voice harmony & mono-safe dimension shimmer | `Source/DSP/VocalVoices.h` |
+| Tempo-synced vocal delay + reverb with dry-vocal ducking | `Source/DSP/VocalSpace.h` |
+| Loudness-matched click-free Reference A/B monitor (`ASSIST & REF` drawer) | `Source/DSP/ReferenceAbBuffer.h` |
+| Off-thread BS.1770/spectral DSP Assistant + apply/1-step undo (`ASSIST & REF` drawer) | `Source/DSP/DspAssistant.h` |
 | loudness- and latency-matched Reference A/B playback buffer | `Source/DSP/ReferenceAbBuffer.h` |
 | off-thread `libebur128` SPSC mastering loudness/LRA/true-peak meter | `Source/DSP/MasteringMeter.h` |
 | 4-voice vocal doubler, harmony (diatonic/manual/MIDI), and dimension | `Source/DSP/VocalVoices.h` |
@@ -86,6 +93,8 @@ by stage, with the rate domain of each - and the short version is
 | shared Pro-MB 6-band precision + OTT 3-band expressive multiband engine | `Source/DSP/MultibandDynamics.h` |
 | 50/60 Hz + harmonics notch bank with adaptive pitch tracking | `Source/DSP/DeHumProcessor.h` |
 | zero-alloc radix-2 STFT denoiser (`sqrt-Hann` COLA, learn profile, `DELTA`) | `Source/DSP/SpectralDenoise.h` |
+| Soothe-style zero-alloc STFT dynamic spectral resonance suppressor (`DELTA`) | `Source/DSP/AntiResonantProcessor.h` |
+| standalone noise gate / expander / ducker with lookahead PDC and `FLIP` listen | `Source/DSP/GateProcessor.h` |
 | streaming `DeReverbPrototype` and lookahead cubic-spline `DeClipPrototype` | `Source/DSP/RestorationPrototypes.h` |
 | provenance-gated microphone modeling processor (Release gate = Neutral Reference) | `Source/DSP/MicModelProcessor.h` |
 | strictly off-thread feature analyzer, bounded suggestions, locks, and undo | `Source/DSP/DspAssistant.h` |

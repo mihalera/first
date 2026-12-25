@@ -25,6 +25,7 @@
 #include "GUI/PanelText.h"
 #include "GUI/PanelTranslations.h"
 #include "GUI/AnimationTiming.h"
+#include "DSP/DelayTime.h"
 
 // The renderer probe setUpOpenGlRendering() reads. It used to reach this file
 // through PluginEditor.cpp's include of it, which stopped being enough the day
@@ -136,6 +137,197 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         slider.setTextValueSuffix(" dB");
     } else if (id == "clipper_out") {
         slider.setRange(-18.0, 18.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "anti_res_low_freq") {
+        slider.setRange(40.0, 2000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(300.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "anti_res_high_freq") {
+        slider.setRange(1000.0, 20000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(5000.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "anti_res_attack") {
+        slider.setRange(1.0, 80.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "anti_res_release") {
+        slider.setRange(20.0, 400.0, 1.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "gate_threshold") {
+        slider.setRange(-80.0, 0.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "gate_range") {
+        slider.setRange(-90.0, 0.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "gate_hysteresis") {
+        slider.setRange(0.0, 24.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "gate_attack") {
+        slider.setRange(0.05, 100.0, 0.05);
+        slider.setSkewFactorFromMidPoint(5.0);
+        slider.setNumDecimalPlacesToDisplay(2);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "gate_hold") {
+        slider.setRange(0.0, 500.0, 1.0);
+        slider.setSkewFactorFromMidPoint(50.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "gate_release") {
+        slider.setRange(5.0, 2000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(150.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "gate_sc_hpf") {
+        slider.setRange(20.0, 2000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(200.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "gate_sc_lpf") {
+        slider.setRange(500.0, 20000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(4000.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "gate_lookahead") {
+        slider.setRange(0.0, 10.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "util_trim") {
+        slider.setRange(-48.0, 48.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "util_pan" || id == "util_balance") {
+        slider.setRange(-100.0, 100.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" %");
+    } else if (id == "stereo_low_width" || id == "stereo_mid_width" || id == "stereo_high_width") {
+        slider.setRange(0.0, 200.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" %");
+    } else if (id == "stereo_low_split") {
+        slider.setRange(40.0, 2000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(250.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "stereo_high_split") {
+        slider.setRange(500.0, 16000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(3500.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "stereo_bass_mono") {
+        slider.setRange(0.0, 400.0, 1.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "stereo_min_corr") {
+        slider.setRange(-1.0, 1.0, 0.01);
+        slider.setNumDecimalPlacesToDisplay(2);
+    } else if (id == "dehum_freq") {
+        slider.setRange(45.0, 65.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "dehum_harmonics") {
+        slider.setRange(1.0, 8.0, 1.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+    } else if (id == "dehum_depth") {
+        slider.setRange(0.0, 30.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "dehum_q") {
+        slider.setRange(6.0, 60.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" Q");
+    } else if (id == "denoise_reduction") {
+        slider.setRange(0.0, 24.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "denoise_sensitivity") {
+        slider.setRange(0.25, 3.0, 0.01);
+        slider.setNumDecimalPlacesToDisplay(2);
+        slider.setTextValueSuffix(" x");
+    } else if (id == "denoise_smooth") {
+        slider.setRange(0.0, 98.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" %");
+    } else if (id == "exciter_freq") {
+        slider.setRange(1500.0, 10000.0, 10.0);
+        slider.setSkewFactorFromMidPoint(3500.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "exciter_trim") {
+        slider.setRange(-12.0, 12.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "unmask_max_cut") {
+        slider.setRange(0.0, 24.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "unmask_sensitivity") {
+        slider.setRange(-60.0, 0.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "unmask_attack") {
+        slider.setRange(0.5, 250.0, 0.5);
+        slider.setSkewFactorFromMidPoint(15.0);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "unmask_release") {
+        slider.setRange(5.0, 1000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(120.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "unmask_low_freq") {
+        slider.setRange(40.0, 2000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(250.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "unmask_high_freq") {
+        slider.setRange(1000.0, 18000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(5000.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "voices_doubler_detune") {
+        slider.setRange(0.0, 50.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ct");
+    } else if (id == "voices_doubler_delay") {
+        slider.setRange(2.0, 35.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "voices_harm_interval") {
+        slider.setRange(-12.0, 12.0, 1.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" st");
+    } else if (id == "voices_dim_air") {
+        slider.setRange(0.0, 6.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "vspace_delay_ms") {
+        slider.setRange(10.0, 1000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(250.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" ms");
+    } else if (id == "vspace_feedback") {
+        slider.setRange(0.0, 90.0, 0.5);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" %");
+    } else if (id == "vspace_damping") {
+        slider.setRange(400.0, 18000.0, 10.0);
+        slider.setSkewFactorFromMidPoint(4000.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "vspace_lowcut") {
+        slider.setRange(20.0, 1000.0, 1.0);
+        slider.setSkewFactorFromMidPoint(180.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "vspace_duck_thresh") {
+        slider.setRange(-48.0, 0.0, 0.5);
         slider.setNumDecimalPlacesToDisplay(1);
         slider.setTextValueSuffix(" dB");
     } else {
@@ -1143,24 +1335,6 @@ void FirstAudioProcessorEditor::setUpOversamplingAndInstrument() {
         std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
             audioProcessor.parameters, "oversampling", oversamplingBox);
     addAndMakeVisible(oversamplingBox);
-
-    // ---------------------------------------------------------------
-    //  Instrument voicing selector, on the deck's second row.
-    // ---------------------------------------------------------------
-    styleLabel(instrumentLabel, "INSTRUMENT", 9.0f, paletteFor(false).secondary, true,
-               juce::Justification::centredLeft);
-    addAndMakeVisible(instrumentLabel);
-    instrumentBox.addItemList(
-        juce::StringArray{"Master Bus", "Vocal", "Bass", "Guitar", "Piano", "Drums"}, 1);
-    setTip(instrumentBox, "Re-voices the machine for what is being recorded: how hard "
-                          "the tape bends, how much top end survives, how loud the "
-                          "floor sits and how steady the transport runs. Master Bus "
-                          "is the neutral calibration. Drums is the slam "
-                          "calibration - harder bend, open head, tight memory.");
-    instrumentBox.setLookAndFeel(&customLookAndFeel);
-    instrumentAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        audioProcessor.parameters, "instrument", instrumentBox);
-    addAndMakeVisible(instrumentBox);
 }
 
 void FirstAudioProcessorEditor::setUpVinylSelectors() {
@@ -1364,36 +1538,52 @@ void FirstAudioProcessorEditor::setUpDelayRow() {
     // ---------------------------------------------------------------
     delaySyncButton.setButtonText ({});
     delaySyncButton.setClickingTogglesState(true);
-    setTip(delaySyncButton, "SYNC - lock the delay to the host's tempo instead of "
-                            "a time in milliseconds. With SYNC on, RATE picks a "
-                            "note value and the repeat lands on the beat whatever "
-                            "the session is at, following a tempo change without "
-                            "the user touching anything. The tempo is read from "
-                            "the host's playhead every block. With SYNC off, "
-                            "DELAY is a free time in milliseconds, which is what a "
-                            "real head spacing gives.");
+    setTip(delaySyncButton, "SYNC - lock the delay to the host's tempo. With SYNC on, "
+                            "the DELAY knob steps through 14 musical note values "
+                            "(1/32 through 1/1) locked to the session BPM. With SYNC "
+                            "off, DELAY is a free time in milliseconds.");
     delaySyncButton.setLookAndFeel(&customLookAndFeel);
+    delaySyncButton.onClick = [this]
+    {
+        if (delaySyncButton.getToggleState())
+        {
+            const int divIdx = j37delay::syncDivisionIndexFromDelayMs (
+                static_cast<float> (controls[23].getValue()));
+            controls[23].setValue (j37delay::syncDivisionSnappedDelayMs (divIdx),
+                                   juce::sendNotificationSync);
+        }
+        controls[23].updateText();
+        if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+            refreshV4ModuleVisualStage();
+        repaint();
+    };
     delaySyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, "delay_sync", delaySyncButton);
     addAndMakeVisible(delaySyncButton);
 
-    styleLabel(delayRateLabel, "RATE", 9.0f, paletteFor(false).secondary, true,
-               juce::Justification::left);
+    controls[23].textFromValueFunction = [this] (double value)
+    {
+        if (delaySyncButton.getToggleState())
+        {
+            const int idx = j37delay::syncDivisionIndexFromDelayMs (static_cast<float> (value));
+            return juce::String (j37delay::syncDivisionLabel (idx));
+        }
+        return juce::String (value, 1) + " ms";
+    };
+    controls[23].valueFromTextFunction = [this] (const juce::String& text)
+    {
+        if (delaySyncButton.getToggleState())
+        {
+            const auto t = text.trim().toUpperCase();
+            for (int i = 0; i < j37delay::numSyncDivisions; ++i)
+                if (t == j37delay::syncDivisionLabel (i))
+                    return static_cast<double> (j37delay::syncDivisionSnappedDelayMs (i));
+        }
+        return juce::jlimit (0.0, 1000.0, text.getDoubleValue());
+    };
+
     styleLabel(delaySyncLabel, "SYNC DELAY", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
-    addAndMakeVisible(delayRateLabel);
-    delayRateBox.addItemList(
-        juce::StringArray{"1/1", "1/2", "1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/4 D"}, 1);
-    setTip(delayRateBox, "RATE - the note value the delay is locked to when SYNC "
-                         "is on. 1/4 is a quarter note, 1/4 T is a quarter-note "
-                         "triplet (a third of a beat faster) and 1/4 D is dotted "
-                         "(half again as long) - the one that gives the classic "
-                         "off-beat repeat. At 120 BPM a 1/4 is 500 ms and a 1/4 D "
-                         "is 750 ms.");
-    delayRateBox.setLookAndFeel(&customLookAndFeel);
-    delayRateAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        audioProcessor.parameters, "delay_rate", delayRateBox);
-    addAndMakeVisible(delayRateBox);
 }
 
 void FirstAudioProcessorEditor::setUpModeSwitches() {
@@ -2134,6 +2324,177 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
     clipperCurveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, "clipper_curve", clipperCurveBox);
 
+    setUpInlineList(antiResModeLabel, antiResModeBox, "MODE",
+                    juce::StringArray{"Soft", "Hard"},
+                    parameterTooltipText("anti_res_mode"));
+    antiResModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, "anti_res_mode", antiResModeBox);
+
+    antiResDeltaLabel.setFont(j37panel::panelFont(9.5f, juce::Font::bold));
+    antiResDeltaLabel.setColour(juce::Label::textColourId, paletteFor(false).secondary);
+    antiResDeltaLabel.setJustificationType(juce::Justification::centredLeft);
+    antiResDeltaLabel.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(antiResDeltaLabel);
+
+    antiResDeltaButton.setButtonText("DELTA");
+    antiResDeltaButton.setClickingTogglesState(true);
+    antiResDeltaButton.getProperties().set("mibox_capsule_toggle", true);
+    antiResDeltaButton.setLookAndFeel(&customLookAndFeel);
+    antiResDeltaButton.onClick = [this] {
+        if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+            refreshV4ModuleVisualStage();
+        repaint();
+    };
+    setTip(antiResDeltaButton, parameterTooltipText("anti_res_delta"));
+    addAndMakeVisible(antiResDeltaButton);
+    antiResDeltaAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, "anti_res_delta", antiResDeltaButton);
+
+    setUpInlineList(gateModeLabel, gateModeBox, "MODE",
+                    juce::StringArray{"Gate", "Expander", "Duck"},
+                    parameterTooltipText("gate_mode"));
+    gateModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, "gate_mode", gateModeBox);
+
+    gateFlipLabel.setFont(j37panel::panelFont(9.5f, juce::Font::bold));
+    gateFlipLabel.setColour(juce::Label::textColourId, paletteFor(false).secondary);
+    gateFlipLabel.setJustificationType(juce::Justification::centredLeft);
+    gateFlipLabel.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(gateFlipLabel);
+
+    gateFlipButton.setButtonText("FLIP");
+    gateFlipButton.setClickingTogglesState(true);
+    gateFlipButton.getProperties().set("mibox_capsule_toggle", true);
+    gateFlipButton.setLookAndFeel(&customLookAndFeel);
+    gateFlipButton.onClick = [this] {
+        if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+            refreshV4ModuleVisualStage();
+        repaint();
+    };
+    setTip(gateFlipButton, parameterTooltipText("gate_flip"));
+    addAndMakeVisible(gateFlipButton);
+    gateFlipAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, "gate_flip", gateFlipButton);
+
+    auto initCapsuleToggle = [this] (juce::ToggleButton& btn, const char* text, const char* paramId)
+    {
+        btn.setButtonText (text);
+        btn.setClickingTogglesState (true);
+        btn.getProperties().set ("mibox_capsule_toggle", true);
+        btn.setLookAndFeel (&customLookAndFeel);
+        btn.onClick = [this] {
+            if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+                refreshV4ModuleVisualStage();
+            repaint();
+        };
+        setTip (btn, parameterTooltipText (paramId));
+        addAndMakeVisible (btn);
+    };
+
+    setUpInlineList (utilMsModeLabel, utilMsModeBox, "M/S MODE",
+                     juce::StringArray { "Normal", "L/R -> M/S", "M/S -> L/R" },
+                     parameterTooltipText ("util_ms_mode"));
+    utilMsModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "util_ms_mode", utilMsModeBox);
+
+    initCapsuleToggle (utilInvertLButton, "Ø L", "util_invert_l");
+    utilInvertLAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "util_invert_l", utilInvertLButton);
+    initCapsuleToggle (utilInvertRButton, "Ø R", "util_invert_r");
+    utilInvertRAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "util_invert_r", utilInvertRButton);
+    initCapsuleToggle (utilMonoButton, "MONO", "util_mono");
+    utilMonoAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "util_mono", utilMonoButton);
+    initCapsuleToggle (utilSwapLrButton, "SWAP", "util_swap_lr");
+    utilSwapLrAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "util_swap_lr", utilSwapLrButton);
+    initCapsuleToggle (utilDcBlockButton, "DC", "util_dc_block");
+    utilDcBlockAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "util_dc_block", utilDcBlockButton);
+
+    stereoMultibandLabel.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+    stereoMultibandLabel.setColour (juce::Label::textColourId, paletteFor (false).secondary);
+    stereoMultibandLabel.setJustificationType (juce::Justification::centredLeft);
+    stereoMultibandLabel.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (stereoMultibandLabel);
+    initCapsuleToggle (stereoMultibandButton, "MULTIBAND", "stereo_multiband");
+    stereoMultibandAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "stereo_multiband", stereoMultibandButton);
+
+    ditherOnLabel.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+    ditherOnLabel.setColour (juce::Label::textColourId, paletteFor (false).secondary);
+    ditherOnLabel.setJustificationType (juce::Justification::centredLeft);
+    ditherOnLabel.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (ditherOnLabel);
+    initCapsuleToggle (ditherOnButton, "ACTIVE", "dither_on");
+    ditherOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "dither_on", ditherOnButton);
+
+    setUpInlineList (ditherBitsLabel, ditherBitsBox, "BITS",
+                     juce::StringArray { "16-bit", "24-bit" },
+                     parameterTooltipText ("dither_bits"));
+    ditherBitsAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "dither_bits", ditherBitsBox);
+
+    setUpInlineList (ditherShapingLabel, ditherShapingBox, "SHAPING",
+                     juce::StringArray { "None", "TPDF", "HP-TPDF", "Lipshitz", "F-Weighted" },
+                     parameterTooltipText ("dither_shaping"));
+    ditherShapingAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "dither_shaping", ditherShapingBox);
+
+    auto initAuxToggle = [this, &initCapsuleToggle] (juce::Label& lbl, juce::ToggleButton& btn,
+                                                     const char* caption, const char* id,
+                                                     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>& att)
+    {
+        lbl.setText (caption, juce::dontSendNotification);
+        lbl.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+        lbl.setColour (juce::Label::textColourId, paletteFor (false).secondary);
+        lbl.setJustificationType (juce::Justification::centredLeft);
+        lbl.setInterceptsMouseClicks (false, false);
+        addAndMakeVisible (lbl);
+        initCapsuleToggle (btn, caption, id);
+        att = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+            audioProcessor.parameters, id, btn);
+    };
+    initAuxToggle (dehumAdaptiveLabel, dehumAdaptiveButton, "ADAPT", "dehum_adaptive", dehumAdaptiveAttachment);
+    initAuxToggle (dehumDeltaLabel, dehumDeltaButton, "DELTA", "dehum_delta", dehumDeltaAttachment);
+    initAuxToggle (denoiseLearnLabel, denoiseLearnButton, "LEARN", "denoise_learn", denoiseLearnAttachment);
+    initAuxToggle (denoiseAdaptiveLabel, denoiseAdaptiveButton, "ADAPT", "denoise_adaptive", denoiseAdaptiveAttachment);
+    initAuxToggle (denoiseDeltaLabel, denoiseDeltaButton, "DELTA", "denoise_delta", denoiseDeltaAttachment);
+
+    setUpInlineList (exciterOsLabel, exciterOsBox, "OS",
+                     juce::StringArray { "1x", "2x", "4x" },
+                     parameterTooltipText ("exciter_os"));
+    exciterOsAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "exciter_os", exciterOsBox);
+
+    setUpInlineList (unmaskScSourceLabel, unmaskScSourceBox, "SOURCE",
+                     juce::StringArray { "Ext SC", "Self" },
+                     parameterTooltipText ("unmask_sc_source"));
+    unmaskScSourceAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "unmask_sc_source", unmaskScSourceBox);
+    initAuxToggle (unmaskDeltaLabel, unmaskDeltaButton, "DELTA", "unmask_delta", unmaskDeltaAttachment);
+
+    setUpInlineList (voicesDoublerVoicesLabel, voicesDoublerVoicesBox, "VOICES",
+                     juce::StringArray { "2 Voices", "4 Voices" },
+                     parameterTooltipText ("voices_doubler_voices"));
+    voicesDoublerVoicesAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "voices_doubler_voices", voicesDoublerVoicesBox);
+
+    setUpInlineList (voicesHarmModeLabel, voicesHarmModeBox, "MODE",
+                     juce::StringArray { "Diatonic", "Manual", "MIDI" },
+                     parameterTooltipText ("voices_harm_mode"));
+    voicesHarmModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "voices_harm_mode", voicesHarmModeBox);
+
+    initAuxToggle (vspaceSyncLabel, vspaceSyncButton, "SYNC", "vspace_sync", vspaceSyncAttachment);
+    setUpInlineList (vspaceRateLabel, vspaceRateBox, "RATE",
+                     juce::StringArray { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" },
+                     parameterTooltipText ("vspace_rate"));
+    vspaceRateAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "vspace_rate", vspaceRateBox);
+
     //  The four corner switches. The corner knobs already bypass themselves at
     //  the ends of their travel, but that is a fallback rather than a control:
     //  a user who wants the equaliser's high-pass gone has to find the knob's
@@ -2487,6 +2848,132 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             "Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, mode, guard, UI sounds).");
     addAndMakeVisible (v4EngineButton);
 
+    v4AssistButton.setButtonText (xlat ("ASSIST"));
+    v4AssistButton.setClickingTogglesState (true);
+    v4AssistButton.setLookAndFeel (&inlineLookAndFeel);
+    v4AssistButton.onClick = [this] { toggleV4Drawer (4); };
+    setTip (v4AssistButton,
+            "Open the Reference A/B and DSP Assistant drawer (loudness-matched reference monitor, audio capture, analyze, apply, undo).");
+    addAndMakeVisible (v4AssistButton);
+
+    auto initAssistBtn = [this] (juce::Button& b, const char* text, const char* tip)
+    {
+        b.setButtonText (xlat (text));
+        b.setLookAndFeel (&inlineLookAndFeel);
+        setTip (b, tip);
+        addChildComponent (b);
+    };
+    auto initAssistLbl = [this] (juce::Label& l, const char* text, float size)
+    {
+        l.setText (xlat (text), juce::dontSendNotification);
+        l.setFont (j37panel::panelFont (size, juce::Font::bold));
+        l.setColour (juce::Label::textColourId, paletteFor (false).secondary);
+        l.setInterceptsMouseClicks (false, false);
+        addChildComponent (l);
+    };
+
+    initAssistLbl (refSectionLabel, "REFERENCE A/B", 10.5f);
+    initAssistBtn (refLoadButton, "LOAD REF", "Load an audio reference track (WAV, AIFF, FLAC, MP3, OGG) off-thread.");
+    refListenButton.setClickingTogglesState (true);
+    initAssistBtn (refListenButton, "LISTEN REF", "Click-free 10 ms crossfade to the loaded reference track.");
+    refMatchButton.setClickingTogglesState (true);
+    refMatchButton.setToggleState (audioProcessor.isReferenceLoudnessMatch(), juce::dontSendNotification);
+    initAssistBtn (refMatchButton, "LUFS MATCH", "Auto-matches reference loudness to the live output LUFS.");
+    initAssistBtn (refRewindButton, "REWIND", "Rewind the reference track cursor to the start.");
+    initAssistBtn (refClearButton, "CLEAR", "Unload the active reference track.");
+    initAssistLbl (refStatusLabel, "NO REF LOADED", 9.5f);
+
+    refLoadButton.onClick = [this]
+    {
+        referenceFileChooser = std::make_unique<juce::FileChooser> (
+            xlat ("Select Reference Track"), juce::File {}, "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+        referenceFileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc)
+        {
+            const auto file = fc.getResult();
+            if (file.existsAsFile() && audioProcessor.loadReferenceFile (file))
+                refStatusLabel.setText (audioProcessor.getReferenceFileName() + " ("
+                                            + juce::String (audioProcessor.getReferenceTrackLufs(), 1) + " LUFS)",
+                                        juce::dontSendNotification);
+        });
+    };
+    refListenButton.onClick = [this]
+    {
+        audioProcessor.setReferenceListen (refListenButton.getToggleState());
+    };
+    refMatchButton.onClick = [this]
+    {
+        audioProcessor.setReferenceLoudnessMatch (refMatchButton.getToggleState());
+    };
+    refRewindButton.onClick = [this] { audioProcessor.rewindReferenceTrack(); };
+    refClearButton.onClick = [this]
+    {
+        audioProcessor.clearReferenceTrack();
+        refListenButton.setToggleState (false, juce::dontSendNotification);
+        refStatusLabel.setText (xlat ("NO REF LOADED"), juce::dontSendNotification);
+    };
+
+    initAssistLbl (assistSectionLabel, "DSP ASSISTANT", 10.5f);
+    initAssistLbl (assistProfileLabel, "PROFILE", 9.5f);
+    assistProfileBox.addItemList (juce::StringArray { "Vocal", "Instrument", "Mastering" }, 1);
+    assistProfileBox.setLookAndFeel (&inlineLookAndFeel);
+    assistProfileBox.setSelectedItemIndex (2, juce::dontSendNotification);
+    setTip (assistProfileBox, "Target rule profile for the off-thread DSP Assistant analyzer.");
+    addChildComponent (assistProfileBox);
+
+    assistCaptureButton.setClickingTogglesState (true);
+    initAssistBtn (assistCaptureButton, "CAPTURE", "Capture up to 6 s of live audio into a lock-free ring for analysis.");
+    initAssistBtn (assistAnalyzeButton, "ANALYZE", "Run off-thread BS.1770 + spectral analysis and propose bounded parameter tweaks.");
+    initAssistBtn (assistApplyButton, "APPLY", "Apply the proposed bounded parameter changes to APVTS.");
+    initAssistBtn (assistUndoButton, "UNDO", "Undo the last DSP Assistant apply step.");
+    assistApplyButton.setEnabled (false);
+    assistUndoButton.setEnabled (false);
+
+    assistReportLabel.setText (xlat ("Capture audio and press ANALYZE."), juce::dontSendNotification);
+    assistReportLabel.setFont (j37panel::numericFont (10.0f, juce::Font::plain));
+    assistReportLabel.setColour (juce::Label::textColourId, paletteFor (false).text);
+    assistReportLabel.setJustificationType (juce::Justification::topLeft);
+    assistReportLabel.setInterceptsMouseClicks (false, false);
+    addChildComponent (assistReportLabel);
+
+    assistCaptureButton.onClick = [this]
+    {
+        if (assistCaptureButton.getToggleState())
+        {
+            audioProcessor.resetAssistantCapture();
+            audioProcessor.setAssistantCapturing (true);
+            assistReportLabel.setText (xlat ("Capturing live audio..."), juce::dontSendNotification);
+        }
+        else
+        {
+            audioProcessor.setAssistantCapturing (false);
+            assistReportLabel.setText (
+                juce::String (audioProcessor.getAssistantCapturedSeconds(), 1) + " s captured.",
+                juce::dontSendNotification);
+        }
+    };
+    assistAnalyzeButton.onClick = [this]
+    {
+        assistCaptureButton.setToggleState (false, juce::dontSendNotification);
+        const int idx = juce::jlimit (0, 2, assistProfileBox.getSelectedItemIndex());
+        const auto profile = static_cast<mibox::AssistantProfile> (idx);
+        lastAssistantSuggestion = audioProcessor.analyzeCapturedAudio (profile);
+        hasAssistantSuggestion = ! lastAssistantSuggestion.deltas.empty();
+        assistApplyButton.setEnabled (hasAssistantSuggestion);
+        assistReportLabel.setText (juce::String (lastAssistantSuggestion.formatDiff()),
+                                   juce::dontSendNotification);
+    };
+    assistApplyButton.onClick = [this]
+    {
+        if (hasAssistantSuggestion && audioProcessor.applyAssistantSuggestion (lastAssistantSuggestion))
+            assistUndoButton.setEnabled (audioProcessor.canUndoAssistant());
+    };
+    assistUndoButton.onClick = [this]
+    {
+        if (audioProcessor.undoAssistantSuggestion())
+            assistUndoButton.setEnabled (audioProcessor.canUndoAssistant());
+    };
+
     v4SettingsButton.setButtonText (xlat ("SETTINGS"));
     v4SettingsButton.setTitle ("Settings");
     v4SettingsButton.setComponentID ("mibox.btn.settings");
@@ -2787,6 +3274,34 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     };
     addChildComponent (v4EqFlatButton);
 
+    v4EqDynToggleButton.setLookAndFeel (&inlineLookAndFeel);
+    v4EqDynToggleButton.setClickingTogglesState (true);
+    v4EqDynToggleButton.getProperties().set ("mibox_accent", static_cast<juce::int64> (0xfff59e0b));
+    v4EqDynToggleButton.onClick = [this] {
+        if (! v4SelectedIsEq() || v4EqView == nullptr)
+            return;
+        auto p = v4EqView->getParams();
+        const int idx = juce::jlimit (0, juce::jmax (0, p.activeBands - 1), v4EqView->getSelectedBand());
+        auto& b = p.bands[static_cast<std::size_t> (idx)];
+        const bool hasGain = (b.type == mibox::EqBandType::bell
+                              || b.type == mibox::EqBandType::lowShelf
+                              || b.type == mibox::EqBandType::highShelf);
+        if (! hasGain)
+            return;
+        const int inst = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance;
+        const juce::String paramId = "ins_eq" + juce::String (inst) + "_b" + juce::String (idx + 1) + "_dyn_range";
+        v4BeginGesture (paramId);
+        b.dynRangeDb = v4EqDynToggleButton.getToggleState()
+                           ? (std::abs (b.dynRangeDb) >= 0.05f ? b.dynRangeDb : -4.0f)
+                           : 0.0f;
+        v4EqView->setParams (p);
+        pushV4EqToApvts (p);
+        v4EndGesture (paramId);
+        syncV4EqDockedControls();
+        repaint();
+    };
+    addChildComponent (v4EqDynToggleButton);
+
     constexpr const char* eqCaptionKeys[6] { "FREQ", "GAIN", "Q", "DYN", "THR", "OUT" };
     for (std::size_t i = 0; i < 6; ++i)
     {
@@ -2965,6 +3480,34 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
                               v4InsertToggleButton.getToggleState() ? 1.0f : 0.0f);
     };
     addChildComponent (v4InsertToggleButton);
+
+    static constexpr const char* compModeLabels[8] {
+        "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "MB", "OTT"
+    };
+    for (std::size_t m = 0; m < v4CompModeButtons.size(); ++m)
+    {
+        auto& btn = v4CompModeButtons[m];
+        btn.setButtonText (compModeLabels[m]);
+        btn.setLookAndFeel (&inlineLookAndFeel);
+        btn.setClickingTogglesState (false);
+        btn.onClick = [this, m] {
+            if (! v4SelectedIsInsert())
+                return;
+            const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+            if (entry.kind != mibox::ModuleKind::insertComp)
+                return;
+            const juce::String modeId = "ins_comp" + juce::String (entry.instance) + "_mode";
+            v4BeginGesture (modeId);
+            v4SetApvtsDenorm (modeId, static_cast<float> (m));
+            v4EndGesture (modeId);
+            for (std::size_t k = 0; k < v4CompModeButtons.size(); ++k)
+                v4CompModeButtons[k].setToggleState (k == m, juce::dontSendNotification);
+            if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+                refreshV4ModuleVisualStage();
+            repaint();
+        };
+        addChildComponent (btn);
+    }
 
     // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
     constexpr const char* masterIds[4] { "input", "mix", "output", "stereo_width" };

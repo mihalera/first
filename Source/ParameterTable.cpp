@@ -217,19 +217,6 @@ namespace
                                                                 juce::StringArray { "7.5 ips", "15 ips", "30 ips", "Off" },
                                                                 1));
 
-        // INSTRUMENT re-voices the machine for the source in front of it, the way an
-        // engineer would bias and level a real deck differently for a vocal, a bass or a
-        // piano: how hard the record head is pushed, how thick the magnetic memory runs,
-        // how much top end survives, how loud the floor sits and how steady the transport
-        // runs (bass pitch wobble is audible immediately, guitar wobble is character).
-        // MASTER BUS is the neutral calibration the presets and the panel assume; DRUMS
-        // is the slam calibration - a harder bend, an open head and tight magnetic
-        // memory so transients keep their crack.
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "instrument", 1 }, "Instrument",
-                                                                juce::StringArray { "Master Bus", "Vocal", "Bass",
-                                                                                     "Guitar", "Piano", "Drums" },
-                                                                0));
-
         // DRIVE defaults to the studio-default 30 percent: an audible but polite
         // thickening that leaves a mastered mix believable. The old 42 read "hot out
         // of the box" and made every fresh instance fight the mix it was dropped on.
@@ -1296,10 +1283,6 @@ namespace
         // =========================================================================
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_sync", 1 },
                                                                 "Delay Sync", false));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_rate", 1 }, "Delay Rate",
-                                                                juce::StringArray { "1/1", "1/2", "1/4", "1/8", "1/16",
-                                                                                     "1/4 T", "1/8 T", "1/4 D" },
-                                                                2));
     }
 
     /** The transient shaper's attack, sustain and mix.
@@ -1419,10 +1402,6 @@ namespace
     {
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_wah", 1 },
                                                                 "Wah",
-                                                                percentageRange (0.50f), 0.0f,
-                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_gate", 1 },
-                                                                "Gate",
                                                                 percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_bitcrusher", 1 },
@@ -1637,6 +1616,398 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_cleanup_mix", 1 }, "Core Cleanup Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_limiter_mix", 1 }, "Core Limiter Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_clipper_mix", 1 }, "Core Clipper Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_subfund_mix", 1 }, "Core Subfund Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_anti_resonant_mix", 1 }, "Core Anti-Resonant Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_gate_mix", 1 }, "Core Gate Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_utility_mix", 1 }, "Core Utility Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_stereo_control_mix", 1 }, "Core Stereo Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_dither_mix", 1 }, "Core Dither Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_dehum_mix", 1 }, "Core De-Hum Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_denoise_mix", 1 }, "Core Denoise Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_exciter_mix", 1 }, "Core Exciter Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_unmask_mix", 1 }, "Core Unmask Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vocal_voices_mix", 1 }, "Core Voices Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vocal_space_mix", 1 }, "Core Vocal Space Mix", mixRange, 100.0f, mixPct));
+    }
+
+    void addAntiResonantControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_depth", 1 }, "Anti-Res Depth",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_sharpness", 1 }, "Anti-Res Sharpness",
+            percentageRange (0.50f), 0.55f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_selectivity", 1 }, "Anti-Res Selectivity",
+            percentageRange (0.50f), 0.50f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        juce::NormalisableRange<float> lowRange (40.0f, 2000.0f, 1.0f);
+        lowRange.setSkewForCentre (300.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_low_freq", 1 }, "Anti-Res Low Freq",
+            lowRange, 200.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        juce::NormalisableRange<float> highRange (1000.0f, 20000.0f, 1.0f);
+        highRange.setSkewForCentre (5000.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_high_freq", 1 }, "Anti-Res High Freq",
+            highRange, 12000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_attack", 1 }, "Anti-Res Attack",
+            juce::NormalisableRange<float> (1.0f, 80.0f, 0.5f), 12.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "anti_res_release", 1 }, "Anti-Res Release",
+            juce::NormalisableRange<float> (20.0f, 400.0f, 1.0f), 120.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "anti_res_mode", 1 }, "Anti-Res Mode",
+            juce::StringArray { "Soft", "Hard" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "anti_res_delta", 1 }, "Anti-Res Delta", false));
+    }
+
+    void addGateControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_threshold", 1 }, "Gate Threshold",
+            juce::NormalisableRange<float> (-80.0f, 0.0f, 0.1f), -80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_range", 1 }, "Gate Range",
+            juce::NormalisableRange<float> (-90.0f, 0.0f, 0.5f), -60.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_hysteresis", 1 }, "Gate Hysteresis",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 4.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        juce::NormalisableRange<float> attRange (0.05f, 100.0f, 0.05f);
+        attRange.setSkewForCentre (5.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_attack", 1 }, "Gate Attack",
+            attRange, 0.5f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        juce::NormalisableRange<float> holdRange (0.0f, 500.0f, 1.0f);
+        holdRange.setSkewForCentre (50.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_hold", 1 }, "Gate Hold",
+            holdRange, 20.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        juce::NormalisableRange<float> relRange (5.0f, 2000.0f, 1.0f);
+        relRange.setSkewForCentre (150.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_release", 1 }, "Gate Release",
+            relRange, 80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        juce::NormalisableRange<float> hpfRange (20.0f, 2000.0f, 1.0f);
+        hpfRange.setSkewForCentre (200.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_sc_hpf", 1 }, "Gate SC HPF",
+            hpfRange, 20.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        juce::NormalisableRange<float> lpfRange (500.0f, 20000.0f, 1.0f);
+        lpfRange.setSkewForCentre (4000.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_sc_lpf", 1 }, "Gate SC LPF",
+            lpfRange, 20000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "gate_lookahead", 1 }, "Gate Lookahead",
+            juce::NormalisableRange<float> (0.0f, 10.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "gate_mode", 1 }, "Gate Mode",
+            juce::StringArray { "Gate", "Expander", "Duck" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "gate_flip", 1 }, "Gate Flip", false));
+    }
+
+    void addUtilityControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "util_trim", 1 }, "Utility Trim",
+            juce::NormalisableRange<float> (-48.0f, 48.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "util_pan", 1 }, "Utility Pan",
+            juce::NormalisableRange<float> (-100.0f, 100.0f, 0.5f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "util_balance", 1 }, "Utility Balance",
+            juce::NormalisableRange<float> (-100.0f, 100.0f, 0.5f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "util_invert_l", 1 }, "Utility Invert L", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "util_invert_r", 1 }, "Utility Invert R", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "util_mono", 1 }, "Utility Mono", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "util_swap_lr", 1 }, "Utility Swap L/R", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "util_ms_mode", 1 }, "Utility M/S Mode",
+            juce::StringArray { "Normal", "L/R -> M/S", "M/S -> L/R" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "util_dc_block", 1 }, "Utility DC Block", false));
+    }
+
+    void addStereoControlControls (ParamLayout& layout)
+    {
+        const auto widthRange = juce::NormalisableRange<float> (0.0f, 200.0f, 0.5f);
+        const auto pctAttr = juce::AudioParameterFloatAttributes().withLabel ("%");
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_low_width", 1 }, "Stereo Low Width", widthRange, 100.0f, pctAttr));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_mid_width", 1 }, "Stereo Mid Width", widthRange, 100.0f, pctAttr));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_high_width", 1 }, "Stereo High Width", widthRange, 100.0f, pctAttr));
+        juce::NormalisableRange<float> lowSplit (40.0f, 2000.0f, 1.0f);
+        lowSplit.setSkewForCentre (250.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_low_split", 1 }, "Stereo Low Split", lowSplit, 250.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        juce::NormalisableRange<float> highSplit (500.0f, 16000.0f, 1.0f);
+        highSplit.setSkewForCentre (3500.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_high_split", 1 }, "Stereo High Split", highSplit, 3500.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_bass_mono", 1 }, "Stereo Bass Mono",
+            juce::NormalisableRange<float> (0.0f, 400.0f, 1.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "stereo_min_corr", 1 }, "Stereo Min Corr",
+            juce::NormalisableRange<float> (-1.0f, 1.0f, 0.01f), -1.0f));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "stereo_multiband", 1 }, "Stereo Multiband", false));
+    }
+
+    void addDitherControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "dither_on", 1 }, "Dither On", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "dither_bits", 1 }, "Dither Bit Depth",
+            juce::StringArray { "16-bit", "24-bit" }, 1));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "dither_shaping", 1 }, "Dither Shaping",
+            juce::StringArray { "None", "TPDF", "HP-TPDF", "Lipshitz", "F-Weighted" }, 1));
+    }
+
+    void addDeHumControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "dehum_freq", 1 }, "De-Hum Frequency",
+            juce::NormalisableRange<float> (45.0f, 65.0f, 0.1f), 50.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "dehum_harmonics", 1 }, "De-Hum Harmonics",
+            juce::NormalisableRange<float> (1.0f, 8.0f, 1.0f), 6.0f));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "dehum_amount", 1 }, "De-Hum Amount",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "dehum_depth", 1 }, "De-Hum Max Depth",
+            juce::NormalisableRange<float> (0.0f, 30.0f, 0.5f), 24.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "dehum_q", 1 }, "De-Hum Q",
+            juce::NormalisableRange<float> (6.0f, 60.0f, 0.5f), 28.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Q")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "dehum_adaptive", 1 }, "De-Hum Adaptive Tracking", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "dehum_delta", 1 }, "De-Hum Delta", false));
+    }
+
+    void addDenoiseControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "denoise_reduction", 1 }, "Denoise Reduction",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "denoise_sensitivity", 1 }, "Denoise Sensitivity",
+            juce::NormalisableRange<float> (0.25f, 3.0f, 0.01f), 1.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("x")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "denoise_smooth", 1 }, "Denoise Smoothing",
+            juce::NormalisableRange<float> (0.0f, 98.0f, 0.5f), 85.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "denoise_learn", 1 }, "Denoise Learn Noise", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "denoise_adaptive", 1 }, "Denoise Adaptive Floor", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "denoise_delta", 1 }, "Denoise Delta", false));
+    }
+
+    void addExciterControls (ParamLayout& layout)
+    {
+        juce::NormalisableRange<float> freqRange (1500.0f, 10000.0f, 10.0f);
+        freqRange.setSkewForCentre (3500.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "exciter_freq", 1 }, "Exciter Freq",
+            freqRange, 3500.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "exciter_drive", 1 }, "Exciter Drive",
+            percentageRange (0.45f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "exciter_harmonics", 1 }, "Exciter Harmonics",
+            percentageRange (0.50f), 0.50f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "exciter_trim", 1 }, "Exciter Output Trim",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "exciter_os", 1 }, "Exciter Oversampling",
+            juce::StringArray { "1x", "2x", "4x" }, 1));
+    }
+
+    void addUnmaskControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_amount", 1 }, "Unmask Amount",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_max_cut", 1 }, "Unmask Max Cut",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.5f), 12.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_sensitivity", 1 }, "Unmask Sensitivity",
+            juce::NormalisableRange<float> (-60.0f, 0.0f, 0.5f), -24.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        juce::NormalisableRange<float> attRange (0.5f, 250.0f, 0.5f);
+        attRange.setSkewForCentre (15.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_attack", 1 }, "Unmask Attack",
+            attRange, 5.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        juce::NormalisableRange<float> relRange (5.0f, 1000.0f, 1.0f);
+        relRange.setSkewForCentre (120.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_release", 1 }, "Unmask Release",
+            relRange, 120.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        juce::NormalisableRange<float> lowRange (40.0f, 2000.0f, 1.0f);
+        lowRange.setSkewForCentre (250.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_low_freq", 1 }, "Unmask Low Freq",
+            lowRange, 80.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        juce::NormalisableRange<float> highRange (1000.0f, 18000.0f, 1.0f);
+        highRange.setSkewForCentre (5000.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "unmask_high_freq", 1 }, "Unmask High Freq",
+            highRange, 12000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "unmask_sc_source", 1 }, "Unmask Sidechain",
+            juce::StringArray { "Ext SC", "Self" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "unmask_delta", 1 }, "Unmask Delta", false));
+    }
+
+    void addVocalVoicesControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_doubler_mix", 1 }, "Voices Doubler",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_doubler_detune", 1 }, "Doubler Detune",
+            juce::NormalisableRange<float> (0.0f, 50.0f, 0.5f), 11.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ct")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_doubler_delay", 1 }, "Doubler Delay",
+            juce::NormalisableRange<float> (2.0f, 35.0f, 0.5f), 15.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "voices_doubler_voices", 1 }, "Doubler Voices",
+            juce::StringArray { "2 Voices", "4 Voices" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_harm_mix", 1 }, "Voices Harmony",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "voices_harm_mode", 1 }, "Harmony Mode",
+            juce::StringArray { "Diatonic", "Manual", "MIDI" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_harm_interval", 1 }, "Harmony Interval",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 4.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("st")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_harm_spread", 1 }, "Harmony Spread",
+            percentageRange (0.50f), 0.65f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_dim_amount", 1 }, "Voices Dimension",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "voices_dim_air", 1 }, "Dimension Air",
+            juce::NormalisableRange<float> (0.0f, 6.0f, 0.1f), 2.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+    }
+
+    void addVocalSpaceControls (ParamLayout& layout)
+    {
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_delay_mix", 1 }, "Vocal Delay Mix",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        juce::NormalisableRange<float> timeRange (10.0f, 1000.0f, 1.0f);
+        timeRange.setSkewForCentre (250.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_delay_ms", 1 }, "Vocal Delay Time",
+            timeRange, 250.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_feedback", 1 }, "Vocal Delay Feedback",
+            juce::NormalisableRange<float> (0.0f, 90.0f, 0.5f), 35.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_pingpong", 1 }, "Vocal Ping-Pong",
+            percentageRange (0.50f), 0.50f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_reverb_mix", 1 }, "Vocal Reverb Mix",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        juce::NormalisableRange<float> dampRange (400.0f, 18000.0f, 10.0f);
+        dampRange.setSkewForCentre (4000.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_damping", 1 }, "Vocal Space Damping",
+            dampRange, 5000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        juce::NormalisableRange<float> lcRange (20.0f, 1000.0f, 1.0f);
+        lcRange.setSkewForCentre (180.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_lowcut", 1 }, "Vocal Space Low Cut",
+            lcRange, 120.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_duck", 1 }, "Vocal Space Duck",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "vspace_duck_thresh", 1 }, "Vocal Duck Threshold",
+            juce::NormalisableRange<float> (-48.0f, 0.0f, 0.5f), -24.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "vspace_sync", 1 }, "Vocal Delay Sync", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "vspace_rate", 1 }, "Vocal Delay Rate",
+            juce::StringArray { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" }, 2));
     }
 
     void addInsertEffectControls (ParamLayout& layout)
@@ -1671,8 +2042,9 @@ namespace
             percentageRange (0.50f),
             0.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_comp1_multiband", 1 }, "Insert Comp 1 Multiband", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_mode", 1 }, "Insert Comp 1 Mode",
+            juce::StringArray { "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "MULTIBAND", "OTT" }, 0));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_comp1_mix", 1 }, "Insert Comp 1 Mix",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
@@ -1708,8 +2080,9 @@ namespace
             percentageRange (0.50f),
             0.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_comp2_multiband", 1 }, "Insert Comp 2 Multiband", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_mode", 1 }, "Insert Comp 2 Mode",
+            juce::StringArray { "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "MULTIBAND", "OTT" }, 0));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_comp2_mix", 1 }, "Insert Comp 2 Mix",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
@@ -2484,6 +2857,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout FirstAudioProcessor::createP
     addRiderControls (layout);
     addLimiterControls (layout);
     addClipperControls (layout);
+    addAntiResonantControls (layout);
+    addGateControls (layout);
+    addUtilityControls (layout);
+    addStereoControlControls (layout);
+    addDitherControls (layout);
+    addDeHumControls (layout);
+    addDenoiseControls (layout);
+    addExciterControls (layout);
+    addUnmaskControls (layout);
+    addVocalVoicesControls (layout);
+    addVocalSpaceControls (layout);
     addCoreMixControls (layout);
     addInsertEffectControls (layout);
     addInsertEqControls (layout);

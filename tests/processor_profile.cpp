@@ -19,9 +19,12 @@
 //    - Peak process RSS (PeakWorkingSetSize on Windows, ru_maxrss on POSIX)
 // =============================================================================
 #include "PluginProcessor.h"
+#include "DSP/AntiResonantProcessor.h"
 #include "DSP/ClipperProcessor.h"
 #include "DSP/Fx/FxDynamics.h"
+#include "DSP/GateProcessor.h"
 #include "DSP/LimiterProcessor.h"
+#include "DSP/MultibandDynamics.h"
 #include "DSP/ParametricEq.h"
 #include "DSP/RiderProcessor.h"
 #include "DSP/SaturationModuleStage.h"
@@ -600,12 +603,13 @@ void runSweep()
     for (const auto& f : osFactors)
     {
         FirstAudioProcessor proc;
-        proc.setPlayConfigDetails (2, 2, sweepRate, sweepBlock);
-        proc.prepareToPlay (sweepRate, sweepBlock);
+        proc.setChainState (mibox::makeEmptyChainState());
         setRaw (proc, "bypass", 0.0f);
         setRaw (proc, "mix", 100.0f);
         setRaw (proc, "transport", 1.0f);
         setRaw (proc, "oversampling", static_cast<float> (f.param));
+        proc.setPlayConfigDetails (2, 2, sweepRate, sweepBlock);
+        proc.prepareToPlay (sweepRate, sweepBlock);
         juce::MidiBuffer midi;
         juce::AudioBuffer<float> prime (2, sweepBlock);
         prime.clear();
@@ -614,8 +618,8 @@ void runSweep()
         {
             proc.processBlock (buf, midi);
         });
-        std::printf ("  %-4s reported %d smp, measured peak lag %d smp\n",
-                     f.name, proc.getLatencySamples(), lag);
+        std::printf ("  %-4s reported %d (req %d) smp, measured peak lag %d smp\n",
+                     f.name, proc.getLatencySamples(), proc.getRequestedLatencySamples(), lag);
     }
 
     // 3. Per-module isolated V1 benchmarks at 48 kHz / 256
@@ -721,9 +725,10 @@ void runSweep()
             for (int i = 0; i < sweepBlock; ++i)
                 lim.processFrame (l[i], r[i], 2, s, 1.0f, c);
         });
-        // LimiterProcessor does not expose getLatencySamples() yet; host PDC currently sees 0.
         printModuleRow (modeIdx == 0 ? "Limiter TP (0 ms)" : "Limiter TP (5 ms)",
-                        t, sweepRate, sweepBlock, 0, lag);
+                        t, sweepRate, sweepBlock,
+                        j37dsp::LimiterProcessor::lookaheadSamplesFor (sweepRate, s.lookaheadMs),
+                        lag);
     }
 
     // 3d. ClipperProcessor (Hard and Soft Tanh)
@@ -1010,6 +1015,104 @@ void runSweep()
             }
         });
         printModuleRow ("DattorroRoom", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3k. AntiResonantProcessor (active Soothe-style spectral suppressor)
+    {
+        j37dsp::AntiResonantProcessor ares;
+        ares.prepare (sweepRate);
+        j37dsp::AntiResonantProcessor::Settings s;
+        s.depth01 = 0.5f;
+        s.selectivity01 = 0.5f;
+        s.sharpness01 = 0.55f;
+        s.mix01 = 1.0f;
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                ares.processBlock (buf.getWritePointer (0), buf.getWritePointer (1), sweepBlock, s);
+            });
+        ares.reset();
+        const int lag = measureImpulseLag (4096, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            ares.processBlock (buf.getWritePointer (0), buf.getWritePointer (1), sweepBlock, s);
+        });
+        printModuleRow ("AntiResonant (50%)", t, sweepRate, sweepBlock,
+                        ares.getLatencySamples (s.depth01, s.deltaListen), lag);
+    }
+
+    // 3l. GateProcessor (0 ms and 5 ms lookahead)
+    for (int modeIdx = 0; modeIdx < 2; ++modeIdx)
+    {
+        j37dsp::GateProcessor gate;
+        gate.prepare (sweepRate);
+        j37dsp::GateProcessor::Settings s;
+        s.thresholdDb = -24.0f;
+        s.rangeDb = -40.0f;
+        s.lookaheadMs = (modeIdx == 0) ? 0.0f : 5.0f;
+        const auto c = j37dsp::GateProcessor::computeBlockCoeffs (sweepRate, s);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    gate.processFrame (l[i], r[i], 2, s, 1.0f, c);
+            });
+        gate.reset();
+        const int lag = measureImpulseLag (2048, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+                gate.processFrame (l[i], r[i], 2, s, 1.0f, c);
+        });
+        printModuleRow (modeIdx == 0 ? "GateProcessor (0 ms)" : "GateProcessor (5 ms)",
+                        t, sweepRate, sweepBlock,
+                        j37dsp::GateProcessor::lookaheadSamplesFor (sweepRate, s.lookaheadMs),
+                        lag);
+    }
+
+    // 3m. MultibandDynamics (Pro-MB 6-band and OTT 3-band)
+    {
+        j37dsp::MultibandDynamics mb;
+        mb.prepare (sweepRate);
+        j37dsp::MultibandDynamics::Settings s;
+        s.mode = j37dsp::MultibandDynamics::Mode::precision;
+        s.numBands = 6;
+        s.crossoversHz = { 80.0f, 250.0f, 900.0f, 3000.0f, 8000.0f };
+        for (std::size_t b = 0; b < 6; ++b)
+        {
+            s.bands[b].enabled = true;
+            s.bands[b].thresholdDb = -18.0f;
+            s.bands[b].ratio = 3.0f;
+        }
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                mb.processBlock (buf.getWritePointer (0), buf.getWritePointer (1), sweepBlock, s);
+            });
+        mb.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            mb.processBlock (buf.getWritePointer (0), buf.getWritePointer (1), sweepBlock, s);
+        });
+        printModuleRow ("MultibandDyn (6b MB)", t, sweepRate, sweepBlock, 0, lag);
+    }
+    {
+        j37dsp::MultibandDynamics ott;
+        ott.prepare (sweepRate);
+        const auto s = j37dsp::MultibandDynamics::makeExpressiveSettings (1.0f, 0.7f, 0.7f, 1.0f);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                ott.processBlock (buf.getWritePointer (0), buf.getWritePointer (1), sweepBlock, s);
+            });
+        ott.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            ott.processBlock (buf.getWritePointer (0), buf.getWritePointer (1), sweepBlock, s);
+        });
+        printModuleRow ("MultibandDyn (3b OTT)", t, sweepRate, sweepBlock, 0, lag);
     }
 
     // 4. Denormal-decay tail benchmark (hot impulse -> 256 blocks exact silence)

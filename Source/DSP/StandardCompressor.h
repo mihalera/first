@@ -97,7 +97,8 @@ public:
         opto = 1,
         vca = 2,
         fet = 3,
-        bus = 4
+        bus = 4,
+        tube = 5
     };
 
     enum class ChannelMode : int
@@ -211,6 +212,12 @@ public:
                 slowRelMs = std::max (relMs * 2.0f, 200.0f);
                 kneeDb = std::max (kneeDb, 2.0f);
                 break;
+            case Topology::tube:
+                // Vari-Mu / Fairchild-style soft progressive tube compression.
+                attMs = std::max (attMs, 4.0f);
+                slowRelMs = std::max (relMs * 1.8f, 180.0f);
+                kneeDb += 6.0f;
+                break;
         }
 
         BlockCoeffs c;
@@ -275,8 +282,10 @@ public:
             sigDetR = 0.5f * sigDetR + 0.5f * fbPrevOut[1];
         }
 
-        const bool useRms = (s.topology == Topology::vca);
-        const bool dualStageRel = (s.topology == Topology::opto || s.topology == Topology::bus);
+        const bool useRms = (s.topology == Topology::vca || s.topology == Topology::tube);
+        const bool dualStageRel = (s.topology == Topology::opto
+                                   || s.topology == Topology::bus
+                                   || s.topology == Topology::tube);
 
         float outL = delL;
         float outR = delR;
@@ -368,9 +377,15 @@ private:
         const float envDb = useRms
                                 ? j37math::fastPowerToDb (e, -100.0f)
                                 : j37math::fastGainToDb (e, -100.0f);
-        const float safeRatio = std::max (1.0f, s.ratio);
+        float safeRatio = std::max (1.0f, s.ratio);
         const float halfKnee = c.effectiveKneeDb * 0.5f;
         const float over = envDb - s.thresholdDb;
+        if (s.topology == Topology::tube && over > 0.0f)
+        {
+            // Vari-Mu progressive ratio: starts gentle near threshold, tightens with overshoot.
+            const float prog = std::min (over / 18.0f, 1.0f);
+            safeRatio = 1.0f + (safeRatio - 1.0f) * (0.45f + 0.55f * prog);
+        }
         float reductionDb = 0.0f;
         if (over > halfKnee)
             reductionDb = -(1.0f - 1.0f / safeRatio) * over;

@@ -372,7 +372,7 @@ TU="${BUILD}/header_check.cpp"
     // OFF index and their note table are real under REAL JUCE - the two scalar helpers
     // the shim has been answering (juce::jlimit, and juce::jmax for the delay) do exist
     // there, and the glue points' Coefficients really are GlueCompressor's own.
-    const auto voicing = j37voice::makeTapeVoicing (0.5f, 0, 0);
+    const auto voicing = j37voice::makeTapeVoicing (0.5f, 0);
     x += voicing.tapeCurve + voicing.tapeAsymmetry + voicing.tapeHiss
        + voicing.headDampingHz + voicing.hysteresis + voicing.instrumentTransportScale
        + static_cast<float> (j37voice::tapeModelOffIndex);

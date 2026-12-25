@@ -347,55 +347,102 @@ namespace mibox::ui
                                                               juce::PathStrokeType::rounded));
             }
 
-            // Band nodes (+ Pro-Q dynamic stems & draggable endpoint caps)
+            // Band nodes (+ Pro-Q style dynamic stems, outer halo, draggable top/bottom arrows)
             for (int b = 0; b < params.activeBands; ++b)
             {
                 const auto bi = static_cast<std::size_t> (b);
                 const auto& band = params.bands[bi];
                 const bool hasGain = bandSupportsGain (band.type);
+                const bool isSel = (b == selectedBand);
                 const float nx = hzToX (band.freqHz, plot);
                 const float ny = dbToY (hasGain ? band.gainDb : 0.0f, plot);
+                const bool hasDyn = hasGain && std::abs (band.dynRangeDb) >= 0.05f;
+                const bool hasLive = hasGain && std::abs (liveDynGainDb[bi]) >= 0.05f;
+                const auto dynCol = (band.dynRangeDb < 0.0f
+                                     || (std::abs (band.dynRangeDb) < 0.05f && liveDynGainDb[bi] < 0.0f))
+                                        ? juce::Colour (0xfff59e0b)
+                                        : juce::Colour (0xff34d399);
 
-                if (hasGain && std::abs (band.dynRangeDb) >= 0.05f)
+                // Always-discoverable outer dynamic halo + drag pips on selected gain band
+                if (hasGain && isSel && ! hasDyn)
+                {
+                    const float pipDist = 17.0f;
+                    g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.38f));
+                    g.drawEllipse (nx - 14.0f, ny - 14.0f, 28.0f, 28.0f, 1.15f);
+                    // Up arrow (expand) and down arrow (compress)
+                    const auto drawArrow = [&] (float dirY, juce::Colour col)
+                    {
+                        const float ay = ny + dirY * pipDist;
+                        juce::Path tri;
+                        tri.addTriangle (nx, ay + dirY * 4.5f, nx - 4.0f, ay, nx + 4.0f, ay);
+                        g.setColour (col.withAlpha (hoveredDynBand == b ? 0.95f : 0.65f));
+                        g.fillPath (tri);
+                    };
+                    drawArrow (-1.0f, juce::Colour (0xff34d399));
+                    drawArrow ( 1.0f, juce::Colour (0xfff59e0b));
+                }
+
+                if (hasDyn)
                 {
                     const float dyEnd = dbToY (band.gainDb + band.dynRangeDb, plot);
                     const float dyLive = dbToY (band.gainDb + liveDynGainDb[bi], plot);
-                    const auto dynCol = (band.dynRangeDb < 0.0f)
-                                            ? juce::Colour (0xfff59e0b)
-                                            : juce::Colour (0xff34d399);
-                    g.setColour (dynCol.withAlpha (0.65f));
-                    g.drawLine (nx, ny, nx, dyEnd, 1.5f);
-                    if (std::abs (liveDynGainDb[bi]) >= 0.05f)
+
+                    // Translucent vertical dynamic range ribbon
+                    g.setColour (dynCol.withAlpha (isSel ? 0.22f : 0.14f));
+                    g.fillRoundedRectangle (
+                        nx - 4.5f, juce::jmin (ny, dyEnd), 9.0f, std::abs (dyEnd - ny), 4.0f);
+
+                    // Dashed range guide line
+                    float dashes[2] { 3.0f, 2.5f };
+                    juce::Path stem;
+                    stem.startNewSubPath (nx, ny);
+                    stem.lineTo (nx, dyEnd);
+                    juce::Path dashed;
+                    juce::PathStrokeType (1.4f).createDashedStroke (dashed, stem, dashes, 2);
+                    g.setColour (dynCol.withAlpha (0.78f));
+                    g.fillPath (dashed);
+
+                    // Real-time live dynamic excursion bar + pulsing live ring
+                    if (hasLive)
                     {
                         g.setColour (dynCol);
-                        g.drawLine (nx, ny, nx, dyLive, 3.0f);
+                        g.drawLine (nx, ny, nx, dyLive, 3.6f);
+                        g.setColour (dynCol.withAlpha (0.35f));
+                        g.fillEllipse (nx - 6.0f, dyLive - 6.0f, 12.0f, 12.0f);
+                        g.setColour (dynCol);
+                        g.fillEllipse (nx - 3.0f, dyLive - 3.0f, 6.0f, 6.0f);
                     }
-                    const float capR = (b == selectedBand && draggingDyn) ? 5.2f : 4.0f;
+
+                    // Draggable endpoint target cap
+                    const float capR = (isSel && (draggingDyn || hoveredDynBand == b)) ? 5.6f : 4.4f;
                     g.setColour (bgColour);
                     g.fillEllipse (nx - capR, dyEnd - capR, capR * 2.0f, capR * 2.0f);
                     g.setColour (dynCol);
-                    g.drawEllipse (nx - capR, dyEnd - capR, capR * 2.0f, capR * 2.0f, 1.7f);
+                    g.drawEllipse (nx - capR, dyEnd - capR, capR * 2.0f, capR * 2.0f, 1.9f);
+                    // Outer dynamic halo ring on the main node when DYN is active
+                    g.setColour (dynCol.withAlpha (isSel ? 0.55f : 0.30f));
+                    g.drawEllipse (nx - 12.5f, ny - 12.5f, 25.0f, 25.0f, 1.3f);
                 }
 
-                if (b == hoveredBand && b != selectedBand)
+                if (b == hoveredBand && ! isSel)
                 {
                     g.setColour (accentColour.withAlpha (0.18f));
                     g.fillEllipse (nx - 10.0f, ny - 10.0f, 20.0f, 20.0f);
                 }
 
-                if (b == selectedBand)
+                if (isSel)
                 {
                     g.setColour (accentColour.withAlpha (0.28f));
                     g.fillEllipse (nx - 11.5f, ny - 11.5f, 23.0f, 23.0f);
                 }
 
-                const float nodeR = (b == selectedBand || b == hoveredBand) ? 7.0f : 5.5f;
+                const float nodeR = (isSel || b == hoveredBand) ? 7.0f : 5.5f;
                 g.setColour (band.enabled ? accentColour : juce::Colour (0xff64748b));
                 g.fillEllipse (nx - nodeR, ny - nodeR, nodeR * 2.0f, nodeR * 2.0f);
                 g.setColour (nodeStrokeColour);
                 g.drawEllipse (nx - nodeR, ny - nodeR, nodeR * 2.0f, nodeR * 2.0f, 1.5f);
 
-                if (b == selectedBand || b == hoveredBand)
+                if (isSel || b == hoveredBand)
                 {
                     g.setColour (accentColour.getPerceivedBrightness() > 0.55f
                                      ? juce::Colour (0xff0b0f14)
@@ -426,7 +473,11 @@ namespace mibox::ui
                 if (bandSupportsGain (sel.type) && std::abs (sel.dynRangeDb) >= 0.05f)
                 {
                     const float cleanDyn = std::round (sel.dynRangeDb * 10.0f) * 0.1f + 0.0f;
-                    text += sep + "DYN " + (cleanDyn >= 0.0f ? "+" : "") + juce::String (cleanDyn, 1) + " dB";
+                    const float cleanLive = std::round (liveDynGainDb[static_cast<std::size_t> (selectedBand)] * 10.0f) * 0.1f + 0.0f;
+                    text += sep + "DYN " + (cleanDyn >= 0.0f ? "+" : "") + juce::String (cleanDyn, 1)
+                            + " dB" + sep + "THR " + juce::String (juce::roundToInt (sel.dynThresholdDb)) + " dB";
+                    if (std::abs (cleanLive) >= 0.05f)
+                        text += sep + "LIVE " + (cleanLive >= 0.0f ? "+" : "") + juce::String (cleanLive, 1) + " dB";
                 }
                 const auto pillFont = j37panel::numericFont (10.0f, juce::Font::bold);
                 const float pillW = juce::jmin (
@@ -454,21 +505,26 @@ namespace mibox::ui
         {
             if (e.source.isTouch())
                 return;
-            const int hit = hitTestBand (e.position, plotBounds());
-            if (hit != hoveredBand)
+            const auto plot = plotBounds();
+            const int dynHit = hitTestDynHandle (e.position, plot);
+            const int hit = (dynHit >= 0) ? -1 : hitTestBand (e.position, plot);
+            if (hit != hoveredBand || dynHit != hoveredDynBand)
             {
                 hoveredBand = hit;
-                setMouseCursor (hoveredBand >= 0 ? juce::MouseCursor::DraggingHandCursor
-                                                 : juce::MouseCursor::NormalCursor);
+                hoveredDynBand = dynHit;
+                setMouseCursor (hoveredDynBand >= 0 ? juce::MouseCursor::UpDownResizeCursor
+                                                    : (hoveredBand >= 0 ? juce::MouseCursor::DraggingHandCursor
+                                                                        : juce::MouseCursor::NormalCursor));
                 repaint();
             }
         }
 
         void mouseExit (const juce::MouseEvent&) override
         {
-            if (hoveredBand != -1)
+            if (hoveredBand != -1 || hoveredDynBand != -1)
             {
                 hoveredBand = -1;
+                hoveredDynBand = -1;
                 setMouseCursor (juce::MouseCursor::NormalCursor);
                 repaint();
             }
@@ -774,15 +830,31 @@ namespace mibox::ui
             for (int b = 0; b < params.activeBands; ++b)
             {
                 const auto& band = params.bands[static_cast<std::size_t> (b)];
-                if (! bandSupportsGain (band.type) || std::abs (band.dynRangeDb) < 0.05f)
+                if (! bandSupportsGain (band.type))
                     continue;
                 const float nx = hzToX (band.freqHz, plot);
-                const float dyEnd = dbToY (band.gainDb + band.dynRangeDb, plot);
-                const float dist = pos.getDistanceFrom ({ nx, dyEnd });
-                if (dist <= bestDist)
+                if (std::abs (band.dynRangeDb) >= 0.05f)
                 {
-                    bestDist = dist;
-                    closest = b;
+                    const float dyEnd = dbToY (band.gainDb + band.dynRangeDb, plot);
+                    const float dist = pos.getDistanceFrom ({ nx, dyEnd });
+                    if (dist <= bestDist)
+                    {
+                        bestDist = dist;
+                        closest = b;
+                    }
+                }
+                else if (b == selectedBand)
+                {
+                    // Allow grabbing the discoverable top/bottom Pro-Q arrow pips directly!
+                    const float ny = dbToY (band.gainDb, plot);
+                    const float dUp = pos.getDistanceFrom ({ nx, ny - 18.0f });
+                    const float dDn = pos.getDistanceFrom ({ nx, ny + 18.0f });
+                    const float dist = juce::jmin (dUp, dDn);
+                    if (dist <= 10.0f && dist <= bestDist)
+                    {
+                        bestDist = dist;
+                        closest = b;
+                    }
                 }
             }
             return closest;
@@ -836,6 +908,7 @@ namespace mibox::ui
         UiFormFactor formFactor = UiFormFactor::desktopStandard;
         int selectedBand = 2;
         int hoveredBand = -1;
+        int hoveredDynBand = -1;
         bool dragging = false;
         bool draggingDyn = false;
         juce::Point<float> dragLastPos {};

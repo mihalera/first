@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Status** | Proposed (not started) |
+| **Status** | Stages 0–6 & Stage 7 automated gates complete (pending Stage 5b #1 mic measurements & Stage 7 #3 external DAW/Android/listening) |
 | **Owner** | MiBoX DSP and plugin architecture maintainers |
 | **Audience** | MiBoX DSP and plugin-architecture contributors and reviewers |
 | **Scope** | DSP engine upgrades, planar chain graph, latency and PDC, local OS and ADAA, auxiliary sidechain, M/S, BS.1770 metering, restoration, modulation, assistant, and verification gates |
@@ -258,7 +258,7 @@ Before invoking any DSP stage or 2-channel `Oversampler`, extract separate views
 
 ## 5. Target module specifications
 
-Each entry below specifies an upgrade to an existing V1 header (ch. 3.2), a new module marked `(new)`, or a research prototype. All items are proposed and unstarted.
+Each entry below specifies an upgrade to an existing V1 header (ch. 3.2), a new module marked `(new)`, or a research prototype. Core upgrades plus `Subfund`, `AntiResonant`, `Gate`, `Utility`, `StereoControl`, `Dither`, `DeHum`, `Denoise`, `Exciter`, `Unmask`, `VocalVoices`, `VocalSpace`, `MultibandDynamics` (via `COMP` modes), `ReferenceAbBuffer`, and `DspAssistant` (via the V4 `ASSIST & REF` drawer) are wired into the shipping processor and V4 UI; only `MicModelProcessor` remains provenance-gated under `Source/DSP/` awaiting physical/licensed measurements.
 
 ### 5.1. Tone and dynamics
 
@@ -386,7 +386,7 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 | Stage | Depends on | Status | Deliverable and checkpoint |
 | --- | --- | --- | --- |
 | 0 | None | Done | Commit V1 baseline (`c97a0b84`), upgrade profiling harness, pin CPU/memory/latency/aliasing and transcendental audit in [dsp-baseline-stage0.md](dsp-baseline-stage0.md) |
-| 1 | 0 | Done | Clean neutral default chain + re-pin, opt-in `safety_guard` retiring hidden `0.70` limiters, swap/bypass/data-race/PDC/offline/state validation, `masterChainGraph` adapters, APVTS ceiling (`370/640`) |
+| 1 | 0 | Done | Clean neutral default chain + re-pin, opt-in `safety_guard` retiring hidden `0.70` limiters, swap/bypass/data-race/PDC/offline/state validation, `masterChainGraph` adapters, APVTS ceiling (`467/640`) |
 | 2 | 1 | Done | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither, 3 workflow templates |
 | 3 | 1, 2 | Done | Pitch/AutoTune tuning and latency accuracy; Voices, Harmony, VocalDimension, Ducking Vocal Space, BreathControl prototype |
 | 4 | 1, 2 | Done | Saturation/15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl internals, 8-macro `ModulationFrame`, Exciter |
@@ -497,8 +497,8 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 | Decision | Blocking stage | Status | Recorded outcome / evidence |
 | --- | --- | --- | --- |
 | Hidden safety limiter removal and opt-in Master guard | Stage 1 | Decided | Hidden `0.70` limiters retired behind opt-in `safety_guard` (default OFF); empty chain passes bit-exact (`0.0` diff); visible `LIMITER`/`CLIPPER` reach exact ceiling |
-| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Decided | `370 / 640` APVTS ceiling (`270` headroom); verified by `check_parameters.py`, `check_dirty_tracking.py`, and `tests/parameters/run.sh` |
-| Fixed-latency PDC clamping vs stopped-transport latch | Stage 1 | Decided | Dynamic `LimiterProcessor` lookahead + fixed-latency PDC in `ChainGraph`; note `j37_process_block_profile --sweep` reports `0` smp for `2x/4x/8x` OS while impulse lag measures `5/7/7` smp (follow-up if sample-exact OS PDC is needed) |
+| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Decided | `467 / 640` APVTS ceiling (`173` headroom); verified by `check_parameters.py`, `check_dirty_tracking.py`, and `tests/parameters/run.sh` |
+| Fixed-latency PDC clamping vs stopped-transport latch | Stage 1 | Decided | Dynamic `LimiterProcessor` / `GateProcessor` / `AntiResonantProcessor` lookahead + fixed-latency PDC in `ChainGraph`; empty-chain OS impulse lag matches `getLatencySamples()` within `±1` sample (`OFF 0/0`, `2x 5/4`, `4x 6/6`, `8x 7/6`) |
 | Linear-phase FIR OS vs ADAA default per waveshaper | Stage 2 | Decided | Local `LinearPhaseOversampler` (`1x..16x`) + `double` ADAA1 in `ClipperProcessor`; `j37_oversampler_alias` measures `JUCE -82.2/-77.6/-87.0 dB` vs `HIIR -71.6/-75.8/-81.2 dB` (`-47.0 dB` control) |
 | Pitch engine default (`granular` vs `signalsmith-stretch`) | Stage 3 | Decided | `signalsmith-stretch` when enabled (`J37_CORRECTOR_USE_STRETCH`) with 256-entry Hann LUT granular fallback, ZCR sibilant guard (`< 2%` false voiced), and `exactModeLatencyFrames` |
 | Multiband crossover phase modes | Stage 5 | Decided | `double` LR4 with `AP2` phase alignment shared by Pro-MB (6-band) and OTT (3-band) in `MultibandDynamics.h`; neutral reconstruction `<= 0.02 dB` |
@@ -508,21 +508,21 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 ### 9.2. Post-Stage-7 verification & benchmark summary (`2026-12-25`, Windows x64, `build-tests/` Release Ninja)
 
 - **Release plugin artefacts (`0` warnings from `Source/` & `tests/`):**
-  - `MiBoX.vst3` (`24,651,776` B; `moduleinfo.json` valid: `MiBoX` / `MCsmes` / `VST 3.8.0` / `CID ABCDEF019182FAEB4D616E755A793539`)
-  - `MiBoX.clap` (`24,225,792` B; COFF export table includes `clap_entry`)
-  - `MiBoX.exe` Standalone (`24,280,064` B)
-- **Automated gates:** CTest **5/5 PASSED** (`115.58 s`: `processor_boundaries` `4.48 s`, `parameter_audio` `103.20 s`, `reference_render` `0.55 s`, `header_render` `3.41 s`, `graph_nodes` `3.93 s`); Python gates **10/10 PASS**; Bash harnesses `state` (`108` checks, format-14), `parameters` (`370/370`), `dsp` (0 failures), and `unit` (**834,095 assertions in 263 test cases**) all **PASS** with **0 warnings**.
+  - `MiBoX.vst3` (`24,837,632` B; `moduleinfo.json` valid: `MiBoX` / `MCsmes` / `VST 3.8.0` / `CID ABCDEF019182FAEB4D616E755A793539`)
+  - `MiBoX.clap` (`24,412,672` B; COFF export table includes `clap_entry`)
+  - `MiBoX.exe` Standalone (`24,466,944` B)
+- **Automated gates:** CTest **5/5 PASSED** (`parameter_audio` `467/467` `meta=OK`, `processor_boundaries`, `reference_render`, `header_render` incl. `ASSIST & REF` drawer, `graph_nodes` incl. `Reference A/B` + `DSP Assistant` apply/undo); Python gates **10/10 PASS** (`467/640` APVTS params, `48` containers / `176` knobs, `838/838` `uk.txt` strings, `185` theme widgets); Bash harnesses `eq`, `fx`, `layout`, `state` (`108` checks, format-14), `parameters` (`467/467`), `dsp`, and `unit` (**858,727 assertions in 273 test cases**) all **PASS** with **0 warnings** (earlier `limiter`, `gain`, `phase`, `pitch`, `reverb`, `neural`, `presets/check_ranges`, and `host-latency` checks remain green; `tests/host-latency/run_all.sh` reports `MISSING` reference recordings because `build-juce/` is absent on this checkout).
 - **`j37_reference_render`:** `tape` `2fdf068eb5f3cd02`, `tape2x` `6317b3239fb0cbd9`, `tape_char` `ecdcbb5295356fb1` (`0 failures`).
 - **`j37_oversampler_alias` (`48 kHz`, tanh drive `8.0`):** control `-47.0 dB`; `2x` `JUCE -82.2 / HIIR -71.6 dB`; `4x` `JUCE -77.6 / HIIR -75.8 dB`; `8x` `JUCE -87.0 / HIIR -81.2 dB`.
-- **`j37_oversampler_null`:** `44.1 kHz` null `-45.1 to -15.3 dB` (matches baseline), `48 kHz` null `-46.9 to -15.3 dB` (matches baseline), level `0.05 dB` (matches baseline).
-- **`j37_process_block_profile --sweep` (Peak RSS `136.50 MB`, `alloc 0/0` across all 20 rate × block cells):**
-  - `44.1 kHz / 64`: `54.4 us` mean (`3.75%` / `4.71%` p99 core, `27.8x RT`)
-  - `48.0 kHz / 256`: `211.9 us` mean (`3.97%` / `4.23%` p99 core, `25.2x RT`)
-  - `192.0 kHz / 1024`: `847.4 us` mean (`15.89%` / `17.91%` p99 core, `6.4x RT`)
-  - `GraphSwapController` (256 rapid swaps): `0.51 us` mean / `0.60 us` p99, `alloc 0/0`
-  - Denormal decay (`256` silent blocks): `ParametricEq 57.55 us`, `DattorroRoom 15.40 us`, `FirstAudioProcessor 195.29 us` (all `<=` active cost)
-  - Isolated modules (`48 kHz / 256`, stereo, all `alloc 0/0`): `Comp 0.08%`, `Limiter TP 0/5 ms 0.62%/0.61%`, `Clipper Hard/Soft 0.18%/0.18%`, `Sat Valve 0.38%`, `TransientShaper 0.07%`, `Rider 0.31%`, `ParametricEq 12b/4dyn 1.29%` (note: above draft `0.8%` target), `FxDynamics 0.02%–0.14%` (`Multiband 0.65%`), `CorrectorStage 0.51%`, `DattorroRoom 0.29%`
-  - OS impulse lag vs `getLatencySamples()`: `OFF 0/0 smp`, `2x 0/5 smp`, `4x 0/7 smp`, `8x 0/7 smp` (follow-up if sample-exact OS PDC reporting is desired).
+- **`j37_oversampler_null`:** `44.1 kHz` null `-45.1 to -15.3 dB` (level `0.05 dB`), `48 kHz` null `-46.9 to -15.3 dB` (level `0.05 dB`), `88.2 kHz` null `-61.3 to -15.4 dB`, `96 kHz` null `-63.4 to -15.0 dB`, `192 kHz` null `-80.9 to -17.7 dB` (level `0.03 dB`) — all match baseline.
+- **`j37_process_block_profile --sweep` (Peak RSS `137.03 MB`, `alloc 0/0` across all 20 rate × block cells):**
+  - `44.1 kHz / 64`: `60.7 us` mean (`4.19%` / `5.47%` p99 core, `25.1x RT`)
+  - `48.0 kHz / 256`: `233.5 us` mean (`4.38%` / `5.06%` p99 core, `22.9x RT`)
+  - `192.0 kHz / 1024`: `902.2 us` mean (`16.92%` / `21.47%` p99 core, `6.0x RT`)
+  - `GraphSwapController` (256 rapid swaps): `0.53 us` mean / `0.60 us` p99, `alloc 0/0`
+  - Denormal decay (`256` silent blocks): `ParametricEq 16.86 us` (`p99 17.40 us`), `DattorroRoom 16.12 us` (`p99 20.10 us`), `FirstAudioProcessor 214.99 us` (`p99 247.10 us`) (all `<=` active cost)
+  - Isolated modules (`48 kHz / 256`, stereo, all `alloc 0/0`): `ParametricEq 12b/4dyn 0.60%` / `0.74% p99` (optimized from `1.29%` -> below `< 0.8%` §10.1 target), `Comp 0.09%`, `Limiter TP 0/5 ms 0.70%/0.72%` (`lag 0/0`, `240/240 smp`), `Clipper Hard/Soft 0.19%/0.19%`, `Sat Valve 0.40%`, `TransientShaper 0.07%`, `Rider 0.34%`, `FxDynamics 0.02%–0.15%` (`Multiband 0.68%`), `CorrectorStage 0.52%`, `DattorroRoom 0.31%`, `AntiResonant (50%) 1.25%` (`lag 1024/1024 smp`), `GateProcessor 0/5 ms 0.07%/0.08%` (`lag 0/0`, `240/240 smp`), `MultibandDyn 3b OTT 1.80%` (`lag 0/0`), `MultibandDyn 6b MB 3.38%` (`p99 3.64%`, above draft `< 2.5%` §10.1 target; follow-up optimization candidate)
+  - Empty-chain OS impulse lag vs `getLatencySamples()`: `OFF 0/0 smp`, `2x 5/4 smp`, `4x 6/6 smp`, `8x 7/6 smp` (all within `±1` sample §10.1 target).
 
 ---
 

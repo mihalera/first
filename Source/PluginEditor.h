@@ -584,9 +584,31 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     // V4 Shell widgets & state
     std::unique_ptr<V4DrawerBackdrop> v4DrawerBackdrop;
     juce::TextButton v4EngineButton{ "ENGINE" };
+    juce::TextButton v4AssistButton{ "ASSIST" };
     juce::TextButton v4SettingsButton{ "SETTINGS" };
     juce::TextButton v4IoSheetButton{ "I/O" };
     juce::TextButton v4DrawerCloseButton{ "CLOSE" };
+
+    // Batch 4: Reference A/B & DSP Assistant floating drawer (v4ActiveDrawer == 4)
+    juce::Label refSectionLabel;
+    juce::TextButton refLoadButton{ "LOAD REF" };
+    juce::ToggleButton refListenButton{ "LISTEN REF" };
+    juce::ToggleButton refMatchButton{ "LUFS MATCH" };
+    juce::TextButton refRewindButton{ "REWIND" };
+    juce::TextButton refClearButton{ "CLEAR" };
+    juce::Label refStatusLabel;
+    std::unique_ptr<juce::FileChooser> referenceFileChooser;
+
+    juce::Label assistSectionLabel;
+    juce::Label assistProfileLabel;
+    juce::ComboBox assistProfileBox;
+    juce::ToggleButton assistCaptureButton{ "CAPTURE" };
+    juce::TextButton assistAnalyzeButton{ "ANALYZE" };
+    juce::TextButton assistApplyButton{ "APPLY" };
+    juce::TextButton assistUndoButton{ "UNDO" };
+    juce::Label assistReportLabel;
+    mibox::AssistantSuggestion lastAssistantSuggestion {};
+    bool hasAssistantSuggestion = false;
     juce::TextButton v4PresetPrevButton{ "<" };
     juce::TextButton v4PresetNextButton{ ">" };
     juce::Label v4ThemeDrawerLabel;
@@ -618,6 +640,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton v4EqAddBandButton{ "+ BAND" };
     juce::TextButton v4EqRemoveBandButton{ "- BAND" };
     juce::TextButton v4EqFlatButton{ "FLAT" };
+    juce::TextButton v4EqDynToggleButton{ "DYN" };
     std::array<juce::Label, 6> v4EqControlLabels;
     juce::Slider v4EqFreqSlider;
     juce::Slider v4EqGainSlider;
@@ -633,6 +656,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::String v4InsertModeParamId;
     juce::ToggleButton v4InsertToggleButton{ "MULTIBAND" };
     juce::String v4InsertToggleParamId;
+    std::array<juce::TextButton, 8> v4CompModeButtons;
     std::array<juce::Label, 4> v4MasterLabels;
     std::array<juce::Slider, 4> v4MasterSliders;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
@@ -647,6 +671,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Component::SafePointer<juce::Component> v4DrawerFocusReturn;
     juce::Component::SafePointer<juce::Component> v4PresetFocusReturn;
     bool v4UpdatingDockedEq = false;
+    bool v4LastDelaySyncShown = false;
+    int v4LastDelayBpmTenths = -1;
     mibox::ui::V4ShellBounds v4Bounds{};
     juce::String v4LastChainSignature;
     juce::TextButton v4RestoreChainButton{ "RESTORE DEFAULT CHAIN" };
@@ -685,7 +711,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::ComboBox vinylTypeBox;
     juce::ComboBox vinylSpeedBox;
     juce::ComboBox speedBox;
-    juce::ComboBox instrumentBox;
 
     juce::ComboBox vinylGenerationBox;
     juce::ComboBox vinylTurntableBox;
@@ -777,6 +802,90 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> clipperSoftAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> clipperCurveAttachment;
 
+    juce::Label antiResModeLabel;
+    juce::ComboBox antiResModeBox;
+    juce::Label antiResDeltaLabel;
+    juce::ToggleButton antiResDeltaButton{ "DELTA" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> antiResModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> antiResDeltaAttachment;
+
+    juce::Label gateModeLabel;
+    juce::ComboBox gateModeBox;
+    juce::Label gateFlipLabel;
+    juce::ToggleButton gateFlipButton{ "FLIP" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> gateModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> gateFlipAttachment;
+
+    juce::Label utilMsModeLabel;
+    juce::ComboBox utilMsModeBox;
+    juce::ToggleButton utilInvertLButton{ "Ø L" };
+    juce::ToggleButton utilInvertRButton{ "Ø R" };
+    juce::ToggleButton utilMonoButton{ "MONO" };
+    juce::ToggleButton utilSwapLrButton{ "SWAP" };
+    juce::ToggleButton utilDcBlockButton{ "DC" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> utilMsModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> utilInvertLAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> utilInvertRAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> utilMonoAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> utilSwapLrAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> utilDcBlockAttachment;
+
+    juce::Label stereoMultibandLabel;
+    juce::ToggleButton stereoMultibandButton{ "MULTIBAND" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> stereoMultibandAttachment;
+
+    juce::Label ditherOnLabel;
+    juce::ToggleButton ditherOnButton{ "ACTIVE" };
+    juce::Label ditherBitsLabel;
+    juce::ComboBox ditherBitsBox;
+    juce::Label ditherShapingLabel;
+    juce::ComboBox ditherShapingBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ditherOnAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ditherBitsAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ditherShapingAttachment;
+
+    juce::Label dehumAdaptiveLabel;
+    juce::ToggleButton dehumAdaptiveButton{ "ADAPT" };
+    juce::Label dehumDeltaLabel;
+    juce::ToggleButton dehumDeltaButton{ "DELTA" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> dehumAdaptiveAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> dehumDeltaAttachment;
+
+    juce::Label denoiseLearnLabel;
+    juce::ToggleButton denoiseLearnButton{ "LEARN" };
+    juce::Label denoiseAdaptiveLabel;
+    juce::ToggleButton denoiseAdaptiveButton{ "ADAPT" };
+    juce::Label denoiseDeltaLabel;
+    juce::ToggleButton denoiseDeltaButton{ "DELTA" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> denoiseLearnAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> denoiseAdaptiveAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> denoiseDeltaAttachment;
+
+    juce::Label exciterOsLabel;
+    juce::ComboBox exciterOsBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> exciterOsAttachment;
+
+    juce::Label unmaskScSourceLabel;
+    juce::ComboBox unmaskScSourceBox;
+    juce::Label unmaskDeltaLabel;
+    juce::ToggleButton unmaskDeltaButton{ "DELTA" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> unmaskScSourceAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> unmaskDeltaAttachment;
+
+    juce::Label voicesDoublerVoicesLabel;
+    juce::ComboBox voicesDoublerVoicesBox;
+    juce::Label voicesHarmModeLabel;
+    juce::ComboBox voicesHarmModeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> voicesDoublerVoicesAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> voicesHarmModeAttachment;
+
+    juce::Label vspaceSyncLabel;
+    juce::ToggleButton vspaceSyncButton{ "SYNC" };
+    juce::Label vspaceRateLabel;
+    juce::ComboBox vspaceRateBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> vspaceSyncAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> vspaceRateAttachment;
+
 
     juce::TextButton transportStopButton{ "STOP" };
     juce::TextButton transportPlayButton{ "PLAY" };
@@ -852,8 +961,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Label delayTypeLabel;
     juce::Label delaySyncLabel;
     juce::ToggleButton delaySyncButton{ "SYNC DELAY" };
-    juce::ComboBox delayRateBox;
-    juce::Label delayRateLabel;
     juce::TextButton modeCycleButton{ "MODE: OFF" };
 
     int compareMirrorTick = 0;
@@ -875,9 +982,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> vinylTypeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> vinylSpeedAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> speedAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> instrumentAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> delayTypeAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> delayRateAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> delaySyncAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> oversamplingAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
@@ -899,7 +1004,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Label vinylTypeLabel;
     juce::Label vinylSpeedLabel;
     juce::Label speedLabel;
-    juce::Label instrumentLabel;
 
     juce::Label harmonicsReadout;
     bool titleIconSet = false;

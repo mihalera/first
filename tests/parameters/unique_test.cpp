@@ -131,8 +131,12 @@ const char* const insertEqBandTypeOptions[] = { "BELL", "LOW SHELF", "HIGH SHELF
 const char* const riderModeOptions[] = { "RMS", "LUFS", "Peak", "VU" };
 const char* const limiterModeOptions[] = { "Transparent", "Punch", "True Peak" };
 const char* const clipperCurveOptions[] = { "Tanh", "Cubic", "Arctan", "Quintic" };
-const char* const instrumentOptions[] = { "Master Bus", "Vocal", "Bass", "Guitar",
-                                          "Piano", "Drums" };
+const char* const insertCompModeOptions[] = { "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "MULTIBAND", "OTT" };
+const char* const antiResModeOptions[] = { "Soft", "Hard" };
+const char* const gateModeOptions[] = { "Gate", "Expander", "Duck" };
+const char* const utilMsModeOptions[] = { "Normal", "L/R -> M/S", "M/S -> L/R" };
+const char* const ditherBitsOptions[] = { "16-bit", "24-bit" };
+const char* const ditherShapingOptions[] = { "None", "TPDF", "HP-TPDF", "Lipshitz", "F-Weighted" };
 const char* const oversamplingOptions[] = { "Off", "2x", "4x", "8x" };
 const char* const tracksOptions[] = { "2", "2+3", "3", "Off" };
 const char* const transportOptions[] = { "Stop", "Play", "Start" };
@@ -153,8 +157,11 @@ const char* const vinylSpeedOptions[] = { "33 RPM", "45 RPM", "78 RPM", "Off" };
 const char* const generationOptions[] = { "Lacquer", "Direct", "Printed", "Off" };
 const char* const turntableOptions[] = { "Belt", "Direct", "Idler", "Off" };
 const char* const cartridgeOptions[] = { "MM", "MC", "DJ", "Off" };
-const char* const delayRateOptions[] = { "1/1", "1/2", "1/4", "1/8", "1/16",
-                                         "1/4 T", "1/8 T", "1/4 D" };
+const char* const exciterOsOptions[] = { "1x", "2x", "4x" };
+const char* const unmaskScOptions[] = { "Ext SC", "Self" };
+const char* const doublerVoicesOptions[] = { "2 Voices", "4 Voices" };
+const char* const harmModeOptions[] = { "Diatonic", "Manual", "MIDI" };
+const char* const vspaceRateOptions[] = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" };
 
 /** One parameter's unique expectations, in the order the table builds them.
 
@@ -199,7 +206,6 @@ constexpr Expect uniqueExpectations[] =
     // -- addDeckControls: the deck itself ---------------------------------------
     { "tape_type", 'C', "Tape Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 13, noOptions },
     { "speed", 'C', "Speed", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, speedOptions },
-    { "instrument", 'C', "Instrument", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, instrumentOptions },
     { "drive", 'F', "Drive", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "bias", 'F', "Bias", 0.42f, 0.0f, 1.0f, 0.001f, 0.40f, "%", 0, noOptions },
     { "oversampling", 'C', "Oversampling", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4,
@@ -340,7 +346,6 @@ constexpr Expect uniqueExpectations[] =
 
     // -- addDelaySyncControls ---------------------------------------------------
     { "delay_sync", 'B', "Delay Sync", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "delay_rate", 'C', "Delay Rate", 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, delayRateOptions },
 
     // -- addTransientControls ---------------------------------------------------
     { "transient_attack", 'F', "Transient Attack", 0.0f, -1.0f, 1.0f, 0.001f, 0.0f, "", 0,
@@ -357,7 +362,6 @@ constexpr Expect uniqueExpectations[] =
 
     // -- addEffectsRackControls: one control per stage --------------------------
     { "fx_wah", 'F', "Wah", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "fx_gate", 'F', "Gate", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_bitcrusher", 'F', "Bitcrusher", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_rate_crusher", 'F', "Rate Crusher", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_ring_mod", 'F', "Ring Mod", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
@@ -401,6 +405,105 @@ constexpr Expect uniqueExpectations[] =
     { "clipper_out", 'F', "Clipper Output", 0.0f, -18.0f, 18.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "clipper_soft_mode", 'B', "Clipper Soft Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "clipper_curve", 'C', "Clipper Curve", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, clipperCurveOptions },
+    // -- addAntiResonantControls -----------------------------------------------
+    { "anti_res_depth", 'F', "Anti-Res Depth", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "anti_res_sharpness", 'F', "Anti-Res Sharpness", 0.55f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "anti_res_selectivity", 'F', "Anti-Res Selectivity", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "anti_res_low_freq", 'F', "Anti-Res Low Freq", 200.0f, 40.0f, 2000.0f, 1.0f, 300.0f, "Hz", 0, noOptions },
+    { "anti_res_high_freq", 'F', "Anti-Res High Freq", 12000.0f, 1000.0f, 20000.0f, 1.0f, 5000.0f, "Hz", 0, noOptions },
+    { "anti_res_attack", 'F', "Anti-Res Attack", 12.0f, 1.0f, 80.0f, 0.5f, 0.0f, "ms", 0, noOptions },
+    { "anti_res_release", 'F', "Anti-Res Release", 120.0f, 20.0f, 400.0f, 1.0f, 0.0f, "ms", 0, noOptions },
+    { "anti_res_mode", 'C', "Anti-Res Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 2, antiResModeOptions },
+    { "anti_res_delta", 'B', "Anti-Res Delta", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addGateControls -------------------------------------------------------
+    { "gate_threshold", 'F', "Gate Threshold", -80.0f, -80.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "gate_range", 'F', "Gate Range", -60.0f, -90.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "gate_hysteresis", 'F', "Gate Hysteresis", 4.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "gate_attack", 'F', "Gate Attack", 0.5f, 0.05f, 100.0f, 0.05f, 5.0f, "ms", 0, noOptions },
+    { "gate_hold", 'F', "Gate Hold", 20.0f, 0.0f, 500.0f, 1.0f, 50.0f, "ms", 0, noOptions },
+    { "gate_release", 'F', "Gate Release", 80.0f, 5.0f, 2000.0f, 1.0f, 150.0f, "ms", 0, noOptions },
+    { "gate_sc_hpf", 'F', "Gate SC HPF", 20.0f, 20.0f, 2000.0f, 1.0f, 200.0f, "Hz", 0, noOptions },
+    { "gate_sc_lpf", 'F', "Gate SC LPF", 20000.0f, 500.0f, 20000.0f, 1.0f, 4000.0f, "Hz", 0, noOptions },
+    { "gate_lookahead", 'F', "Gate Lookahead", 0.0f, 0.0f, 10.0f, 0.1f, 0.0f, "ms", 0, noOptions },
+    { "gate_mode", 'C', "Gate Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, gateModeOptions },
+    { "gate_flip", 'B', "Gate Flip", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addUtilityControls --------------------------------------------------
+    { "util_trim", 'F', "Utility Trim", 0.0f, -48.0f, 48.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "util_pan", 'F', "Utility Pan", 0.0f, -100.0f, 100.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "util_balance", 'F', "Utility Balance", 0.0f, -100.0f, 100.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "util_invert_l", 'B', "Utility Invert L", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "util_invert_r", 'B', "Utility Invert R", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "util_mono", 'B', "Utility Mono", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "util_swap_lr", 'B', "Utility Swap L/R", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "util_ms_mode", 'C', "Utility M/S Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, utilMsModeOptions },
+    { "util_dc_block", 'B', "Utility DC Block", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addStereoControlControls --------------------------------------------
+    { "stereo_low_width", 'F', "Stereo Low Width", 100.0f, 0.0f, 200.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "stereo_mid_width", 'F', "Stereo Mid Width", 100.0f, 0.0f, 200.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "stereo_high_width", 'F', "Stereo High Width", 100.0f, 0.0f, 200.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "stereo_low_split", 'F', "Stereo Low Split", 250.0f, 40.0f, 2000.0f, 1.0f, 250.0f, "Hz", 0, noOptions },
+    { "stereo_high_split", 'F', "Stereo High Split", 3500.0f, 500.0f, 16000.0f, 1.0f, 3500.0f, "Hz", 0, noOptions },
+    { "stereo_bass_mono", 'F', "Stereo Bass Mono", 0.0f, 0.0f, 400.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
+    { "stereo_min_corr", 'F', "Stereo Min Corr", -1.0f, -1.0f, 1.0f, 0.01f, 0.0f, "", 0, noOptions },
+    { "stereo_multiband", 'B', "Stereo Multiband", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addDitherControls ---------------------------------------------------
+    { "dither_on", 'B', "Dither On", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "dither_bits", 'C', "Dither Bit Depth", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 2, ditherBitsOptions },
+    { "dither_shaping", 'C', "Dither Shaping", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, ditherShapingOptions },
+    // -- addDeHumControls ----------------------------------------------------
+    { "dehum_freq", 'F', "De-Hum Frequency", 50.0f, 45.0f, 65.0f, 0.1f, 0.0f, "Hz", 0, noOptions },
+    { "dehum_harmonics", 'F', "De-Hum Harmonics", 6.0f, 1.0f, 8.0f, 1.0f, 0.0f, "", 0, noOptions },
+    { "dehum_amount", 'F', "De-Hum Amount", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "dehum_depth", 'F', "De-Hum Max Depth", 24.0f, 0.0f, 30.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "dehum_q", 'F', "De-Hum Q", 28.0f, 6.0f, 60.0f, 0.5f, 0.0f, "Q", 0, noOptions },
+    { "dehum_adaptive", 'B', "De-Hum Adaptive Tracking", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "dehum_delta", 'B', "De-Hum Delta", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addDenoiseControls --------------------------------------------------
+    { "denoise_reduction", 'F', "Denoise Reduction", 0.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "denoise_sensitivity", 'F', "Denoise Sensitivity", 1.0f, 0.25f, 3.0f, 0.01f, 0.0f, "x", 0, noOptions },
+    { "denoise_smooth", 'F', "Denoise Smoothing", 85.0f, 0.0f, 98.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "denoise_learn", 'B', "Denoise Learn Noise", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "denoise_adaptive", 'B', "Denoise Adaptive Floor", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "denoise_delta", 'B', "Denoise Delta", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addExciterControls --------------------------------------------------
+    { "exciter_freq", 'F', "Exciter Freq", 3500.0f, 1500.0f, 10000.0f, 10.0f, 3500.0f, "Hz", 0, noOptions },
+    { "exciter_drive", 'F', "Exciter Drive", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
+    { "exciter_harmonics", 'F', "Exciter Harmonics", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "exciter_trim", 'F', "Exciter Output Trim", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "exciter_os", 'C', "Exciter Oversampling", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, exciterOsOptions },
+    // -- addUnmaskControls ---------------------------------------------------
+    { "unmask_amount", 'F', "Unmask Amount", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "unmask_max_cut", 'F', "Unmask Max Cut", 12.0f, 0.0f, 24.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "unmask_sensitivity", 'F', "Unmask Sensitivity", -24.0f, -60.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "unmask_attack", 'F', "Unmask Attack", 5.0f, 0.5f, 250.0f, 0.5f, 15.0f, "ms", 0, noOptions },
+    { "unmask_release", 'F', "Unmask Release", 120.0f, 5.0f, 1000.0f, 1.0f, 120.0f, "ms", 0, noOptions },
+    { "unmask_low_freq", 'F', "Unmask Low Freq", 80.0f, 40.0f, 2000.0f, 1.0f, 250.0f, "Hz", 0, noOptions },
+    { "unmask_high_freq", 'F', "Unmask High Freq", 12000.0f, 1000.0f, 18000.0f, 1.0f, 5000.0f, "Hz", 0, noOptions },
+    { "unmask_sc_source", 'C', "Unmask Sidechain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 2, unmaskScOptions },
+    { "unmask_delta", 'B', "Unmask Delta", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    // -- addVocalVoicesControls ----------------------------------------------
+    { "voices_doubler_mix", 'F', "Voices Doubler", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "voices_doubler_detune", 'F', "Doubler Detune", 11.0f, 0.0f, 50.0f, 0.5f, 0.0f, "ct", 0, noOptions },
+    { "voices_doubler_delay", 'F', "Doubler Delay", 15.0f, 2.0f, 35.0f, 0.5f, 0.0f, "ms", 0, noOptions },
+    { "voices_doubler_voices", 'C', "Doubler Voices", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 2, doublerVoicesOptions },
+    { "voices_harm_mix", 'F', "Voices Harmony", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "voices_harm_mode", 'C', "Harmony Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, harmModeOptions },
+    { "voices_harm_interval", 'F', "Harmony Interval", 4.0f, -12.0f, 12.0f, 1.0f, 0.0f, "st", 0, noOptions },
+    { "voices_harm_spread", 'F', "Harmony Spread", 0.65f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "voices_dim_amount", 'F', "Voices Dimension", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "voices_dim_air", 'F', "Dimension Air", 2.0f, 0.0f, 6.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    // -- addVocalSpaceControls -----------------------------------------------
+    { "vspace_delay_mix", 'F', "Vocal Delay Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "vspace_delay_ms", 'F', "Vocal Delay Time", 250.0f, 10.0f, 1000.0f, 1.0f, 250.0f, "ms", 0, noOptions },
+    { "vspace_feedback", 'F', "Vocal Delay Feedback", 35.0f, 0.0f, 90.0f, 0.5f, 0.0f, "%", 0, noOptions },
+    { "vspace_pingpong", 'F', "Vocal Ping-Pong", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "vspace_reverb_mix", 'F', "Vocal Reverb Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "vspace_damping", 'F', "Vocal Space Damping", 5000.0f, 400.0f, 18000.0f, 10.0f, 4000.0f, "Hz", 0, noOptions },
+    { "vspace_lowcut", 'F', "Vocal Space Low Cut", 120.0f, 20.0f, 1000.0f, 1.0f, 180.0f, "Hz", 0, noOptions },
+    { "vspace_duck", 'F', "Vocal Space Duck", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "vspace_duck_thresh", 'F', "Vocal Duck Threshold", -24.0f, -48.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "vspace_sync", 'B', "Vocal Delay Sync", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "vspace_rate", 'C', "Vocal Delay Rate", 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, vspaceRateOptions },
     // -- addCoreMixControls ----------------------------------------------------
     { "core_tape_mix", 'F', "Core Tape Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_delay_mix", 'F', "Core Delay Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
@@ -438,6 +541,18 @@ constexpr Expect uniqueExpectations[] =
     { "core_cleanup_mix", 'F', "Core Cleanup Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_limiter_mix", 'F', "Core Limiter Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_clipper_mix", 'F', "Core Clipper Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_subfund_mix", 'F', "Core Subfund Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_anti_resonant_mix", 'F', "Core Anti-Resonant Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_gate_mix", 'F', "Core Gate Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_utility_mix", 'F', "Core Utility Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_stereo_control_mix", 'F', "Core Stereo Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_dither_mix", 'F', "Core Dither Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_dehum_mix", 'F', "Core De-Hum Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_denoise_mix", 'F', "Core Denoise Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_exciter_mix", 'F', "Core Exciter Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_unmask_mix", 'F', "Core Unmask Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_vocal_voices_mix", 'F', "Core Voices Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_vocal_space_mix", 'F', "Core Vocal Space Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     // -- addInsertEffectControls -----------------------------------------------
     { "ins_comp1_thresh", 'F', "Insert Comp 1 Thresh", 0.0f, -60.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_ratio", 'F', "Insert Comp 1 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },
@@ -445,7 +560,7 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp1_release", 'F', "Insert Comp 1 Release", 120.0f, 10.0f, 1000.0f, 1.0f, 0.0f, "ms", 0, noOptions },
     { "ins_comp1_makeup", 'F', "Insert Comp 1 Makeup", 0.0f, -12.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_upward", 'F', "Insert Comp 1 Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "ins_comp1_multiband", 'B', "Insert Comp 1 Multiband", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp1_mode", 'C', "Insert Comp 1 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, insertCompModeOptions },
     { "ins_comp1_mix", 'F', "Insert Comp 1 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_comp2_thresh", 'F', "Insert Comp 2 Thresh", 0.0f, -60.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp2_ratio", 'F', "Insert Comp 2 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },
@@ -453,7 +568,7 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp2_release", 'F', "Insert Comp 2 Release", 120.0f, 10.0f, 1000.0f, 1.0f, 0.0f, "ms", 0, noOptions },
     { "ins_comp2_makeup", 'F', "Insert Comp 2 Makeup", 0.0f, -12.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp2_upward", 'F', "Insert Comp 2 Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "ins_comp2_multiband", 'B', "Insert Comp 2 Multiband", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp2_mode", 'C', "Insert Comp 2 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, insertCompModeOptions },
     { "ins_comp2_mix", 'F', "Insert Comp 2 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_filter1_cutoff", 'F', "Insert Filter 1 Cutoff", 18000.0f, 20.0f, 20000.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
     { "ins_filter1_resonance", 'F', "Insert Filter 1 Resonance", 0.71f, 0.5f, 10.0f, 0.01f, 0.0f, "Q", 0, noOptions },

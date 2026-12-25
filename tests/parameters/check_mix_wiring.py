@@ -116,13 +116,22 @@ if '"core_rider_mix"' not in v4shell:
     fail("core_rider_mix is not mapped in EditorV4Shell.cpp")
 if '"cleanup"' not in containers:
     fail("PanelContainers.h is missing container cleanup")
-for cln_p in ("core_cleanup_mix", "fx_gate", "fx_de_esser", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike"):
+for cln_p in ("core_cleanup_mix", "fx_de_esser", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike"):
     if f'"{cln_p}"' not in table:
         fail(f"{cln_p} is not registered in ParameterTable.cpp")
     if f'"{cln_p}"' not in processor:
         fail(f"{cln_p} is not cached in PluginProcessor.cpp")
 if '"core_cleanup_mix"' not in v4shell:
     fail("core_cleanup_mix is not mapped in EditorV4Shell.cpp")
+if '"gate"' not in containers:
+    fail("PanelContainers.h is missing container gate")
+for gate_p in ("core_gate_mix", "gate_threshold", "gate_range", "gate_hysteresis", "gate_attack", "gate_hold", "gate_release", "gate_sc_hpf", "gate_sc_lpf", "gate_lookahead", "gate_mode", "gate_flip"):
+    if f'"{gate_p}"' not in table:
+        fail(f"{gate_p} is not registered in ParameterTable.cpp")
+    if f'"{gate_p}"' not in processor:
+        fail(f"{gate_p} is not cached in PluginProcessor.cpp")
+if '"core_gate_mix"' not in v4shell:
+    fail("core_gate_mix is not mapped in EditorV4Shell.cpp")
 if '"limiter"' not in containers:
     fail("PanelContainers.h is missing container limiter")
 for lim_p in ("core_limiter_mix", "limiter_gain", "limiter_ceiling", "limiter_release", "limiter_lookahead", "limiter_mode"):

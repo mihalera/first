@@ -312,6 +312,212 @@ namespace mibox::ui
                     g.fillEllipse (x0 + span * 0.74f - 2.2f, cy - amp - 2.2f, 4.4f, 4.4f);
                     break;
                 }
+                case ModuleKind::subfund:
+                {
+                    // Deep subharmonic octave staircase wave
+                    const float x0 = cx - w * 0.34f;
+                    const float span = w * 0.68f;
+                    juce::Path p;
+                    for (int i = 0; i <= 24; ++i)
+                    {
+                        const float t = static_cast<float> (i) / 24.0f;
+                        const float y = cy - h * 0.28f * std::sin (t * 6.2831853f)
+                                        + h * 0.09f * std::sin (t * 12.56637f);
+                        if (i == 0) p.startNewSubPath (x0 + t * span, y);
+                        else p.lineTo (x0 + t * span, y);
+                    }
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::antiResonant:
+                {
+                    // Dynamic resonance notch dips below baseline (Soothe-style)
+                    const float x0 = cx - w * 0.36f;
+                    const float span = w * 0.72f;
+                    const float baseY = cy - h * 0.18f;
+                    g.setColour (neutral.withAlpha (0.28f));
+                    g.drawLine (x0, baseY, x0 + span, baseY, 0.9f);
+                    juce::Path p;
+                    p.startNewSubPath (x0, baseY);
+                    p.lineTo (x0 + span * 0.24f, baseY);
+                    p.quadraticTo (x0 + span * 0.31f, cy + h * 0.34f, x0 + span * 0.38f, baseY);
+                    p.lineTo (x0 + span * 0.56f, baseY);
+                    p.quadraticTo (x0 + span * 0.66f, cy + h * 0.24f, x0 + span * 0.76f, baseY);
+                    p.lineTo (x0 + span, baseY);
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved,
+                                                           juce::PathStrokeType::rounded));
+                    break;
+                }
+                case ModuleKind::gate:
+                {
+                    // Gate transfer knee with vertical threshold line and muted floor
+                    const float x0 = cx - w * 0.34f;
+                    const float span = w * 0.68f;
+                    const float yTop = cy - h * 0.30f;
+                    const float yBot = cy + h * 0.30f;
+                    const float kneeX = x0 + span * 0.48f;
+                    g.setColour (neutral.withAlpha (0.28f));
+                    g.drawLine (kneeX, yTop - 1.5f, kneeX, yBot + 1.5f, 1.0f);
+                    juce::Path p;
+                    p.startNewSubPath (x0, yBot);
+                    p.lineTo (kneeX, yBot);
+                    p.lineTo (kneeX, cy);
+                    p.lineTo (x0 + span, yTop);
+                    g.setColour (col);
+                    g.strokePath (p, juce::PathStrokeType (1.65f, juce::PathStrokeType::mitered,
+                                                           juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    g.fillEllipse (kneeX - 2.2f, cy - 2.2f, 4.4f, 4.4f);
+                    break;
+                }
+                case ModuleKind::utility:
+                {
+                    // Balanced stereo gain / pan slider crossbar
+                    const float x0 = cx - w * 0.34f;
+                    const float x1 = cx + w * 0.34f;
+                    const float yA = cy - h * 0.18f;
+                    const float yB = cy + h * 0.18f;
+                    g.setColour (neutral.withAlpha (0.45f));
+                    g.drawLine (x0, yA, x1, yA, 1.2f);
+                    g.drawLine (x0, yB, x1, yB, 1.2f);
+                    g.setColour (col);
+                    g.fillEllipse (cx + w * 0.08f - 2.6f, yA - 2.6f, 5.2f, 5.2f);
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx - w * 0.12f - 2.6f, yB - 2.6f, 5.2f, 5.2f);
+                    g.setColour (neutral.withAlpha (0.28f));
+                    g.drawLine (cx, yA - 4.0f, cx, yB + 4.0f, 1.0f);
+                    break;
+                }
+                case ModuleKind::stereoControl:
+                {
+                    // Concentric stereo field arcs (vectorscope diamond/width)
+                    const float rx = w * 0.34f;
+                    const float ry = h * 0.30f;
+                    g.setColour (neutral.withAlpha (0.26f));
+                    g.drawLine (cx - rx, cy, cx + rx, cy, 0.9f);
+                    g.drawLine (cx, cy - ry, cx, cy + ry, 0.9f);
+                    g.setColour (col);
+                    g.drawEllipse (cx - rx, cy - ry * 0.72f, rx * 2.0f, ry * 1.44f, 1.4f);
+                    g.setColour (accentSoft);
+                    g.drawEllipse (cx - rx * 0.45f, cy - ry * 0.45f, rx * 0.90f, ry * 0.90f, 1.2f);
+                    g.fillEllipse (cx - 1.8f, cy - 1.8f, 3.6f, 3.6f);
+                    break;
+                }
+                case ModuleKind::dither:
+                {
+                    // Quantization staircase + subtle high-frequency noise-shaping dots
+                    const float x0 = cx - w * 0.34f;
+                    const float yB = cy + h * 0.26f;
+                    const float stepW = w * 0.17f;
+                    const float stepH = h * 0.17f;
+                    juce::Path stair;
+                    stair.startNewSubPath (x0, yB);
+                    for (int s = 0; s < 3; ++s)
+                    {
+                        const float sx = x0 + static_cast<float> (s) * stepW;
+                        const float sy = yB - static_cast<float> (s) * stepH;
+                        stair.lineTo (sx + stepW, sy);
+                        stair.lineTo (sx + stepW, sy - stepH);
+                    }
+                    stair.lineTo (x0 + 4.0f * stepW, yB - 3.0f * stepH);
+                    g.setColour (col);
+                    g.strokePath (stair, juce::PathStrokeType (1.45f, juce::PathStrokeType::mitered,
+                                                               juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft.withAlpha (0.85f));
+                    g.fillEllipse (cx - w * 0.22f, cy - h * 0.24f, 2.2f, 2.2f);
+                    g.fillEllipse (cx - w * 0.06f, cy - h * 0.30f, 2.0f, 2.0f);
+                    g.fillEllipse (cx + w * 0.18f, cy + h * 0.16f, 2.2f, 2.2f);
+                    break;
+                }
+                case ModuleKind::dehum:
+                {
+                    // Mains hum sine crossed by vertical harmonic notch ticks
+                    juce::Path wave;
+                    const float x0 = cx - w * 0.36f;
+                    const float ww = w * 0.72f;
+                    for (int i = 0; i <= 16; ++i)
+                    {
+                        const float t = static_cast<float> (i) / 16.0f;
+                        const float px = x0 + t * ww;
+                        const float py = cy - std::sin (t * 6.2831853f * 1.5f) * (h * 0.22f);
+                        if (i == 0) wave.startNewSubPath (px, py);
+                        else wave.lineTo (px, py);
+                    }
+                    g.setColour (col);
+                    g.strokePath (wave, juce::PathStrokeType (1.45f, juce::PathStrokeType::curved,
+                                                              juce::PathStrokeType::rounded));
+                    g.setColour (accentSoft);
+                    for (float dx : { -0.20f, 0.0f, 0.20f })
+                        g.drawLine (cx + w * dx, cy - h * 0.30f, cx + w * dx, cy + h * 0.30f, 1.2f);
+                    break;
+                }
+                case ModuleKind::denoise:
+                {
+                    // Noisy left dots transitioning to a smooth clean line on the right
+                    g.setColour (accentSoft.withAlpha (0.85f));
+                    g.fillEllipse (cx - w * 0.32f, cy - h * 0.18f, 2.4f, 2.4f);
+                    g.fillEllipse (cx - w * 0.20f, cy + h * 0.12f, 2.4f, 2.4f);
+                    g.fillEllipse (cx - w * 0.10f, cy - h * 0.24f, 2.4f, 2.4f);
+                    g.fillEllipse (cx - w * 0.26f, cy + h * 0.02f, 2.0f, 2.0f);
+                    g.setColour (col);
+                    g.drawLine (cx - w * 0.02f, cy, cx + w * 0.36f, cy, 1.8f);
+                    g.setColour (accentSoft);
+                    g.drawLine (cx + w * 0.12f, cy - h * 0.18f, cx + w * 0.34f, cy - h * 0.18f, 1.1f);
+                    break;
+                }
+                case ModuleKind::exciter:
+                {
+                    // Rising harmonic air burst bars
+                    g.setColour (col);
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        const float x = cx - w * 0.28f + static_cast<float> (i) * (w * 0.19f);
+                        const float bh = h * (0.20f + 0.15f * static_cast<float> (i));
+                        g.drawLine (x, cy + h * 0.28f, x, cy + h * 0.28f - bh, 1.7f);
+                    }
+                    g.setColour (accentSoft);
+                    g.fillEllipse (cx + w * 0.26f, cy - h * 0.28f, 3.0f, 3.0f);
+                    break;
+                }
+                case ModuleKind::unmask:
+                {
+                    // Carved frequency window with dynamic dip bars
+                    g.setColour (col);
+                    g.drawLine (cx - w * 0.36f, cy - h * 0.24f, cx + w * 0.36f, cy - h * 0.24f, 1.2f);
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        const float x = cx - w * 0.24f + static_cast<float> (i) * (w * 0.16f);
+                        const float d = (i == 1 || i == 2) ? h * 0.44f : h * 0.18f;
+                        g.drawLine (x, cy - h * 0.24f, x, cy - h * 0.24f + d, 1.8f);
+                    }
+                    break;
+                }
+                case ModuleKind::vocalVoices:
+                {
+                    // Center lead dot flanked by twin harmony voice arcs
+                    g.setColour (col);
+                    g.fillEllipse (cx - 2.4f, cy - 2.4f, 4.8f, 4.8f);
+                    g.setColour (accentSoft);
+                    g.drawEllipse (cx - w * 0.34f, cy - h * 0.28f, w * 0.68f, h * 0.56f, 1.2f);
+                    g.fillEllipse (cx - w * 0.28f - 1.6f, cy - 1.6f, 3.2f, 3.2f);
+                    g.fillEllipse (cx + w * 0.28f - 1.6f, cy - 1.6f, 3.2f, 3.2f);
+                    break;
+                }
+                case ModuleKind::vocalSpace:
+                {
+                    // Echoing receding delay dots over a soft reverb arc
+                    g.setColour (col);
+                    g.fillEllipse (cx - w * 0.30f, cy - h * 0.12f, 4.2f, 4.2f);
+                    g.setColour (col.withAlpha (0.72f));
+                    g.fillEllipse (cx - w * 0.04f, cy - h * 0.06f, 3.4f, 3.4f);
+                    g.setColour (accentSoft.withAlpha (0.65f));
+                    g.fillEllipse (cx + w * 0.20f, cy + h * 0.01f, 2.6f, 2.6f);
+                    g.drawLine (cx - w * 0.32f, cy + h * 0.24f, cx + w * 0.32f, cy + h * 0.24f, 1.2f);
+                    break;
+                }
                 case ModuleKind::fxChorus:
                 {
                     // Dual offset sine waves representing quadrature chorus

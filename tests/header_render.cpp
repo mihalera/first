@@ -628,6 +628,11 @@ int main()
     const auto setImg = renderComponent (*editor);
     expect (imageHasContent (setImg), "SETTINGS drawer renders");
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-settings.png", setImg);
+    probe.toggleDrawer (4);
+    expect (probe.isDrawerBackdropVisible(), "ASSIST & REF drawer shows opaque backdrop");
+    const auto astImg = renderComponent (*editor);
+    expect (imageHasContent (astImg), "ASSIST & REF drawer renders");
+    saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-assist.png", astImg);
     probe.toggleDrawer (0);
 
     // 6b. Light-theme sunlit studio backdrop & daylight 3D hero verification captures

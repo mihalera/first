@@ -182,7 +182,7 @@ def parameter_definitions() -> list[dict]:
         "in_eq_q": "eq_mid", "out_hp_freq": "filter", "out_lp_freq": "filter",
         "out_eq_q": "eq_mid", "in_eq_order": "steps", "out_eq_order": "steps",
         # The effects rack, one glyph per stage, in controlSpecs order.
-        "fx_wah": "filter", "fx_anti_spike": "pulse", "fx_gate": "silence",
+        "fx_wah": "filter", "fx_anti_spike": "pulse", "gate_threshold": "silence",
         "fx_overdrive": "wave", "fx_fuzz": "wave", "fx_wavefolder": "wave",
         "fx_bitcrusher": "steps", "fx_rate_crusher": "pulse",
         "fx_ring_mod": "sine", "fx_octaver": "octave", "fx_pitch": "note",
@@ -198,6 +198,10 @@ def parameter_definitions() -> list[dict]:
         "limiter_release": "clock", "limiter_lookahead": "clock",
         "clipper_drive": "wave", "clipper_ceiling": "steps",
         "clipper_knee": "envelope", "clipper_out": "output",
+        "anti_res_depth": "eq_mid", "anti_res_sharpness": "filter",
+        "anti_res_selectivity": "spark", "anti_res_low_freq": "eq_low",
+        "anti_res_high_freq": "eq_high", "anti_res_attack": "clock",
+        "anti_res_release": "clock", "gate_range": "steps", "gate_hysteresis": "envelope", "gate_attack": "clock", "gate_hold": "clock", "gate_release": "clock", "gate_sc_hpf": "eq_low", "gate_sc_lpf": "eq_high", "gate_lookahead": "clock",
     }
     result = []
     for key in control_ids():

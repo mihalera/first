@@ -94,6 +94,18 @@ namespace
             case mibox::ModuleKind::cleanup:        return "core_cleanup_mix";
             case mibox::ModuleKind::limiter:        return "core_limiter_mix";
             case mibox::ModuleKind::clipper:        return "core_clipper_mix";
+            case mibox::ModuleKind::subfund:        return "core_subfund_mix";
+            case mibox::ModuleKind::antiResonant:   return "core_anti_resonant_mix";
+            case mibox::ModuleKind::gate:           return "core_gate_mix";
+            case mibox::ModuleKind::utility:        return "core_utility_mix";
+            case mibox::ModuleKind::stereoControl:  return "core_stereo_control_mix";
+            case mibox::ModuleKind::dither:         return "core_dither_mix";
+            case mibox::ModuleKind::dehum:          return "core_dehum_mix";
+            case mibox::ModuleKind::denoise:        return "core_denoise_mix";
+            case mibox::ModuleKind::exciter:        return "core_exciter_mix";
+            case mibox::ModuleKind::unmask:         return "core_unmask_mix";
+            case mibox::ModuleKind::vocalVoices:    return "core_vocal_voices_mix";
+            case mibox::ModuleKind::vocalSpace:     return "core_vocal_space_mix";
             case mibox::ModuleKind::autotune:       return "core_autotune_mix";
             case mibox::ModuleKind::insertEq:
             case mibox::ModuleKind::insertComp:
@@ -462,11 +474,62 @@ juce::String FirstAudioProcessorEditor::computeCardStatusNote (const V4RackItem&
 
     if (kind == mibox::ModuleKind::tape)
     {
-        if (anyNonDefault ({ "tape_type", "speed", "instrument", "tracks" })) return "ON";
+        if (anyNonDefault ({ "tape_type", "speed", "tracks" })) return "ON";
     }
     else if (kind == mibox::ModuleKind::delay)
     {
-        if (anyNonDefault ({ "delay_type", "delay_sync", "delay_rate" })) return "ON";
+        if (anyNonDefault ({ "delay_type", "delay_sync" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::subfund)
+    {
+        if (isNonDefault ("subfund")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::antiResonant)
+    {
+        if (anyNonDefault ({ "anti_res_depth", "anti_res_delta" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::gate)
+    {
+        if (anyNonDefault ({ "gate_threshold", "gate_flip", "gate_mode" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::utility)
+    {
+        if (anyNonDefault ({ "util_trim", "util_pan", "util_balance", "util_invert_l",
+                             "util_invert_r", "util_mono", "util_swap_lr", "util_ms_mode",
+                             "util_dc_block" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::stereoControl)
+    {
+        if (anyNonDefault ({ "stereo_low_width", "stereo_mid_width", "stereo_high_width",
+                             "stereo_bass_mono", "stereo_min_corr", "stereo_multiband" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::dither)
+    {
+        if (isNonDefault ("dither_on")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::dehum)
+    {
+        if (anyNonDefault ({ "dehum_amount", "dehum_delta" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::denoise)
+    {
+        if (anyNonDefault ({ "denoise_reduction", "denoise_learn", "denoise_delta" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::exciter)
+    {
+        if (isNonDefault ("exciter_drive")) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::unmask)
+    {
+        if (anyNonDefault ({ "unmask_amount", "unmask_delta" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::vocalVoices)
+    {
+        if (anyNonDefault ({ "voices_doubler_mix", "voices_harm_mix", "voices_dim_amount" })) return "ON";
+    }
+    else if (kind == mibox::ModuleKind::vocalSpace)
+    {
+        if (anyNonDefault ({ "vspace_delay_mix", "vspace_reverb_mix" })) return "ON";
     }
     else if (kind == mibox::ModuleKind::vinyl)
     {
@@ -511,7 +574,7 @@ juce::String FirstAudioProcessorEditor::computeCardStatusNote (const V4RackItem&
     }
     else if (kind == mibox::ModuleKind::cleanup)
     {
-        if (anyNonDefault ({ "fx_gate", "fx_de_esser", "fx_de_harsh",
+        if (anyNonDefault ({ "fx_de_esser", "fx_de_harsh",
                              "fx_de_box", "fx_mouth_declick", "fx_anti_spike" })) return "ON";
     }
     else if (kind == mibox::ModuleKind::limiter)
@@ -935,6 +998,13 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
             resetParam (id);
         if (v4InsertModeParamId.isNotEmpty())
             resetParam (v4InsertModeParamId);
+        const auto& selEntry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+        if (selEntry.kind == mibox::ModuleKind::insertComp)
+        {
+            resetParam ("ins_comp" + juce::String (selEntry.instance) + "_mode");
+            for (std::size_t m = 0; m < v4CompModeButtons.size(); ++m)
+                v4CompModeButtons[m].setToggleState (m == 0, juce::dontSendNotification);
+        }
         if (v4InsertToggleParamId.isNotEmpty())
             resetParam (v4InsertToggleParamId);
         updateV4SelectionWidgets();
@@ -954,13 +1024,68 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
             }
             if (kind == mibox::ModuleKind::tape)
             {
-                for (const char* id : { "tape_type", "speed", "instrument", "tracks" })
+                for (const char* id : { "tape_type", "speed", "tracks" })
                     resetParam (id);
             }
             else if (kind == mibox::ModuleKind::delay)
             {
-                for (const char* id : { "delay_type", "delay_sync", "delay_rate" })
+                for (const char* id : { "delay_type", "delay_sync" })
                     resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::antiResonant)
+            {
+                resetParam ("anti_res_mode");
+                resetParam ("anti_res_delta");
+            }
+            else if (kind == mibox::ModuleKind::gate)
+            {
+                resetParam ("gate_mode");
+                resetParam ("gate_flip");
+            }
+            else if (kind == mibox::ModuleKind::utility)
+            {
+                for (const char* id : { "util_invert_l", "util_invert_r", "util_mono",
+                                        "util_swap_lr", "util_ms_mode", "util_dc_block" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::stereoControl)
+            {
+                resetParam ("stereo_multiband");
+            }
+            else if (kind == mibox::ModuleKind::dither)
+            {
+                for (const char* id : { "dither_on", "dither_bits", "dither_shaping" })
+                    resetParam (id);
+            }
+            else if (kind == mibox::ModuleKind::dehum)
+            {
+                resetParam ("dehum_adaptive");
+                resetParam ("dehum_delta");
+            }
+            else if (kind == mibox::ModuleKind::denoise)
+            {
+                resetParam ("denoise_learn");
+                resetParam ("denoise_adaptive");
+                resetParam ("denoise_delta");
+            }
+            else if (kind == mibox::ModuleKind::exciter)
+            {
+                resetParam ("exciter_os");
+            }
+            else if (kind == mibox::ModuleKind::unmask)
+            {
+                resetParam ("unmask_sc_source");
+                resetParam ("unmask_delta");
+            }
+            else if (kind == mibox::ModuleKind::vocalVoices)
+            {
+                resetParam ("voices_doubler_voices");
+                resetParam ("voices_harm_mode");
+            }
+            else if (kind == mibox::ModuleKind::vocalSpace)
+            {
+                resetParam ("vspace_sync");
+                resetParam ("vspace_rate");
             }
             else if (kind == mibox::ModuleKind::vinyl)
             {
@@ -992,7 +1117,7 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
             }
             else if (kind == mibox::ModuleKind::cleanup)
             {
-                for (const char* id : { "fx_gate", "fx_de_esser", "fx_de_harsh",
+                for (const char* id : { "fx_de_esser", "fx_de_harsh",
                                         "fx_de_box", "fx_mouth_declick", "fx_anti_spike" })
                     resetParam (id);
             }
@@ -1026,12 +1151,15 @@ void FirstAudioProcessorEditor::toggleV4Drawer (int drawerKind)
                                   ? static_cast<juce::Component*> (&v4EngineButton)
                                   : (v4ActiveDrawer == 2
                                          ? static_cast<juce::Component*> (&v4SettingsButton)
-                                         : static_cast<juce::Component*> (&v4IoSheetButton));
+                                         : (v4ActiveDrawer == 4
+                                                ? static_cast<juce::Component*> (&v4AssistButton)
+                                                : static_cast<juce::Component*> (&v4IoSheetButton)));
     }
 
     v4EngineButton.setToggleState (v4ActiveDrawer == 1, juce::dontSendNotification);
     v4SettingsButton.setToggleState (v4ActiveDrawer == 2, juce::dontSendNotification);
     v4IoSheetButton.setToggleState (v4ActiveDrawer == 3, juce::dontSendNotification);
+    v4AssistButton.setToggleState (v4ActiveDrawer == 4, juce::dontSendNotification);
     resized();
     repaint();
 
@@ -1132,6 +1260,8 @@ void FirstAudioProcessorEditor::syncV4EqDockedControls()
     v4EqControlLabels[4].setAlpha (dynActive ? 1.0f : (hasGain ? 0.58f : 0.42f));
     v4EqRemoveBandButton.setEnabled (idx >= static_cast<int> (mibox::minEqBands));
     v4EqAddBandButton.setEnabled (p.activeBands < static_cast<int> (mibox::maxEqBands));
+    v4EqDynToggleButton.setEnabled (hasGain);
+    v4EqDynToggleButton.setToggleState (dynActive, juce::dontSendNotification);
     v4UpdatingDockedEq = false;
     if (v4Bounds.showModuleCanvas && ! v4Bounds.canvasBody.empty())
         repaint (toJuceRect (v4Bounds.canvasBody).removeFromBottom (64));
@@ -1198,10 +1328,11 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
             { "MAKEUP",  p + "makeup",  -12.0, 24.0,   0.1,   " dB" },
             { "UPWARD",  p + "upward",  0.0,   1.0,    0.001, "" }
         };
-        v4InsertToggleParamId = p + "multiband";
-        v4InsertToggleButton.setButtonText (xlat ("MULTIBAND"));
-        v4InsertToggleButton.setToggleState (
-            v4ReadApvtsDenorm (v4InsertToggleParamId, 0.0f) >= 0.5f, juce::dontSendNotification);
+        const int activeMode = juce::jlimit (
+            0, 7, static_cast<int> (std::lround (v4ReadApvtsDenorm (p + "mode", 0.0f))));
+        for (std::size_t m = 0; m < v4CompModeButtons.size(); ++m)
+            v4CompModeButtons[m].setToggleState (static_cast<int> (m) == activeMode,
+                                                 juce::dontSendNotification);
     }
     else if (kind == mibox::ModuleKind::insertFilter)
     {
@@ -1296,10 +1427,15 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
             st.compThreshDb = v4ReadApvtsDenorm (p + "thresh", -18.0f);
             st.compRatio = v4ReadApvtsDenorm (p + "ratio", 4.0f);
             st.compUpward = v4ReadApvtsDenorm (p + "upward", 0.0f);
-            st.compMultiband = v4ReadApvtsDenorm (p + "multiband", 0.0f) >= 0.5f;
+            st.compMode = juce::jlimit (
+                0, 7, static_cast<int> (std::lround (v4ReadApvtsDenorm (p + "mode", 0.0f))));
+            st.compBandGrDb = audioProcessor.getInsertCompBandGrDb (item.entry.instance);
             st.grDb = audioProcessor.getInsertCompGainReductionDb (item.entry.instance);
+            static constexpr const char* compModeNames[8] {
+                "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "MULTIBAND", "OTT"
+            };
             const float cleanGr = std::round (st.grDb * 10.0f) * 0.1f + 0.0f;
-            st.hudLeft = juce::String (st.compMultiband ? xlat ("3-BAND") : xlat ("SINGLE"))
+            st.hudLeft = juce::String (compModeNames[st.compMode])
                          + sep + "THRESH " + juce::String (st.compThreshDb, 1) + " dB"
                          + sep + "RATIO " + juce::String (st.compRatio, 1) + ":1";
             st.hudRight = "UPWARD " + juce::String (juce::roundToInt (st.compUpward * 100.0f))
@@ -1370,18 +1506,207 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     {
         const float rawTime = v4ReadApvtsDenorm ("delay_time", 0.0f);
         st.delaySync = delaySyncButton.getToggleState();
-        const int rateIdx = juce::jmax (0, delayRateBox.getSelectedId() - 1);
-        st.delayMs = juce::jlimit (
-            0.0f, 1000.0f,
-            j37delay::effectiveDelayMs (rawTime, st.delaySync, rateIdx, audioProcessor.getDeckTempoBpm()));
+        const double bpm = audioProcessor.getDeckTempoBpm();
+        st.delayMs = juce::jlimit (0.0f, 1000.0f,
+                                   j37delay::effectiveDelayMs (rawTime, st.delaySync, bpm));
         st.delayFeedback = v4ReadApvtsDenorm ("delay_feedback", 0.0f);
         st.delayTone = v4ReadApvtsDenorm ("delay_tone", 0.5f);
         st.delayPingPong = v4ReadApvtsDenorm ("delay_pingpong", 0.0f) > 0.1f;
-        st.hudLeft = (st.delaySync && delayRateBox.getText().isNotEmpty()
-                          ? delayRateBox.getText().toUpperCase()
-                          : (juce::String (juce::roundToInt (st.delayMs)) + " ms"))
-                     + sep + "FEEDBACK " + juce::String (juce::roundToInt (st.delayFeedback * 100.0f)) + "%";
+        const juce::String timeLabel = st.delaySync
+            ? (juce::String (j37delay::syncDivisionLabel (j37delay::syncDivisionIndexFromDelayMs (rawTime)))
+               + " (" + juce::String (juce::roundToInt (st.delayMs)) + " ms)")
+            : (juce::String (juce::roundToInt (st.delayMs)) + " ms");
+        st.hudLeft = timeLabel + sep + "FEEDBACK " + juce::String (juce::roundToInt (st.delayFeedback * 100.0f)) + "%";
         st.hudRight = delayTypeBox.getText().isNotEmpty() ? delayTypeBox.getText().toUpperCase() : juce::String ("TAPE HEAD");
+    }
+    else if (kind == mibox::ModuleKind::subfund)
+    {
+        st.subfundTrackedHz = telem.subfundTrackedHz;
+        st.subfundConfidence = telem.subfundConfidence;
+        st.subfundAmount = v4ReadApvtsDenorm ("subfund", 0.0f);
+        st.hudLeft = (st.subfundTrackedHz > 20.0f && st.subfundConfidence > 0.25f)
+                         ? ("TRACKED " + juce::String (st.subfundTrackedHz, 1) + " Hz")
+                         : juce::String ("WAITING FOR FUNDAMENTAL");
+        st.hudRight = "DEPTH " + juce::String (juce::roundToInt (st.subfundAmount * 100.0f)) + "%";
+    }
+    else if (kind == mibox::ModuleKind::antiResonant)
+    {
+        st.antiResReductionDb = audioProcessor.getAntiResReductionBandsDb();
+        st.antiResPeakDb = audioProcessor.getAntiResPeakReductionDb();
+        st.antiResLowHz = v4ReadApvtsDenorm ("anti_res_low_freq", 200.0f);
+        st.antiResHighHz = v4ReadApvtsDenorm ("anti_res_high_freq", 12000.0f);
+        st.antiResHard = v4ReadApvtsDenorm ("anti_res_mode", 0.0f) >= 0.5f;
+        st.antiResDelta = v4ReadApvtsDenorm ("anti_res_delta", 0.0f) >= 0.5f;
+        const float cleanPeak = std::round (st.antiResPeakDb * 10.0f) * 0.1f + 0.0f;
+        st.hudLeft = juce::String (st.antiResHard ? "HARD" : "SOFT") + sep
+                     + juce::String (juce::roundToInt (st.antiResLowHz)) + " - "
+                     + juce::String (st.antiResHighHz >= 1000.0f
+                                         ? (juce::String (st.antiResHighHz / 1000.0f, 1) + " kHz")
+                                         : (juce::String (juce::roundToInt (st.antiResHighHz)) + " Hz"));
+        st.hudRight = (st.antiResDelta ? "DELTA · " : "CUT ") + juce::String (cleanPeak, 1) + " dB";
+    }
+    else if (kind == mibox::ModuleKind::gate)
+    {
+        st.gateThreshDb = v4ReadApvtsDenorm ("gate_threshold", -80.0f);
+        st.gateRangeDb = v4ReadApvtsDenorm ("gate_range", -60.0f);
+        st.gateHysteresisDb = v4ReadApvtsDenorm ("gate_hysteresis", 4.0f);
+        st.gateScHpfHz = v4ReadApvtsDenorm ("gate_sc_hpf", 20.0f);
+        st.gateScLpfHz = v4ReadApvtsDenorm ("gate_sc_lpf", 20000.0f);
+        st.gateLookaheadMs = v4ReadApvtsDenorm ("gate_lookahead", 0.0f);
+        st.gateMode = juce::jlimit (
+            0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("gate_mode", 0.0f))));
+        st.gateFlip = v4ReadApvtsDenorm ("gate_flip", 0.0f) >= 0.5f;
+        st.gateGrDb = audioProcessor.getGateGrDb();
+        st.gateInDb = audioProcessor.getGateInputDb();
+        st.gateState = audioProcessor.getGateOpenState();
+        static constexpr const char* modeNames[3] { "GATE", "EXPANDER", "DUCK" };
+        const float cleanGr = std::round (st.gateGrDb * 10.0f) * 0.1f + 0.0f;
+        st.hudLeft = juce::String (modeNames[st.gateMode]) + sep
+                     + "THR " + juce::String (st.gateThreshDb, 1) + " dB"
+                     + (st.gateLookaheadMs > 0.05f
+                            ? (sep + "LA " + juce::String (st.gateLookaheadMs, 1) + " ms")
+                            : juce::String {});
+        st.hudRight = (st.gateFlip ? "FLIP · " : "GR ") + juce::String (cleanGr, 1) + " dB";
+    }
+    else if (kind == mibox::ModuleKind::utility)
+    {
+        st.utilTrimDb = v4ReadApvtsDenorm ("util_trim", 0.0f);
+        st.utilPanPct = v4ReadApvtsDenorm ("util_pan", 0.0f);
+        st.utilBalancePct = v4ReadApvtsDenorm ("util_balance", 0.0f);
+        st.utilInvertL = v4ReadApvtsDenorm ("util_invert_l", 0.0f) >= 0.5f;
+        st.utilInvertR = v4ReadApvtsDenorm ("util_invert_r", 0.0f) >= 0.5f;
+        st.utilMono = v4ReadApvtsDenorm ("util_mono", 0.0f) >= 0.5f;
+        st.utilSwapLr = v4ReadApvtsDenorm ("util_swap_lr", 0.0f) >= 0.5f;
+        st.utilMsMode = juce::jlimit (
+            0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("util_ms_mode", 0.0f))));
+        st.utilDcBlock = v4ReadApvtsDenorm ("util_dc_block", 0.0f) >= 0.5f;
+        static constexpr const char* msTags[3] { "STEREO", "ENC M/S", "DEC L/R" };
+        st.hudLeft = juce::String (msTags[st.utilMsMode]) + sep
+                     + "TRIM " + (st.utilTrimDb > 0.0f ? "+" : "") + juce::String (st.utilTrimDb, 1) + " dB";
+        st.hudRight = "PAN " + juce::String (juce::roundToInt (st.utilPanPct)) + "%";
+    }
+    else if (kind == mibox::ModuleKind::stereoControl)
+    {
+        st.stereoLowWidthPct = v4ReadApvtsDenorm ("stereo_low_width", 100.0f);
+        st.stereoMidWidthPct = v4ReadApvtsDenorm ("stereo_mid_width", 100.0f);
+        st.stereoHighWidthPct = v4ReadApvtsDenorm ("stereo_high_width", 100.0f);
+        st.stereoLowSplitHz = v4ReadApvtsDenorm ("stereo_low_split", 250.0f);
+        st.stereoHighSplitHz = v4ReadApvtsDenorm ("stereo_high_split", 3500.0f);
+        st.stereoBassMonoHz = v4ReadApvtsDenorm ("stereo_bass_mono", 0.0f);
+        st.stereoMinCorr = v4ReadApvtsDenorm ("stereo_min_corr", -1.0f);
+        st.stereoMultiband = v4ReadApvtsDenorm ("stereo_multiband", 0.0f) >= 0.5f;
+        st.stereoCorrelation = audioProcessor.getStereoControlCorrelation();
+        st.hudLeft = juce::String (st.stereoMultiband ? "MULTIBAND" : "BROADBAND")
+                     + (st.stereoBassMonoHz >= 20.0f
+                            ? (sep + "MONO < " + juce::String (juce::roundToInt (st.stereoBassMonoHz)) + " Hz")
+                            : juce::String {});
+        st.hudRight = "CORR " + juce::String (st.stereoCorrelation, 2);
+    }
+    else if (kind == mibox::ModuleKind::dither)
+    {
+        st.ditherEnabled = v4ReadApvtsDenorm ("dither_on", 0.0f) >= 0.5f;
+        st.ditherBits = v4ReadApvtsDenorm ("dither_bits", 1.0f) < 0.5f ? 0 : 1;
+        st.ditherShaping = juce::jlimit (
+            0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm ("dither_shaping", 1.0f))));
+        static constexpr const char* shapeNames[5] { "NONE", "TPDF", "HP-TPDF", "LIPSHITZ", "F-WEIGHT" };
+        st.hudLeft = juce::String (st.ditherBits == 0 ? "16-BIT" : "24-BIT") + sep + shapeNames[st.ditherShaping];
+        st.hudRight = st.ditherEnabled ? "ACTIVE" : "BYPASSED";
+    }
+    else if (kind == mibox::ModuleKind::dehum)
+    {
+        st.dehumBaseHz = v4ReadApvtsDenorm ("dehum_freq", 50.0f);
+        st.dehumTrackedHz = audioProcessor.getDeHumTrackedHz();
+        st.dehumHarmonics = juce::jlimit (
+            1, 8, static_cast<int> (std::lround (v4ReadApvtsDenorm ("dehum_harmonics", 6.0f))));
+        st.dehumAmount01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("dehum_amount", 0.0f));
+        st.dehumDepthDb = v4ReadApvtsDenorm ("dehum_depth", 24.0f);
+        st.dehumQ = v4ReadApvtsDenorm ("dehum_q", 28.0f);
+        st.dehumAdaptive = v4ReadApvtsDenorm ("dehum_adaptive", 1.0f) >= 0.5f;
+        st.dehumDelta = v4ReadApvtsDenorm ("dehum_delta", 0.0f) >= 0.5f;
+        st.hudLeft = juce::String (st.dehumTrackedHz, 1) + " Hz" + sep
+                     + juce::String (st.dehumHarmonics) + " HARM"
+                     + (st.dehumAdaptive ? (sep + "TRACK") : juce::String {});
+        st.hudRight = st.dehumDelta
+                          ? "DELTA"
+                          : ("-" + juce::String (st.dehumDepthDb * st.dehumAmount01, 1) + " dB"
+                             + sep + "Q " + juce::String (st.dehumQ, 0));
+    }
+    else if (kind == mibox::ModuleKind::denoise)
+    {
+        st.denoiseReductionDb = v4ReadApvtsDenorm ("denoise_reduction", 0.0f);
+        st.denoiseSensitivity = v4ReadApvtsDenorm ("denoise_sensitivity", 1.0f);
+        st.denoiseSmooth01 = juce::jlimit (0.0f, 0.98f, v4ReadApvtsDenorm ("denoise_smooth", 85.0f) * 0.01f);
+        st.denoiseLearn = v4ReadApvtsDenorm ("denoise_learn", 0.0f) >= 0.5f;
+        st.denoiseAdaptive = v4ReadApvtsDenorm ("denoise_adaptive", 1.0f) >= 0.5f;
+        st.denoiseDelta = v4ReadApvtsDenorm ("denoise_delta", 0.0f) >= 0.5f;
+        st.denoiseLearned = audioProcessor.isDenoiseProfileLearned();
+        const juce::String modeTxt = st.denoiseLearn
+                                         ? "LEARNING"
+                                         : (st.denoiseLearned ? "LEARNED"
+                                                              : (st.denoiseAdaptive ? "ADAPTIVE" : "STATIC"));
+        st.hudLeft = modeTxt + sep + "SENS " + juce::String (st.denoiseSensitivity, 2) + "x";
+        st.hudRight = st.denoiseDelta ? "DELTA" : ("NR " + juce::String (st.denoiseReductionDb, 1) + " dB");
+    }
+    else if (kind == mibox::ModuleKind::exciter)
+    {
+        st.exciterFreqHz = v4ReadApvtsDenorm ("exciter_freq", 3500.0f);
+        st.exciterDrive01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("exciter_drive", 0.0f));
+        st.exciterHarmonics01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("exciter_harmonics", 0.50f));
+        st.exciterTrimDb = v4ReadApvtsDenorm ("exciter_trim", 0.0f);
+        st.exciterOsIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("exciter_os", 1.0f))));
+        static constexpr const char* osLbl[3] { "1x", "2x", "4x" };
+        st.hudLeft = juce::String (st.exciterFreqHz / 1000.0f, 2) + " kHz" + sep + "OS " + osLbl[st.exciterOsIndex];
+        st.hudRight = st.exciterDrive01 > 0.001f
+                          ? (juce::String (juce::roundToInt (st.exciterDrive01 * 100.0f)) + "% DRIVE")
+                          : "BYPASSED";
+    }
+    else if (kind == mibox::ModuleKind::unmask)
+    {
+        st.unmaskAmount01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("unmask_amount", 0.0f));
+        st.unmaskMaxCutDb = v4ReadApvtsDenorm ("unmask_max_cut", 12.0f);
+        st.unmaskLowHz = v4ReadApvtsDenorm ("unmask_low_freq", 80.0f);
+        st.unmaskHighHz = v4ReadApvtsDenorm ("unmask_high_freq", 12000.0f);
+        st.unmaskSelfSc = v4ReadApvtsDenorm ("unmask_sc_source", 0.0f) >= 0.5f;
+        st.unmaskDelta = v4ReadApvtsDenorm ("unmask_delta", 0.0f) >= 0.5f;
+        st.unmaskScActive = audioProcessor.isUnmaskSidechainActive();
+        st.unmaskBandCutsDb = audioProcessor.getUnmaskBandCutsDb();
+        float peakCut = 0.0f;
+        for (float c : st.unmaskBandCutsDb) peakCut = juce::jmin (peakCut, c);
+        st.hudLeft = juce::String (st.unmaskSelfSc ? "SELF SC" : (st.unmaskScActive ? "EXT SC LIVE" : "EXT SC IDLE"))
+                     + sep + juce::String (juce::roundToInt (st.unmaskLowHz)) + "-"
+                     + juce::String (st.unmaskHighHz / 1000.0f, 1) + "k";
+        st.hudRight = st.unmaskDelta ? "DELTA" : ("CUT " + juce::String (peakCut, 1) + " dB");
+    }
+    else if (kind == mibox::ModuleKind::vocalVoices)
+    {
+        st.voicesDoublerMix01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("voices_doubler_mix", 0.0f));
+        st.voicesDoubler4 = v4ReadApvtsDenorm ("voices_doubler_voices", 0.0f) >= 0.5f;
+        st.voicesHarmMix01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("voices_harm_mix", 0.0f));
+        st.voicesHarmMode = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("voices_harm_mode", 0.0f))));
+        st.voicesHarmInterval = static_cast<int> (std::lround (v4ReadApvtsDenorm ("voices_harm_interval", 4.0f)));
+        st.voicesHarmSpread01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("voices_harm_spread", 0.65f));
+        st.voicesDimAmt01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("voices_dim_amount", 0.0f));
+        static constexpr const char* hModes[3] { "DIATONIC", "MANUAL", "MIDI" };
+        st.hudLeft = juce::String (st.voicesDoubler4 ? "4V DBL" : "2V DBL") + sep + hModes[st.voicesHarmMode];
+        st.hudRight = "DIM " + juce::String (juce::roundToInt (st.voicesDimAmt01 * 100.0f)) + "%";
+    }
+    else if (kind == mibox::ModuleKind::vocalSpace)
+    {
+        st.vspaceDelayMix01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vspace_delay_mix", 0.0f));
+        st.vspaceDelayMs = v4ReadApvtsDenorm ("vspace_delay_ms", 250.0f);
+        st.vspaceFeedback01 = juce::jlimit (0.0f, 0.90f, v4ReadApvtsDenorm ("vspace_feedback", 35.0f) * 0.01f);
+        st.vspacePingPong01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vspace_pingpong", 0.50f));
+        st.vspaceReverbMix01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vspace_reverb_mix", 0.0f));
+        st.vspaceDuck01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vspace_duck", 0.0f));
+        st.vspaceSync = v4ReadApvtsDenorm ("vspace_sync", 0.0f) >= 0.5f;
+        st.vspaceRateIndex = juce::jlimit (0, 7, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vspace_rate", 2.0f))));
+        st.vspaceDuckGain = audioProcessor.getVocalSpaceDuckGain();
+        static constexpr const char* rateNames[8] { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" };
+        const float duckDb = juce::Decibels::gainToDecibels (juce::jmax (0.05f, st.vspaceDuckGain));
+        st.hudLeft = (st.vspaceSync ? juce::String (rateNames[st.vspaceRateIndex])
+                                    : (juce::String (juce::roundToInt (st.vspaceDelayMs)) + " ms"))
+                     + sep + "FB " + juce::String (juce::roundToInt (st.vspaceFeedback01 * 100.0f)) + "%";
+        st.hudRight = "DUCK " + juce::String (duckDb, 1) + " dB";
     }
     else if (kind == mibox::ModuleKind::space)
     {
@@ -1418,22 +1743,22 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     }
     else if (kind == mibox::ModuleKind::cleanup)
     {
-        constexpr const char* cleanupIds[6] {
-            "fx_gate", "fx_de_esser", "fx_de_harsh",
+        constexpr const char* cleanupIds[5] {
+            "fx_de_esser", "fx_de_harsh",
             "fx_de_box", "fx_mouth_declick", "fx_anti_spike"
         };
-        constexpr const char* cleanupNames[6] {
-            "GATE", "DE-ESS", "DE-HARSH", "DE-BOX", "DE-CLICK", "ANTI-SPIKE"
+        constexpr const char* cleanupNames[5] {
+            "DE-ESS", "DE-HARSH", "DE-BOX", "DE-CLICK", "ANTI-SPIKE"
         };
         int engaged = 0;
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 5; ++i)
         {
             const float val = v4ReadApvtsDenorm (cleanupIds[i], 0.0f);
             if (val > 0.01f)
                 ++engaged;
             st.activeRackStages.push_back ({ xlat (cleanupNames[i]), val, st.accent });
         }
-        st.hudLeft = xlat ("CLEANUP") + sep + juce::String (engaged) + " / 6 ON";
+        st.hudLeft = xlat ("CLEANUP") + sep + juce::String (engaged) + " / 5 ON";
         st.hudRight = engaged > 0 ? xlat ("ACTIVE") : xlat ("NEUTRAL");
     }
     else if (mibox::isFxModuleKind (kind))
@@ -1615,6 +1940,16 @@ void FirstAudioProcessorEditor::syncV4ActiveControlsFromApvts()
             if (v4InsertModeBox.getSelectedId() != liveMode + 1)
                 v4InsertModeBox.setSelectedId (liveMode + 1, juce::dontSendNotification);
         }
+        if (v4SelectedIsInsert() && item.entry.kind == mibox::ModuleKind::insertComp)
+        {
+            const int liveMode = juce::jlimit (
+                0, 7, static_cast<int> (std::lround (v4ReadApvtsDenorm (
+                          "ins_comp" + juce::String (item.entry.instance) + "_mode", 0.0f))));
+            for (std::size_t m = 0; m < v4CompModeButtons.size(); ++m)
+                if (v4CompModeButtons[m].getToggleState() != (static_cast<int> (m) == liveMode))
+                    v4CompModeButtons[m].setToggleState (static_cast<int> (m) == liveMode,
+                                                         juce::dontSendNotification);
+        }
         if (v4InsertToggleParamId.isNotEmpty())
         {
             const bool liveOn = v4ReadApvtsDenorm (v4InsertToggleParamId, 0.0f) >= 0.5f;
@@ -1645,6 +1980,17 @@ void FirstAudioProcessorEditor::syncV4ActiveControlsFromApvts()
             controls[113].setAlpha (targetAlpha);
             clipperCurveLabel.setAlpha (targetAlpha);
             clipperCurveBox.setAlpha (targetAlpha);
+        }
+    }
+    else if (item.entry.kind == mibox::ModuleKind::delay)
+    {
+        const bool syncNow = delaySyncButton.getToggleState();
+        const int bpmTenths = juce::roundToInt (audioProcessor.getDeckTempoBpm() * 10.0);
+        if (syncNow != v4LastDelaySyncShown || (syncNow && bpmTenths != v4LastDelayBpmTenths))
+        {
+            v4LastDelaySyncShown = syncNow;
+            v4LastDelayBpmTenths = bpmTenths;
+            controls[23].updateText();
         }
     }
 }
@@ -1680,6 +2026,8 @@ void FirstAudioProcessorEditor::updateV4SelectionWidgets()
         const auto argb = static_cast<juce::int64> (activeAccent.getARGB());
         v4ModuleMixSlider.getProperties().set ("mibox_accent", argb);
         for (auto& b : v4SubViewButtons)
+            b.getProperties().set ("mibox_accent", argb);
+        for (auto& b : v4CompModeButtons)
             b.getProperties().set ("mibox_accent", argb);
         for (auto& s : controls)
             s.getProperties().set ("mibox_accent", argb);
@@ -1794,6 +2142,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
 
     placeTopRight (v4SettingsButton, isPhonePortrait ? 34 : 34); // Vector gear icon
     placeTopRight (v4EngineButton, isPhonePortrait ? 48 : (isCompactDesktop ? 56 : 64));
+    if (! isPhonePortrait)
+        placeTopRight (v4AssistButton, isCompactDesktop ? 48 : 56);
     placeTopRight (bypassButton, isPhonePortrait ? 56 : (isCompactDesktop ? 62 : 70));
     if (! isPhonePortrait)
         placeTopRight (deltaButton, isCompactDesktop ? 54 : 62);
@@ -1898,15 +2248,20 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             using K = mibox::ModuleKind;
             if (cat == 0) return true;
             if (cat == 1) return kind == K::preamp || kind == K::diBox
-                                 || mibox::isSaturationFlavorKind (kind) || kind == K::ampCab;
+                                 || mibox::isSaturationFlavorKind (kind) || kind == K::ampCab
+                                 || kind == K::exciter;
             if (cat == 2) return kind == K::fxChorus || kind == K::fxFlanger || kind == K::fxPhaser
-                                 || kind == K::fxTremolo || kind == K::fxVibrato || kind == K::fxRotary;
+                                 || kind == K::fxTremolo || kind == K::fxVibrato || kind == K::fxRotary
+                                 || kind == K::vocalVoices || kind == K::vocalSpace;
             if (cat == 3) return kind == K::fxWah || kind == K::fxComb || kind == K::fxFormant
                                  || kind == K::fxSpectral || kind == K::insertEq || kind == K::insertFilter
                                  || kind == K::rider || kind == K::cleanup
-                                 || kind == K::limiter || kind == K::clipper;
+                                 || kind == K::limiter || kind == K::clipper
+                                 || kind == K::antiResonant || kind == K::gate
+                                 || kind == K::dehum || kind == K::denoise || kind == K::unmask;
             if (cat == 4) return kind == K::fxCrusher || kind == K::fxRingMod || kind == K::fxPitch
                                  || kind == K::fxVocoder || kind == K::fxGranular
+                                 || kind == K::subfund
                                  || mibox::isBaseCoreKind (kind);
             if (cat == 5) return mibox::isInsertKind (kind);
             return true;
@@ -2060,21 +2415,12 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 placeHdrRight (v4MoveLeftButton, stepW);
             }
 
-            if (isTapeDesktop && hrx - hx > 490)
+            if (isTapeDesktop && hrx - hx > 400)
             {
                 hrx -= 6;
                 placeHdrRight (tracksBox, isCompactDesktop ? 56 : 64);
-                placeHdrRight (instrumentBox, isCompactDesktop ? 82 : 98);
                 placeHdrRight (speedBox, isCompactDesktop ? 62 : 70);
                 placeHdrRight (tapeTypeBox, isCompactDesktop ? 70 : 78);
-                hrx -= 6;
-            }
-            else if (isTapeDesktop && hrx - hx > 400)
-            {
-                hrx -= 6;
-                placeHdrRight (instrumentBox, isCompactDesktop ? 86 : 104);
-                placeHdrRight (speedBox, isCompactDesktop ? 64 : 72);
-                placeHdrRight (tapeTypeBox, isCompactDesktop ? 72 : 80);
                 hrx -= 6;
             }
             else if (isTapeDesktop && hrx - hx > 290)
@@ -2168,10 +2514,11 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 {
                     auto row1 = docked.removeFromTop (34);
                     docked.removeFromTop (6);
-                    const int rw1 = row1.getWidth() / 4;
+                    const int rw1 = row1.getWidth() / 5;
                     v4EqTypeBox.setBounds (row1.removeFromLeft (rw1).reduced (2));
                     v4EqAddBandButton.setBounds (row1.removeFromLeft (rw1).reduced (2));
                     v4EqRemoveBandButton.setBounds (row1.removeFromLeft (rw1).reduced (2));
+                    v4EqDynToggleButton.setBounds (row1.removeFromLeft (rw1).reduced (2));
                     v4EqFlatButton.setBounds (row1.reduced (2));
 
                     auto row2 = docked.removeFromTop (38);
@@ -2193,13 +2540,14 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                     const int actH = 30;
                     const int actY = docked.getCentreY() - actH / 2;
                     const bool tight = docked.getWidth() < 760;
-                    const int typeW = tight ? 84 : 94;
-                    const int btnW = tight ? 54 : 62;
+                    const int typeW = tight ? 78 : 88;
+                    const int btnW = tight ? 50 : 58;
                     v4EqTypeBox.setBounds (docked.removeFromLeft (typeW).withY (actY).withHeight (actH).reduced (2, 0));
                     v4EqAddBandButton.setBounds (docked.removeFromLeft (btnW).withY (actY).withHeight (actH).reduced (2, 0));
                     v4EqRemoveBandButton.setBounds (docked.removeFromLeft (btnW).withY (actY).withHeight (actH).reduced (2, 0));
-                    v4EqFlatButton.setBounds (docked.removeFromLeft (46).withY (actY).withHeight (actH).reduced (2, 0));
-                    docked.removeFromLeft (8);
+                    v4EqDynToggleButton.setBounds (docked.removeFromLeft (44).withY (actY).withHeight (actH).reduced (2, 0));
+                    v4EqFlatButton.setBounds (docked.removeFromLeft (44).withY (actY).withHeight (actH).reduced (2, 0));
+                    docked.removeFromLeft (6);
 
                     const int cellW = juce::jmax (1, docked.getWidth() / 6);
                     const int kSide = juce::jlimit (30, 38, docked.getHeight() - 6);
@@ -2215,6 +2563,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 v4EqTypeBox.setVisible (true);
                 v4EqAddBandButton.setVisible (true);
                 v4EqRemoveBandButton.setVisible (true);
+                v4EqDynToggleButton.setVisible (true);
                 v4EqFlatButton.setVisible (true);
                 for (std::size_t i = 0; i < 6; ++i)
                 {
@@ -2224,7 +2573,24 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             }
             else
             {
-                // Live visualizer stage + 3D PBR rotary knobs + discrete mode/toggle for COMP/DRIVE/FILTER/DELAY/SPACE
+                const auto insKind = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind;
+                // Segmented top mode buttons for COMP (VCA, FET, OPTO, TUBE, BUS, CLEAN, MB, OTT)
+                if (insKind == mibox::ModuleKind::insertComp)
+                {
+                    auto modeBar = body.removeFromTop (isTouch ? 34 : 28);
+                    body.removeFromTop (8);
+                    const int nModes = static_cast<int> (v4CompModeButtons.size());
+                    const int gap = 4;
+                    const int bw = juce::jmax (28, (modeBar.getWidth() - (nModes - 1) * gap) / nModes);
+                    for (int m = 0; m < nModes; ++m)
+                    {
+                        auto& btn = v4CompModeButtons[static_cast<std::size_t> (m)];
+                        btn.setBounds (modeBar.getX() + m * (bw + gap), modeBar.getY(), bw, modeBar.getHeight());
+                        btn.setVisible (true);
+                    }
+                }
+
+                // Live visualizer stage + 3D PBR rotary knobs + discrete mode/toggle for FILTER
                 if (v4ModuleVisualStage != nullptr && ! isPhoneLandscape && body.getHeight() >= 210)
                 {
                     const int stageH = juce::jlimit (108, 220, (body.getHeight() * 48) / 100);
@@ -2314,7 +2680,6 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                     tapeScene.setVisible (true);
                     placeLabeledRow (topStrip, { { &tapeTypeLabel, &tapeTypeBox },
                                                  { &speedLabel, &speedBox },
-                                                 { &instrumentLabel, &instrumentBox },
                                                  { &tracksLabel, &tracksBox } });
                     // Force single horizontal row so discs remain full height
                     placeRotaryGrid (body, knobItems, false);
@@ -2326,7 +2691,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                     // 2) Single balanced horizontal row of 7 sculpted rotary knobs directly below
                     // (TAPE / SPEED / INSTRUMENT selectors sit neatly integrated in the module header above!)
                     const bool needMetaStrip = ! tapeTypeBox.isVisible() || ! speedBox.isVisible()
-                                               || ! instrumentBox.isVisible() || ! tracksBox.isVisible();
+                                               || ! tracksBox.isVisible();
                     const int reservedMetaH = needMetaStrip ? 30 : 0;
                     const int sceneH = mibox::ui::solveVisualStageHeight (
                         body.getWidth(), body.getHeight(), static_cast<int> (knobItems.size()),
@@ -2378,7 +2743,6 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                         };
                         addHiddenCombo (tapeTypeBox, 86);
                         addHiddenCombo (speedBox, 72);
-                        addHiddenCombo (instrumentBox, 104);
                         addHiddenCombo (tracksBox, 64);
                     }
 
@@ -2411,7 +2775,6 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                     }
                     placeLabeledRow (selRow, { { &tapeTypeLabel, &tapeTypeBox },
                                                { &speedLabel, &speedBox },
-                                               { &instrumentLabel, &instrumentBox },
                                                { &tracksLabel, &tracksBox } });
                     placeRotaryGrid (body, knobItems, true);
                 }
@@ -2538,8 +2901,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                     auto bottomRow = body.removeFromBottom (48);
                     body.removeFromBottom (6);
                     placeLabeledRow (bottomRow, { { &delayTypeLabel, &delayTypeBox },
-                                                  { &delaySyncLabel, &delaySyncButton },
-                                                  { &delayRateLabel, &delayRateBox } });
+                                                  { &delaySyncLabel, &delaySyncButton } });
                     placeRotaryGrid (body, knobItems, compactGrid);
                 }
                 else if (kind == mibox::ModuleKind::vinyl)
@@ -2652,6 +3014,140 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                         juce::jmin (360, ctrlRow.getWidth()), ctrlRow.getHeight());
                     placeLabeledRow (centered, { { &clipperSoftLabel, &clipperSoftButton },
                                                  { &clipperCurveLabel, &clipperCurveBox } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::antiResonant)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (44);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (360, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &antiResModeLabel, &antiResModeBox },
+                                                 { &antiResDeltaLabel, &antiResDeltaButton } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::gate)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (44);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (360, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &gateModeLabel, &gateModeBox },
+                                                 { &gateFlipLabel, &gateFlipButton } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::utility)
+                {
+                    placeOptionalStage (52, 42, 92, 196);
+                    auto row1 = body.removeFromTop (38);
+                    body.removeFromTop (4);
+                    auto centered1 = row1.withSizeKeepingCentre (
+                        juce::jmin (260, row1.getWidth()), row1.getHeight());
+                    placeLabeledRow (centered1, { { &utilMsModeLabel, &utilMsModeBox } });
+
+                    auto row2 = body.removeFromTop (30);
+                    body.removeFromTop (6);
+                    const int gap = 6;
+                    const int totalW = juce::jmin (420, row2.getWidth());
+                    const int bw = juce::jmax (44, (totalW - gap * 4) / 5);
+                    auto rx = row2.getCentreX() - (bw * 5 + gap * 4) / 2;
+                    juce::ToggleButton* toggles[5] {
+                        &utilInvertLButton, &utilInvertRButton, &utilMonoButton,
+                        &utilSwapLrButton, &utilDcBlockButton
+                    };
+                    for (int i = 0; i < 5; ++i)
+                    {
+                        toggles[i]->setBounds (rx + i * (bw + gap), row2.getY(), bw, 26);
+                        toggles[i]->setVisible (true);
+                    }
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::stereoControl)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (220, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &stereoMultibandLabel, &stereoMultibandButton } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::dither)
+                {
+                    placeOptionalStage (52, 54, 110, 240);
+                    auto ctrlRow = body.removeFromTop (46);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (480, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &ditherOnLabel, &ditherOnButton },
+                                                 { &ditherBitsLabel, &ditherBitsBox },
+                                                 { &ditherShapingLabel, &ditherShapingBox } });
+                }
+                else if (kind == mibox::ModuleKind::dehum)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (360, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &dehumAdaptiveLabel, &dehumAdaptiveButton },
+                                                 { &dehumDeltaLabel, &dehumDeltaButton } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::denoise)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (480, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &denoiseLearnLabel, &denoiseLearnButton },
+                                                 { &denoiseAdaptiveLabel, &denoiseAdaptiveButton },
+                                                 { &denoiseDeltaLabel, &denoiseDeltaButton } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::exciter)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (220, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &exciterOsLabel, &exciterOsBox } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::unmask)
+                {
+                    placeOptionalStage (52, 44, 96, 204);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (380, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &unmaskScSourceLabel, &unmaskScSourceBox },
+                                                 { &unmaskDeltaLabel, &unmaskDeltaButton } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::vocalVoices)
+                {
+                    placeOptionalStage (52, 40, 92, 184);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (420, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &voicesDoublerVoicesLabel, &voicesDoublerVoicesBox },
+                                                 { &voicesHarmModeLabel, &voicesHarmModeBox } });
+                    placeRotaryGrid (body, knobItems, compactGrid);
+                }
+                else if (kind == mibox::ModuleKind::vocalSpace)
+                {
+                    placeOptionalStage (52, 40, 92, 184);
+                    auto ctrlRow = body.removeFromTop (42);
+                    body.removeFromTop (6);
+                    auto centered = ctrlRow.withSizeKeepingCentre (
+                        juce::jmin (380, ctrlRow.getWidth()), ctrlRow.getHeight());
+                    placeLabeledRow (centered, { { &vspaceSyncLabel, &vspaceSyncButton },
+                                                 { &vspaceRateLabel, &vspaceRateBox } });
                     placeRotaryGrid (body, knobItems, compactGrid);
                 }
                 else if (kind == mibox::ModuleKind::autotune)
@@ -2803,6 +3299,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 268));
         else if (v4ActiveDrawer == 2 && ! isTouch)
             drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 218));
+        else if (v4ActiveDrawer == 4 && ! isTouch)
+            drawerRect.setHeight (juce::jmin (drawerRect.getHeight(), 320));
 
         if (v4DrawerBackdrop != nullptr)
         {
@@ -2816,8 +3314,11 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             v4DrawerBackdrop->titleColour = pal.accent;
             v4DrawerBackdrop->titleText = (v4ActiveDrawer == 1)
                                               ? xlat ("ENGINE")
-                                              : (v4ActiveDrawer == 2 ? xlat ("SETTINGS")
-                                                                     : xlat ("LEVELS"));
+                                              : (v4ActiveDrawer == 2
+                                                     ? xlat ("SETTINGS")
+                                                     : (v4ActiveDrawer == 4
+                                                            ? xlat ("ASSIST & REF")
+                                                            : xlat ("LEVELS")));
             v4DrawerBackdrop->setBounds (getLocalBounds());
             v4DrawerBackdrop->setVisible (true);
             v4DrawerBackdrop->toFront (false);
@@ -3053,6 +3554,70 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                              static_cast<juce::Component*> (&compressorMeterOut) })
             {
                 c->setVisible (true);
+                c->toFront (false);
+            }
+        }
+        else if (v4ActiveDrawer == 4)
+        {
+            // ASSIST & REF drawer: Reference A/B + off-thread DSP Assistant
+            refSectionLabel.setBounds (dr.removeFromTop (20));
+            refSectionLabel.setVisible (true);
+            dr.removeFromTop (4);
+            auto refRow = dr.removeFromTop (30);
+            const int gap = 6;
+            const int refW = juce::jmax (56, (refRow.getWidth() - gap * 4) / 5);
+            for (auto* b : { static_cast<juce::Component*> (&refLoadButton),
+                             static_cast<juce::Component*> (&refListenButton),
+                             static_cast<juce::Component*> (&refMatchButton),
+                             static_cast<juce::Component*> (&refRewindButton),
+                             static_cast<juce::Component*> (&refClearButton) })
+            {
+                b->setBounds (refRow.removeFromLeft (refW));
+                b->setVisible (true);
+                refRow.removeFromLeft (gap);
+            }
+            dr.removeFromTop (4);
+            refStatusLabel.setBounds (dr.removeFromTop (20));
+            refStatusLabel.setVisible (true);
+            dr.removeFromTop (12);
+
+            assistSectionLabel.setBounds (dr.removeFromTop (20));
+            assistSectionLabel.setVisible (true);
+            dr.removeFromTop (4);
+            auto astRow = dr.removeFromTop (32);
+            const int profW = juce::jmin (160, astRow.getWidth() / 3);
+            placeLabeledRow (astRow.removeFromLeft (profW), { { &assistProfileLabel, &assistProfileBox } });
+            astRow.removeFromLeft (gap);
+            const int astBtnW = juce::jmax (52, (astRow.getWidth() - gap * 3) / 4);
+            for (auto* b : { static_cast<juce::Component*> (&assistCaptureButton),
+                             static_cast<juce::Component*> (&assistAnalyzeButton),
+                             static_cast<juce::Component*> (&assistApplyButton),
+                             static_cast<juce::Component*> (&assistUndoButton) })
+            {
+                b->setBounds (astRow.removeFromLeft (astBtnW));
+                b->setVisible (true);
+                astRow.removeFromLeft (gap);
+            }
+            dr.removeFromTop (8);
+            assistReportLabel.setBounds (dr);
+            assistReportLabel.setVisible (true);
+
+            for (auto* c : { static_cast<juce::Component*> (&refSectionLabel),
+                             static_cast<juce::Component*> (&refLoadButton),
+                             static_cast<juce::Component*> (&refListenButton),
+                             static_cast<juce::Component*> (&refMatchButton),
+                             static_cast<juce::Component*> (&refRewindButton),
+                             static_cast<juce::Component*> (&refClearButton),
+                             static_cast<juce::Component*> (&refStatusLabel),
+                             static_cast<juce::Component*> (&assistSectionLabel),
+                             static_cast<juce::Component*> (&assistProfileLabel),
+                             static_cast<juce::Component*> (&assistProfileBox),
+                             static_cast<juce::Component*> (&assistCaptureButton),
+                             static_cast<juce::Component*> (&assistAnalyzeButton),
+                             static_cast<juce::Component*> (&assistApplyButton),
+                             static_cast<juce::Component*> (&assistUndoButton),
+                             static_cast<juce::Component*> (&assistReportLabel) })
+            {
                 c->toFront (false);
             }
         }
@@ -3416,7 +3981,8 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                 const double clean = std::round (v * 10.0) * 0.1 + 0.0;
                 valStr = (clean >= 0.05 ? "+" : "") + juce::String (clean, 1) + " dB";
             }
-            g.setColour (palette.text.withAlpha (0.94f));
+            const bool dynActive = (i == 3 || i == 4) && std::abs (v4EqDynSlider.getValue()) >= 0.05;
+            g.setColour (dynActive ? juce::Colour (0xfffbbf24) : palette.text.withAlpha (0.94f));
             auto nf = j37panel::numericFont (11.0f, juce::Font::bold);
             const float tw = juce::GlyphArrangement::getStringWidth (nf, valStr);
             if (tw > static_cast<float> (valRect.getWidth()) && tw > 0.0f)
@@ -3439,7 +4005,8 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             const auto lblB = v4MasterLabels[i].getBounds();
             const auto valRect = juce::Rectangle<int> (
                 lblB.getX(), lblB.getBottom(), juce::jmax (54, lblB.getWidth()), 16);
-            g.setColour (palette.text.withAlpha (0.94f));
+            const bool dynActive = (i == 3 || i == 4) && std::abs (v4EqDynSlider.getValue()) >= 0.05;
+            g.setColour (dynActive ? juce::Colour (0xfffbbf24) : palette.text.withAlpha (0.94f));
             g.setFont (j37panel::numericFont (11.5f, juce::Font::bold));
             g.drawText (v4MasterSliders[i].getTextFromValue (v4MasterSliders[i].getValue()),
                         valRect, juce::Justification::centredLeft, false);

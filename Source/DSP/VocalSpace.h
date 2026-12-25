@@ -161,7 +161,7 @@ public:
         fbLpState[1] += c.lpAlpha * (tapR - fbLpState[1]);
         fbHpState[0] += c.hpAlpha * (fbLpState[0] - fbHpState[0]);
         fbHpState[1] += c.hpAlpha * (fbLpState[1] - fbHpState[1]);
-        for (int ch = 0; ch < 2; ++ch)
+        for (std::size_t ch = 0; ch < 2u; ++ch)
         {
             if (std::abs (fbLpState[ch]) < 1.0e-18f) fbLpState[ch] = 0.0f;
             if (std::abs (fbHpState[ch]) < 1.0e-18f) fbHpState[ch] = 0.0f;

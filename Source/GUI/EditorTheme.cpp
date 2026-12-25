@@ -127,9 +127,7 @@ void FirstAudioProcessorEditor::applyTheme()
     styleCombo (uiScaleBox);
     styleCombo (backendBox);
     styleCombo (oversamplingBox);
-    styleCombo (instrumentBox);
     styleCombo (delayTypeBox);
-    styleCombo (delayRateBox);
 
     const auto stylePopupMenu = [&palette] (juce::LookAndFeel& lf)
     {
@@ -184,6 +182,11 @@ void FirstAudioProcessorEditor::applyTheme()
     styleInlineListValue (riderModeBox);
     styleInlineListValue (limiterModeBox);
     styleInlineListValue (clipperCurveBox);
+    styleInlineListValue (antiResModeBox);
+    styleInlineListValue (gateModeBox);
+    styleInlineListValue (utilMsModeBox);
+    styleInlineListValue (ditherBitsBox);
+    styleInlineListValue (ditherShapingBox);
     styleInlineListValue (vinylGenerationBox);
     styleInlineListValue (vinylTurntableBox);
     styleInlineListValue (vinylCartridgeBox);
@@ -197,9 +200,53 @@ void FirstAudioProcessorEditor::applyTheme()
     styleWorkflowButton (presetBrowserButton, false);
 
     oversamplingLabel.setColour (juce::Label::textColourId, palette.secondary);
-    instrumentLabel.setColour (juce::Label::textColourId, palette.secondary);
     delayTypeLabel.setColour (juce::Label::textColourId, palette.secondary);
-    delayRateLabel.setColour (juce::Label::textColourId, palette.secondary);
+    antiResModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    antiResDeltaLabel.setColour (juce::Label::textColourId, palette.secondary);
+    antiResDeltaButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    gateModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    gateFlipLabel.setColour (juce::Label::textColourId, palette.secondary);
+    gateFlipButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    utilMsModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    utilInvertLButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    utilInvertRButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    utilMonoButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    utilSwapLrButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    utilDcBlockButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    stereoMultibandLabel.setColour (juce::Label::textColourId, palette.secondary);
+    stereoMultibandButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    ditherOnLabel.setColour (juce::Label::textColourId, palette.secondary);
+    ditherOnButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    ditherBitsLabel.setColour (juce::Label::textColourId, palette.secondary);
+    ditherShapingLabel.setColour (juce::Label::textColourId, palette.secondary);
+    dehumAdaptiveLabel.setColour (juce::Label::textColourId, palette.secondary);
+    dehumAdaptiveButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    dehumDeltaLabel.setColour (juce::Label::textColourId, palette.secondary);
+    dehumDeltaButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    denoiseLearnLabel.setColour (juce::Label::textColourId, palette.secondary);
+    denoiseLearnButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    denoiseAdaptiveLabel.setColour (juce::Label::textColourId, palette.secondary);
+    denoiseAdaptiveButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    denoiseDeltaLabel.setColour (juce::Label::textColourId, palette.secondary);
+    denoiseDeltaButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    exciterOsLabel.setColour (juce::Label::textColourId, palette.secondary);
+    styleInlineListValue (exciterOsBox);
+    unmaskScSourceLabel.setColour (juce::Label::textColourId, palette.secondary);
+    styleInlineListValue (unmaskScSourceBox);
+    unmaskDeltaLabel.setColour (juce::Label::textColourId, palette.secondary);
+    unmaskDeltaButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    voicesDoublerVoicesLabel.setColour (juce::Label::textColourId, palette.secondary);
+    styleInlineListValue (voicesDoublerVoicesBox);
+    voicesHarmModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    styleInlineListValue (voicesHarmModeBox);
+    vspaceSyncLabel.setColour (juce::Label::textColourId, palette.secondary);
+    vspaceSyncButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    vspaceRateLabel.setColour (juce::Label::textColourId, palette.secondary);
+    styleInlineListValue (vspaceRateBox);
+    styleInlineListValue (assistProfileBox);
+    refListenButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    refMatchButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    assistCaptureButton.setColour (juce::ToggleButton::textColourId, palette.text);
 
     harmonicsReadout.setColour (juce::Label::textColourId, palette.secondary);
     subfundLabel.setColour (juce::Label::textColourId, palette.accent);
@@ -262,7 +309,19 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     };
 
     styleBtn (v4EngineButton);
+    styleBtn (v4AssistButton);
     styleBtn (v4SettingsButton);
+    styleBtn (refLoadButton);
+    styleBtn (refRewindButton);
+    styleBtn (refClearButton);
+    styleBtn (assistAnalyzeButton);
+    styleBtn (assistApplyButton);
+    styleBtn (assistUndoButton);
+    refSectionLabel.setColour (juce::Label::textColourId, palette.accent);
+    refStatusLabel.setColour (juce::Label::textColourId, palette.text);
+    assistSectionLabel.setColour (juce::Label::textColourId, palette.accent);
+    assistProfileLabel.setColour (juce::Label::textColourId, palette.secondary);
+    assistReportLabel.setColour (juce::Label::textColourId, palette.text);
     styleBtn (v4IoSheetButton);
     styleBtn (v4DrawerCloseButton);
     styleBtn (v4BackButton);
@@ -276,6 +335,9 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     styleBtn (v4EqAddBandButton);
     styleBtn (v4EqRemoveBandButton);
     styleBtn (v4EqFlatButton);
+    styleBtn (v4EqDynToggleButton);
+    for (auto& b : v4CompModeButtons)
+        styleBtn (b);
     styleBtn (v4PresetPrevButton);
     styleBtn (v4PresetNextButton);
 

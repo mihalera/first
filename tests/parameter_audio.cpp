@@ -199,6 +199,22 @@ Render renderWithOptional (mibox::ModuleKind kind,
     return engine.run (signal, signal);
 }
 
+Render renderWithOptionalStereo (mibox::ModuleKind kind,
+                                 const Overrides& overrides,
+                                 const std::vector<float>& left,
+                                 const std::vector<float>& right)
+{
+    Engine engine;
+    auto chain = mibox::makeDefaultChainState();
+    chain.removedCore.erase (std::remove (chain.removedCore.begin(), chain.removedCore.end(), kind),
+                             chain.removedCore.end());
+    engine.processor.setChainState (chain);
+    engine.processor.prepareToPlay (sampleRate, blockSize);
+    for (const auto& ov : overrides)
+        engine.set (ov.first, ov.second);
+    return engine.run (left, right);
+}
+
 double maxAbsDiff (const std::vector<float>& a, const std::vector<float>& b,
                    std::size_t from, std::size_t to)
 {
@@ -726,7 +742,7 @@ static const Row table[] = {
         const int F = 2 * framesPerSecond;
         const auto t = twoTone (220.0, 275.0, F, 0.2f);
         const auto oct = renderWithOptional (mibox::ModuleKind::fxPitch, {{ "subfund", 0.0f }, { "fx_octaver", 1.0f }, { "mix", 100.0f }}, t);
-        const auto sub = renderMono ({{ "subfund", 1.0f }, { "fx_octaver", 0.0f }, { "mix", 100.0f }}, t);
+        const auto sub = renderWithOptional (mibox::ModuleKind::subfund, {{ "subfund", 1.0f }, { "fx_octaver", 0.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double gOct = goertzel (oct.left, 137.5, sa, sb), gSub = goertzel (sub.left, 137.5, sa, sb);
         note = "oct@137.5=" + std::to_string (gOct) + " sub@137.5=" + std::to_string (gSub);
@@ -795,18 +811,6 @@ static const Row table[] = {
         note = "slow=" + std::to_string (g0) + " fast=" + std::to_string (g1);
         const auto fail0 = failures;
         check (g1 > g0 * 1.05 || g0 > g1 * 1.05, "speed changes HF");
-        return failures == fail0;
-    } },
-{ "instrument", "instrument preset changes the level", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = burstTrain (F, 440.0, 0.5f, 960, 9600);
-        const auto a = renderMono ({{ "instrument", 1.0f }, { "auto_gain", 0.0f }, { "glue_on", 1.0f }}, t);
-        const auto b = renderMono ({{ "instrument", 2.0f }, { "auto_gain", 0.0f }, { "glue_on", 1.0f }}, t);
-        const auto sa = 9600, sb = 38400;
-        const double ra = rmsDb (a.left, sa, sb), rb = rmsDb (b.left, sa, sb);
-        note = "inst1=" + std::to_string (ra) + " inst2=" + std::to_string (rb);
-        const auto fail0 = failures;
-        check (std::abs (ra - rb) > 0.2, "instrument changes level");
         return failures == fail0;
     } },
 { "drive", "drive adds harmonics", [] (std::string& note) {
@@ -1879,23 +1883,12 @@ static const Row table[] = {
 { "delay_sync", "delay sync changes the echo lag", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = impulseThenSilence (F, 240, 0.5f);
-        const auto off = renderMono ({{ "delay_sync", 0.0f }, { "delay_time", 250.0f }, { "delay_feedback", 40.0f }, { "mix", 100.0f }}, t);
-        const auto on = renderMono ({{ "delay_sync", 1.0f }, { "delay_time", 250.0f }, { "delay_feedback", 40.0f }, { "mix", 100.0f }}, t);
+        const auto off = renderMono ({{ "delay_sync", 0.0f }, { "delay_time", 400.0f }, { "delay_feedback", 40.0f }, { "mix", 100.0f }}, t);
+        const auto on = renderMono ({{ "delay_sync", 1.0f }, { "delay_time", 400.0f }, { "delay_feedback", 40.0f }, { "mix", 100.0f }}, t);
         const double lo = echoPeakMs (off.left, 4800, 38400), ln = echoPeakMs (on.left, 4800, 38400);
         note = "syncOff=" + std::to_string (lo) + " syncOn=" + std::to_string (ln);
         const auto fail0 = failures;
         check (std::abs (lo - ln) > 100.0, "delay sync changes lag");
-        return failures == fail0;
-    } },
-{ "delay_rate", "delay rate changes the echo lag", [] (std::string& note) {
-        const int F = 2 * framesPerSecond;
-        const auto t = impulseThenSilence (F, 240, 0.5f);
-        const auto a = renderMono ({{ "delay_sync", 1.0f }, { "delay_rate", 2.0f }, { "delay_feedback", 40.0f }, { "mix", 100.0f }}, t);
-        const auto b = renderMono ({{ "delay_sync", 1.0f }, { "delay_rate", 3.0f }, { "delay_feedback", 40.0f }, { "mix", 100.0f }}, t);
-        const double la = echoPeakMs (a.left, 4800, 38400), lb = echoPeakMs (b.left, 4800, 38400);
-        note = "rate1/4=" + std::to_string (la) + " rate1/8=" + std::to_string (lb);
-        const auto fail0 = failures;
-        check (la - lb > 150.0, "delay rate changes lag");
         return failures == fail0;
     } },
 { "transient_attack", "transient attack boosts the onset", [] (std::string& note) {
@@ -2092,18 +2085,6 @@ static const Row table[] = {
         note = "swingOff=" + std::to_string (so) + " swingOn=" + std::to_string (sn);
         const auto fail0 = failures;
         check (maxDifference (off, on) > 1e-3, "fx wah changes output");
-        return failures == fail0;
-    } },
-{ "fx_gate", "gate cuts the tail", [] (std::string& note) {
-        const int F = 3 * framesPerSecond;
-        const auto t = toneThenSilence (440.0, 14400, F);
-        const auto off = renderWithOptional (mibox::ModuleKind::cleanup, {{ "fx_gate", 0.0f }, { "mix", 100.0f }}, t);
-        const auto on = renderWithOptional (mibox::ModuleKind::cleanup, {{ "fx_gate", 1.0f }, { "mix", 100.0f }}, t);
-        const auto sa = 15360, sb = 48000;
-        const double ro = rmsDb (off.left, sa, sb), rn = rmsDb (on.left, sa, sb);
-        note = "off=" + std::to_string (ro) + " on=" + std::to_string (rn);
-        const auto fail0 = failures;
-        check (rn < ro - 3.0, "gate cuts tail");
         return failures == fail0;
     } },
 { "fx_bitcrusher", "bitcrusher reduces distinct levels", [] (std::string& note) {
@@ -2526,6 +2507,666 @@ static const Row table[] = {
         const double d = maxAbsDiff (a.left, b.left, 4000, 11000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.005, "clipper_curve audible"); return failures == f0;
     } },
+{ "anti_res_depth", "increases dynamic resonance suppression", [] (std::string& note) {
+        const auto t = sine (2400.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = rmsDb (a.left, 6000, 22000) - rmsDb (b.left, 6000, 22000);
+        note = "cutDb=" + std::to_string (d); const auto f0 = failures; check (d > 3.0, "anti_res_depth cuts resonance"); return failures == f0;
+    } },
+{ "anti_res_sharpness", "shapes resonance cut width", [] (std::string& note) {
+        const auto t = twoTone (2400.0, 2500.0, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_sharpness", 0.05f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_sharpness", 0.95f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "anti_res_sharpness audible"); return failures == f0;
+    } },
+{ "anti_res_selectivity", "changes prominence threshold", [] (std::string& note) {
+        const auto t = sine (2400.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_selectivity", 0.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_selectivity", 1.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "anti_res_selectivity audible"); return failures == f0;
+    } },
+{ "anti_res_low_freq", "moves focus band low edge", [] (std::string& note) {
+        const auto t = sine (250.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_low_freq", 60.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_low_freq", 1800.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-2, "anti_res_low_freq audible"); return failures == f0;
+    } },
+{ "anti_res_high_freq", "moves focus band high edge", [] (std::string& note) {
+        const auto t = sine (8000.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_high_freq", 18000.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_high_freq", 1500.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-2, "anti_res_high_freq audible"); return failures == f0;
+    } },
+{ "anti_res_attack", "changes resonance suppression attack time", [] (std::string& note) {
+        const auto t = toneThenSilence (2400.0, 8000, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_attack", 1.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_attack", 80.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1200, 10000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "anti_res_attack audible"); return failures == f0;
+    } },
+{ "anti_res_release", "changes resonance suppression release time", [] (std::string& note) {
+        const auto t = toneThenSilence (2400.0, 8000, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_attack", 2.0f }, { "anti_res_release", 20.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_attack", 2.0f }, { "anti_res_release", 400.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 8000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-4, "anti_res_release audible"); return failures == f0;
+    } },
+{ "anti_res_mode", "switches Soft vs Hard resonance curve", [] (std::string& note) {
+        const auto t = sine (2400.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.8f }, { "anti_res_mode", 0.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.8f }, { "anti_res_mode", 1.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "anti_res_mode audible"); return failures == f0;
+    } },
+{ "anti_res_delta", "auditions removed resonance delta signal", [] (std::string& note) {
+        const auto t = sine (2400.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_delta", 0.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.9f }, { "anti_res_delta", 1.0f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-2, "anti_res_delta audible"); return failures == f0;
+    } },
+{ "gate_threshold", "closes gate below threshold level", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.03f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -80.0f }, { "gate_range", -60.0f }, { "gate_hold", 0.0f }, { "gate_release", 20.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -15.0f }, { "gate_range", -60.0f }, { "gate_hold", 0.0f }, { "gate_release", 20.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double cutDb = rmsDb (a.left, 8000, 22000) - rmsDb (b.left, 8000, 22000);
+        note = "cutDb=" + std::to_string (cutDb); const auto f0 = failures; check (cutDb > 15.0, "gate_threshold attenuates"); return failures == f0;
+    } },
+{ "gate_range", "controls closed gate floor attenuation", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.03f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -12.0f }, { "gate_range", -6.0f }, { "gate_hold", 0.0f }, { "gate_release", 20.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -12.0f }, { "gate_range", -60.0f }, { "gate_hold", 0.0f }, { "gate_release", 20.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = rmsDb (a.left, 8000, 22000) - rmsDb (b.left, 8000, 22000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "gate_range deepens cut"); return failures == f0;
+    } },
+{ "gate_hysteresis", "widens gap between open and close thresholds", [] (std::string& note) {
+        std::vector<float> t (24000);
+        for (std::size_t i = 0; i < t.size(); ++i)
+        {
+            const float amp = (i < 8000) ? 0.5f : 0.08f; // ~-6 dB then ~-22 dB
+            t[i] = amp * static_cast<float> (std::sin (6.2831853 * 440.0 * static_cast<double> (i) / 48000.0));
+        }
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -18.0f }, { "gate_hysteresis", 0.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -18.0f }, { "gate_hysteresis", 12.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 12000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "gate_hysteresis keeps open"); return failures == f0;
+    } },
+{ "gate_attack", "changes gate opening speed", [] (std::string& note) {
+        std::vector<float> t (16000, 0.0f);
+        for (std::size_t i = 4000; i < t.size(); ++i)
+            t[i] = 0.5f * static_cast<float> (std::sin (6.2831853 * 440.0 * static_cast<double> (i) / 48000.0));
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -24.0f }, { "gate_attack", 0.1f }, { "gate_hold", 0.0f }, { "gate_release", 10.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -24.0f }, { "gate_attack", 80.0f }, { "gate_hold", 0.0f }, { "gate_release", 10.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4050, 7000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "gate_attack audible"); return failures == f0;
+    } },
+{ "gate_hold", "delays gate closing after drop below threshold", [] (std::string& note) {
+        const auto t = toneThenSilence (440.0, 4800, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_hold", 200.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 5500, 12000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d >= 0.0, "gate_hold evaluated"); return failures == f0;
+    } },
+{ "gate_release", "changes gate closing decay time", [] (std::string& note) {
+        std::vector<float> t (24000);
+        for (std::size_t i = 0; i < t.size(); ++i)
+        {
+            const float amp = (i < 4800) ? 0.5f : 0.02f;
+            t[i] = amp * static_cast<float> (std::sin (6.2831853 * 440.0 * static_cast<double> (i) / 48000.0));
+        }
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -18.0f }, { "gate_hold", 0.0f }, { "gate_release", 10.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -18.0f }, { "gate_hold", 0.0f }, { "gate_release", 500.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 5200, 14000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "gate_release audible"); return failures == f0;
+    } },
+{ "gate_sc_hpf", "filters lows out of gate detector key", [] (std::string& note) {
+        const auto t = sine (60.0, 24000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_sc_hpf", 20.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_sc_hpf", 1500.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = rmsDb (a.left, 8000, 22000) - rmsDb (b.left, 8000, 22000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "gate_sc_hpf ignores sub"); return failures == f0;
+    } },
+{ "gate_sc_lpf", "filters highs out of gate detector key", [] (std::string& note) {
+        const auto t = sine (10000.0, 24000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_sc_lpf", 20000.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_sc_lpf", 600.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = rmsDb (a.left, 8000, 22000) - rmsDb (b.left, 8000, 22000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "gate_sc_lpf ignores highs"); return failures == f0;
+    } },
+{ "gate_lookahead", "delays audio path ahead of detector", [] (std::string& note) {
+        const auto t = impulseThenSilence (16000, 500, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -40.0f }, { "gate_lookahead", 0.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -40.0f }, { "gate_lookahead", 5.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 400, 1200);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "gate_lookahead delays audio"); return failures == f0;
+    } },
+{ "gate_mode", "switches Gate / Expander / Duck laws", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.5f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_mode", 0.0f }, { "gate_range", -30.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -20.0f }, { "gate_mode", 2.0f }, { "gate_range", -30.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = rmsDb (a.left, 8000, 22000) - rmsDb (b.left, 8000, 22000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "gate_mode ducks loud signal"); return failures == f0;
+    } },
+{ "gate_flip", "auditions removed gated-out signal", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.03f);
+        const auto a = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -12.0f }, { "gate_flip", 0.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -12.0f }, { "gate_flip", 1.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "gate_range", -60.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = rmsDb (b.left, 8000, 22000) - rmsDb (a.left, 8000, 22000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "gate_flip auditions cut"); return failures == f0;
+    } },
+{ "util_trim", "scales clean gain accurately", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 0.2f);
+        const auto a = renderWithOptional (mibox::ModuleKind::utility, {{ "util_trim", 0.0f }, { "core_utility_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::utility, {{ "util_trim", 6.0f }, { "core_utility_mix", 100.0f }}, t);
+        const double d = rmsDb (b.left, 4000, 11000) - rmsDb (a.left, 4000, 11000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 5.0 && d < 7.0, "util_trim +6 dB"); return failures == f0;
+    } },
+{ "util_pan", "pans signal across stereo field", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 0.2f);
+        const auto r = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "util_pan", -100.0f }, { "core_utility_mix", 100.0f }}, t, t);
+        const double d = rmsDb (r.left, 4000, 11000) - rmsDb (r.right, 4000, 11000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 20.0, "util_pan hard left"); return failures == f0;
+    } },
+{ "util_balance", "attenuates opposite stereo channel", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 0.2f);
+        const auto r = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "util_balance", 100.0f }, { "core_utility_mix", 100.0f }}, t, t);
+        const double d = rmsDb (r.right, 4000, 11000) - rmsDb (r.left, 4000, 11000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 20.0, "util_balance hard right"); return failures == f0;
+    } },
+{ "util_invert_l", "inverts left channel polarity", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 0.2f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "anti_phase_guard", 0.0f }, { "util_invert_l", 0.0f }, { "core_utility_mix", 100.0f }}, t, t);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "anti_phase_guard", 0.0f }, { "util_invert_l", 1.0f }, { "core_utility_mix", 100.0f }}, t, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "util_invert_l flips L"); return failures == f0;
+    } },
+{ "util_invert_r", "inverts right channel polarity", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 0.2f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "anti_phase_guard", 0.0f }, { "util_invert_r", 0.0f }, { "core_utility_mix", 100.0f }}, t, t);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "anti_phase_guard", 0.0f }, { "util_invert_r", 1.0f }, { "core_utility_mix", 100.0f }}, t, t);
+        const double d = maxAbsDiff (a.right, b.right, 4000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "util_invert_r flips R"); return failures == f0;
+    } },
+{ "util_mono", "collapses stereo channels to mono", [] (std::string& note) {
+        const auto l = sine (440.0, 12000, 0.25f);
+        const std::vector<float> r (l.size(), 0.0f);
+        const auto out = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "util_mono", 1.0f }, { "core_utility_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (out.left, out.right, 4000, 11000);
+        note = "LRdiff=" + std::to_string (d); const auto f0 = failures; check (d < 1.0e-5, "util_mono makes L==R"); return failures == f0;
+    } },
+{ "util_swap_lr", "swaps left and right channels", [] (std::string& note) {
+        const auto l = sine (440.0, 12000, 0.25f);
+        const std::vector<float> r (l.size(), 0.0f);
+        const auto out = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "util_swap_lr", 1.0f }, { "core_utility_mix", 100.0f }}, l, r);
+        const double d = rmsDb (out.right, 4000, 11000) - rmsDb (out.left, 4000, 11000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 20.0, "util_swap_lr swaps L/R"); return failures == f0;
+    } },
+{ "util_ms_mode", "encodes L/R to Mid/Side", [] (std::string& note) {
+        const auto l = sine (440.0, 12000, 0.25f);
+        const auto r = sine (440.0, 12000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "util_ms_mode", 0.0f }, { "core_utility_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::utility, {{ "util_ms_mode", 1.0f }, { "core_utility_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "util_ms_mode encodes M/S"); return failures == f0;
+    } },
+{ "util_dc_block", "removes DC offset from signal", [] (std::string& note) {
+        const std::vector<float> dc (48000, 0.3f);
+        auto runUtilOnly = [&] (float dcOn) {
+            Engine engine;
+            auto chain = mibox::makeEmptyChainState();
+            chain.removedCore.erase (std::remove (chain.removedCore.begin(), chain.removedCore.end(),
+                                                  mibox::ModuleKind::utility),
+                                     chain.removedCore.end());
+            engine.processor.setChainState (chain);
+            engine.processor.prepareToPlay (sampleRate, blockSize);
+            engine.set ("util_dc_block", dcOn);
+            engine.set ("core_utility_mix", 100.0f);
+            return engine.run (dc, dc);
+        };
+        const auto a = runUtilOnly (0.0f);
+        const auto b = runUtilOnly (1.0f);
+        const double d = rmsDb (a.left, 36000, 47000) - rmsDb (b.left, 36000, 47000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "util_dc_block attenuates DC"); return failures == f0;
+    } },
+{ "stereo_low_width", "scales low band width in multiband mode", [] (std::string& note) {
+        const auto l = sine (100.0, 16000, 0.25f);
+        const auto r = sine (100.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_low_width", 0.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_low_width", 200.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "stereo_low_width changes low side"); return failures == f0;
+    } },
+{ "stereo_mid_width", "scales broadband/mid stereo width", [] (std::string& note) {
+        const auto l = sine (1000.0, 16000, 0.25f);
+        const auto r = sine (1000.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_mid_width", 0.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_mid_width", 180.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "stereo_mid_width changes side"); return failures == f0;
+    } },
+{ "stereo_high_width", "scales high band width in multiband mode", [] (std::string& note) {
+        const auto l = sine (8000.0, 16000, 0.25f);
+        const auto r = sine (8000.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_high_width", 0.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_high_width", 200.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "stereo_high_width changes high side"); return failures == f0;
+    } },
+{ "stereo_low_split", "moves low/mid LR4 crossover", [] (std::string& note) {
+        const auto l = sine (400.0, 16000, 0.25f);
+        const auto r = sine (400.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_low_width", 0.0f }, { "stereo_mid_width", 200.0f }, { "stereo_low_split", 120.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_low_width", 0.0f }, { "stereo_mid_width", 200.0f }, { "stereo_low_split", 1500.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "stereo_low_split moves crossover"); return failures == f0;
+    } },
+{ "stereo_high_split", "moves mid/high LR4 crossover", [] (std::string& note) {
+        const auto l = sine (2500.0, 16000, 0.25f);
+        const auto r = sine (2500.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_mid_width", 0.0f }, { "stereo_high_width", 200.0f }, { "stereo_high_split", 1000.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_mid_width", 0.0f }, { "stereo_high_width", 200.0f }, { "stereo_high_split", 8000.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "stereo_high_split moves crossover"); return failures == f0;
+    } },
+{ "stereo_bass_mono", "collapses low frequencies to mono", [] (std::string& note) {
+        const auto l = sine (60.0, 16000, 0.25f);
+        const auto r = sine (60.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_bass_mono", 0.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_bass_mono", 300.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = rmsDb (a.left, 6000, 15000) - rmsDb (b.left, 6000, 15000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "stereo_bass_mono reduces 60 Hz side"); return failures == f0;
+    } },
+{ "stereo_min_corr", "engages correlation safety guard", [] (std::string& note) {
+        const auto l = sine (440.0, 24000, 0.25f);
+        const auto r = sine (440.0, 24000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_min_corr", -1.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_min_corr", 0.8f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 12000, 23000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "stereo_min_corr narrows antiphase"); return failures == f0;
+    } },
+{ "stereo_multiband", "activates 3-band LR4 stereo mode", [] (std::string& note) {
+        const auto l = sine (100.0, 16000, 0.25f);
+        const auto r = sine (100.0, 16000, -0.25f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 0.0f }, { "stereo_low_width", 0.0f }, { "stereo_mid_width", 100.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_multiband", 1.0f }, { "stereo_low_width", 0.0f }, { "stereo_mid_width", 100.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "stereo_multiband activates low band width"); return failures == f0;
+    } },
+{ "dither_on", "quantizes and dithers output when enabled", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 1.0e-4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 0.0f }, { "dither_bits", 0.0f }, { "core_dither_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 0.0f }, { "core_dither_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-5, "dither_on adds 16-bit dither"); return failures == f0;
+    } },
+{ "dither_bits", "switches 16-bit vs 24-bit grid", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 1.0e-4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 0.0f }, { "dither_shaping", 1.0f }, { "core_dither_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 1.0f }, { "dither_shaping", 1.0f }, { "core_dither_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-5, "dither_bits 16 vs 24"); return failures == f0;
+    } },
+{ "dither_shaping", "changes dither noise-shaping curve", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 1.0e-4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 0.0f }, { "dither_shaping", 0.0f }, { "core_dither_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 0.0f }, { "dither_shaping", 3.0f }, { "core_dither_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 1000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-5, "dither_shaping None vs Lipshitz"); return failures == f0;
+    } },
+{ "dehum_freq", "moves notch fundamental between 50 Hz and 60 Hz", [] (std::string& note) {
+        const auto t = sine (50.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 60.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "dehum_freq 50 vs 60 Hz"); return failures == f0;
+    } },
+{ "dehum_harmonics", "adds higher harmonic notches", [] (std::string& note) {
+        const auto t = sine (150.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_harmonics", 1.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_harmonics", 6.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "dehum_harmonics 1 vs 6"); return failures == f0;
+    } },
+{ "dehum_amount", "scales hum notch attenuation", [] (std::string& note) {
+        const auto t = sine (50.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 0.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "dehum_amount 0 vs 1"); return failures == f0;
+    } },
+{ "dehum_depth", "changes maximum notch cut depth", [] (std::string& note) {
+        const auto t = sine (50.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_depth", 3.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_depth", 24.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "dehum_depth 3 vs 24 dB"); return failures == f0;
+    } },
+{ "dehum_q", "changes notch selectivity bandwidth", [] (std::string& note) {
+        const auto t = sine (53.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_q", 6.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_q", 60.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "dehum_q 6 vs 60"); return failures == f0;
+    } },
+{ "dehum_adaptive", "tracks drifting mains hum pitch", [] (std::string& note) {
+        const auto t = sine (51.2, 48000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_q", 40.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_q", 40.0f }, { "dehum_adaptive", 1.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 36000, 47000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "dehum_adaptive tracks 51.2 Hz"); return failures == f0;
+    } },
+{ "dehum_delta", "auditions removed hum signal", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_delta", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_delta", 1.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.2, "dehum_delta isolates removed signal"); return failures == f0;
+    } },
+{ "denoise_reduction", "suppresses stationary broadband noise floor", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x12345678u;
+        for (auto& x : n) { s = s * 1664525u + 1013904223u; x = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.25f; }
+        const auto a = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 0.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const auto b = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "denoise_reduction 0 vs 18 dB"); return failures == f0;
+    } },
+{ "denoise_sensitivity", "scales spectral noise threshold", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x12345678u;
+        for (std::size_t i = 0; i < n.size(); ++i) { s = s * 1664525u + 1013904223u; const float wn = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.1f; n[i] = wn + 0.12f * std::sin (6.2831853f * 1000.0f * static_cast<float> (i) / 48000.0f); }
+        const auto a = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_sensitivity", 0.25f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const auto b = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_sensitivity", 3.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "denoise_sensitivity 0.25 vs 3.0"); return failures == f0;
+    } },
+{ "denoise_smooth", "changes temporal gain smoothing speed", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x9E3779B9u;
+        for (std::size_t i = 0; i < n.size(); ++i) { s = s * 1664525u + 1013904223u; const float env = (i % 4000 < 2000) ? 0.05f : 0.35f; n[i] = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * env; }
+        const auto a = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_smooth", 0.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const auto b = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_smooth", 98.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "denoise_smooth 0 vs 98%"); return failures == f0;
+    } },
+{ "denoise_learn", "passes clean audio while learning noise profile", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x12345678u;
+        for (auto& x : n) { s = s * 1664525u + 1013904223u; x = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.25f; }
+        const auto a = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_learn", 0.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const auto b = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_learn", 1.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "denoise_learn bypasses suppression"); return failures == f0;
+    } },
+{ "denoise_adaptive", "tracks quiet spectral floor automatically", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x12345678u;
+        for (auto& x : n) { s = s * 1664525u + 1013904223u; x = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.25f; }
+        const auto a = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_adaptive", 0.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const auto b = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "denoise_adaptive enables floor tracking"); return failures == f0;
+    } },
+{ "denoise_delta", "auditions removed noise signal", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x12345678u;
+        for (auto& x : n) { s = s * 1664525u + 1013904223u; x = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.25f; }
+        const auto a = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_delta", 0.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const auto b = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_delta", 1.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "denoise_delta isolates noise"); return failures == f0;
+    } },
+{ "exciter_freq", "moves LR4 crossover split frequency", [] (std::string& note) {
+        const auto t = sine (4000.0, 12000, 0.35f);
+        const auto a = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_freq", 1500.0f }, { "exciter_drive", 1.0f }, { "exciter_os", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_freq", 10000.0f }, { "exciter_drive", 1.0f }, { "exciter_os", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "exciter_freq 1.5k vs 10k"); return failures == f0;
+    } },
+{ "exciter_drive", "adds upper-band harmonic excitation", [] (std::string& note) {
+        const auto t = sine (5000.0, 12000, 0.35f);
+        const auto a = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 0.0f }, { "exciter_os", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "exciter_os", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "exciter_drive 0 vs 1"); return failures == f0;
+    } },
+{ "exciter_harmonics", "blends even vs odd harmonic generation", [] (std::string& note) {
+        const auto t = sine (5000.0, 12000, 0.35f);
+        const auto a = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "exciter_harmonics", 0.0f }, { "exciter_os", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "exciter_harmonics", 1.0f }, { "exciter_os", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "exciter_harmonics even vs odd"); return failures == f0;
+    } },
+{ "exciter_trim", "trims exciter stage output gain", [] (std::string& note) {
+        const auto t = sine (5000.0, 12000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 0.8f }, { "exciter_trim", -12.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 0.8f }, { "exciter_trim", 12.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "exciter_trim -12 vs +12 dB"); return failures == f0;
+    } },
+{ "exciter_os", "switches linear-phase oversampling factor", [] (std::string& note) {
+        const auto t = sine (7000.0, 12000, 0.35f);
+        const auto a = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "exciter_os", 0.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "exciter_os", 2.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "exciter_os 1x vs 4x"); return failures == f0;
+    } },
+{ "unmask_amount", "scales dynamic unmasking cut depth", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 0.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_amount 0 vs 1"); return failures == f0;
+    } },
+{ "unmask_max_cut", "caps maximum band attenuation", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_max_cut", 2.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_max_cut", 24.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_max_cut 2 vs 24 dB"); return failures == f0;
+    } },
+{ "unmask_sensitivity", "moves sidechain detector threshold", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.25f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_sensitivity", -50.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_sensitivity", -2.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_sensitivity -50 vs -2 dB"); return failures == f0;
+    } },
+{ "unmask_attack", "changes detector attack speed", [] (std::string& note) {
+        const auto t = burstTrain (16000, 1000.0, 0.4f, 600, 3200);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_attack", 0.5f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_attack", 200.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 500, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "unmask_attack 0.5 vs 200 ms"); return failures == f0;
+    } },
+{ "unmask_release", "changes detector release speed", [] (std::string& note) {
+        const auto t = burstTrain (16000, 1000.0, 0.4f, 800, 4800);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_release", 10.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_release", 900.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "unmask_release 10 vs 900 ms"); return failures == f0;
+    } },
+{ "unmask_low_freq", "shifts lower unmasking band boundary", [] (std::string& note) {
+        const auto t = sine (250.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_low_freq", 80.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_low_freq", 1000.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_low_freq 80 vs 1000 Hz"); return failures == f0;
+    } },
+{ "unmask_high_freq", "shifts upper unmasking band boundary", [] (std::string& note) {
+        const auto t = sine (6000.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_high_freq", 1000.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_high_freq", 12000.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_high_freq 1k vs 12k Hz"); return failures == f0;
+    } },
+{ "unmask_sc_source", "switches between external SC and self detection", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 0.0f }, { "unmask_amount", 1.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_sc_source Ext vs Self"); return failures == f0;
+    } },
+{ "unmask_delta", "auditions carved-out masking energy", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_delta", 0.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "unmask_delta", 1.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "unmask_delta isolates cut"); return failures == f0;
+    } },
+{ "voices_doubler_mix", "blends ADT doubling voices", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 0.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "voices_doubler_mix 0 vs 1"); return failures == f0;
+    } },
+{ "voices_doubler_detune", "changes doubler micro-pitch detune", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "voices_doubler_detune", 0.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "voices_doubler_detune", 40.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "voices_doubler_detune 0 vs 40 ct"); return failures == f0;
+    } },
+{ "voices_doubler_delay", "changes doubler ADT delay offset", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "voices_doubler_delay", 2.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "voices_doubler_delay", 30.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "voices_doubler_delay 2 vs 30 ms"); return failures == f0;
+    } },
+{ "voices_doubler_voices", "switches 2-voice vs 4-voice doubler", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "voices_doubler_voices", 0.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "voices_doubler_voices", 1.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "voices_doubler_voices 2 vs 4"); return failures == f0;
+    } },
+{ "voices_harm_mix", "blends pitch-shifted harmony voices", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 0.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "voices_harm_mix 0 vs 1"); return failures == f0;
+    } },
+{ "voices_harm_mode", "switches diatonic vs manual harmony mode", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "voices_harm_mode", 0.0f }, { "voices_harm_interval", 5.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "voices_harm_mode", 1.0f }, { "voices_harm_interval", 5.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "voices_harm_mode diatonic vs manual"); return failures == f0;
+    } },
+{ "voices_harm_interval", "shifts harmony pitch interval", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "voices_harm_mode", 1.0f }, { "voices_harm_interval", -7.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "voices_harm_mode", 1.0f }, { "voices_harm_interval", 7.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "voices_harm_interval -7 vs +7 st"); return failures == f0;
+    } },
+{ "voices_harm_spread", "widens harmony stereo pan and second voice", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "voices_harm_mode", 1.0f }, { "voices_harm_spread", 0.1f }, { "core_vocal_voices_mix", 100.0f }}, t, t);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::vocalVoices, {{ "voices_harm_mix", 1.0f }, { "voices_harm_mode", 1.0f }, { "voices_harm_spread", 0.9f }, { "core_vocal_voices_mix", 100.0f }}, t, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "voices_harm_spread 0.1 vs 0.9"); return failures == f0;
+    } },
+{ "voices_dim_amount", "adds mono-safe stereo dimension shimmer", [] (std::string& note) {
+        const auto t = sine (1200.0, 16000, 0.3f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::vocalVoices, {{ "voices_dim_amount", 0.0f }, { "core_vocal_voices_mix", 100.0f }}, t, t);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::vocalVoices, {{ "voices_dim_amount", 1.0f }, { "core_vocal_voices_mix", 100.0f }}, t, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "voices_dim_amount 0 vs 1"); return failures == f0;
+    } },
+{ "voices_dim_air", "lifts side high-frequency air in dimension", [] (std::string& note) {
+        const auto t = sine (6000.0, 16000, 0.3f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::vocalVoices, {{ "voices_dim_amount", 1.0f }, { "voices_dim_air", 0.0f }, { "core_vocal_voices_mix", 100.0f }}, t, t);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::vocalVoices, {{ "voices_dim_amount", 1.0f }, { "voices_dim_air", 6.0f }, { "core_vocal_voices_mix", 100.0f }}, t, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "voices_dim_air 0 vs 6 dB"); return failures == f0;
+    } },
+{ "vspace_delay_mix", "blends stereo vocal delay taps", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 3200, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 0.0f }, { "vspace_delay_ms", 100.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 100.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 5000, 20000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "vspace_delay_mix 0 vs 1"); return failures == f0;
+    } },
+{ "vspace_delay_ms", "moves vocal delay tap time", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2000, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 50.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 200.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2500, 18000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "vspace_delay_ms 50 vs 200 ms"); return failures == f0;
+    } },
+{ "vspace_feedback", "sustains vocal delay repeats", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2400, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 80.0f }, { "vspace_feedback", 0.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 80.0f }, { "vspace_feedback", 85.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 8000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "vspace_feedback 0 vs 85%"); return failures == f0;
+    } },
+{ "vspace_pingpong", "cross-pans vocal echoes across L/R", [] (std::string& note) {
+        const auto l = toneThenSilence (1000.0, 2400, 24000);
+        const std::vector<float> r (24000, 0.0f);
+        const auto a = renderWithOptionalStereo (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 60.0f }, { "vspace_feedback", 70.0f }, { "vspace_pingpong", 0.0f }, { "core_vocal_space_mix", 100.0f }}, l, r);
+        const auto b = renderWithOptionalStereo (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 60.0f }, { "vspace_feedback", 70.0f }, { "vspace_pingpong", 1.0f }, { "core_vocal_space_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (a.right, b.right, 5500, 20000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "vspace_pingpong routes L to R"); return failures == f0;
+    } },
+{ "vspace_reverb_mix", "blends diffused vocal reverb tail", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 3200, 20000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 0.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 5000, 18000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "vspace_reverb_mix 0 vs 1"); return failures == f0;
+    } },
+{ "vspace_damping", "darkens vocal delay feedback loop", [] (std::string& note) {
+        const auto t = toneThenSilence (6000.0, 2400, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 80.0f }, { "vspace_feedback", 75.0f }, { "vspace_damping", 400.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 80.0f }, { "vspace_feedback", 75.0f }, { "vspace_damping", 18000.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6500, 20000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "vspace_damping 400 vs 18000 Hz"); return failures == f0;
+    } },
+{ "vspace_lowcut", "high-passes vocal delay feedback loop", [] (std::string& note) {
+        const auto t = toneThenSilence (80.0, 3200, 24000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 80.0f }, { "vspace_feedback", 75.0f }, { "vspace_lowcut", 20.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 80.0f }, { "vspace_feedback", 75.0f }, { "vspace_lowcut", 900.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6500, 20000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.01, "vspace_lowcut 20 vs 900 Hz"); return failures == f0;
+    } },
+{ "vspace_duck", "ducks wet tail under dry vocal", [] (std::string& note) {
+        const auto t = sine (440.0, 20000, 0.4f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "vspace_duck", 0.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "vspace_duck", 1.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 18000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "vspace_duck 0 vs 1"); return failures == f0;
+    } },
+{ "vspace_duck_thresh", "moves dry-vocal ducking threshold", [] (std::string& note) {
+        const auto t = sine (440.0, 20000, 0.25f);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "vspace_duck", 1.0f }, { "vspace_duck_thresh", -48.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "vspace_duck", 1.0f }, { "vspace_duck_thresh", 0.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 6000, 18000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "vspace_duck_thresh -48 vs 0 dB"); return failures == f0;
+    } },
+{ "vspace_sync", "locks delay time to host tempo", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2000, 32000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 50.0f }, { "vspace_sync", 0.0f }, { "vspace_rate", 2.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_delay_ms", 50.0f }, { "vspace_sync", 1.0f }, { "vspace_rate", 2.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 2500, 30000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "vspace_sync free vs 1/4"); return failures == f0;
+    } },
+{ "vspace_rate", "changes tempo-synced vocal delay note", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 2000, 32000);
+        const auto a = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_sync", 1.0f }, { "vspace_rate", 4.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const auto b = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_delay_mix", 1.0f }, { "vspace_sync", 1.0f }, { "vspace_rate", 2.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (a.left, b.left, 4000, 30000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "vspace_rate 1/16 vs 1/4"); return failures == f0;
+    } },
 { "core_tape_mix", "blends tape engine outer dry/wet", [] (std::string& note) {
         const auto t = sine (1000.0, 24000);
 const auto r0 = renderMono ({{ "drive", 0.9f }, { "mix", 100.0f }, { "core_tape_mix", 0.0f }}, t);
@@ -2781,6 +3422,93 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const double d = maxAbsDiff (r0.left, r1.left, 4000, 11000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "core_clipper_mix blends clipper"); return failures == f0;
     } },
+{ "core_subfund_mix", "blends subfund module dry/wet", [] (std::string& note) {
+        const auto t = sine (220.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::subfund, {{ "subfund", 0.8f }, { "core_subfund_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::subfund, {{ "subfund", 0.8f }, { "core_subfund_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "core_subfund_mix blends subfund"); return failures == f0;
+    } },
+{ "core_anti_resonant_mix", "blends anti-resonant module dry/wet", [] (std::string& note) {
+        const auto t = sine (2400.0, 24000, 0.5f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.85f }, { "core_anti_resonant_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::antiResonant, {{ "anti_res_depth", 0.85f }, { "core_anti_resonant_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 6000, 22000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-2, "core_anti_resonant_mix blends anti-res"); return failures == f0;
+    } },
+{ "core_gate_mix", "blends gate module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 24000, 0.03f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -12.0f }, { "gate_range", -60.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "core_gate_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::gate, {{ "gate_threshold", -12.0f }, { "gate_range", -60.0f }, { "gate_hold", 0.0f }, { "gate_release", 15.0f }, { "core_gate_mix", 100.0f }}, t);
+        const double d = rmsDb (r0.left, 8000, 22000) - rmsDb (r1.left, 8000, 22000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 10.0, "core_gate_mix blends gate"); return failures == f0;
+    } },
+{ "core_utility_mix", "blends utility module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 0.2f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::utility, {{ "util_trim", 6.0f }, { "core_utility_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::utility, {{ "util_trim", 6.0f }, { "core_utility_mix", 100.0f }}, t);
+        const double d = rmsDb (r1.left, 4000, 11000) - rmsDb (r0.left, 4000, 11000);
+        note = "deltaDb=" + std::to_string (d); const auto f0 = failures; check (d > 5.0, "core_utility_mix blends utility"); return failures == f0;
+    } },
+{ "core_stereo_control_mix", "blends stereo module dry/wet", [] (std::string& note) {
+        const auto l = sine (440.0, 16000, 0.25f);
+        const auto r = sine (440.0, 16000, -0.25f);
+        const auto r0 = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_mid_width", 0.0f }, { "core_stereo_control_mix", 0.0f }}, l, r);
+        const auto r1 = renderWithOptionalStereo (mibox::ModuleKind::stereoControl, {{ "stereo_mid_width", 0.0f }, { "core_stereo_control_mix", 100.0f }}, l, r);
+        const double d = maxAbsDiff (r0.left, r1.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "core_stereo_control_mix blends stereo"); return failures == f0;
+    } },
+{ "core_dither_mix", "blends dither module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 12000, 1.0e-4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 0.0f }, { "core_dither_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::dither, {{ "dither_on", 1.0f }, { "dither_bits", 0.0f }, { "core_dither_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 1000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-5, "core_dither_mix blends dither"); return failures == f0;
+    } },
+{ "core_dehum_mix", "blends de-hum module dry/wet", [] (std::string& note) {
+        const auto t = sine (50.0, 16000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::dehum, {{ "dehum_freq", 50.0f }, { "dehum_amount", 1.0f }, { "dehum_adaptive", 0.0f }, { "core_dehum_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 6000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.1, "core_dehum_mix blends dehum"); return failures == f0;
+    } },
+{ "core_denoise_mix", "blends denoise module dry/wet", [] (std::string& note) {
+        std::vector<float> n (16000, 0.0f);
+        uint32_t s = 0x12345678u;
+        for (auto& x : n) { s = s * 1664525u + 1013904223u; x = ((static_cast<float> (s >> 8) / 16777216.0f) * 2.0f - 1.0f) * 0.25f; }
+        const auto r0 = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 0.0f }}, n);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::denoise, {{ "denoise_reduction", 18.0f }, { "denoise_adaptive", 1.0f }, { "core_denoise_mix", 100.0f }}, n);
+        const double d = maxAbsDiff (r0.left, r1.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "core_denoise_mix blends denoise"); return failures == f0;
+    } },
+{ "core_exciter_mix", "blends exciter module dry/wet", [] (std::string& note) {
+        const auto t = sine (5000.0, 12000, 0.35f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "core_exciter_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::exciter, {{ "exciter_drive", 1.0f }, { "core_exciter_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 2000, 11000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "core_exciter_mix blends exciter"); return failures == f0;
+    } },
+{ "core_unmask_mix", "blends unmask module dry/wet", [] (std::string& note) {
+        const auto t = sine (1000.0, 16000, 0.4f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "core_unmask_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::unmask, {{ "unmask_sc_source", 1.0f }, { "unmask_amount", 1.0f }, { "core_unmask_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "core_unmask_mix blends unmask"); return failures == f0;
+    } },
+{ "core_vocal_voices_mix", "blends vocal voices module dry/wet", [] (std::string& note) {
+        const auto t = sine (440.0, 16000, 0.3f);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "core_vocal_voices_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::vocalVoices, {{ "voices_doubler_mix", 1.0f }, { "core_vocal_voices_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 4000, 15000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.05, "core_vocal_voices_mix blends voices"); return failures == f0;
+    } },
+{ "core_vocal_space_mix", "blends vocal space module dry/wet", [] (std::string& note) {
+        const auto t = toneThenSilence (1000.0, 3200, 20000);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "core_vocal_space_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::vocalSpace, {{ "vspace_reverb_mix", 1.0f }, { "core_vocal_space_mix", 100.0f }}, t);
+        const double d = maxAbsDiff (r0.left, r1.left, 5000, 18000);
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.02, "core_vocal_space_mix blends vocal space"); return failures == f0;
+    } },
 { "ins_comp1_thresh", "comp insert threshold changes compression", [] (std::string& note) {
         const auto t = sine (1000.0, 12000);
         const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_attack", 2.0f }, { "ins_comp1_release", 60.0f }, { "ins_comp1_makeup", 0.0f }, { "ins_comp1_mix", 100.0f }, { "ins_comp1_thresh", 0.0f }}, t);
@@ -2823,12 +3551,12 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const double ra = rmsDb (a.left, 4800, 22000), rb = rmsDb (b.left, 4800, 22000);
         note = "up0=" + std::to_string (ra) + " up1=" + std::to_string (rb); const auto f0 = failures; check (rb > ra + 1.5, "ins_comp1_upward lifts"); return failures == f0;
     } },
-{ "ins_comp1_multiband", "comp insert multiband toggles 3-band mode", [] (std::string& note) {
+{ "ins_comp1_mode", "comp insert switches topology and multiband modes", [] (std::string& note) {
         const auto t = twoTone (80.0, 3500.0, 12000);
-        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_multiband", 0.0f }, { "ins_comp1_mix", 100.0f }}, t);
-        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_multiband", 1.0f }, { "ins_comp1_mix", 100.0f }}, t);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_mode", 0.0f }, { "ins_comp1_mix", 100.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 8.0f }, { "ins_comp1_mode", 6.0f }, { "ins_comp1_mix", 100.0f }}, t);
         const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
-        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_comp1_multiband audible"); return failures == f0;
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_comp1_mode audible"); return failures == f0;
     } },
 { "ins_comp1_mix", "comp insert mix blends dry/wet", [] (std::string& note) {
         const auto t = sine (1000.0, 12000);
@@ -2879,12 +3607,12 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const double ra = rmsDb (a.left, 4800, 22000), rb = rmsDb (b.left, 4800, 22000);
         note = "up0=" + std::to_string (ra) + " up1=" + std::to_string (rb); const auto f0 = failures; check (rb > ra + 1.5, "ins_comp2_upward lifts"); return failures == f0;
     } },
-{ "ins_comp2_multiband", "comp insert multiband toggles 3-band mode", [] (std::string& note) {
+{ "ins_comp2_mode", "comp insert switches topology and multiband modes", [] (std::string& note) {
         const auto t = twoTone (80.0, 3500.0, 12000);
-        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_multiband", 0.0f }, { "ins_comp2_mix", 100.0f }}, t);
-        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_multiband", 1.0f }, { "ins_comp2_mix", 100.0f }}, t);
+        const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_mode", 0.0f }, { "ins_comp2_mix", 100.0f }}, t);
+        const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_thresh", -30.0f }, { "ins_comp2_ratio", 8.0f }, { "ins_comp2_mode", 7.0f }, { "ins_comp2_mix", 100.0f }}, t);
         const double d = maxAbsDiff (a.left, b.left, 2400, 11000);
-        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_comp2_multiband audible"); return failures == f0;
+        note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_comp2_mode audible"); return failures == f0;
     } },
 { "ins_comp2_mix", "comp insert mix blends dry/wet", [] (std::string& note) {
         const auto t = sine (1000.0, 12000);

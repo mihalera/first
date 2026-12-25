@@ -43,7 +43,6 @@ struct Handles
 {
     std::atomic<float>* tapeType = nullptr;
     std::atomic<float>* speed = nullptr;
-    std::atomic<float>* instrument = nullptr;
 
     std::atomic<float>* drive = nullptr;
     std::atomic<float>* bias = nullptr;
@@ -74,7 +73,6 @@ struct Handles
     std::atomic<float>* delayLowCut = nullptr;
     std::atomic<float>* delayDamp = nullptr;
     std::atomic<float>* delaySync = nullptr;
-    std::atomic<float>* delayRate = nullptr;
     std::atomic<float>* stOffset = nullptr;
 
     std::atomic<float>* transportState = nullptr;
@@ -108,7 +106,6 @@ struct Values
     // The two switches the machine is built from, and the three that voice it.
     int tapeType = 0;
     int speed = 0;
-    int instrument = 0;
 
     // The four shaping controls, and the tape formula's own pair.
     float drive = 0.0f;
@@ -170,10 +167,9 @@ struct Values
     float delayLowCut = 80.0f;
     float delayDamp = 0.0f;
 
-    /** The delay head's time source: the free DELAY control, or the host tempo
-        scaled by the RATE note choice. */
+    /** The delay head's time source: the free DELAY control in ms, or locked
+        to the host tempo's 14 musical note divisions mapped from DELAY. */
     bool delaySyncOn = false;
-    int delayRateIndex = 2;
 
     /** ST OFFSET, in microseconds. Only the magnitude is the read offset; the sign
         decides WHICH channel is delayed, so a negative value lags the left channel
@@ -233,7 +229,6 @@ inline Values read (const Handles& handles) noexcept
 
     values.tapeType = static_cast<int> (load (handles.tapeType, 0.0f));
     values.speed = static_cast<int> (load (handles.speed, 0.0f));
-    values.instrument = static_cast<int> (load (handles.instrument, 0.0f));
 
     values.drive = load (handles.drive, 0.0f);
     values.bias = load (handles.bias, 0.0f);
@@ -271,8 +266,6 @@ inline Values read (const Handles& handles) noexcept
     values.delayLowCut = juce::jlimit (20.0f, 1000.0f, load (handles.delayLowCut, 80.0f));
     values.delayDamp = juce::jlimit (0.0f, 1.0f, load (handles.delayDamp, 0.0f));
     values.delaySyncOn = switched (handles.delaySync, false);
-    values.delayRateIndex = handles.delayRate != nullptr
-                                ? static_cast<int> (handles.delayRate->load()) : 2;
 
     values.stOffsetUs = load (handles.stOffset, 0.0f);
 

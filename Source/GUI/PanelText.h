@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 115;
+inline constexpr std::size_t controlCount = 176;
 
 namespace j37panel
 {
@@ -184,7 +184,7 @@ namespace j37panel
         //  Source/ParameterTable.cpp.
         // -------------------------------------------------------------------
         { "fx_wah",          "WAH",       0.0 },
-        { "fx_gate",         "GATE",      0.0 },
+        { "gate_threshold",  "THRESH",    -80.0 },
         { "fx_bitcrusher",   "BITS",      0.0 },
         { "fx_rate_crusher", "RATE",      0.0 },
         { "fx_ring_mod",     "RING",      0.0 },
@@ -241,7 +241,68 @@ namespace j37panel
         { "clipper_drive", "DRIVE", 0.0 },
         { "clipper_ceiling", "CEILING", 0.0 },
         { "clipper_knee", "SOFTNESS", 0.5 },
-        { "clipper_out", "OUTPUT", 0.0 }
+        { "clipper_out", "OUTPUT", 0.0 },
+        { "anti_res_depth", "DEPTH", 0.0 },
+        { "anti_res_sharpness", "SHARPNESS", 0.55 },
+        { "anti_res_selectivity", "SELECT", 0.50 },
+        { "anti_res_low_freq", "LOW HZ", 200.0 },
+        { "anti_res_high_freq", "HIGH HZ", 12000.0 },
+        { "anti_res_attack", "ATTACK", 12.0 },
+        { "anti_res_release", "RELEASE", 120.0 },
+        { "gate_range", "RANGE", -60.0 },
+        { "gate_hysteresis", "HYSTER", 4.0 },
+        { "gate_attack", "ATTACK", 0.5 },
+        { "gate_hold", "HOLD", 20.0 },
+        { "gate_release", "RELEASE", 80.0 },
+        { "gate_sc_hpf", "SC HPF", 20.0 },
+        { "gate_sc_lpf", "SC LPF", 20000.0 },
+        { "gate_lookahead", "LOOKAHD", 0.0 },
+        { "util_trim", "TRIM", 0.0 },
+        { "util_pan", "PAN", 0.0 },
+        { "util_balance", "BALANCE", 0.0 },
+        { "stereo_low_width", "LOW WIDTH", 100.0 },
+        { "stereo_mid_width", "MID WIDTH", 100.0 },
+        { "stereo_high_width", "HIGH WIDTH", 100.0 },
+        { "stereo_low_split", "LOW SPLIT", 250.0 },
+        { "stereo_high_split", "HIGH SPLIT", 3500.0 },
+        { "stereo_bass_mono", "BASS MONO", 0.0 },
+        { "stereo_min_corr", "MIN CORR", -1.0 },
+        { "dehum_freq", "FREQ", 50.0 },
+        { "dehum_harmonics", "HARM", 6.0 },
+        { "dehum_amount", "AMOUNT", 0.0 },
+        { "dehum_depth", "DEPTH", 24.0 },
+        { "dehum_q", "Q", 28.0 },
+        { "denoise_reduction", "REDUCE", 0.0 },
+        { "denoise_sensitivity", "SENS", 1.0 },
+        { "denoise_smooth", "SMOOTH", 85.0 },
+        { "exciter_freq", "FREQ", 3500.0 },
+        { "exciter_drive", "DRIVE", 0.0 },
+        { "exciter_harmonics", "EVEN/ODD", 0.50 },
+        { "exciter_trim", "TRIM", 0.0 },
+        { "unmask_amount", "AMOUNT", 0.0 },
+        { "unmask_max_cut", "MAX CUT", 12.0 },
+        { "unmask_sensitivity", "SENS", -24.0 },
+        { "unmask_attack", "ATTACK", 5.0 },
+        { "unmask_release", "RELEASE", 120.0 },
+        { "unmask_low_freq", "LOW HZ", 80.0 },
+        { "unmask_high_freq", "HIGH HZ", 12000.0 },
+        { "voices_doubler_mix", "DOUBLER", 0.0 },
+        { "voices_doubler_detune", "DETUNE", 11.0 },
+        { "voices_doubler_delay", "DELAY", 15.0 },
+        { "voices_harm_mix", "HARMONY", 0.0 },
+        { "voices_harm_interval", "INTERVAL", 4.0 },
+        { "voices_harm_spread", "SPREAD", 0.65 },
+        { "voices_dim_amount", "DIMENS", 0.0 },
+        { "voices_dim_air", "AIR", 2.0 },
+        { "vspace_delay_mix", "DLY MIX", 0.0 },
+        { "vspace_delay_ms", "TIME", 250.0 },
+        { "vspace_feedback", "FEEDBK", 35.0 },
+        { "vspace_pingpong", "PINGPONG", 0.50 },
+        { "vspace_reverb_mix", "REV MIX", 0.0 },
+        { "vspace_damping", "DAMP", 5000.0 },
+        { "vspace_lowcut", "LOW CUT", 120.0 },
+        { "vspace_duck", "DUCK", 0.0 },
+        { "vspace_duck_thresh", "THRESH", -24.0 }
     } };
 
     // A tooltip for EVERY parameter - this is what shows when the user hovers.
@@ -265,7 +326,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 161> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 246> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -635,11 +696,6 @@ namespace j37panel
           "long the deck's own gestures take. OFF models no speed at all: "
           "the machine keeps its reference response whatever the capstan is "
           "doing." },
-        ParameterTooltip{ "instrument", "INSTRUMENT - re-voices the whole machine for what is "
-          "being recorded: how hard the tape bends, how much top end "
-          "survives, how loud the noise floor sits and how steady the "
-          "transport runs. Master Bus is the neutral calibration, Drums the "
-          "slam." },
         ParameterTooltip{ "oversampling", "OVERSAMPLING - the engine's internal rate: 2x, 4x "
           "and 8x reduce the aliasing of the magnetic shaper. The added filter "
           "delay is reported to the host, so the DAW's delay compensation "
@@ -705,11 +761,8 @@ namespace j37panel
           "clock noise), or Modern (clean full-bandwidth digital repeat)." },
         ParameterTooltip{ "delay_sync", "DELAY SYNC - locks the delay time to the host tempo "
           "instead of to milliseconds, so the repeats stay in time when the "
-          "session's tempo changes. DELAY RATE picks the note value it syncs "
-          "to." },
-        ParameterTooltip{ "delay_rate", "DELAY RATE - the note value the delay syncs to when "
-          "DELAY SYNC is on, from a sixteenth to a whole bar. It has no "
-          "effect with sync off, where DELAY sets the time in milliseconds." },
+          "session's tempo changes. With sync on, DELAY snaps to fixed musical "
+          "note divisions (1/32 to 1/1)." },
         ParameterTooltip{ "modern_mode", "MODERN - the modern-voicing switch: opens the top "
           "end and tightens the glue, the way a freshly aligned deck with "
           "new tape does. Off is the older, rounder calibration." },
@@ -761,10 +814,7 @@ namespace j37panel
         ParameterTooltip{ "fx_wah", "WAH - an envelope filter: a resonant band whose centre "
           "is pushed up by the signal's own level, so quiet playing stays "
           "dark and a harder note opens it. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_gate", "GATE - a noise gate: below its threshold the stage "
-          "closes. The threshold rises with the knob, from a gentle -60 dB "
-          "floor to a firm -6 dB, with hysteresis so a signal near the line "
-          "does not chatter. 0 takes it out of the path." },
+        ParameterTooltip{ "gate_threshold", "THRESH - signal level where the gate opens (or ducks in Duck mode). At -80 dB with no lookahead or FLIP the gate is bit-exact bypassed." },
         ParameterTooltip{ "fx_bitcrusher", "BITS - quantisation against the signal's own peak "
           "rather than against full scale, so the crunch is the same at any "
           "level: quiet material is crushed instead of rounded to silence. "
@@ -860,6 +910,93 @@ namespace j37panel
           "compressors around the machine. Off bypasses both glue stages." },
         ParameterTooltip{ "osc_on", "OSC - enables the built-in test oscillator summed into "
           "the plugin input for auditioning the chain without external audio." },
+        ParameterTooltip{ "anti_res_depth", "DEPTH - maximum dynamic resonance suppression (up to 24 dB). At 0 percent the module is bit-exact bypassed." },
+        ParameterTooltip{ "anti_res_sharpness", "SHARPNESS - narrows cuts from gentle broad smoothing to surgical notch suppression." },
+        ParameterTooltip{ "anti_res_selectivity", "SELECTIVITY - higher values target only the sharpest tonal resonances and leave broadband material untouched." },
+        ParameterTooltip{ "anti_res_low_freq", "LOW HZ - lower focus boundary for resonance detection (40 to 2000 Hz)." },
+        ParameterTooltip{ "anti_res_high_freq", "HIGH HZ - upper focus boundary for resonance detection (1 to 20 kHz)." },
+        ParameterTooltip{ "anti_res_attack", "ATTACK - how quickly dynamic notches engage on incoming resonances (1 to 80 ms)." },
+        ParameterTooltip{ "anti_res_release", "RELEASE - how quickly notches recover once a resonance decays (20 to 400 ms)." },
+        ParameterTooltip{ "anti_res_mode", "MODE - Soft applies smooth transparent attenuation; Hard clamps harsh resonances more aggressively." },
+        ParameterTooltip{ "anti_res_delta", "DELTA - auditions only the suppressed resonant frequencies removed from the signal." },
+        ParameterTooltip{ "gate_range", "RANGE - maximum attenuation applied when the gate closes (down to -90 dB hard mute). 0 dB leaves the signal untouched." },
+        ParameterTooltip{ "gate_hysteresis", "HYSTERESIS - gap in dB between open and close thresholds, preventing chatter on hovering signals." },
+        ParameterTooltip{ "gate_attack", "ATTACK - how fast the gate opens when signal exceeds THRESH (0.05 to 100 ms)." },
+        ParameterTooltip{ "gate_hold", "HOLD - minimum time the gate stays open after level drops below THRESH (0 to 500 ms)." },
+        ParameterTooltip{ "gate_release", "RELEASE - how smoothly the gate closes back down to RANGE (5 to 2000 ms)." },
+        ParameterTooltip{ "gate_sc_hpf", "SC HPF - high-pass filter on the detector key signal only, ignoring low rumble or kick bleed (20 to 2000 Hz)." },
+        ParameterTooltip{ "gate_sc_lpf", "SC LPF - low-pass filter on the detector key signal only, ignoring cymbal bleed or hiss (500 to 20000 Hz)." },
+        ParameterTooltip{ "gate_lookahead", "LOOKAHEAD - delays audio up to 10 ms (with PDC) so the gate opens cleanly ahead of sharp transients." },
+        ParameterTooltip{ "gate_mode", "MODE - Gate (hard hysteresis gate), Expander (smooth ~3.5:1 downward expansion), or Duck (attenuates above THRESH)." },
+        ParameterTooltip{ "gate_flip", "FLIP - auditions only the gated-out signal removed from the track (dry minus wet)." },
+        ParameterTooltip{ "util_trim", "TRIM - clean linear output level adjustment (-48 to +48 dB). Default 0 dB." },
+        ParameterTooltip{ "util_pan", "PAN - constant-power stereo pan law (-100% L to +100% R, 0% center unity)." },
+        ParameterTooltip{ "util_balance", "BALANCE - attenuates the opposite channel without boosting (-100% L to +100% R)." },
+        ParameterTooltip{ "util_invert_l", "INVERT L - flips polarity of the left channel by 180 degrees." },
+        ParameterTooltip{ "util_invert_r", "INVERT R - flips polarity of the right channel by 180 degrees." },
+        ParameterTooltip{ "util_mono", "MONO - sums left and right channels equally to mono." },
+        ParameterTooltip{ "util_swap_lr", "SWAP L/R - exchanges the left and right channels." },
+        ParameterTooltip{ "util_ms_mode", "M/S MODE - Normal passthrough, encode L/R into Mid/Side, or decode Mid/Side back to L/R." },
+        ParameterTooltip{ "util_dc_block", "DC BLOCK - enables a transparent 5 Hz 1-pole TPT high-pass filter to remove DC offset." },
+        ParameterTooltip{ "stereo_low_width", "LOW WIDTH - stereo width for the low band in multiband mode (0% mono, 100% unity, 200% wide)." },
+        ParameterTooltip{ "stereo_mid_width", "MID WIDTH - broadband stereo width (single-band) or mid-band width in multiband mode." },
+        ParameterTooltip{ "stereo_high_width", "HIGH WIDTH - stereo width for the high band in multiband mode (0% mono, 100% unity, 200% wide)." },
+        ParameterTooltip{ "stereo_low_split", "LOW SPLIT - LR4 crossover frequency between low and mid stereo bands (40 to 2000 Hz)." },
+        ParameterTooltip{ "stereo_high_split", "HIGH SPLIT - LR4 crossover frequency between mid and high stereo bands (500 to 16000 Hz)." },
+        ParameterTooltip{ "stereo_bass_mono", "BASS MONO - collapses Side energy below this LR4 frequency to mono (0 Hz = off, 20..400 Hz)." },
+        ParameterTooltip{ "stereo_min_corr", "MIN CORR - automatic stereo correlation safety floor (-1.00 = off; pulls Side in if phase drops below target)." },
+        ParameterTooltip{ "stereo_multiband", "MULTIBAND - splits stereo imaging into independent Low, Mid, and High LR4 bands." },
+        ParameterTooltip{ "dither_on", "DITHER ON - enables deterministic per-instance TPDF dithering and noise shaping (off = bit-exact bypass)." },
+        ParameterTooltip{ "dither_bits", "BIT DEPTH - selects 16-bit (CD) or 24-bit (mastering) quantization grid." },
+        ParameterTooltip{ "dither_shaping", "SHAPING - None, flat TPDF, high-pass TPDF, 3-tap Lipshitz, or 5-tap F-Weighted noise shaping." },
+        ParameterTooltip{ "dehum_freq", "FREQ - base mains hum fundamental frequency (45 to 65 Hz; 50 Hz EU / 60 Hz US)." },
+        ParameterTooltip{ "dehum_harmonics", "HARM - number of harmonic notches placed at multiples of the tracked fundamental (1 to 8)." },
+        ParameterTooltip{ "dehum_amount", "AMOUNT - scales the notch bank depth from 0% (bit-exact bypass) to 100% (full max depth)." },
+        ParameterTooltip{ "dehum_depth", "DEPTH - maximum notch attenuation cap per harmonic (0 to 30 dB)." },
+        ParameterTooltip{ "dehum_q", "Q - notch selectivity (6 to 60; higher Q cuts hum tighter with minimal tonal bleed)." },
+        ParameterTooltip{ "dehum_adaptive", "ADAPT - enables Goertzel fine pitch tracking (+/- 2.0 Hz) to follow drifting mains frequency." },
+        ParameterTooltip{ "dehum_delta", "DELTA - auditions only the removed mains hum signal (dry minus wet)." },
+        ParameterTooltip{ "denoise_reduction", "REDUCE - maximum broadband spectral noise attenuation (0 dB = 0-latency bypass, up to 24 dB)." },
+        ParameterTooltip{ "denoise_sensitivity", "SENS - scales the noise floor threshold multiplier (0.25x gentle to 3.0x aggressive)." },
+        ParameterTooltip{ "denoise_smooth", "SMOOTH - temporal gain smoothing to reduce musical noise artifacts (0 to 98%)." },
+        ParameterTooltip{ "denoise_learn", "LEARN - captures the current audio as a static noise profile (passes signal cleanly while learning)." },
+        ParameterTooltip{ "denoise_adaptive", "ADAPT - automatically tracks the quiet spectral floor when no explicit noise profile is learned." },
+        ParameterTooltip{ "denoise_delta", "DELTA - auditions only the removed noise signal with exact 1024-sample alignment." },
+        ParameterTooltip{ "exciter_freq", "FREQ - LR4 crossover split frequency above which harmonics are generated (1.5 to 10 kHz)." },
+        ParameterTooltip{ "exciter_drive", "DRIVE - amount of upper-band harmonic excitation (0% = 0-latency bypass)." },
+        ParameterTooltip{ "exciter_harmonics", "EVEN/ODD - blends warm even-order (0%) and crisp odd-order (100%) harmonic saturation." },
+        ParameterTooltip{ "exciter_trim", "TRIM - output gain trim for the exciter stage (-12 to +12 dB)." },
+        ParameterTooltip{ "exciter_os", "OS - linear-phase oversampling for the exciter (1x, 2x, or 4x) with automatic PDC." },
+        ParameterTooltip{ "unmask_amount", "AMOUNT - strength of dynamic spectral unmasking cuts driven by the sidechain (0% = bypass)." },
+        ParameterTooltip{ "unmask_max_cut", "MAX CUT - maximum attenuation cap per band (0 to 24 dB)." },
+        ParameterTooltip{ "unmask_sensitivity", "SENS - sidechain detector threshold per band (-60 to 0 dB)." },
+        ParameterTooltip{ "unmask_attack", "ATTACK - detector attack time in milliseconds (0.5 to 250 ms)." },
+        ParameterTooltip{ "unmask_release", "RELEASE - detector release time in milliseconds (5 to 1000 ms)." },
+        ParameterTooltip{ "unmask_low_freq", "LOW HZ - lower frequency bound of active unmasking bands (40 to 2000 Hz)." },
+        ParameterTooltip{ "unmask_high_freq", "HIGH HZ - upper frequency bound of active unmasking bands (1 to 18 kHz)." },
+        ParameterTooltip{ "unmask_sc_source", "SOURCE - chooses External Sidechain bus (Ext SC) or internal Self signal detection." },
+        ParameterTooltip{ "unmask_delta", "DELTA - auditions only the carved-out masking energy (dry minus wet)." },
+        ParameterTooltip{ "voices_doubler_mix", "DOUBLER - blends ADT micro-pitch vocal doubling voices into the signal." },
+        ParameterTooltip{ "voices_doubler_detune", "DETUNE - micro-pitch detune spread in cents across doubler voices (0 to 50 ct)." },
+        ParameterTooltip{ "voices_doubler_delay", "DELAY - base ADT delay offset for doubler voices (2 to 35 ms)." },
+        ParameterTooltip{ "voices_doubler_voices", "VOICES - selects 2 stereo doubler voices or a fuller 4-voice spread." },
+        ParameterTooltip{ "voices_harm_mix", "HARMONY - blends pitch-shifted harmony voices into the output." },
+        ParameterTooltip{ "voices_harm_mode", "MODE - Diatonic (follows key/scale), Manual (fixed semitones), or MIDI-driven harmony." },
+        ParameterTooltip{ "voices_harm_interval", "INTERVAL - fixed semitone offset (Manual) or mapped scale step (Diatonic), -12 to +12 st." },
+        ParameterTooltip{ "voices_harm_spread", "SPREAD - stereo pan width and secondary opposite harmony voice engagement." },
+        ParameterTooltip{ "voices_dim_amount", "DIMENS - micro-pitch stereo shimmer with mono-safe LR4 low end." },
+        ParameterTooltip{ "voices_dim_air", "AIR - subtle Side high-frequency air lift in the dimension stage (0 to +6 dB)." },
+        ParameterTooltip{ "vspace_delay_mix", "DLY MIX - level of stereo vocal delay taps added around the dry voice." },
+        ParameterTooltip{ "vspace_delay_ms", "TIME - free-running vocal delay time in milliseconds (10 to 1000 ms)." },
+        ParameterTooltip{ "vspace_feedback", "FEEDBK - delay regeneration amount (0 to 90%)." },
+        ParameterTooltip{ "vspace_pingpong", "PINGPONG - cross-feedback panning between left and right echoes (0 to 100%)." },
+        ParameterTooltip{ "vspace_reverb_mix", "REV MIX - level of diffused stereo vocal comb tail." },
+        ParameterTooltip{ "vspace_damping", "DAMP - high-frequency low-pass rolloff inside the delay feedback loop (400 Hz to 18 kHz)." },
+        ParameterTooltip{ "vspace_lowcut", "LOW CUT - high-pass filter inside the delay feedback loop to prevent mud (20 to 1000 Hz)." },
+        ParameterTooltip{ "vspace_duck", "DUCK - ducks wet delay/reverb tails under the dry vocal so words stay clear." },
+        ParameterTooltip{ "vspace_duck_thresh", "THRESH - dry vocal threshold that triggers wet-tail ducking (-48 to 0 dB)." },
+        ParameterTooltip{ "vspace_sync", "SYNC - locks vocal delay time to the host BPM using the selected note division." },
+        ParameterTooltip{ "vspace_rate", "RATE - musical note division for tempo-synced vocal delay (1/1 through 1/4D)." },
     };
 
     inline juce::String parameterTooltipText (const juce::String& id)
@@ -871,7 +1008,7 @@ namespace j37panel
         if (id.startsWith ("core_") && id.endsWith ("_mix"))
             return "MODULE MIX - dry/wet blend for this module (0 to 100 percent).";
         if (id.startsWith ("ins_comp"))
-            return "INSERT COMP - modular single-band or 3-band upward/downward compressor parameter.";
+            return "INSERT COMP - modular compressor supporting VCA, FET, OPTO, TUBE, BUS, CLEAN, MULTIBAND, and OTT modes.";
         if (id.startsWith ("ins_filter"))
             return "INSERT FILTER - modular state-variable filter (LP / HP / BP) parameter.";
         if (id.startsWith ("ins_eq"))

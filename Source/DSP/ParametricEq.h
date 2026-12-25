@@ -348,6 +348,7 @@ namespace mibox
             for (auto& ch : soloStates)
                 for (auto& s : ch)
                     s.reset();
+            bandSettled.fill (false);
             natOsL.reset();
             natOsR.reset();
             linHist[0].fill (0.0f);
@@ -512,6 +513,13 @@ namespace mibox
             }
 
             // Minimum-phase mode (0 latency, double TPT/ZDF SVF).
+            if (! anySpatialActive)
+            {
+                processMinimumPhaseBlock (channelData, chCount, numSamples,
+                                          hasExtSc, scData, scChannels, scAvail, scOffset);
+                return;
+            }
+
             for (int i = 0; i < numSamples; ++i)
             {
                 double scL = 0.0, scR = 0.0;
@@ -750,6 +758,557 @@ namespace mibox
             }
         }
 
+        void processMinimumPhaseBlock (float* const* channelData, int chCount, int numSamples,
+                                       bool hasExtSc, const float* const* scData, int scChannels,
+                                       int scAvail, int scOffset) noexcept
+        {
+            // Sanitize inputs once per block rather than per band per sample.
+            for (int ch = 0; ch < chCount; ++ch)
+            {
+                float* ptr = channelData[ch];
+                for (int i = 0; i < numSamples; ++i)
+                    if (! std::isfinite (ptr[i]))
+                        ptr[i] = 0.0f;
+            }
+
+            const double alpha = smoothAlpha;
+            const auto runSectionStatic = [] (double& s1, double& s2,
+                                              double a1, double a2, double a3,
+                                              double m0, double m1, double m2,
+                                              double x) noexcept -> double
+            {
+                const double v3 = x - s2;
+                const double v1 = a1 * s1 + a2 * v3;
+                const double v2 = s2 + a2 * s1 + a3 * v3;
+                s1 = 2.0 * v1 - s1;
+                s2 = 2.0 * v2 - s2;
+                return m0 * x + m1 * v1 + m2 * v2;
+            };
+
+            const auto sanitizeStates = [&] (std::size_t bi) noexcept
+            {
+                const std::size_t numSec = bandSectionCount[bi];
+                for (std::size_t ch = 0; ch < 2u; ++ch)
+                {
+                    for (std::size_t s = 0; s < numSec; ++s)
+                    {
+                        auto& st = svfStates[ch][bi][s];
+                        if (! std::isfinite (st.ic1eq) || ! std::isfinite (st.ic2eq))
+                            st.reset();
+                        else
+                        {
+                            st.ic1eq = flushDenorm (st.ic1eq);
+                            st.ic2eq = flushDenorm (st.ic2eq);
+                        }
+                    }
+                    if (! std::isfinite (onePoleStates[ch][bi]))
+                        onePoleStates[ch][bi] = 0.0;
+                    else
+                        onePoleStates[ch][bi] = flushDenorm (onePoleStates[ch][bi]);
+                }
+            };
+
+            const auto runStaticChunk = [&] (std::size_t bi, EqBandType type, EqPlacement placement,
+                                             int start, int end) noexcept
+            {
+                const std::size_t numSec = bandSectionCount[bi];
+                const bool hasOnePole = bandHasOnePole[bi];
+                const double onePoleCoeff = hasOnePole
+                                                ? (currentOnePoleG[bi] / (1.0 + currentOnePoleG[bi]))
+                                                : 0.0;
+
+                float* outL = channelData[0];
+                float* outR = (chCount > 1) ? channelData[1] : nullptr;
+
+                if (chCount == 1)
+                {
+                    if (placement != EqPlacement::stereo
+                        && placement != EqPlacement::left
+                        && placement != EqPlacement::mid)
+                        return;
+
+                    for (std::size_t s = 0; s < numSec; ++s)
+                    {
+                        const auto& c = currentCoeffs[bi][s];
+                        double s1 = svfStates[0][bi][s].ic1eq;
+                        double s2 = svfStates[0][bi][s].ic2eq;
+                        const double a1 = c.a1, a2 = c.a2, a3 = c.a3;
+                        const double m0 = c.m0, m1 = c.m1, m2 = c.m2;
+                        for (int i = start; i < end; ++i)
+                            outL[i] = static_cast<float> (
+                                runSectionStatic (s1, s2, a1, a2, a3, m0, m1, m2,
+                                                  static_cast<double> (outL[i])));
+                        svfStates[0][bi][s].ic1eq = s1;
+                        svfStates[0][bi][s].ic2eq = s2;
+                    }
+                    if (hasOnePole)
+                    {
+                        double st = onePoleStates[0][bi];
+                        const bool isLp = (type == EqBandType::lowPass);
+                        for (int i = start; i < end; ++i)
+                        {
+                            const double x = static_cast<double> (outL[i]);
+                            const double v = (x - st) * onePoleCoeff;
+                            const double lp = v + st;
+                            st = lp + v;
+                            outL[i] = static_cast<float> (isLp ? lp : (x - lp));
+                        }
+                        onePoleStates[0][bi] = st;
+                    }
+                    return;
+                }
+
+                // Stereo paths: hoist section coefficients once per band/section across the chunk.
+                switch (placement)
+                {
+                    case EqPlacement::stereo:
+                        for (std::size_t s = 0; s < numSec; ++s)
+                        {
+                            const auto& c = currentCoeffs[bi][s];
+                            double s1L = svfStates[0][bi][s].ic1eq;
+                            double s2L = svfStates[0][bi][s].ic2eq;
+                            double s1R = svfStates[1][bi][s].ic1eq;
+                            double s2R = svfStates[1][bi][s].ic2eq;
+                            const double a1 = c.a1, a2 = c.a2, a3 = c.a3;
+                            const double m0 = c.m0, m1 = c.m1, m2 = c.m2;
+                            for (int i = start; i < end; ++i)
+                            {
+                                outL[i] = static_cast<float> (
+                                    runSectionStatic (s1L, s2L, a1, a2, a3, m0, m1, m2,
+                                                      static_cast<double> (outL[i])));
+                                outR[i] = static_cast<float> (
+                                    runSectionStatic (s1R, s2R, a1, a2, a3, m0, m1, m2,
+                                                      static_cast<double> (outR[i])));
+                            }
+                            svfStates[0][bi][s].ic1eq = s1L;
+                            svfStates[0][bi][s].ic2eq = s2L;
+                            svfStates[1][bi][s].ic1eq = s1R;
+                            svfStates[1][bi][s].ic2eq = s2R;
+                        }
+                        if (hasOnePole)
+                        {
+                            double stL = onePoleStates[0][bi];
+                            double stR = onePoleStates[1][bi];
+                            const bool isLp = (type == EqBandType::lowPass);
+                            for (int i = start; i < end; ++i)
+                            {
+                                const double xL = static_cast<double> (outL[i]);
+                                const double vL = (xL - stL) * onePoleCoeff;
+                                const double lpL = vL + stL;
+                                stL = lpL + vL;
+                                outL[i] = static_cast<float> (isLp ? lpL : (xL - lpL));
+
+                                const double xR = static_cast<double> (outR[i]);
+                                const double vR = (xR - stR) * onePoleCoeff;
+                                const double lpR = vR + stR;
+                                stR = lpR + vR;
+                                outR[i] = static_cast<float> (isLp ? lpR : (xR - lpR));
+                            }
+                            onePoleStates[0][bi] = stL;
+                            onePoleStates[1][bi] = stR;
+                        }
+                        break;
+
+                    case EqPlacement::left:
+                        for (std::size_t s = 0; s < numSec; ++s)
+                        {
+                            const auto& c = currentCoeffs[bi][s];
+                            double s1 = svfStates[0][bi][s].ic1eq;
+                            double s2 = svfStates[0][bi][s].ic2eq;
+                            const double a1 = c.a1, a2 = c.a2, a3 = c.a3;
+                            const double m0 = c.m0, m1 = c.m1, m2 = c.m2;
+                            for (int i = start; i < end; ++i)
+                                outL[i] = static_cast<float> (
+                                    runSectionStatic (s1, s2, a1, a2, a3, m0, m1, m2,
+                                                      static_cast<double> (outL[i])));
+                            svfStates[0][bi][s].ic1eq = s1;
+                            svfStates[0][bi][s].ic2eq = s2;
+                        }
+                        if (hasOnePole)
+                        {
+                            double st = onePoleStates[0][bi];
+                            const bool isLp = (type == EqBandType::lowPass);
+                            for (int i = start; i < end; ++i)
+                            {
+                                const double x = static_cast<double> (outL[i]);
+                                const double v = (x - st) * onePoleCoeff;
+                                const double lp = v + st;
+                                st = lp + v;
+                                outL[i] = static_cast<float> (isLp ? lp : (x - lp));
+                            }
+                            onePoleStates[0][bi] = st;
+                        }
+                        break;
+
+                    case EqPlacement::right:
+                        for (std::size_t s = 0; s < numSec; ++s)
+                        {
+                            const auto& c = currentCoeffs[bi][s];
+                            double s1 = svfStates[1][bi][s].ic1eq;
+                            double s2 = svfStates[1][bi][s].ic2eq;
+                            const double a1 = c.a1, a2 = c.a2, a3 = c.a3;
+                            const double m0 = c.m0, m1 = c.m1, m2 = c.m2;
+                            for (int i = start; i < end; ++i)
+                                outR[i] = static_cast<float> (
+                                    runSectionStatic (s1, s2, a1, a2, a3, m0, m1, m2,
+                                                      static_cast<double> (outR[i])));
+                            svfStates[1][bi][s].ic1eq = s1;
+                            svfStates[1][bi][s].ic2eq = s2;
+                        }
+                        if (hasOnePole)
+                        {
+                            double st = onePoleStates[1][bi];
+                            const bool isLp = (type == EqBandType::lowPass);
+                            for (int i = start; i < end; ++i)
+                            {
+                                const double x = static_cast<double> (outR[i]);
+                                const double v = (x - st) * onePoleCoeff;
+                                const double lp = v + st;
+                                st = lp + v;
+                                outR[i] = static_cast<float> (isLp ? lp : (x - lp));
+                            }
+                            onePoleStates[1][bi] = st;
+                        }
+                        break;
+
+                    case EqPlacement::mid:
+                    {
+                        const bool isLp = (type == EqBandType::lowPass);
+                        for (int i = start; i < end; ++i)
+                        {
+                            const double l = static_cast<double> (outL[i]);
+                            const double r = static_cast<double> (outR[i]);
+                            double m = 0.5 * (l + r);
+                            const double side = 0.5 * (l - r);
+                            for (std::size_t s = 0; s < numSec; ++s)
+                            {
+                                const auto& c = currentCoeffs[bi][s];
+                                m = runSectionStatic (svfStates[0][bi][s].ic1eq, svfStates[0][bi][s].ic2eq,
+                                                      c.a1, c.a2, c.a3, c.m0, c.m1, c.m2, m);
+                            }
+                            if (hasOnePole)
+                            {
+                                double& st = onePoleStates[0][bi];
+                                const double v = (m - st) * onePoleCoeff;
+                                const double lp = v + st;
+                                st = lp + v;
+                                m = isLp ? lp : (m - lp);
+                            }
+                            outL[i] = static_cast<float> (m + side);
+                            outR[i] = static_cast<float> (m - side);
+                        }
+                        break;
+                    }
+
+                    case EqPlacement::side:
+                    {
+                        const bool isLp = (type == EqBandType::lowPass);
+                        for (int i = start; i < end; ++i)
+                        {
+                            const double l = static_cast<double> (outL[i]);
+                            const double r = static_cast<double> (outR[i]);
+                            const double mid = 0.5 * (l + r);
+                            double side = 0.5 * (l - r);
+                            for (std::size_t s = 0; s < numSec; ++s)
+                            {
+                                const auto& c = currentCoeffs[bi][s];
+                                side = runSectionStatic (svfStates[1][bi][s].ic1eq, svfStates[1][bi][s].ic2eq,
+                                                         c.a1, c.a2, c.a3, c.m0, c.m1, c.m2, side);
+                            }
+                            if (hasOnePole)
+                            {
+                                double& st = onePoleStates[1][bi];
+                                const double v = (side - st) * onePoleCoeff;
+                                const double lp = v + st;
+                                st = lp + v;
+                                side = isLp ? lp : (side - lp);
+                            }
+                            outL[i] = static_cast<float> (mid + side);
+                            outR[i] = static_cast<float> (mid - side);
+                        }
+                        break;
+                    }
+                }
+            };
+
+            const auto runSmoothedChunk = [&] (std::size_t bi, EqBandType type, EqPlacement placement,
+                                               int start, int end) noexcept
+            {
+                const std::size_t numSec = bandSectionCount[bi];
+                const bool hasOnePole = bandHasOnePole[bi];
+                const bool isLp = (type == EqBandType::lowPass);
+                float* outL = channelData[0];
+                float* outR = (chCount > 1) ? channelData[1] : nullptr;
+
+                for (int i = start; i < end; ++i)
+                {
+                    for (std::size_t s = 0; s < numSec; ++s)
+                    {
+                        auto& cur = currentCoeffs[bi][s];
+                        const auto& tgt = targetCoeffs[bi][s];
+                        cur.g += (tgt.g - cur.g) * alpha;
+                        cur.k += (tgt.k - cur.k) * alpha;
+                        cur.m0 += (tgt.m0 - cur.m0) * alpha;
+                        cur.m1 += (tgt.m1 - cur.m1) * alpha;
+                        cur.m2 += (tgt.m2 - cur.m2) * alpha;
+                        cur.refreshA();
+                    }
+                    if (hasOnePole)
+                        currentOnePoleG[bi] += (targetOnePoleG[bi] - currentOnePoleG[bi]) * alpha;
+
+                    auto applyCh = [&] (std::size_t ch, double x) noexcept -> double
+                    {
+                        double y = x;
+                        for (std::size_t s = 0; s < numSec; ++s)
+                            y = svfStates[ch][bi][s].process (y, currentCoeffs[bi][s]);
+                        if (hasOnePole)
+                        {
+                            const double g1 = currentOnePoleG[bi];
+                            const double coeff = g1 / (1.0 + g1);
+                            double& st = onePoleStates[ch][bi];
+                            const double v = (y - st) * coeff;
+                            const double lp = v + st;
+                            st = flushDenorm (lp + v);
+                            y = isLp ? lp : (y - lp);
+                        }
+                        return y;
+                    };
+
+                    if (chCount == 1)
+                    {
+                        if (placement == EqPlacement::stereo
+                            || placement == EqPlacement::left
+                            || placement == EqPlacement::mid)
+                            outL[i] = static_cast<float> (applyCh (0, static_cast<double> (outL[i])));
+                    }
+                    else
+                    {
+                        double l = static_cast<double> (outL[i]);
+                        double r = static_cast<double> (outR[i]);
+                        switch (placement)
+                        {
+                            case EqPlacement::stereo:
+                                l = applyCh (0, l);
+                                r = applyCh (1, r);
+                                break;
+                            case EqPlacement::left:
+                                l = applyCh (0, l);
+                                break;
+                            case EqPlacement::right:
+                                r = applyCh (1, r);
+                                break;
+                            case EqPlacement::mid:
+                            {
+                                double m = 0.5 * (l + r);
+                                const double s = 0.5 * (l - r);
+                                m = applyCh (0, m);
+                                l = m + s;
+                                r = m - s;
+                                break;
+                            }
+                            case EqPlacement::side:
+                            {
+                                const double m = 0.5 * (l + r);
+                                double s = 0.5 * (l - r);
+                                s = applyCh (1, s);
+                                l = m + s;
+                                r = m - s;
+                                break;
+                            }
+                        }
+                        outL[i] = static_cast<float> (l);
+                        outR[i] = static_cast<float> (r);
+                    }
+                }
+            };
+
+            auto readExtSc = [&] (int i, double& scL, double& scR) noexcept
+            {
+                const int scIdx = (scAvail != numSamples)
+                                      ? std::min (scOffset + (i * scAvail) / numSamples, scOffset + scAvail - 1)
+                                      : (scOffset + i);
+                const float rawL = scData[0][scIdx];
+                scL = std::isfinite (rawL) ? static_cast<double> (rawL) : 0.0;
+                if (scChannels > 1 && scData[1] != nullptr)
+                {
+                    const float rawR = scData[1][scIdx];
+                    scR = std::isfinite (rawR) ? static_cast<double> (rawR) : scL;
+                }
+                else
+                {
+                    scR = scL;
+                }
+            };
+
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                if (! bandActive[bi])
+                    continue;
+
+                const auto& bp = params.bands[bi];
+                auto& ds = dynStates[bi];
+
+                if (bandSettled[bi] && ! ds.active)
+                {
+                    for (int pos = 0; pos < numSamples; pos += 128)
+                    {
+                        runStaticChunk (bi, bp.type, bp.placement, pos, std::min (numSamples, pos + 128));
+                        sanitizeStates (bi);
+                    }
+                    continue;
+                }
+
+                // Dynamic or ramping band: process in <= 16-sample sub-chunks matching hopCounter cadence.
+                int pos = 0;
+                while (pos < numSamples)
+                {
+                    const int step = ds.active ? std::max (1, 16 - ds.hopCounter) : std::min (128, numSamples - pos);
+                    const int end = std::min (numSamples, pos + step);
+
+                    // Save chunk's sidechain trigger update for the end of the chunk (matching processSvfSample).
+                    bool needsSmooth = false;
+                    const std::size_t numSec = bandSectionCount[bi];
+                    for (std::size_t s = 0; s < numSec; ++s)
+                    {
+                        if (! coeffsClose (currentCoeffs[bi][s], targetCoeffs[bi][s]))
+                        {
+                            needsSmooth = true;
+                            break;
+                        }
+                    }
+                    if (! needsSmooth && bandHasOnePole[bi]
+                        && std::abs (currentOnePoleG[bi] - targetOnePoleG[bi]) >= 1.0e-6)
+                        needsSmooth = true;
+
+                    // Run sidechain detector on chunk's input BEFORE modifying channelData in place.
+                    if (ds.active)
+                    {
+                        const bool useExt = bp.dynExternalSc && hasExtSc;
+                        const auto& sc = ds.scCoeffs;
+                        double s1L = ds.scState[0].ic1eq;
+                        double s2L = ds.scState[0].ic2eq;
+                        double s1R = ds.scState[1].ic1eq;
+                        double s2R = ds.scState[1].ic2eq;
+                        double env = ds.env;
+                        const double attA = ds.attackAlpha;
+                        const double relA = ds.releaseAlpha;
+                        const float* inL = channelData[0];
+                        const float* inR = (chCount > 1) ? channelData[1] : nullptr;
+
+                        for (int i = pos; i < end; ++i)
+                        {
+                            double detInL = 0.0;
+                            double detInR = 0.0;
+                            if (useExt)
+                                readExtSc (i, detInL, detInR);
+                            else
+                            {
+                                detInL = static_cast<double> (inL[i]);
+                                detInR = (chCount > 1) ? static_cast<double> (inR[i]) : detInL;
+                            }
+                            const double scL = runSectionStatic (s1L, s2L, sc.a1, sc.a2, sc.a3,
+                                                                 sc.m0, sc.m1, sc.m2, detInL);
+                            const double scR = (chCount > 1 || useExt)
+                                                   ? runSectionStatic (s1R, s2R, sc.a1, sc.a2, sc.a3,
+                                                                       sc.m0, sc.m1, sc.m2, detInR)
+                                                   : scL;
+                            const double scPeak = std::max (std::abs (scL), std::abs (scR));
+                            const double eAlpha = (scPeak > env) ? attA : relA;
+                            env += (scPeak - env) * eAlpha;
+                        }
+                        if (! std::isfinite (s1L) || ! std::isfinite (s2L)) { s1L = 0.0; s2L = 0.0; }
+                        if (! std::isfinite (s1R) || ! std::isfinite (s2R)) { s1R = 0.0; s2R = 0.0; }
+                        ds.scState[0].ic1eq = flushDenorm (s1L);
+                        ds.scState[0].ic2eq = flushDenorm (s2L);
+                        ds.scState[1].ic1eq = flushDenorm (s1R);
+                        ds.scState[1].ic2eq = flushDenorm (s2R);
+                        ds.env = std::isfinite (env) ? flushDenorm (env) : 0.0;
+                    }
+
+                    if (needsSmooth)
+                        runSmoothedChunk (bi, bp.type, bp.placement, pos, end);
+                    else
+                        runStaticChunk (bi, bp.type, bp.placement, pos, end);
+
+                    if (ds.active)
+                    {
+                        ds.hopCounter += (end - pos);
+                        if (ds.hopCounter >= 16)
+                        {
+                            ds.hopCounter = 0;
+                            const double envDb = static_cast<double> (
+                                j37math::fastGainToDb (static_cast<float> (std::max (ds.env, 1.0e-6)), -120.0f));
+                            const double thresh = static_cast<double> (std::clamp (bp.dynThresholdDb, -60.0f, 0.0f));
+                            constexpr double knee = 6.0;
+                            constexpr double span = 18.0;
+                            double over = 0.0;
+                            const double d = envDb - thresh;
+                            if (d <= -knee * 0.5)
+                                over = 0.0;
+                            else if (d < knee * 0.5)
+                            {
+                                const double t = (d + knee * 0.5) / knee;
+                                over = 0.5 * knee * t * t;
+                            }
+                            else
+                                over = d;
+
+                            const double ratio01 = std::clamp (over / span, 0.0, 1.0);
+                            const double appliedDyn = static_cast<double> (
+                                std::clamp (bp.dynRangeDb, -18.0f, 18.0f)) * ratio01;
+                            ds.dynSmoothDb = flushDenorm (ds.dynSmoothDb
+                                                          + (appliedDyn - ds.dynSmoothDb) * dynHopAlpha);
+                            liveDynGainDb[bi] = static_cast<float> (ds.dynSmoothDb);
+                            const double effGain = std::clamp (static_cast<double> (bp.gainDb) + ds.dynSmoothDb,
+                                                               -24.0, 24.0);
+                            const double A = static_cast<double> (
+                                j37math::fastDbToGain (static_cast<float> (effGain * 0.5)));
+                            targetCoeffs[bi][0] = EqSvfCoeffs::fromBaseG (bp.type, cachedBaseG[bi], bp.q, A);
+                        }
+                    }
+
+                    pos = end;
+                }
+                sanitizeStates (bi);
+            }
+
+            if (std::abs (currentOutGain - targetOutGain) > 1.0e-7
+                || std::abs (targetOutGain - 1.0) > 1.0e-7)
+            {
+                float* outL = channelData[0];
+                float* outR = (chCount > 1) ? channelData[1] : nullptr;
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    currentOutGain += (targetOutGain - currentOutGain) * alpha;
+                    if (std::abs (targetOutGain - currentOutGain) <= 1.0e-7)
+                        currentOutGain = targetOutGain;
+                    outL[i] = static_cast<float> (static_cast<double> (outL[i]) * currentOutGain);
+                    if (chCount > 1)
+                        outR[i] = static_cast<float> (static_cast<double> (outR[i]) * currentOutGain);
+                }
+            }
+
+            double sumLL = 0.0;
+            double sumRR = 0.0;
+            double sumLR = 0.0;
+            if (chCount > 1)
+            {
+                const float* outL = channelData[0];
+                const float* outR = channelData[1];
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    const double l = static_cast<double> (outL[i]);
+                    const double r = static_cast<double> (outR[i]);
+                    sumLL += l * l;
+                    sumRR += r * r;
+                    sumLR += l * r;
+                }
+            }
+            updateCorrelation (chCount, sumLL, sumRR, sumLR);
+            finalizeFlatCheck();
+        }
+
         void processSvfSample (float& sampleL, float& sampleR, int chCount,
                                bool hasExtSc, double extScL, double extScR) noexcept
         {
@@ -818,19 +1377,22 @@ namespace mibox
 
                 // Smooth SVF parameters (strictly passive & stable on every sample).
                 const std::size_t numSec = bandSectionCount[bi];
-                for (std::size_t s = 0; s < numSec; ++s)
+                if (! bandSettled[bi])
                 {
-                    auto& cur = currentCoeffs[bi][s];
-                    const auto& tgt = targetCoeffs[bi][s];
-                    cur.g += (tgt.g - cur.g) * alpha;
-                    cur.k += (tgt.k - cur.k) * alpha;
-                    cur.m0 += (tgt.m0 - cur.m0) * alpha;
-                    cur.m1 += (tgt.m1 - cur.m1) * alpha;
-                    cur.m2 += (tgt.m2 - cur.m2) * alpha;
-                    cur.refreshA();
+                    for (std::size_t s = 0; s < numSec; ++s)
+                    {
+                        auto& cur = currentCoeffs[bi][s];
+                        const auto& tgt = targetCoeffs[bi][s];
+                        cur.g += (tgt.g - cur.g) * alpha;
+                        cur.k += (tgt.k - cur.k) * alpha;
+                        cur.m0 += (tgt.m0 - cur.m0) * alpha;
+                        cur.m1 += (tgt.m1 - cur.m1) * alpha;
+                        cur.m2 += (tgt.m2 - cur.m2) * alpha;
+                        cur.refreshA();
+                    }
+                    if (bandHasOnePole[bi])
+                        currentOnePoleG[bi] += (targetOnePoleG[bi] - currentOnePoleG[bi]) * alpha;
                 }
-                if (bandHasOnePole[bi])
-                    currentOnePoleG[bi] += (targetOnePoleG[bi] - currentOnePoleG[bi]) * alpha;
 
                 const EqPlacement placement = bp.placement;
                 auto applyBandToChannel = [&] (std::size_t ch, double x) noexcept -> double
@@ -987,6 +1549,7 @@ namespace mibox
                     for (std::size_t s = 0; s < bandSectionCount[bi]; ++s)
                         currentCoeffs[bi][s] = targetCoeffs[bi][s];
                     currentOnePoleG[bi] = targetOnePoleG[bi];
+                    bandSettled[bi] = true;
                     if (! bandTargetEngaged[bi])
                     {
                         bandActive[bi] = false;
@@ -1023,6 +1586,7 @@ namespace mibox
 
             bool anyBand = false;
             bool anySolo = false;
+            bool anySpatial = false;
 
             for (std::size_t i = 0; i < maxEqBands; ++i)
             {
@@ -1039,6 +1603,8 @@ namespace mibox
                 }
 
                 const bool hasGain = isGainBand (bp.type);
+                if (engaged && hasGain && std::clamp (bp.spatialDepth01, 0.0f, 1.0f) > 1.0e-4f)
+                    anySpatial = true;
                 const bool dynOn = engaged && hasGain && std::abs (bp.dynRangeDb) >= 0.01f;
                 auto& ds = dynStates[i];
                 ds.active = dynOn;
@@ -1119,6 +1685,7 @@ namespace mibox
                         currentCoeffs[i][s] = targetCoeffs[i][s];
                     currentOnePoleG[i] = targetOnePoleG[i];
                     bandActive[i] = engaged;
+                    bandSettled[i] = ! dynOn;
                     if (! engaged)
                     {
                         for (auto& ch : svfStates)
@@ -1130,7 +1697,12 @@ namespace mibox
                 }
                 else if (engaged)
                 {
+                    bool close = ! hasOnePole || std::abs (currentOnePoleG[i] - targetOnePoleG[i]) < 1.0e-6;
+                    for (std::size_t s = 0; s < maxEqSlopeSections; ++s)
+                        if (! coeffsClose (currentCoeffs[i][s], targetCoeffs[i][s]))
+                            close = false;
                     bandActive[i] = true;
+                    bandSettled[i] = (! dynOn && close);
                 }
                 else
                 {
@@ -1139,6 +1711,7 @@ namespace mibox
                         if (! coeffsClose (currentCoeffs[i][s], targetCoeffs[i][s]))
                             close = false;
                     bandActive[i] = ! close;
+                    bandSettled[i] = close;
                     if (close)
                     {
                         for (auto& ch : svfStates)
@@ -1152,6 +1725,7 @@ namespace mibox
             }
 
             anyBandSoloed = anySolo;
+            anySpatialActive = anySpatial;
 
             const double clampedOutDb = std::clamp (static_cast<double> (next.outGainDb), -12.0, 12.0);
             targetOutGain = std::abs (clampedOutDb) < 1.0e-4
@@ -1174,6 +1748,7 @@ namespace mibox
         ParametricEqParams params = ParametricEqParams::makeDefault();
 
         std::array<bool, maxEqBands> bandActive {};
+        std::array<bool, maxEqBands> bandSettled {};
         std::array<bool, maxEqBands> bandTargetEngaged {};
         std::array<std::size_t, maxEqBands> bandSectionCount {};
         std::array<bool, maxEqBands> bandHasOnePole {};
@@ -1193,6 +1768,7 @@ namespace mibox
         std::array<EqSvfCoeffs, maxEqBands> soloCoeffs {};
         std::array<std::array<EqSvfState, maxEqBands>, 2> soloStates {};
         bool anyBandSoloed = false;
+        bool anySpatialActive = false;
 
         j37dsp::HalfBandFirStage<8> natOsL;
         j37dsp::HalfBandFirStage<8> natOsR;

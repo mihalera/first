@@ -69,7 +69,7 @@ public:
         return activeAmounts > 0 || targetsAbove;
     }
 
-    // Dedicated CLEANUP module (Anti-Spike -> Mouth De-Click -> Gate -> De-Box -> De-Harsh -> De-Esser)
+    // Dedicated CLEANUP module (Anti-Spike -> Mouth De-Click -> De-Box -> De-Harsh -> De-Esser)
     void processCleanup (float& left, float& right, float slotMix) noexcept
     {
         if (slotMix <= mixThreshold) return;
@@ -77,7 +77,6 @@ public:
         bool ran = false;
         ran |= runOne (antiSpike, amounts.antiSpike, targets.antiSpike, left, right);
         ran |= runOne (mouthDeClick, amounts.mouthDeClick, targets.mouthDeClick, left, right);
-        ran |= runOne (gate, amounts.gate, targets.gate, left, right);
         ran |= runOne (deBox, amounts.deBox, targets.deBox, left, right);
         ran |= runOne (deHarsh, amounts.deHarsh, targets.deHarsh, left, right);
         ran |= runOne (deEsser, amounts.deEsser, targets.deEsser, left, right);
@@ -87,6 +86,8 @@ public:
             right = dR + (right - dR) * slotMix;
         }
     }
+
+    void processGate (float& l, float& r, float m) noexcept { processSingle (gate, amounts.gate, targets.gate, l, r, m); }
 
     // 15 dedicated optional creative FX modules
     void processChorus   (float& l, float& r, float m) noexcept { processSingle (chorus, amounts.chorus, targets.chorus, l, r, m); }
@@ -285,6 +286,7 @@ private:
 inline void FxRack::processSample (float& left, float& right) noexcept
 {
     processWah (left, right, 1.0f);
+    processGate (left, right, 1.0f);
     processCleanup (left, right, 1.0f);
     processCrusher (left, right, 1.0f);
     processRingMod (left, right, 1.0f);

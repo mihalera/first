@@ -1333,44 +1333,22 @@ bool allVoicingCombinationsInRange()
 {
     bool everyCombinationInRange = true;
     for (int type = 0; type <= j37voice::tapeModelOffIndex; ++type)
-        for (int instrument = 0; instrument <= 5; ++instrument)
-            for (float tone : { 0.0f, 0.5f, 1.0f })
-                everyCombinationInRange = everyCombinationInRange
-                    && voicingInRange (j37voice::makeTapeVoicing (tone, type, instrument));
+        for (float tone : { 0.0f, 0.5f, 1.0f })
+            everyCombinationInRange = everyCombinationInRange
+                && voicingInRange (j37voice::makeTapeVoicing (tone, type));
 
     return everyCombinationInRange;
-}
-
-// The instrument selector's scale on the transport, its own bend, and the
-// clamp sweep over every combination: the second half of the voicing
-// checks, split out so each function stays one readable idea.
-void checkTapeVoicingInstruments (float kToneCentre,
-                                  const j37voice::TapeVoicing& j37)
-{
-    // The INSTRUMENT selector's scale on the transport, and its own bend.
-    const auto bass = j37voice::makeTapeVoicing (kToneCentre, 0, 2);
-    const auto guitar = j37voice::makeTapeVoicing (kToneCentre, 0, 3);
-    check (bass.instrumentTransportScale < 1.0f && guitar.instrumentTransportScale > 1.0f,
-           "BASS steadies the transport and GUITAR loosens it, either side of the calibrated 1.0");
-    check (bass.tapeCurve > j37.tapeCurve && guitar.tapeCurve < j37.tapeCurve,
-           "BASS bends the hardest and GUITAR the cleanest, on top of the formula's own bias");
-
-    check (allVoicingCombinationsInRange(),
-           "every formula, instrument and TONE combination lands inside the machine's designed range");
 }
 
 } // namespace
 
 void testTapeVoicing()
 {
-    std::printf ("\n11. The tape formula and instrument selector's voicing\n");
+    std::printf ("\n11. The tape formula voicing\n");
 
-    // A pure function of the TONE macro, the formula and the instrument choice, so
-    // the harness calls the SHIPPING stage (Source/DSP/TapeVoicing.h). Every sentence
-    // asserted below is one of the comments beside that code.
     constexpr float kToneCentre = 0.5f;
 
-    const auto j37 = j37voice::makeTapeVoicing (kToneCentre, 0, 0);
+    const auto j37 = j37voice::makeTapeVoicing (kToneCentre, 0);
     check (j37.tapeCurve > 1.18f && j37.tapeCurve < 1.44f,
            "J37 at the TONE centre bends between the slow and fast stocks, not at either end");
     check (j37.tapeAsymmetry > 0.10f && j37.tapeAsymmetry < 0.16f
@@ -1379,12 +1357,12 @@ void testTapeVoicing()
            && j37.hysteresis > 0.30f && j37.hysteresis < 0.44f,
            "every figure is the TONE crossfade's own blend of the slow and fast values");
     check (std::fabs (j37.instrumentTransportScale - 1.0f) < 1.0e-6f,
-           "MASTER BUS leaves the transport exactly as calibrated");
+           "transport scale remains calibrated at 1.0");
 
     // The TONE macro moves the machine state: 0 % is the classic slow stock, 100 %
     // the hot fast one.
-    const auto slowTone = j37voice::makeTapeVoicing (0.0f, 0, 0);
-    const auto fastTone = j37voice::makeTapeVoicing (1.0f, 0, 0);
+    const auto slowTone = j37voice::makeTapeVoicing (0.0f, 0);
+    const auto fastTone = j37voice::makeTapeVoicing (1.0f, 0);
     check (slowTone.tapeCurve < fastTone.tapeCurve
            && slowTone.headDampingHz < fastTone.headDampingHz
            && slowTone.hysteresis < fastTone.hysteresis
@@ -1392,7 +1370,7 @@ void testTapeVoicing()
            "TONE 0 is the soft slow stock and TONE 100 the hard fast one: curve and damping up, asymmetry down");
 
     // TAPE TYPE = OFF removes the medium: no hiss, no head damping, no asymmetry.
-    const auto off = j37voice::makeTapeVoicing (kToneCentre, j37voice::tapeModelOffIndex, 0);
+    const auto off = j37voice::makeTapeVoicing (kToneCentre, j37voice::tapeModelOffIndex);
     check (off.tapeHiss == 0.0f && off.tapeAsymmetry == 0.0f
            && std::fabs (off.headDampingHz - 26000.0f) < 1.0e-4f
            && std::fabs (off.hysteresis - 0.10f) < 1.0e-6f,
@@ -1400,14 +1378,15 @@ void testTapeVoicing()
 
     // The list's own two ends: the hottest vintage stock bends harder than the
     // reference J37, and the clean mastering stock hisses less.
-    const auto hot = j37voice::makeTapeVoicing (kToneCentre, 9, 0);   // 888
-    const auto clean = j37voice::makeTapeVoicing (kToneCentre, 3, 0); // Chrome
+    const auto hot = j37voice::makeTapeVoicing (kToneCentre, 9);   // 888
+    const auto clean = j37voice::makeTapeVoicing (kToneCentre, 3); // Chrome
     check (hot.tapeCurve > j37.tapeCurve && hot.hysteresis > j37.hysteresis,
            "a hot stock (888) bends harder and keeps thicker magnetic memory than J37");
     check (clean.tapeHiss < j37.tapeHiss,
            "a clean stock (Chrome) hisses less than J37");
 
-    checkTapeVoicingInstruments (kToneCentre, j37);
+    check (allVoicingCombinationsInRange(),
+           "every formula and TONE combination lands inside the machine's designed range");
 }
 
 // -----------------------------------------------------------------------------
@@ -1883,8 +1862,8 @@ void testParameterSnapshot()
     // A session that predates every one of these parameters: each value is the
     // default its own comment names, and the two trims' dB-to-gain pairs are 1.0.
     const auto defaults = j37params::read ({});
-    check (defaults.tapeType == 0 && defaults.instrument == 0 && defaults.transportState == 1,
-           "a missing formula, instrument and transport state read as the machine's own defaults");
+    check (defaults.tapeType == 0 && defaults.transportState == 1,
+           "a missing formula and transport state read as the machine's own defaults");
     check (defaults.tone == 0.5f && defaults.character == 0.5f && defaults.mix == 0.5f
                && defaults.delayTone == 0.5f && defaults.delayLowCut == 80.0f,
            "a missing control falls back to its documented default rather than to zero");

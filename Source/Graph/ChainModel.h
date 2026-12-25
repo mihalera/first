@@ -79,14 +79,50 @@ namespace mibox
         limiter = 34,
         clipper = 35,
 
+        // Dedicated optional subharmonic undertone generator (split from TAPE)
+        subfund = 36,
+
+        // Dedicated optional dynamic spectral resonance suppressor (Soothe-style)
+        antiResonant = 37,
+
+        // Dedicated optional noise gate / expander / ducker (split from CLEANUP)
+        gate = 38,
+
+        // Dedicated optional clean utility (trim, pan, balance, polarity, mono, swap, M/S, DC)
+        utility = 39,
+
+        // Dedicated optional multiband stereo imager, bass-mono & correlation guard
+        stereoControl = 40,
+
+        // Dedicated optional 16/24-bit TPDF dither & psychoacoustic noise shaping
+        dither = 41,
+
+        // Dedicated optional mains hum notch bank (50/60 Hz + harmonics, adaptive track)
+        dehum = 42,
+
+        // Dedicated optional adaptive STFT spectral denoiser (1024-sample PDC when active)
+        denoise = 43,
+
+        // Dedicated optional band-limited harmonic exciter (1x/2x/4x linear-phase OS)
+        exciter = 44,
+
+        // Dedicated optional 8-band external/self-sidechain spectral unmasker
+        unmask = 45,
+
+        // Dedicated optional vocal doubler, 4-voice harmony & stereo dimension engine
+        vocalVoices = 46,
+
+        // Dedicated optional tempo-synced vocal delay + reverb with dry-vocal ducking
+        vocalSpace = 47,
+
         // Three modular insert types (2 instances at launch, 4 designed)
-        insertEq = 36,
-        insertComp = 37,
-        insertFilter = 38
+        insertEq = 48,
+        insertComp = 49,
+        insertFilter = 50
     };
 
     inline constexpr std::size_t baseCoreKindCount = 6;
-    inline constexpr std::size_t coreKindCount = 36;
+    inline constexpr std::size_t coreKindCount = 48;
     inline constexpr std::size_t fxModuleCount = 15;
     inline constexpr std::size_t insertTypeCount = 3;
     inline constexpr int maxLaunchInsertInstances = 2;
@@ -241,6 +277,18 @@ namespace mibox
             case ModuleKind::cleanup:        return "cleanup";
             case ModuleKind::limiter:        return "limiter";
             case ModuleKind::clipper:        return "clipper";
+            case ModuleKind::subfund:        return "subfund";
+            case ModuleKind::antiResonant:   return "anti_resonant";
+            case ModuleKind::gate:           return "gate";
+            case ModuleKind::utility:        return "utility";
+            case ModuleKind::stereoControl:  return "stereo_control";
+            case ModuleKind::dither:         return "dither";
+            case ModuleKind::dehum:          return "dehum";
+            case ModuleKind::denoise:        return "denoise";
+            case ModuleKind::exciter:        return "exciter";
+            case ModuleKind::unmask:         return "unmask";
+            case ModuleKind::vocalVoices:    return "vocal_voices";
+            case ModuleKind::vocalSpace:     return "vocal_space";
             case ModuleKind::insertEq:       return "ins_eq";
             case ModuleKind::insertComp:     return "ins_comp";
             case ModuleKind::insertFilter:   return "ins_filter";
@@ -270,7 +318,7 @@ namespace mibox
             return true;
         }
 
-        constexpr std::array<ModuleKind, 39> all {
+        constexpr std::array<ModuleKind, 51> all {
             ModuleKind::tape,           ModuleKind::delay,          ModuleKind::space,
             ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::autotune,
             ModuleKind::preamp,         ModuleKind::diBox,          ModuleKind::satValve,
@@ -283,6 +331,10 @@ namespace mibox
             ModuleKind::fxCrusher,      ModuleKind::fxRingMod,      ModuleKind::fxPitch,
             ModuleKind::fxVocoder,      ModuleKind::fxGranular,     ModuleKind::rider,
             ModuleKind::cleanup,        ModuleKind::limiter,        ModuleKind::clipper,
+            ModuleKind::subfund,        ModuleKind::antiResonant,   ModuleKind::gate,
+            ModuleKind::utility,        ModuleKind::stereoControl,  ModuleKind::dither,
+            ModuleKind::dehum,          ModuleKind::denoise,        ModuleKind::exciter,
+            ModuleKind::unmask,         ModuleKind::vocalVoices,    ModuleKind::vocalSpace,
             ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertFilter
         };
 
@@ -298,9 +350,9 @@ namespace mibox
     }
 
     inline constexpr std::array<int, coreKindCount> canonicalAudioOrder {
-        6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1, 4, 33,
-        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-        32, 5, 2, 3, 35, 34
+        39, 6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15, 44, 16, 36, 1, 4, 38, 42, 43, 33, 37, 45,
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        5, 46, 2, 47, 3, 40, 35, 34, 41
     };
 
     inline bool isValidCoreOrder (const std::vector<ChainEntry>& order) noexcept

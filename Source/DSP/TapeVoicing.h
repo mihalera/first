@@ -58,9 +58,8 @@ struct TapeVoicing
     float instrumentTransportScale = 1.0f;
 };
 
-/** Builds a block's tape voicing from the TONE macro, the formula and the instrument
-    choice. */
-inline TapeVoicing makeTapeVoicing (float character, int tapeType, int instrument)
+/** Builds a block's tape voicing from the TONE macro and tape formula. */
+inline TapeVoicing makeTapeVoicing (float character, int tapeType)
 {
     TapeVoicing voicing;
 
@@ -238,60 +237,6 @@ inline TapeVoicing makeTapeVoicing (float character, int tapeType, int instrumen
             // the choice parameter is clamped to tapeStockCount and the OFF entry is
             // handled above. Present so the switch is exhaustive and a future entry
             // cannot silently do nothing.
-            break;
-    }
-
-    // The INSTRUMENT selector's voicing rides on top of the TAPE TYPE bias, and the
-    // clamps below bound every figure, so any combination of the two selectors stays
-    // inside the machine's designed operating range.
-    switch (instrument)
-    {
-        case 1: // Vocal: gentler bend, more even warmth, quiet floor, steady transport
-            voicing.tapeCurve -= 0.10f;
-            tapeAsymmetry += 0.04f;
-            voicing.tapeHiss -= 0.03f;
-            headDampingHz -= 1000.0f;
-            hysteresis += 0.05f;
-            voicing.instrumentTransportScale = 0.80f;
-            break;
-        case 2: // Bass: the thickest bend and memory, the darkest head, the steadiest
-                // transport - pitch wobble under a bass note is heard at once
-            voicing.tapeCurve += 0.12f;
-            tapeAsymmetry += 0.06f;
-            voicing.tapeHiss += 0.02f;
-            headDampingHz -= 2500.0f;
-            hysteresis += 0.10f;
-            voicing.instrumentTransportScale = 0.65f;
-            break;
-        case 3: // Guitar: cleaner bend, more bite, a slightly loose vintage transport
-            voicing.tapeCurve -= 0.06f;
-            tapeAsymmetry -= 0.02f;
-            voicing.tapeHiss -= 0.01f;
-            headDampingHz += 1500.0f;
-            hysteresis -= 0.04f;
-            voicing.instrumentTransportScale = 1.15f;
-            break;
-        case 4: // Piano: the cleanest bend so transients and decay stay honest, the
-                // quietest floor, top just nudged open
-            voicing.tapeCurve -= 0.12f;
-            tapeAsymmetry += 0.02f;
-            voicing.tapeHiss -= 0.04f;
-            headDampingHz += 500.0f;
-            hysteresis -= 0.06f;
-            voicing.instrumentTransportScale = 0.85f;
-            break;
-        case 5: // Drums: the slam calibration - a harder bend and an open head for
-                // the crack, tight magnetic memory so transients do not smear, and
-                // a steady transport (wow under a kick drum reads as a fault)
-            voicing.tapeCurve += 0.10f;
-            tapeAsymmetry -= 0.04f;
-            voicing.tapeHiss += 0.01f;
-            headDampingHz += 3000.0f;
-            hysteresis -= 0.08f;
-            voicing.instrumentTransportScale = 0.90f;
-            break;
-        case 0: // Master Bus: the machine exactly as calibrated
-        default:
             break;
     }
 

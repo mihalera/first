@@ -109,11 +109,11 @@
       "name": "parameter_glyphs",
       "file": "parameter_glyphs.png",
       "width": 512,
-      "height": 960,
+      "height": 1408,
       "used_by": "Source/GUI/J37LookAndFeel.cpp (control caption glyphs via drawLabel; LnF set on controlLabels in EditorSetup)",
       "catalog": "asset_catalog.json",
       "licence": "CC0-1.0",
-      "source": "Original 115-glyph atlas generated from the current Source/GUI/PanelText.h controlSpecs using Assets/generate_asset_pack.py.",
+      "source": "Original 176-glyph atlas generated from the current Source/GUI/PanelText.h controlSpecs using Assets/generate_asset_pack.py.",
       "author": "OpenAI Codex"
     },
     {

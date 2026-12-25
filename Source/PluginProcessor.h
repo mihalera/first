@@ -45,6 +45,7 @@ using namespace juce;
 // It is included at exactly this point because Source/DSP/J37Math.h below reads the
 // first of them and Source/DSP/NeuralStage.h reads the third.
 #include "DSP/AutoGainCompensator.h"
+#include "DSP/GateProcessor.h"
 #include "DSP/LoFiHoldClock.h"
 #include "DSP/MultibandPhaseGuard.h"
 #include "DSP/ModelTypeList.h"
@@ -56,8 +57,20 @@ using namespace juce;
 #include "DSP/ParameterSnapshot.h"
 #include "DSP/RiderProcessor.h"
 #include "DSP/LimiterProcessor.h"
+#include "DSP/AntiResonantProcessor.h"
 #include "DSP/ClipperProcessor.h"
+#include "DSP/DeHumProcessor.h"
+#include "DSP/DitherProcessor.h"
+#include "DSP/DspAssistant.h"
+#include "DSP/ExciterProcessor.h"
 #include "DSP/MasteringMeter.h"
+#include "DSP/ReferenceAbBuffer.h"
+#include "DSP/SpectralDenoise.h"
+#include "DSP/StereoControl.h"
+#include "DSP/UnmaskProcessor.h"
+#include "DSP/UtilityProcessor.h"
+#include "DSP/VocalSpace.h"
+#include "DSP/VocalVoices.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -507,6 +520,13 @@ public:
         j37dsp::LimiterProcessor::BlockCoeffs limiterCoeffs {};
         j37dsp::ClipperProcessor::Settings clipperSettings {};
         j37dsp::ClipperProcessor::BlockCoeffs clipperCoeffs {};
+        j37dsp::GateProcessor::Settings gateSettings {};
+        j37dsp::GateProcessor::BlockCoeffs gateCoeffs {};
+        j37dsp::UtilityProcessor::Settings utilitySettings {};
+        j37dsp::UtilityProcessor::BlockCoeffs utilityCoeffs {};
+        j37dsp::StereoControl::Settings stereoControlSettings {};
+        j37dsp::StereoControl::BlockCoeffs stereoControlCoeffs {};
+        j37dsp::DitherProcessor::Settings ditherSettings {};
         j37out::Setup outputStage {};
         MeterState meters {};
     };
@@ -554,6 +574,11 @@ public:
         float coreCleanupMix = 1.0f;
         float coreLimiterMix = 1.0f;
         float coreClipperMix = 1.0f;
+        float coreSubfundMix = 1.0f;
+        float coreGateMix = 1.0f;
+        float coreUtilityMix = 1.0f;
+        float coreStereoControlMix = 1.0f;
+        float coreDitherMix = 1.0f;
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -947,6 +972,84 @@ public:
         return insertRackEngine.getCompGainReductionDb (instance);
     }
 
+    /** Per-band gain (dB) for modular COMP insert 1 or 2 in Multiband / OTT modes. */
+    std::array<float, j37dsp::MultibandDynamics::maxBands> getInsertCompBandGrDb (int instance) const noexcept
+    {
+        return insertRackEngine.getCompBandGrDb (instance);
+    }
+
+    /** Live 24-band resonance reduction curve (dB, <= 0) from Anti-Resonant module. */
+    std::array<float, j37dsp::AntiResonantProcessor::numVisualBands> getAntiResReductionBandsDb() const noexcept
+    {
+        return antiResonantProcessor.getLiveReductionBandsDb();
+    }
+
+    /** Peak instantaneous resonance cut (dB, <= 0) from Anti-Resonant module. */
+    float getAntiResPeakReductionDb() const noexcept
+    {
+        return antiResonantProcessor.getLivePeakReductionDb();
+    }
+
+    /** Live tracked mains hum fundamental frequency (Hz) from DE-HUM module. */
+    float getDeHumTrackedHz() const noexcept
+    {
+        return dehumTrackedHzPublished.load (std::memory_order_relaxed);
+    }
+
+    /** True once DENOISE has captured an explicit noise profile via LEARN. */
+    bool isDenoiseProfileLearned() const noexcept
+    {
+        return denoiseProfileLearnedPublished.load (std::memory_order_relaxed);
+    }
+
+    /** Live 8-band dynamic spectral cuts (dB, <= 0) from UNMASK module. */
+    std::array<float, j37dsp::UnmaskProcessor::numBands> getUnmaskBandCutsDb() const noexcept
+    {
+        std::array<float, j37dsp::UnmaskProcessor::numBands> out {};
+        for (std::size_t b = 0; b < out.size(); ++b)
+            out[b] = unmaskBandCutsPublished[b].load (std::memory_order_relaxed);
+        return out;
+    }
+
+    /** True when UNMASK has an active sidechain detector feed. */
+    bool isUnmaskSidechainActive() const noexcept
+    {
+        return unmaskSidechainActivePublished.load (std::memory_order_relaxed);
+    }
+
+    /** Live wet-tail ducking gain (0..1) from VOCAL SPACE module. */
+    float getVocalSpaceDuckGain() const noexcept
+    {
+        return vocalSpaceDuckGainPublished.load (std::memory_order_relaxed);
+    }
+
+    // ---- Reference A/B (off-thread load, click-free RT monitoring) ---------
+    bool loadReferenceFile (const juce::File& file);
+    bool loadReferenceSamples (const float* left, const float* right, std::size_t count,
+                               double srcRate, const juce::String& displayName = {});
+    void clearReferenceTrack();
+    void rewindReferenceTrack() noexcept { referenceAb.rewind(); }
+    void setReferenceListen (bool on) noexcept { referenceListen.store (on, std::memory_order_release); }
+    bool isReferenceListen() const noexcept { return referenceListen.load (std::memory_order_acquire); }
+    void setReferenceLoudnessMatch (bool on) noexcept { referenceLoudnessMatch.store (on, std::memory_order_release); }
+    bool isReferenceLoudnessMatch() const noexcept { return referenceLoudnessMatch.load (std::memory_order_acquire); }
+    bool hasReferenceTrack() const noexcept { return referenceAb.hasTrack(); }
+    float getReferenceTrackLufs() const noexcept { return referenceAb.getTrackLufs(); }
+    juce::String getReferenceFileName() const;
+
+    // ---- DSP Assistant (strictly off-thread analysis, apply, 1-step undo) --
+    void setAssistantCapturing (bool on) noexcept;
+    bool isAssistantCapturing() const noexcept { return assistantCapturing.load (std::memory_order_acquire); }
+    void resetAssistantCapture() noexcept;
+    float getAssistantCapturedSeconds() const noexcept;
+    mibox::AssistantSuggestion analyzeCapturedAudio (mibox::AssistantProfile profile);
+    mibox::AssistantSuggestion analyzeBufferForAssistant (const float* left, const float* right,
+                                                          int numSamples, double sr,
+                                                          mibox::AssistantProfile profile);
+    bool applyAssistantSuggestion (const mibox::AssistantSuggestion& suggestion);
+    bool undoAssistantSuggestion();
+    bool canUndoAssistant() const noexcept { return assistantHasUndo; }
+
     std::array<float, mibox::maxEqBands> getInsertEqLiveDynGainDb (int instance) const noexcept
     {
         return insertRackEngine.getInsertEqLiveDynGainDb (instance);
@@ -971,6 +1074,7 @@ public:
         thread publishes both values atomically for message-thread readers. */
     double getDeckTempoBpm() const noexcept { return hostTempoBpm.load (std::memory_order_relaxed); }
     bool   getDeckTempoValid() const noexcept { return hostTempoValid.load (std::memory_order_relaxed); }
+    int    getRequestedLatencySamples() const noexcept { return requestedLatencySamples.load (std::memory_order_acquire); }
 
     /** How solidly the detector is tracking, 0..1. Zero means nothing is being generated. */
     float getSubfundConfidence() const noexcept { return subfundConfidence.load (std::memory_order_relaxed); }
@@ -1058,6 +1162,26 @@ public:
     float getClipperInDb() const noexcept
     {
         return clipperModuleInDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getGateGrDb() const noexcept
+    {
+        return gateModuleGrDbPublished.load (std::memory_order_relaxed);
+    }
+
+    float getGateInputDb() const noexcept
+    {
+        return gateModuleInDbPublished.load (std::memory_order_relaxed);
+    }
+
+    int getGateOpenState() const noexcept
+    {
+        return gateModuleStatePublished.load (std::memory_order_relaxed);
+    }
+
+    float getStereoControlCorrelation() const noexcept
+    {
+        return stereoCtrlCorrelationPublished.load (std::memory_order_relaxed);
     }
 
     /** Drains the off-thread ITU-R BS.1770 / EBU R128 SPSC ring (never call on audio thread). */
@@ -1541,7 +1665,6 @@ private:
     std::atomic<float>* oversamplingParam = nullptr;
     std::atomic<float>* tapeTypeParam = nullptr;
     std::atomic<float>* speedParam = nullptr;
-    std::atomic<float>* instrumentParam = nullptr;
     std::atomic<float>* polarityParam = nullptr;
     std::atomic<float>* autoGainParam = nullptr;
 
@@ -1706,7 +1829,6 @@ private:
     std::atomic<float>* vinylTypeParam = nullptr;
     std::atomic<float>* stLinkParam = nullptr;
     std::atomic<float>* delaySyncParam = nullptr;
-    std::atomic<float>* delayRateParam = nullptr;
 
     // The transient shaper's five controls and the neural stage's wet/dry. Read
     // once per block like every other control so the per-sample loop branches on
@@ -1734,7 +1856,6 @@ private:
     // rack's own smoothed copies, which is the same split every other control in
     // this engine uses. See Source/DSP/FxRack.h for the order and the contract.
     std::atomic<float>* fxWahParam = nullptr;
-    std::atomic<float>* fxGateParam = nullptr;
     std::atomic<float>* fxBitcrusherParam = nullptr;
     std::atomic<float>* fxRateCrusherParam = nullptr;
     std::atomic<float>* fxRingModParam = nullptr;
@@ -1773,6 +1894,106 @@ private:
     std::atomic<float>* coreCleanupMixParam = nullptr;
     std::atomic<float>* coreLimiterMixParam = nullptr;
     std::atomic<float>* coreClipperMixParam = nullptr;
+    std::atomic<float>* coreSubfundMixParam = nullptr;
+    std::atomic<float>* coreAntiResMixParam = nullptr;
+    std::atomic<float>* coreGateMixParam = nullptr;
+    std::atomic<float>* gateThresholdParam = nullptr;
+    std::atomic<float>* gateRangeParam = nullptr;
+    std::atomic<float>* gateHysteresisParam = nullptr;
+    std::atomic<float>* gateAttackParam = nullptr;
+    std::atomic<float>* gateHoldParam = nullptr;
+    std::atomic<float>* gateReleaseParam = nullptr;
+    std::atomic<float>* gateScHpfParam = nullptr;
+    std::atomic<float>* gateScLpfParam = nullptr;
+    std::atomic<float>* gateLookaheadParam = nullptr;
+    std::atomic<float>* gateModeParam = nullptr;
+    std::atomic<float>* gateFlipParam = nullptr;
+    std::atomic<float>* coreUtilityMixParam = nullptr;
+    std::atomic<float>* utilTrimParam = nullptr;
+    std::atomic<float>* utilPanParam = nullptr;
+    std::atomic<float>* utilBalanceParam = nullptr;
+    std::atomic<float>* utilInvertLParam = nullptr;
+    std::atomic<float>* utilInvertRParam = nullptr;
+    std::atomic<float>* utilMonoParam = nullptr;
+    std::atomic<float>* utilSwapLrParam = nullptr;
+    std::atomic<float>* utilMsModeParam = nullptr;
+    std::atomic<float>* utilDcBlockParam = nullptr;
+    std::atomic<float>* coreStereoControlMixParam = nullptr;
+    std::atomic<float>* stereoLowWidthParam = nullptr;
+    std::atomic<float>* stereoMidWidthParam = nullptr;
+    std::atomic<float>* stereoHighWidthParam = nullptr;
+    std::atomic<float>* stereoLowSplitParam = nullptr;
+    std::atomic<float>* stereoHighSplitParam = nullptr;
+    std::atomic<float>* stereoBassMonoParam = nullptr;
+    std::atomic<float>* stereoMinCorrParam = nullptr;
+    std::atomic<float>* stereoMultibandParam = nullptr;
+    std::atomic<float>* coreDitherMixParam = nullptr;
+    std::atomic<float>* ditherOnParam = nullptr;
+    std::atomic<float>* ditherBitsParam = nullptr;
+    std::atomic<float>* ditherShapingParam = nullptr;
+    std::atomic<float>* coreDeHumMixParam = nullptr;
+    std::atomic<float>* dehumFreqParam = nullptr;
+    std::atomic<float>* dehumHarmonicsParam = nullptr;
+    std::atomic<float>* dehumAmountParam = nullptr;
+    std::atomic<float>* dehumDepthParam = nullptr;
+    std::atomic<float>* dehumQParam = nullptr;
+    std::atomic<float>* dehumAdaptiveParam = nullptr;
+    std::atomic<float>* dehumDeltaParam = nullptr;
+    std::atomic<float>* coreDenoiseMixParam = nullptr;
+    std::atomic<float>* denoiseReductionParam = nullptr;
+    std::atomic<float>* denoiseSensitivityParam = nullptr;
+    std::atomic<float>* denoiseSmoothParam = nullptr;
+    std::atomic<float>* denoiseLearnParam = nullptr;
+    std::atomic<float>* denoiseAdaptiveParam = nullptr;
+    std::atomic<float>* denoiseDeltaParam = nullptr;
+    std::atomic<float>* coreExciterMixParam = nullptr;
+    std::atomic<float>* exciterFreqParam = nullptr;
+    std::atomic<float>* exciterDriveParam = nullptr;
+    std::atomic<float>* exciterHarmonicsParam = nullptr;
+    std::atomic<float>* exciterTrimParam = nullptr;
+    std::atomic<float>* exciterOsParam = nullptr;
+    std::atomic<float>* coreUnmaskMixParam = nullptr;
+    std::atomic<float>* unmaskAmountParam = nullptr;
+    std::atomic<float>* unmaskMaxCutParam = nullptr;
+    std::atomic<float>* unmaskSensitivityParam = nullptr;
+    std::atomic<float>* unmaskAttackParam = nullptr;
+    std::atomic<float>* unmaskReleaseParam = nullptr;
+    std::atomic<float>* unmaskLowFreqParam = nullptr;
+    std::atomic<float>* unmaskHighFreqParam = nullptr;
+    std::atomic<float>* unmaskScSourceParam = nullptr;
+    std::atomic<float>* unmaskDeltaParam = nullptr;
+    std::atomic<float>* coreVocalVoicesMixParam = nullptr;
+    std::atomic<float>* voicesDoublerMixParam = nullptr;
+    std::atomic<float>* voicesDoublerDetuneParam = nullptr;
+    std::atomic<float>* voicesDoublerDelayParam = nullptr;
+    std::atomic<float>* voicesDoublerVoicesParam = nullptr;
+    std::atomic<float>* voicesHarmMixParam = nullptr;
+    std::atomic<float>* voicesHarmModeParam = nullptr;
+    std::atomic<float>* voicesHarmIntervalParam = nullptr;
+    std::atomic<float>* voicesHarmSpreadParam = nullptr;
+    std::atomic<float>* voicesDimAmountParam = nullptr;
+    std::atomic<float>* voicesDimAirParam = nullptr;
+    std::atomic<float>* coreVocalSpaceMixParam = nullptr;
+    std::atomic<float>* vspaceDelayMixParam = nullptr;
+    std::atomic<float>* vspaceDelayMsParam = nullptr;
+    std::atomic<float>* vspaceFeedbackParam = nullptr;
+    std::atomic<float>* vspacePingPongParam = nullptr;
+    std::atomic<float>* vspaceReverbMixParam = nullptr;
+    std::atomic<float>* vspaceDampingParam = nullptr;
+    std::atomic<float>* vspaceLowCutParam = nullptr;
+    std::atomic<float>* vspaceDuckParam = nullptr;
+    std::atomic<float>* vspaceDuckThreshParam = nullptr;
+    std::atomic<float>* vspaceSyncParam = nullptr;
+    std::atomic<float>* vspaceRateParam = nullptr;
+    std::atomic<float>* antiResDepthParam = nullptr;
+    std::atomic<float>* antiResSharpnessParam = nullptr;
+    std::atomic<float>* antiResSelectivityParam = nullptr;
+    std::atomic<float>* antiResLowFreqParam = nullptr;
+    std::atomic<float>* antiResHighFreqParam = nullptr;
+    std::atomic<float>* antiResAttackParam = nullptr;
+    std::atomic<float>* antiResReleaseParam = nullptr;
+    std::atomic<float>* antiResModeParam = nullptr;
+    std::atomic<float>* antiResDeltaParam = nullptr;
     std::atomic<float>* limiterGainParam = nullptr;
     std::atomic<float>* limiterCeilingParam = nullptr;
     std::atomic<float>* limiterReleaseParam = nullptr;
@@ -1900,9 +2121,11 @@ private:
     std::atomic<int> oversamplerLatencySamples { 0 };
     std::atomic<int> publishedCorrectorLatencySamples { 0 };
     std::atomic<int> publishedLimiterLatencySamples { 0 };
+    std::atomic<int> publishedGateLatencySamples { 0 };
     std::atomic<int> requestedLatencySamples { 0 };
     std::atomic<bool> hostRollingPublished { false };
     bool lastPublishedLimiterActive = false;
+    bool lastPublishedGateActive = false;
     void publishReportedLatency();
 
 
@@ -2273,6 +2496,42 @@ private:
     juce::LinearSmoothedValue<float> coreCleanupMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreLimiterMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreClipperMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreSubfundMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreGateMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreUtilityMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreStereoControlMixSmoothed { 1.0f };
+    juce::LinearSmoothedValue<float> coreDitherMixSmoothed { 1.0f };
+    j37dsp::AntiResonantProcessor antiResonantProcessor;
+    std::atomic<int> publishedAntiResLatencySamples { 0 };
+    j37dsp::DeHumProcessor dehumProcessor;
+    juce::AudioBuffer<float> dehumDryScratch;
+    j37dsp::AdaptiveSpectralDenoise spectralDenoiseProcessor;
+    std::atomic<int> publishedDenoiseLatencySamples { 0 };
+    std::atomic<float> dehumTrackedHzPublished { 50.0f };
+    std::atomic<bool> denoiseProfileLearnedPublished { false };
+    j37dsp::ExciterProcessor exciterProcessor;
+    std::atomic<int> publishedExciterLatencySamples { 0 };
+    j37dsp::UnmaskProcessor unmaskProcessor;
+    std::array<std::atomic<float>, j37dsp::UnmaskProcessor::numBands> unmaskBandCutsPublished {};
+    std::atomic<bool> unmaskSidechainActivePublished { false };
+    j37dsp::VocalDoubler vocalDoubler;
+    j37dsp::VocalHarmony vocalHarmony;
+    j37dsp::VocalDimension vocalDimension;
+    j37dsp::VocalSpace vocalSpaceProcessor;
+    std::atomic<float> vocalSpaceDuckGainPublished { 1.0f };
+    j37dsp::ReferenceAbBuffer referenceAb;
+    std::atomic<bool> referenceListen { false };
+    std::atomic<bool> referenceLoudnessMatch { true };
+    int referenceFadeTailSamples = 0;
+    mutable juce::CriticalSection referenceMetaLock;
+    juce::String referenceFileName;
+    std::vector<float> assistantCaptureL;
+    std::vector<float> assistantCaptureR;
+    std::atomic<bool> assistantCapturing { false };
+    std::atomic<std::uint64_t> assistantCaptureCount { 0 };
+    std::size_t assistantCaptureWritePos = 0;
+    std::vector<std::pair<juce::String, float>> assistantUndoNormValues;
+    bool assistantHasUndo = false;
     juce::AudioBuffer<float> coreAutotuneDryRing;
     int coreAutotuneDryWritePos = 0;
     juce::AudioBuffer<float> bypassDryScratch;
@@ -2362,6 +2621,11 @@ private:
         resetOne (coreCleanupMixSmoothed, coreCleanupMixParam, mibox::ModuleKind::cleanup);
         resetOne (coreLimiterMixSmoothed, coreLimiterMixParam, mibox::ModuleKind::limiter);
         resetOne (coreClipperMixSmoothed, coreClipperMixParam, mibox::ModuleKind::clipper);
+        resetOne (coreSubfundMixSmoothed, coreSubfundMixParam, mibox::ModuleKind::subfund);
+        resetOne (coreGateMixSmoothed, coreGateMixParam, mibox::ModuleKind::gate);
+        resetOne (coreUtilityMixSmoothed, coreUtilityMixParam, mibox::ModuleKind::utility);
+        resetOne (coreStereoControlMixSmoothed, coreStereoControlMixParam, mibox::ModuleKind::stereoControl);
+        resetOne (coreDitherMixSmoothed, coreDitherMixParam, mibox::ModuleKind::dither);
     }
 
     // K-weighted loudness, run on the plugin output and on the reference point so the
@@ -2589,6 +2853,10 @@ private:
     std::atomic<float> limiterModuleOutDbPublished { -70.0f };
     std::atomic<float> clipperModuleClipDbPublished { 0.0f };
     std::atomic<float> clipperModuleInDbPublished { -70.0f };
+    std::atomic<float> gateModuleGrDbPublished { 0.0f };
+    std::atomic<float> gateModuleInDbPublished { -120.0f };
+    std::atomic<int> gateModuleStatePublished { 2 };
+    std::atomic<float> stereoCtrlCorrelationPublished { 1.0f };
 
     // True while the START key is armed against the host (see the arm in
     // TransportRig). Written once per block by the audio thread, beside the
@@ -2912,6 +3180,30 @@ private:
     j37dsp::ClipperProcessor& activeClipperProcessor() noexcept
     {
         return clipperProcessors[oversamplingSlot (currentOversampling)];
+    }
+
+    std::array<j37dsp::GateProcessor, oversamplingFactorCount> gateProcessors;
+    j37dsp::GateProcessor& activeGateProcessor() noexcept
+    {
+        return gateProcessors[oversamplingSlot (currentOversampling)];
+    }
+
+    std::array<j37dsp::UtilityProcessor, oversamplingFactorCount> utilityProcessors;
+    j37dsp::UtilityProcessor& activeUtilityProcessor() noexcept
+    {
+        return utilityProcessors[oversamplingSlot (currentOversampling)];
+    }
+
+    std::array<j37dsp::StereoControl, oversamplingFactorCount> stereoControlProcessors;
+    j37dsp::StereoControl& activeStereoControlProcessor() noexcept
+    {
+        return stereoControlProcessors[oversamplingSlot (currentOversampling)];
+    }
+
+    std::array<j37dsp::DitherProcessor, oversamplingFactorCount> ditherProcessors;
+    j37dsp::DitherProcessor& activeDitherProcessor() noexcept
+    {
+        return ditherProcessors[oversamplingSlot (currentOversampling)];
     }
 
     j37dsp::MasteringMeter masteringMeter;
