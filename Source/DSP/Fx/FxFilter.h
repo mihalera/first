@@ -109,8 +109,8 @@ public:
         const auto depth = clamp01 (amount);
         const auto resonance = depth * 0.88f;
 
-        leftDelay.push (left + flushDenormal (std::tanh (feedbackLeft * resonance)));
-        rightDelay.push (right + flushDenormal (std::tanh (feedbackRight * resonance)));
+        leftDelay.push (left + flushDenormal (j37math::fastTanh (feedbackLeft * resonance)));
+        rightDelay.push (right + flushDenormal (j37math::fastTanh (feedbackRight * resonance)));
 
         const auto delayedLeft = leftDelay.read (delaySamples);
         const auto delayedRight = rightDelay.read (delaySamples);
@@ -161,53 +161,45 @@ public:
 
         for (auto& filter : rightBands)
             filter.reset();
+
+        lastMix = -1.0f;
     }
 
     void process (float& left, float& right, float amount) noexcept
     {
         const auto mix = clamp01 (amount);
-        const auto position = mix * (vowels - 1);
-
-        const auto index = std::min (static_cast<int> (position), vowels - 2);
-        const auto fraction = position - static_cast<float> (index);
-
-        float frequencies[3];
-        float gains[3];
-
-        for (int band = 0; band < 3; ++band)
-        {
-            const auto a = vowelFormants[static_cast<std::size_t> (index)][static_cast<std::size_t> (band)];
-            const auto b = vowelFormants[static_cast<std::size_t> (index + 1)][static_cast<std::size_t> (band)];
-            frequencies[band] = a + (b - a) * fraction;
-
-            const auto ga = vowelGains[static_cast<std::size_t> (index)][static_cast<std::size_t> (band)];
-            const auto gb = vowelGains[static_cast<std::size_t> (index + 1)][static_cast<std::size_t> (band)];
-            gains[band] = ga + (gb - ga) * fraction;
-        }
-
-        float wetLeft = 0.0f, wetRight = 0.0f;
-
-        // A bandpass's peak gain IS its Q, and these three run at Q = 6 - so the
-        // three bands summed to about +20 dB on a tone sitting at a vowel's first
-        // formant, and the old 3x makeup on top of that made the stage a resonator
-        // with a gain knob instead of a vowel. The measurement that found it is
-        // tests/fx/per_parameter_test.cpp: a 440 Hz sine at -6 dBFS left this stage
-        // at +3 dBFS peak and -1 dBFS RMS, which is the "very strange sound" from
-        // the panel report. Dividing each band by its own Q puts the peak back at
-        // unity, and the summed bands then sit at the level of the signal they are
-        // imposing a shape on - which is what a formant filter is for.
         constexpr float bandQ = 6.0f;
         constexpr float bandNormalisation = 1.0f / bandQ;
 
+        if (std::abs (mix - lastMix) > 1.0e-4f)
+        {
+            const auto position = mix * (vowels - 1);
+            const auto index = std::min (static_cast<int> (position), vowels - 2);
+            const auto fraction = position - static_cast<float> (index);
+
+            for (std::size_t band = 0; band < 3; ++band)
+            {
+                const auto a = vowelFormants[static_cast<std::size_t> (index)][band];
+                const auto b = vowelFormants[static_cast<std::size_t> (index + 1)][band];
+                const auto freq = a + (b - a) * fraction;
+
+                const auto ga = vowelGains[static_cast<std::size_t> (index)][band];
+                const auto gb = vowelGains[static_cast<std::size_t> (index + 1)][band];
+                cachedGains[band] = (ga + (gb - ga) * fraction) * bandNormalisation;
+
+                leftBands[band].setCutoff (freq, bandQ, rate);
+                rightBands[band].setCutoff (freq, bandQ, rate);
+            }
+            lastMix = mix;
+        }
+
+        float wetLeft = 0.0f, wetRight = 0.0f;
         for (std::size_t band = 0; band < 3; ++band)
         {
-            leftBands[band].setCutoff (frequencies[band], bandQ, rate);
-            rightBands[band].setCutoff (frequencies[band], bandQ, rate);
-
             wetLeft += leftBands[band].process (left, StateVariableFilter::Output::band)
-                       * gains[band] * bandNormalisation;
+                       * cachedGains[band];
             wetRight += rightBands[band].process (right, StateVariableFilter::Output::band)
-                        * gains[band] * bandNormalisation;
+                        * cachedGains[band];
         }
 
         left += (wetLeft - left) * mix;
@@ -218,6 +210,8 @@ private:
     static constexpr int vowels = 5;
 
     std::array<StateVariableFilter, 3> leftBands, rightBands;
+    std::array<float, 3> cachedGains { 1.0f / 6.0f, 0.5f / 6.0f, 0.1f / 6.0f };
+    float lastMix = -1.0f;
     double rate = 48000.0;
 
     // a, e, i, o, u - F1, F2, F3 in Hz.

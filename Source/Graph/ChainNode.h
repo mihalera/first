@@ -6,8 +6,9 @@
 //  MixNode with latency-aligned dry ring, and non-owning ChainGraph.
 //
 //  Real-time safety contract:
-//    * prepare() allocates buffers and resets smoothers off the audio thread.
-//    * process() performs zero heap allocations, locks, or I/O.
+//    * prepare() allocates and pre-touches buffers off the audio thread.
+//    * process() / processBypassed() perform zero heap allocations, locks, or I/O.
+//    * Bypassed latency-bearing nodes run processBypassed() to keep PDC intact.
 // =============================================================================
 #pragma once
 
@@ -15,6 +16,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -30,6 +32,12 @@ namespace mibox
     {
         std::array<float, reservedMacroCount> macros {};
         std::span<const float> offsets {};
+        float creativeIntensity = 1.0f;
+
+        float offsetFor (std::size_t targetIndex) const noexcept
+        {
+            return targetIndex < offsets.size() ? offsets[targetIndex] : 0.0f;
+        }
     };
 
     struct ProcessContext
@@ -40,6 +48,9 @@ namespace mibox
         double engineSampleRate = 48000.0;
         double hostTempoBpm = 120.0;
         bool hostRolling = true;
+        const juce::AudioBuffer<float>* sidechain = nullptr;
+        bool sidechainConnected = false;
+        int sidechainOffset = 0;
     };
 
     // Header-only sound-source seam reserved for future MiBoX Synth target (§13b).
@@ -58,6 +69,7 @@ namespace mibox
         virtual void prepare (double sampleRate, int maxBlockSize, int numChannels) = 0;
         virtual void reset() noexcept = 0;
         virtual void process (ProcessContext& ctx) noexcept = 0;
+        virtual void processBypassed (ProcessContext& ctx) noexcept { juce::ignoreUnused (ctx); }
         virtual int latencySamples() const noexcept { return 0; }
 
         std::atomic<bool> bypass { false };
@@ -89,11 +101,17 @@ namespace mibox
             const int ch = juce::jmax (1, numChannels);
             const int block = juce::jmax (1, maxBlockSize);
             dry.setSize (ch, block, false, true, true);
+            dry.clear();
 
             if (maxLatency > 0)
+            {
                 dryDelayRing.setSize (ch, maxLatency + 1, false, true, true);
+                dryDelayRing.clear();
+            }
             else
+            {
                 dryDelayRing.setSize (0, 0, false, false, true);
+            }
 
             dryDelayWritePos = 0;
             mixSmoothed.reset (sampleRate > 0.0 ? sampleRate : 48000.0, 0.02);
@@ -110,12 +128,85 @@ namespace mibox
             mixSmoothed.setCurrentAndTargetValue (mixTarget.load (std::memory_order_relaxed));
         }
 
-        void process (ProcessContext& ctx) noexcept override
+        void processBypassed (ProcessContext& ctx) noexcept override
         {
-            if (inner == nullptr || bypass.load (std::memory_order_relaxed))
+            if (inner == nullptr)
                 return;
 
-            const int numSamples = juce::jmin (ctx.audio.getNumSamples(), dry.getNumSamples());
+            const int lat = juce::jlimit (0, maxLatency, inner->latencySamples());
+            const int ringLen = dryDelayRing.getNumSamples();
+            const int numSamples = ctx.audio.getNumSamples();
+            const int numChannels = juce::jmin (ctx.audio.getNumChannels(), dryDelayRing.getNumChannels());
+            if (lat <= 0 || ringLen <= lat || numSamples <= 0 || numChannels <= 0)
+                return;
+
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                auto* ring = dryDelayRing.getWritePointer (ch);
+                auto* data = ctx.audio.getWritePointer (ch);
+                int w = dryDelayWritePos;
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    const float in = data[i];
+                    ring[w] = in;
+                    const int r = (w - lat + ringLen) % ringLen;
+                    data[i] = ring[r];
+                    w = (w + 1) % ringLen;
+                }
+            }
+            dryDelayWritePos = (dryDelayWritePos + numSamples) % ringLen;
+        }
+
+        void process (ProcessContext& ctx) noexcept override
+        {
+            if (inner == nullptr)
+                return;
+
+            if (bypass.load (std::memory_order_relaxed))
+            {
+                processBypassed (ctx);
+                return;
+            }
+
+            const int totalSamples = ctx.audio.getNumSamples();
+            const int maxChunk = dry.getNumSamples();
+            if (totalSamples <= 0 || maxChunk <= 0)
+                return;
+
+            if (totalSamples > maxChunk)
+            {
+                const int viewCh = juce::jmin (2, ctx.audio.getNumChannels());
+                for (int offset = 0; offset < totalSamples; offset += maxChunk)
+                {
+                    const int chunk = std::min (maxChunk, totalSamples - offset);
+                    float* subPtrs[2] {};
+                    for (int ch = 0; ch < viewCh; ++ch)
+                        subPtrs[ch] = ctx.audio.getWritePointer (ch) + offset;
+                    juce::AudioBuffer<float> subView (subPtrs, viewCh, chunk);
+                    ProcessContext subCtx { subView, ctx.midi, ctx.mod,
+                                            ctx.engineSampleRate, ctx.hostTempoBpm, ctx.hostRolling,
+                                            ctx.sidechain, ctx.sidechainConnected,
+                                            ctx.sidechainOffset + offset };
+                    processSingleChunk (subCtx);
+                }
+                return;
+            }
+
+            processSingleChunk (ctx);
+        }
+
+        int latencySamples() const noexcept override
+        {
+            return inner != nullptr ? inner->latencySamples() : 0;
+        }
+
+        ChainNode* getInner() noexcept { return inner.get(); }
+        const ChainNode* getInner() const noexcept { return inner.get(); }
+
+    private:
+        void processSingleChunk (ProcessContext& ctx) noexcept
+        {
+            const int numSamples = ctx.audio.getNumSamples();
             const int numChannels = juce::jmin (ctx.audio.getNumChannels(), dry.getNumChannels());
             if (numSamples <= 0 || numChannels <= 0)
                 return;
@@ -133,7 +224,6 @@ namespace mibox
                 return;
             }
 
-            // Capture dry leg (phase-aligned when lat > 0).
             const int ringLen = dryDelayRing.getNumSamples();
             for (int ch = 0; ch < numChannels; ++ch)
             {
@@ -183,17 +273,6 @@ namespace mibox
             }
         }
 
-        int latencySamples() const noexcept override
-        {
-            if (inner == nullptr || bypass.load (std::memory_order_relaxed))
-                return 0;
-            return inner->latencySamples();
-        }
-
-        ChainNode* getInner() noexcept { return inner.get(); }
-        const ChainNode* getInner() const noexcept { return inner.get(); }
-
-    private:
         std::unique_ptr<ChainNode> inner;
         std::atomic<float> mixTarget { 1.0f };
         juce::LinearSmoothedValue<float> mixSmoothed;
@@ -228,15 +307,21 @@ namespace mibox
         void process (ProcessContext& ctx) noexcept
         {
             for (auto* node : nodes)
-                if (node != nullptr && ! node->bypass.load (std::memory_order_relaxed))
+            {
+                if (node == nullptr)
+                    continue;
+                if (node->bypass.load (std::memory_order_relaxed))
+                    node->processBypassed (ctx);
+                else
                     node->process (ctx);
+            }
         }
 
         int latencySamples() const noexcept
         {
             int total = 0;
             for (const auto* node : nodes)
-                if (node != nullptr && ! node->bypass.load (std::memory_order_relaxed))
+                if (node != nullptr)
                     total += node->latencySamples();
             return total;
         }

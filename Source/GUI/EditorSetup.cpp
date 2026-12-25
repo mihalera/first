@@ -1094,6 +1094,7 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
     delaySyncButton.setTitle ("Delay tempo sync");
     uiSoundsButton.setTitle ("UI sounds");
     antiPhaseGuardButton.setTitle ("Anti-phase guard");
+    safetyGuardButton.setTitle ("Safety guard");
     reducedMotionButton.setTitle ("Reduced motion");
 
     // ---------------------------------------------------------------------
@@ -1512,6 +1513,17 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
     styleLabel(antiPhaseGuardLabel, "ANTI-PHASE", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
     addAndMakeVisible(antiPhaseGuardLabel);
+
+    safetyGuardButton.setClickingTogglesState(true);
+    setTip(safetyGuardButton, "SAFETY GUARD - optional legacy 0.70 (-3.1 dBFS) output safety limiter and soft clipper. Off by default so visible LIMITER and CLIPPER modules own the exact ceiling.");
+    safetyGuardButton.setLookAndFeel(&customLookAndFeel);
+    safetyGuardAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            audioProcessor.parameters, "safety_guard", safetyGuardButton);
+    addAndMakeVisible(safetyGuardButton);
+    styleLabel(safetyGuardLabel, "SAFETY GUARD", 9.0f, paletteFor(false).secondary, true,
+               juce::Justification::left);
+    addAndMakeVisible(safetyGuardLabel);
 
     // ---------------------------------------------------------------
     //  PARAMETERS - the parameter sheet's only entry point, in the fourth cell

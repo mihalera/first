@@ -57,6 +57,7 @@ using namespace juce;
 #include "DSP/RiderProcessor.h"
 #include "DSP/LimiterProcessor.h"
 #include "DSP/ClipperProcessor.h"
+#include "DSP/MasteringMeter.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
 // including them here costs nothing to a harness and buys the processor one thing:
@@ -292,7 +293,9 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 #include "DSP/CorrectorStage.h"
 #include "DSP/AutoTuneInputDelay.h"
 #include "Graph/ChainStateCodec.h"
+#include "Graph/CoreStageNodes.h"
 #include "Graph/InsertRackEngine.h"
+#include "Graph/ModulationEngine.h"
 
 // The transport rig: one capstan, three keys and a power cut. Moved out of this
 // file, so tests/transport/ can include it directly instead of having its text cut
@@ -335,6 +338,7 @@ public:
     // float-only plugin, but hiding it is still a real interface change.
     using juce::AudioProcessor::processBlock;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
         /** The OSC module's oscillator: the note the deck's ring landed on, mixed into
         the machine's INPUT before any stage touches it - never onto the output, so
@@ -480,9 +484,11 @@ public:
         float engineSampleRate = 1.0f;
         int activeChannels = 0;
         std::array<float*, 2> channelData {};
+        const juce::MidiBuffer* midiMessages = nullptr;
 
         // Key top-level controls and block invariants.
         bool antiPhaseGuardOn = false;
+        bool safetyGuardOn = false;
         bool autoGainEnabled = false;
         float autoTuneStrength = 0.0f;
         bool offsetRightChannel = false;
@@ -607,7 +613,8 @@ public:
     void updateSampleLoudnessMeters (EngineBlockContext& state, int sample) noexcept;
 
     bool processBypassedBlock (juce::dsp::AudioBlock<float>&, const BlockContext&);
-    bool processPostMachineStages (juce::dsp::AudioBlock<float>&, const BlockContext&);
+    bool processPostMachineStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
+                                   const juce::MidiBuffer* midiMessages = nullptr);
     bool processIrStage (juce::dsp::AudioBlock<float>&, int channels, int samples, float irMix);
     bool processReverbAndVinylStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
                                       float irMix, bool irActive);
@@ -643,6 +650,10 @@ public:
     bool producesMidi() const override;
     bool isMidiEffect() const override;
     double getTailLengthSeconds() const override;
+    bool isSidechainConnected() const noexcept
+    {
+        return sidechainConnectedPublished.load (std::memory_order_relaxed);
+    }
 
     //==============================================================================
     int getNumPrograms() override;
@@ -1048,6 +1059,17 @@ public:
     float getClipperInDb() const noexcept
     {
         return clipperModuleInDbPublished.load (std::memory_order_relaxed);
+    }
+
+    /** Drains the off-thread ITU-R BS.1770 / EBU R128 SPSC ring (never call on audio thread). */
+    void drainMasteringMeter() noexcept
+    {
+        masteringMeter.drainAndCompute();
+    }
+
+    j37dsp::MasteringMeter::Snapshot getMasteringMeterSnapshot() const noexcept
+    {
+        return masteringMeter.getSnapshot();
     }
 
     /** The output safety limiter's current gain, 0..1 (1 = not limiting).
@@ -1514,6 +1536,7 @@ private:
     // protects, never per sample: the guard's own pole is what makes it slow, so
     // the switch has no need to be instantaneous.
     std::atomic<float>* antiPhaseGuardParam = nullptr;
+    std::atomic<float>* safetyGuardParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
     std::atomic<float>* deltaParam = nullptr;
     std::atomic<float>* oversamplingParam = nullptr;
@@ -1877,7 +1900,10 @@ private:
 
     std::atomic<int> oversamplerLatencySamples { 0 };
     std::atomic<int> publishedCorrectorLatencySamples { 0 };
+    std::atomic<int> publishedLimiterLatencySamples { 0 };
     std::atomic<int> requestedLatencySamples { 0 };
+    std::atomic<bool> hostRollingPublished { false };
+    bool lastPublishedLimiterActive = false;
     void publishReportedLatency();
 
 
@@ -2158,6 +2184,13 @@ private:
     // Mix Box modular insert engine (PRE / MID / POST zones). Empty by default
     // so existing sessions remain bit-exact pass-through at zero CPU cost.
     mibox::InsertRackEngine insertRackEngine;
+    mibox::CallbackChainNode preZoneAdapterNode;
+    mibox::CallbackChainNode coreEngineAdapterNode;
+    mibox::CallbackChainNode postMachineAdapterNode;
+    mibox::ChainGraph masterChainGraph;
+    mibox::ModulationEngine modulationEngine;
+    std::atomic<bool> sidechainConnectedPublished { false };
+    const juce::AudioBuffer<float>* activeSidechainBuffer = nullptr;
     juce::String chainCompatibilityWarning;
 
     // Per-container outer dry/wet smoothers (20 ms ramp, bit-exact at 100%).
@@ -2816,6 +2849,8 @@ private:
     {
         return clipperProcessors[oversamplingSlot (currentOversampling)];
     }
+
+    j37dsp::MasteringMeter masteringMeter;
 
     //  The rate the loaded model was trained at, and the rate the engine runs at.
     //  Atomics because either can be set from either thread - a model is loaded on

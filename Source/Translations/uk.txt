@@ -859,3 +859,6 @@
 "CLIPPER OUTPUT - post-clipper makeup/trim gain in dB. Range -18 to +18 dB, default 0 dB." = "CLIPPER OUTPUT — вихідне підсилення або ослаблення після кліпера в дБ. Діапазон від -18 до +18 дБ, типове 0 дБ.";
 "SOFT MODE - switches from hard brickwall clipping to smooth C1-continuous soft-knee saturation using the selected curve." = "SOFT MODE — перемикає з жорсткого brickwall-кліпінгу на плавну C1-неперервну сатурацію з м’яким коліном за обраною кривою.";
 "CLIPPER CURVE - waveshaper transfer curve used in Soft Mode: Tanh, Cubic, Arctan, or Quintic." = "CLIPPER CURVE — передавальна крива формувача хвилі у Soft Mode: Tanh, Cubic, Arctan або Quintic.";
+"SAFETY GUARD" = "ЗАХИСТ ВИХОДУ";
+"Safety Guard" = "Захист виходу";
+"SAFETY GUARD - optional legacy 0.70 (-3.1 dBFS) output safety limiter and soft clipper. Off by default so visible LIMITER and CLIPPER modules own the exact ceiling." = "ЗАХИСТ ВИХОДУ — необов’язковий старий запобіжний лімітер і м’який кліпер 0.70 (-3.1 dBFS). Вимкнено типово, щоб видимі модулі LIMITER та CLIPPER точно керували стелею.";

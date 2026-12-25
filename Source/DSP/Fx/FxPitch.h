@@ -91,7 +91,7 @@ public:
 private:
     static float equalPower (float position) noexcept
     {
-        const auto s = std::sin (position * 3.14159265359f);
+        const auto s = fastSinHalf01 (position);
         return s * s;
     }
 
@@ -386,7 +386,13 @@ public:
         }
 
         untilNextGrain = 0.0f;
-        randomState = 0x9e3779b9u;
+        randomState = seed;
+    }
+
+    void setSeed (unsigned newSeed) noexcept
+    {
+        seed = newSeed != 0u ? newSeed : 0x9e3779b9u;
+        randomState = seed;
     }
 
     void process (float& left, float& right, float amount) noexcept
@@ -430,8 +436,8 @@ private:
         if (voice.length <= 0 || voice.age >= voice.length)
             return 0.0f;
 
-        const auto window = 0.5f - 0.5f * std::cos (twoPi * static_cast<float> (voice.age)
-                                                    / static_cast<float> (voice.length));
+        const auto window = fastHann01 (static_cast<float> (voice.age)
+                                        / static_cast<float> (voice.length));
 
         const auto sample = delay.read (voice.position) * window;
 
@@ -491,6 +497,7 @@ private:
     double rate = 48000.0;
     int grainLength = 3360;
     float untilNextGrain = 0.0f;
+    unsigned seed = 0x9e3779b9u;
     unsigned randomState = 0x9e3779b9u;
 };
 
@@ -560,8 +567,8 @@ public:
             fraction += 1.0f;
 
         const auto other = fraction >= 0.5f ? fraction - 0.5f : fraction + 0.5f;
-        const auto sA = std::sin (fraction * 3.14159265359f);
-        const auto sB = std::sin (other * 3.14159265359f);
+        const auto sA = fastSinHalf01 (fraction);
+        const auto sB = fastSinHalf01 (other);
         const auto wA = sA * sA;
         const auto wB = sB * sB;
 

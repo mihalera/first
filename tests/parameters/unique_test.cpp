@@ -188,25 +188,26 @@ constexpr Expect uniqueExpectations[] =
     { "delta", 'B', "Delta Listen", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "polarity", 'B', "Polarity Invert", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "auto_gain", 'B', "Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "glue_on", 'B', "Glue Compressors", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "glue_on", 'B', "Glue Compressors", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
 
     // -- addSubFundAndWidthControls --------------------------------------------
     { "subfund", 'F', "Sub-Fundamental", 0.0f, 0.0f, 1.0f, 0.001f, 0.0f, "%", 0, noOptions },
     { "stereo_width", 'F', "Stereo Width", 0.5f, 0.0f, 1.0f, 0.001f, 0.0f, "%", 0, noOptions },
     { "anti_phase_guard", 'B', "Anti-Phase Guard", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "safety_guard", 'B', "Safety Guard", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
 
     // -- addDeckControls: the deck itself ---------------------------------------
     { "tape_type", 'C', "Tape Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 13, noOptions },
     { "speed", 'C', "Speed", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, speedOptions },
     { "instrument", 'C', "Instrument", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, instrumentOptions },
-    { "drive", 'F', "Drive", 0.30f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
+    { "drive", 'F', "Drive", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "bias", 'F', "Bias", 0.42f, 0.0f, 1.0f, 0.001f, 0.40f, "%", 0, noOptions },
     { "oversampling", 'C', "Oversampling", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4,
       oversamplingOptions },
     { "tone", 'F', "Brightness", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "wow", 'F', "Wow", 0.14f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
-    { "flutter", 'F', "Flutter", 0.18f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
-    { "mix", 'F', "Mix", 50.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "wow", 'F', "Wow", 0.0f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "flutter", 'F', "Flutter", 0.0f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
+    { "mix", 'F', "Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "tracks", 'C', "Modeled Tracks", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, tracksOptions },
     { "character", 'F', "Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
 
@@ -220,7 +221,7 @@ constexpr Expect uniqueExpectations[] =
 
     // -- addOffsetAndNoiseControls ----------------------------------------------
     { "st_offset", 'F', "ST Offset", 0.0f, -500.0f, 500.0f, 1.0f, 0.0f, "us", 0, noOptions },
-    { "noise", 'F', "Noise Mix", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "noise", 'F', "Noise Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "noise_lvl", 'F', "Noise Level", 1.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
 
     // -- addTransportControls ---------------------------------------------------

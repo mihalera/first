@@ -24,7 +24,7 @@ tests/layout/render.sh    # the state badge on the PIXELS: the real editor paint
 tests/tooltip/run.sh      # the tooltip dwell, at exact millisecond boundaries
 tests/state/run.sh        # session state round trip, and older state files
 tests/eq/run.sh           # ParametricEq 5-12 band DSP response, flat bypass, high-Q stability, and ChainModel/MixNode checks
-tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (317 total)
+tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (370 total)
 tests/transport/run.sh    # the transport rig, frame by frame
 tests/pitch/run.sh        # the pitch tracker, the corrector stage, and BOTH of its engines
 tests/phase/run.sh        # the three-band output anti-phase guard, band by band
@@ -40,7 +40,7 @@ tests/osc/run.sh          # the staged OSC codec (bytes, padding, bundles), its 
 tests/scale/run.sh        # scale degree membership, all tonic/mode ring notes and note-sector round trips
 tests/diagnostics/run.sh  # the diagnostic switch, the trace sink and the shutdown watchdog (real thread stacks on Windows)
 tests/fuzz/run.sh         # the WAV decoder fed mutated bytes, under ASan/UBSan and (where clang is) libFuzzer
-tests/unit/run.sh         # the equaliser, the compressor and the transient shaper, as units
+tests/unit/run.sh         # Catch2 DSP unit suites (263 test cases, including stage2a/eq_svf/stage2c/stage3/stage4/stage5/stage5a/stage5b_6; baseline: docs/dsp-baseline-stage0.md)
 cmake -S . -B build-tests -DJ37_BUILD_TESTS=ON
 cmake --build build-tests --target j37_parameter_audio_tests
 ctest --test-dir build-tests -V -R parameter_audio

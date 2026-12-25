@@ -2398,10 +2398,10 @@
     },
     {
       "file": "factory_preset_art.png",
-      "columns": 35,
+      "columns": 38,
       "rows": 1,
       "tile_size": 64,
-      "width": 2240,
+      "width": 2432,
       "height": 64,
       "items": [
         {
@@ -2613,6 +2613,24 @@
           "label": "Bass Console",
           "family": "factory_preset",
           "tile": 34
+        },
+        {
+          "key": "preset.template_empty",
+          "label": "Template: Empty",
+          "family": "factory_preset",
+          "tile": 35
+        },
+        {
+          "key": "preset.template_mixing",
+          "label": "Template: Mixing",
+          "family": "factory_preset",
+          "tile": 36
+        },
+        {
+          "key": "preset.template_mastering",
+          "label": "Template: Mastering",
+          "family": "factory_preset",
+          "tile": 37
         }
       ],
       "tintable": false,
@@ -2651,7 +2669,10 @@
         "wide_chorus",
         "dub_echo",
         "vocal_presence",
-        "bass_console"
+        "bass_console",
+        "template_empty",
+        "template_mixing",
+        "template_mastering"
       ]
     },
     {

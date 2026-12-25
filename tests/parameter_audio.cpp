@@ -761,6 +761,18 @@ static const Row table[] = {
         check (d > 1e-4, "guard acts");
         return failures == fail0;
     } },
+{ "safety_guard", "opt-in safety guard limits hot peaks below 0 dBFS", [] (std::string& note) {
+        const auto t = sine (440.0, framesPerSecond / 2, 0.8f);
+        const auto off = renderMono ({{ "mix", 100.0f }, { "auto_gain", 0.0f }, { "output", 18.0f }, { "safety_guard", 0.0f }}, t);
+        const auto on  = renderMono ({{ "mix", 100.0f }, { "auto_gain", 0.0f }, { "output", 18.0f }, { "safety_guard", 1.0f }}, t);
+        float peakOff = 0.0f, peakOn = 0.0f;
+        for (float v : off.left) peakOff = std::max (peakOff, std::abs (v));
+        for (float v : on.left)  peakOn  = std::max (peakOn, std::abs (v));
+        note = "peakOff=" + std::to_string (peakOff) + " peakOn=" + std::to_string (peakOn);
+        const auto fail0 = failures;
+        check (peakOff > 1.05f && peakOn < 0.98f, "safety guard catches hot peak only when enabled");
+        return failures == fail0;
+    } },
 { "tape_type", "tape type changes the harmonic color", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = sine (440.0, F, 0.5f);
@@ -1002,8 +1014,8 @@ static const Row table[] = {
 { "noise", "noise mix raises the floor", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = zeros (F);
-        const auto off = renderMono ({{ "noise", 0.0f }, { "noise_lvl", 1.0f }}, t);
-        const auto on = renderMono ({{ "noise", 1.0f }, { "noise_lvl", 1.0f }}, t);
+        const auto off = renderMono ({{ "noise", 0.0f }, { "noise_lvl", 1.0f }, { "wow", 0.14f }}, t);
+        const auto on = renderMono ({{ "noise", 1.0f }, { "noise_lvl", 1.0f }, { "wow", 0.14f }}, t);
         const auto sa = 9600, sb = 38400;
         const double ro = rmsDb (off.left, sa, sb), rn = rmsDb (on.left, sa, sb);
         note = "off=" + std::to_string (ro) + " on=" + std::to_string (rn);
@@ -1014,8 +1026,8 @@ static const Row table[] = {
 { "noise_lvl", "noise level scales the floor", [] (std::string& note) {
         const int F = 2 * framesPerSecond;
         const auto t = zeros (F);
-        const auto lo = renderMono ({{ "noise", 1.0f }, { "noise_lvl", 0.0f }}, t);
-        const auto hi = renderMono ({{ "noise", 1.0f }, { "noise_lvl", 1.0f }}, t);
+        const auto lo = renderMono ({{ "noise", 1.0f }, { "noise_lvl", 0.0f }, { "wow", 0.14f }}, t);
+        const auto hi = renderMono ({{ "noise", 1.0f }, { "noise_lvl", 1.0f }, { "wow", 0.14f }}, t);
         const auto sa = 9600, sb = 38400;
         const double rl = rmsDb (lo.left, sa, sb), rh = rmsDb (hi.left, sa, sb);
         note = "lo=" + std::to_string (rl) + " hi=" + std::to_string (rh);
@@ -1699,8 +1711,8 @@ static const Row table[] = {
         const int F = 6 * framesPerSecond;
         const auto t = sine (440.0, F, 0.125f);
         const auto base = renderMono ({{ "vinyl", 0.0f }, { "mix", 100.0f }}, t);
-        const auto off = renderMono ({{ "vinyl", 1.0f }, { "vinyl_warp", 0.0f }, { "mix", 100.0f }}, t);
-        const auto on = renderMono ({{ "vinyl", 1.0f }, { "vinyl_warp", 1.0f }, { "mix", 100.0f }}, t);
+        const auto off = renderMono ({{ "vinyl", 1.0f }, { "vinyl_warp", 0.0f }, { "mix", 100.0f }, { "wow", 0.14f }, { "noise", 0.5f }}, t);
+        const auto on = renderMono ({{ "vinyl", 1.0f }, { "vinyl_warp", 1.0f }, { "mix", 100.0f }, { "wow", 0.14f }, { "noise", 0.5f }}, t);
         const std::size_t mid = static_cast<std::size_t> (F) / 2, s6 = static_cast<std::size_t> (F) - 9600;
         const auto scan = diffScan (off.left, on.left, 440.0, 0.30, 3.0, 0.05, mid, s6);
         note = "peak=" + std::to_string (scan.offset) + " level=" + std::to_string (scan.level);
@@ -2621,8 +2633,8 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
     } },
 { "core_sat_digital_mix", "blends digital module dry/wet", [] (std::string& note) {
         const auto t = sine (440.0, 24000, 0.5f);
-        const auto r0 = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_digital_mix", 0.0f }}, t);
-        const auto r1 = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "mix", 100.0f }, { "core_sat_digital_mix", 100.0f }}, t);
+        const auto r0 = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "input", 6.0f }, { "mix", 100.0f }, { "core_sat_digital_mix", 0.0f }}, t);
+        const auto r1 = renderWithOptional (mibox::ModuleKind::satDigital, {{ "sat_digital_drive", 0.9f }, { "input", 6.0f }, { "mix", 100.0f }, { "core_sat_digital_mix", 100.0f }}, t);
         const double d = maxAbsDiff (r0.left, r1.left, 4800, 22000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002, "core_sat_digital_mix audible"); return failures == f0;
     } },

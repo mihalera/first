@@ -489,11 +489,13 @@ public:
     };
 
     AudioProcessorValueTreeState (const String& typeIn, ParameterLayout layout)
-        : type (typeIn)
+        : state (typeIn), type (typeIn)
     {
         for (auto& parameter : layout.parameters)
             parameters.push_back (std::move (parameter));
     }
+
+    ValueTree state;
 
     /** One <PARAM id value> child per parameter, which is the shape JUCE's own
         AudioProcessorValueTreeState writes into a session. */

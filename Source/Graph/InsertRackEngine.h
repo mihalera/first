@@ -27,6 +27,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -41,6 +42,12 @@ namespace mibox
         float makeupDb = 0.0f;
         float upward = 0.0f;
         bool multiband = false;
+        float kneeDb = 3.0f;
+        float lookaheadMs = 0.0f;
+        float scHpfHz = 0.0f;
+        int channelMode = 0; // 0 = Linked, 1 = DualMono, 2 = MidSide
+        int topology = 0;    // 0 = Clean, 1 = Opto, 2 = VCA, 3 = FET, 4 = Bus
+        bool externalSidechain = false;
     };
 
     struct InsertFilterParams
@@ -53,18 +60,21 @@ namespace mibox
     class ParametricEqNode final : public ChainNode
     {
     public:
+        // Single-writer wait-free triple buffer (eliminates data race between
+        // parameter updates and process()).
         void setParams (const ParametricEqParams& next) noexcept
         {
-            pendingParams = next;
-            dirty.store (true, std::memory_order_release);
+            paramSlots[static_cast<std::size_t> (writerSlot)] = next;
+            const std::uint32_t publish = static_cast<std::uint32_t> (writerSlot) | 0x4u;
+            const std::uint32_t prev = publishedSlotState.exchange (publish, std::memory_order_acq_rel);
+            writerSlot = static_cast<int> (prev & 0x3u);
         }
 
         void prepare (double sr, int, int) override
         {
             sampleRate = sr > 0.0 ? sr : 48000.0;
             eq.prepare (sampleRate);
-            eq.setParams (pendingParams, true);
-            dirty.store (false, std::memory_order_release);
+            consumePublishedParams (true);
         }
 
         void setSampleRate (double sr) noexcept
@@ -82,11 +92,23 @@ namespace mibox
         {
             if (std::abs (ctx.engineSampleRate - sampleRate) > 1.0)
                 setSampleRate (ctx.engineSampleRate);
-            if (dirty.exchange (false, std::memory_order_acquire))
-                eq.setParams (pendingParams, false);
-            eq.processBlock (ctx.audio.getArrayOfWritePointers(),
-                             ctx.audio.getNumChannels(),
-                             ctx.audio.getNumSamples());
+            consumePublishedParams (false);
+            if (ctx.sidechainConnected && ctx.sidechain != nullptr && ctx.sidechain->getNumChannels() > 0)
+            {
+                eq.processBlock (ctx.audio.getArrayOfWritePointers(),
+                                 ctx.audio.getNumChannels(),
+                                 ctx.audio.getNumSamples(),
+                                 ctx.sidechain->getArrayOfReadPointers(),
+                                 ctx.sidechain->getNumChannels(),
+                                 ctx.sidechain->getNumSamples(),
+                                 ctx.sidechainOffset);
+            }
+            else
+            {
+                eq.processBlock (ctx.audio.getArrayOfWritePointers(),
+                                 ctx.audio.getNumChannels(),
+                                 ctx.audio.getNumSamples());
+            }
             for (std::size_t b = 0; b < maxEqBands; ++b)
                 liveDynGainDb[b].store (eq.getLiveDynGainDb (b), std::memory_order_relaxed);
         }
@@ -100,11 +122,33 @@ namespace mibox
         }
 
     private:
+        void consumePublishedParams (bool snapImmediate) noexcept
+        {
+            const std::uint32_t state = publishedSlotState.load (std::memory_order_acquire);
+            if ((state & 0x4u) != 0u)
+            {
+                const std::uint32_t prev = publishedSlotState.exchange (
+                    static_cast<std::uint32_t> (readerSlot), std::memory_order_acq_rel);
+                readerSlot = static_cast<int> (prev & 0x3u);
+                eq.setParams (paramSlots[static_cast<std::size_t> (readerSlot)], snapImmediate);
+            }
+            else if (snapImmediate)
+            {
+                eq.setParams (paramSlots[static_cast<std::size_t> (readerSlot)], true);
+            }
+        }
+
         double sampleRate = 48000.0;
         ParametricEq eq;
-        ParametricEqParams pendingParams = ParametricEqParams::makeDefault();
+        std::array<ParametricEqParams, 3> paramSlots {
+            ParametricEqParams::makeDefault(),
+            ParametricEqParams::makeDefault(),
+            ParametricEqParams::makeDefault()
+        };
+        int writerSlot = 1;
+        int readerSlot = 2;
+        std::atomic<std::uint32_t> publishedSlotState { 0u };
         std::array<std::atomic<float>, maxEqBands> liveDynGainDb {};
-        std::atomic<bool> dirty { false };
     };
 
     class InsertCompNode final : public ChainNode
@@ -119,11 +163,18 @@ namespace mibox
             makeupDb.store (next.makeupDb, std::memory_order_relaxed);
             upward.store (juce::jlimit (0.0f, 1.0f, next.upward), std::memory_order_relaxed);
             multiband.store (next.multiband, std::memory_order_relaxed);
+            kneeDb.store (juce::jlimit (0.0f, 24.0f, next.kneeDb), std::memory_order_relaxed);
+            lookaheadMs.store (juce::jlimit (0.0f, 5.0f, next.lookaheadMs), std::memory_order_relaxed);
+            scHpfHz.store (juce::jlimit (0.0f, 400.0f, next.scHpfHz), std::memory_order_relaxed);
+            channelMode.store (juce::jlimit (0, 2, next.channelMode), std::memory_order_relaxed);
+            topology.store (juce::jlimit (0, 4, next.topology), std::memory_order_relaxed);
+            externalSc.store (next.externalSidechain, std::memory_order_relaxed);
         }
 
         void prepare (double sr, int, int) override
         {
             sampleRate = sr > 0.0 ? static_cast<float> (sr) : 48000.0f;
+            stereoComp.prepare (static_cast<double> (sampleRate));
             updateRateCoefficients();
             reset();
         }
@@ -134,12 +185,13 @@ namespace mibox
             if (std::abs (next - sampleRate) < 1.0f)
                 return;
             sampleRate = next;
+            stereoComp.prepare (static_cast<double> (sampleRate));
             updateRateCoefficients();
         }
 
         void reset() noexcept override
         {
-            compL.reset();
+            stereoComp.reset();
             multibandComp.reset();
             upwardDetector.reset();
             upwardGain = 1.0f;
@@ -168,9 +220,17 @@ namespace mibox
             const float mk = makeupDb.load (std::memory_order_relaxed);
             const float up = juce::jlimit (0.0f, 1.0f, upward.load (std::memory_order_relaxed));
             const bool mb = multiband.load (std::memory_order_relaxed);
+            const float kn = juce::jlimit (0.0f, 24.0f, kneeDb.load (std::memory_order_relaxed));
+            const float la = juce::jlimit (0.0f, 5.0f, lookaheadMs.load (std::memory_order_relaxed));
+            const float hp = juce::jlimit (0.0f, 400.0f, scHpfHz.load (std::memory_order_relaxed));
+            const auto chMode = static_cast<StereoCompressor::ChannelMode> (
+                juce::jlimit (0, 2, channelMode.load (std::memory_order_relaxed)));
+            const auto topo = static_cast<StereoCompressor::Topology> (
+                juce::jlimit (0, 4, topology.load (std::memory_order_relaxed)));
 
             if (! mb && rat <= 1.0001f && std::abs (mk) < 1.0e-4f
-                && up <= 1.0e-5f && std::abs (upwardGain - 1.0f) < 1.0e-4f)
+                && up <= 1.0e-5f && std::abs (upwardGain - 1.0f) < 1.0e-4f
+                && la <= 1.0e-4f)
             {
                 lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
                 return;
@@ -183,7 +243,7 @@ namespace mibox
                 s.ratio = rat;
                 s.attackMs = att;
                 s.releaseMs = rel;
-                s.kneeDb = 6.0f;
+                s.kneeDb = kn;
                 s.makeupDb = mk;
                 s.mix = 1.0f; // Outer MixNode owns dry/wet blend
                 s.upward = up;
@@ -208,35 +268,65 @@ namespace mibox
                 return;
             }
 
+            StereoCompressor::Settings cs {};
+            cs.thresholdDb = thr;
+            cs.ratio = rat;
+            cs.attackMs = att;
+            cs.releaseMs = rel;
+            cs.kneeDb = kn;
+            cs.makeupDb = mk;
+            cs.lookaheadMs = la;
+            cs.scHpfHz = hp;
+            cs.channelMode = chMode;
+            cs.topology = topo;
+
             if (std::abs (att - cachedAttackMs) > 1.0e-3f
-                || std::abs (rel - cachedReleaseMs) > 1.0e-3f)
+                || std::abs (rel - cachedReleaseMs) > 1.0e-3f
+                || std::abs (mk - cachedMakeupDb) > 1.0e-4f
+                || std::abs (kn - cachedKneeDb) > 1.0e-3f
+                || std::abs (la - cachedLookaheadMs) > 1.0e-3f
+                || std::abs (hp - cachedScHpfHz) > 0.1f
+                || static_cast<int> (topo) != cachedTopology)
             {
                 cachedAttackMs = att;
                 cachedReleaseMs = rel;
-                cachedCoeffs = StandardCompressor::makeCoefficients (sampleRate, att, rel);
-            }
-            if (std::abs (mk - cachedMakeupDb) > 1.0e-4f)
-            {
                 cachedMakeupDb = mk;
-                cachedMakeupGain = juce::Decibels::decibelsToGain (mk);
+                cachedKneeDb = kn;
+                cachedLookaheadMs = la;
+                cachedScHpfHz = hp;
+                cachedTopology = static_cast<int> (topo);
+                cachedStereoCoeffs = StereoCompressor::computeBlockCoeffs (
+                    static_cast<double> (sampleRate), cs);
             }
 
             auto* dL = ctx.audio.getWritePointer (0);
             auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
-            float peakGrDb = 0.0f;
+            const bool useExtSc = externalSc.load (std::memory_order_relaxed)
+                               && ctx.sidechainConnected
+                               && ctx.sidechain != nullptr
+                               && ctx.sidechain->getNumChannels() > 0;
+            const int scChs = useExtSc ? ctx.sidechain->getNumChannels() : 0;
+            const int scLen = useExtSc ? ctx.sidechain->getNumSamples() : 0;
+            const float* scPtrL = useExtSc ? ctx.sidechain->getReadPointer (0) : nullptr;
+            const float* scPtrR = (useExtSc && scChs > 1) ? ctx.sidechain->getReadPointer (1) : scPtrL;
+            float minGainLin = 1.0f;
             for (int i = 0; i < n; ++i)
             {
-                const float inL = std::isfinite (dL[i]) ? dL[i] : 0.0f;
-                const float inR = (dR != nullptr) ? (std::isfinite (dR[i]) ? dR[i] : 0.0f) : inL;
-                // Linked stereo detection keeps stereo image centered.
-                const float side = std::max (std::abs (inL), std::abs (inR));
-                (void) compL.process (side, thr, rat, 3.0f, 0.0f, cachedCoeffs);
-                const float linkGain = compL.gain * cachedMakeupGain;
-                peakGrDb = std::min (peakGrDb, juce::Decibels::gainToDecibels (
-                    std::max (compL.gain, 1.0e-6f), -60.0f));
-
-                float l = inL * linkGain;
-                float r = inR * linkGain;
+                float l = std::isfinite (dL[i]) ? dL[i] : 0.0f;
+                float r = (dR != nullptr) ? (std::isfinite (dR[i]) ? dR[i] : 0.0f) : l;
+                if (useExtSc && scLen > 0)
+                {
+                    const int scIdx = (scLen != n)
+                                          ? std::min (ctx.sidechainOffset + (i * scLen) / n, ctx.sidechainOffset + scLen - 1)
+                                          : (ctx.sidechainOffset + i);
+                    stereoComp.processFrame (l, r, chs, cs, cachedStereoCoeffs,
+                                             scPtrL[scIdx], scPtrR[scIdx], true);
+                }
+                else
+                {
+                    stereoComp.processFrame (l, r, chs, cs, cachedStereoCoeffs);
+                }
+                minGainLin = std::min (minGainLin, stereoComp.getLastGainLin());
 
                 if (up > 1.0e-5f || std::abs (upwardGain - 1.0f) > 1.0e-4f)
                 {
@@ -245,10 +335,11 @@ namespace mibox
                     float targetGain = 1.0f;
                     if (up > 1.0e-5f)
                     {
-                        const float levelDb = 20.0f * std::log10 (std::max (upwardDetector.value(), 1.0e-9f));
+                        const float levelDb = j37math::fastGainToDb (
+                            std::max (upwardDetector.value(), 1.0e-9f), -100.0f);
                         const float floorGate = std::clamp ((levelDb + 72.0f) / 12.0f, 0.0f, 1.0f);
                         const float deficit = std::clamp (-30.0f - levelDb, 0.0f, 18.0f) * floorGate;
-                        targetGain = std::pow (10.0f, deficit * up * 0.05f);
+                        targetGain = j37math::fastDbToGain (deficit * up);
                     }
                     const float coeff = (targetGain < upwardGain) ? upwardAttackCoeff : upwardReleaseCoeff;
                     upwardGain += (targetGain - upwardGain) * coeff;
@@ -261,7 +352,9 @@ namespace mibox
                 if (dR != nullptr)
                     dR[i] = r;
             }
-            lastGainReductionDb.store (peakGrDb, std::memory_order_relaxed);
+            lastGainReductionDb.store (
+                j37math::fastGainToDb (std::max (minGainLin, 1.0e-6f), -60.0f),
+                std::memory_order_relaxed);
         }
 
     private:
@@ -271,16 +364,28 @@ namespace mibox
             upwardDetector.setTimes (20.0f, 200.0f, static_cast<double> (sampleRate));
             upwardAttackCoeff = 1.0f - std::exp (-1.0f / (0.003f * sampleRate));
             upwardReleaseCoeff = 1.0f - std::exp (-1.0f / (0.200f * sampleRate));
-            cachedCoeffs = StandardCompressor::makeCoefficients (sampleRate, cachedAttackMs, cachedReleaseMs);
+            StereoCompressor::Settings cs {};
+            cs.attackMs = cachedAttackMs;
+            cs.releaseMs = cachedReleaseMs;
+            cs.makeupDb = cachedMakeupDb;
+            cs.kneeDb = cachedKneeDb;
+            cs.lookaheadMs = cachedLookaheadMs;
+            cs.scHpfHz = cachedScHpfHz;
+            cs.topology = static_cast<StereoCompressor::Topology> (cachedTopology);
+            cachedStereoCoeffs = StereoCompressor::computeBlockCoeffs (
+                static_cast<double> (sampleRate), cs);
         }
 
         float sampleRate = 48000.0f;
-        StandardCompressor compL;
-        StandardCompressor::Coefficients cachedCoeffs {};
+        StereoCompressor stereoComp;
+        StereoCompressor::BlockCoeffs cachedStereoCoeffs {};
         float cachedAttackMs = 10.0f;
         float cachedReleaseMs = 100.0f;
         float cachedMakeupDb = 0.0f;
-        float cachedMakeupGain = 1.0f;
+        float cachedKneeDb = 3.0f;
+        float cachedLookaheadMs = 0.0f;
+        float cachedScHpfHz = 0.0f;
+        int cachedTopology = 0;
         j37dsp::fx::MultibandCompressor multibandComp;
         j37dsp::fx::EnvelopeFollower upwardDetector;
         float upwardAttackCoeff = 0.007f;
@@ -294,6 +399,12 @@ namespace mibox
         std::atomic<float> makeupDb { 0.0f };
         std::atomic<float> upward { 0.0f };
         std::atomic<bool> multiband { false };
+        std::atomic<float> kneeDb { 3.0f };
+        std::atomic<float> lookaheadMs { 0.0f };
+        std::atomic<float> scHpfHz { 0.0f };
+        std::atomic<int> channelMode { 0 };
+        std::atomic<int> topology { 0 };
+        std::atomic<bool> externalSc { false };
     };
 
     class InsertFilterNode final : public ChainNode

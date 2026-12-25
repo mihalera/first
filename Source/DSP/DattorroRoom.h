@@ -7,6 +7,8 @@
 // =============================================================================
 #pragma once
 
+#include "J37Math.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -129,6 +131,10 @@ struct DattorroRoom
         float damping = 0.45f;
         float width = 1.0f;
         float lowCutHz = 120.0f;
+        float duckAmount01 = 0.0f;
+        float duckThresholdDb = -24.0f;
+        float duckAttackMs = 8.0f;
+        float duckReleaseMs = 180.0f;
     };
 
     /** The longest pre-delay the control can ask for. The tank's own pre-delay is
@@ -210,6 +216,10 @@ struct DattorroRoom
         lastSize = -1.0f;
         lastDamping = -1.0f;
         lastLowCut = -1.0f;
+        duckEnv = 0.0f;
+        duckGain = 1.0f;
+        lastDuckAttackMs = -1.0f;
+        lastDuckReleaseMs = -1.0f;
 
         xHistory.fill (0.0f);
         wetLHistory.fill (0.0f);
@@ -255,16 +265,46 @@ struct DattorroRoom
         // One input, two taps: Dattorro's network is fed the mono sum, and the
         // width comes from the taps rather than from two rooms.
         auto in = channels > 1 ? 0.5f * (frame[0] + frame[1]) : frame[0];
-
-        // A non-finite frame is not audio, and this stage's state is a FEEDBACK
-        // network: a NaN that entered the tank would stay in its delay lines and
-        // keep every later frame non-finite for the rest of the session, the dry
-        // signal included, because the wet pair is added to it. Drop such a frame
-        // to silence before the high-pass and the tank - the reading
-        // MultibandPhaseGuard takes for the same reason, and the only one from
-        // which a network with memory can recover.
         if (! std::isfinite (in))
             in = 0.0f;
+
+        // Track dry vocal envelope for optional wet-tail ducking (dry untouched).
+        float wetDuck = 1.0f;
+        const float duckAmt = juce::jlimit (0.0f, 1.0f, settings.duckAmount01);
+        if (duckAmt > 1.0e-5f)
+        {
+            if (std::abs (settings.duckAttackMs - lastDuckAttackMs) > 1.0e-3f
+                || std::abs (settings.duckReleaseMs - lastDuckReleaseMs) > 1.0e-3f)
+            {
+                lastDuckAttackMs = settings.duckAttackMs;
+                lastDuckReleaseMs = settings.duckReleaseMs;
+                const float rateF = static_cast<float> (sessionRate);
+                duckAttackAlpha = 1.0f - std::exp (-1.0f / (rateF * std::max (0.0005f, lastDuckAttackMs * 0.001f)));
+                duckReleaseAlpha = 1.0f - std::exp (-1.0f / (rateF * std::max (0.005f, lastDuckReleaseMs * 0.001f)));
+            }
+            const float dryPeak = channels > 1
+                                      ? std::max (std::abs (std::isfinite (frame[0]) ? frame[0] : 0.0f),
+                                                  std::abs (std::isfinite (frame[1]) ? frame[1] : 0.0f))
+                                      : std::abs (in);
+            const float eCoeff = dryPeak > duckEnv ? duckAttackAlpha : duckReleaseAlpha;
+            duckEnv += (dryPeak - duckEnv) * eCoeff;
+            if (! std::isfinite (duckEnv) || duckEnv < 1.0e-18f)
+                duckEnv = 0.0f;
+            const float envDb = j37math::fastGainToDb (duckEnv, -100.0f);
+            const float over = std::max (0.0f, envDb - settings.duckThresholdDb);
+            const float redDb = std::min (18.0f * duckAmt, over * duckAmt);
+            const float targetDuck = j37math::fastDbToGain (-redDb);
+            const float gCoeff = targetDuck < duckGain ? duckAttackAlpha : duckReleaseAlpha;
+            duckGain += (targetDuck - duckGain) * gCoeff;
+            if (! std::isfinite (duckGain))
+                duckGain = 1.0f;
+            wetDuck = duckGain;
+        }
+        else
+        {
+            duckGain = 1.0f;
+            duckEnv = 0.0f;
+        }
 
         // The room hears a clear top and as much (or as little) sub-bass as RVB
         // LOW allows. This is before the tank's own pre-filter, which is a
@@ -353,12 +393,12 @@ struct DattorroRoom
 
             const auto mid = 0.5f * (wetLeft + wetRight);
             const auto side = 0.5f * (wetLeft - wetRight) * currentWidth;
-            frame[0] += (mid + side) * wetGain * mix;
-            frame[1] += (mid - side) * wetGain * mix;
+            frame[0] += (mid + side) * wetGain * mix * wetDuck;
+            frame[1] += (mid - side) * wetGain * mix * wetDuck;
         }
         else
         {
-            frame[0] += 0.5f * (wetLeft + wetRight) * wetGain * mix;
+            frame[0] += 0.5f * (wetLeft + wetRight) * wetGain * mix * wetDuck;
         }
     }
 
@@ -530,6 +570,12 @@ private:
     float currentLowCut = -1.0f;
     float lastLowCut = -1.0f;
     float controlCoefficient = 1.0f;
+    float duckEnv = 0.0f;
+    float duckGain = 1.0f;
+    float duckAttackAlpha = 0.002f;
+    float duckReleaseAlpha = 0.0001f;
+    float lastDuckAttackMs = -1.0f;
+    float lastDuckReleaseMs = -1.0f;
 
     std::vector<float> preDelayBuffer;
     int preDelaySize = 0;

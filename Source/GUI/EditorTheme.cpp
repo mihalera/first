@@ -76,6 +76,7 @@ void FirstAudioProcessorEditor::applyTheme()
     vinylCartridgeLabel.setColour (juce::Label::textColourId, palette.secondary);
     delaySyncLabel.setColour (juce::Label::textColourId, palette.secondary);
     antiPhaseGuardLabel.setColour (juce::Label::textColourId, palette.secondary);
+    safetyGuardLabel.setColour (juce::Label::textColourId, palette.secondary);
     reducedMotionLabel.setColour (juce::Label::textColourId, palette.secondary);
     uiSoundsLabel.setColour (juce::Label::textColourId, palette.secondary);
     parameterSheetLabel.setColour (juce::Label::textColourId, palette.secondary);

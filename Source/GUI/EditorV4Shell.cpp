@@ -2863,6 +2863,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 dr.removeFromTop (8);
                 auto mid2 = dr.removeFromTop (48);
                 placeLabeledRow (mid2, { { &antiPhaseGuardLabel, &antiPhaseGuardButton },
+                                         { &safetyGuardLabel, &safetyGuardButton },
                                          { &uiSoundsLabel, &uiSoundsButton } });
             }
             else
@@ -2871,6 +2872,7 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 placeLabeledRow (midRow, { { &oversamplingLabel, &oversamplingBox },
                                            { &v4ModeDrawerLabel, &modeCycleButton },
                                            { &antiPhaseGuardLabel, &antiPhaseGuardButton },
+                                           { &safetyGuardLabel, &safetyGuardButton },
                                            { &uiSoundsLabel, &uiSoundsButton } });
             }
             for (auto* c : { static_cast<juce::Component*> (&oversamplingLabel),
@@ -2879,6 +2881,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                              static_cast<juce::Component*> (&modeCycleButton),
                              static_cast<juce::Component*> (&antiPhaseGuardLabel),
                              static_cast<juce::Component*> (&antiPhaseGuardButton),
+                             static_cast<juce::Component*> (&safetyGuardLabel),
+                             static_cast<juce::Component*> (&safetyGuardButton),
                              static_cast<juce::Component*> (&uiSoundsLabel),
                              static_cast<juce::Component*> (&uiSoundsButton) })
             {

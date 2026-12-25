@@ -58,6 +58,9 @@ SPELLINGS = {
     # decoder by the name the library publishes, and the header that does it sits
     # behind a probe, so this row is also the proof that the probe has a reader.
     "dr_libs": ("dr_wav.h",),
+    # libebur128: Source/DSP/MasteringMeter.h feeds it strictly off-thread via
+    # SPSC ring with EBUR128_MODE_HISTOGRAM for M/S/I LUFS, LRA, and true peak.
+    "ebur128": ("ebur128.h",),
     # A compiled C library rather than a header: the caller includes its API
     # header, which is <verb.h> because that is the file the library publishes.
     "dattorro_verb": ("verb.h",),

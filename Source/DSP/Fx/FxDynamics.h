@@ -33,12 +33,25 @@ namespace j37dsp::fx
 class Gate
 {
 public:
+    struct Settings
+    {
+        float thresholdDb = -40.0f;
+        float rangeDb = -60.0f;
+        float hysteresisDb = 3.0f;
+        float attackMs = 0.5f;
+        float holdMs = 10.0f;
+        float releaseMs = 40.0f;
+        bool deltaListen = false;
+    };
+
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
         detector.setTimes (1.0f, 80.0f, rate);
         openCoeff = 1.0f - std::exp (-1.0f / (0.0005f * static_cast<float> (rate)));
         closeCoeff = 1.0f - std::exp (-1.0f / (0.040f * static_cast<float> (rate)));
+        cachedAttackMs = 0.5f;
+        cachedReleaseMs = 40.0f;
         reset();
     }
 
@@ -47,15 +60,21 @@ public:
         detector.reset();
         gain = 1.0f;
         open = true;
+        holdRemaining = 0;
     }
+
+    void setDeltaListen (bool enabled) noexcept { deltaListen = enabled; }
+    bool isDeltaListen() const noexcept { return deltaListen; }
 
     void process (float& left, float& right, float amount) noexcept
     {
         const auto depth = clamp01 (amount);
         const auto thresholdDb = -60.0f + 54.0f * depth;
-        const auto threshold = std::pow (10.0f, thresholdDb * 0.05f);
+        const auto threshold = j37math::fastDbToGain (thresholdDb);
         const auto closeThreshold = threshold * 0.7f;
 
+        const float dryL = left;
+        const float dryR = right;
         const auto peak = std::max (std::abs (left), std::abs (right));
         const auto envelope = detector.process (peak);
 
@@ -68,8 +87,59 @@ public:
         gain += (target - gain) * (target > gain ? openCoeff : closeCoeff);
         gain = flushDenormal (gain);
 
-        left *= gain;
-        right *= gain;
+        const float cleanL = dryL * gain;
+        const float cleanR = dryR * gain;
+        left = deltaListen ? (dryL - cleanL) : cleanL;
+        right = deltaListen ? (dryR - cleanR) : cleanR;
+    }
+
+    void process (float& left, float& right, const Settings& s) noexcept
+    {
+        if (std::abs (s.attackMs - cachedAttackMs) > 1.0e-2f)
+        {
+            cachedAttackMs = std::max (0.1f, s.attackMs);
+            openCoeff = 1.0f - std::exp (-1.0f / (cachedAttackMs * 0.001f * static_cast<float> (rate)));
+        }
+        if (std::abs (s.releaseMs - cachedReleaseMs) > 1.0e-2f)
+        {
+            cachedReleaseMs = std::max (0.5f, s.releaseMs);
+            closeCoeff = 1.0f - std::exp (-1.0f / (cachedReleaseMs * 0.001f * static_cast<float> (rate)));
+        }
+
+        const float dryL = left;
+        const float dryR = right;
+        const float threshold = j37math::fastDbToGain (std::clamp (s.thresholdDb, -90.0f, 0.0f));
+        const float closeThreshold = j37math::fastDbToGain (
+            std::clamp (s.thresholdDb - std::max (0.0f, s.hysteresisDb), -96.0f, 0.0f));
+        const float floorGain = (s.rangeDb <= -90.0f)
+                                    ? 0.0f
+                                    : j37math::fastDbToGain (std::clamp (s.rangeDb, -90.0f, 0.0f));
+
+        const auto peak = std::max (std::abs (left), std::abs (right));
+        const auto envelope = detector.process (peak);
+
+        if (envelope > threshold)
+        {
+            open = true;
+            holdRemaining = std::max (0, static_cast<int> (std::max (0.0f, s.holdMs) * 0.001 * rate));
+        }
+        else if (open && envelope <= closeThreshold)
+        {
+            if (holdRemaining > 0)
+                --holdRemaining;
+            else
+                open = false;
+        }
+
+        const float target = open ? 1.0f : floorGain;
+        gain += (target - gain) * (target > gain ? openCoeff : closeCoeff);
+        gain = flushDenormal (gain);
+
+        const float cleanL = dryL * gain;
+        const float cleanR = dryR * gain;
+        const bool useDelta = s.deltaListen || deltaListen;
+        left = useDelta ? (dryL - cleanL) : cleanL;
+        right = useDelta ? (dryR - cleanR) : cleanR;
     }
 
 private:
@@ -77,8 +147,12 @@ private:
     double rate = 48000.0;
     float openCoeff = 0.04f;
     float closeCoeff = 0.0005f;
+    float cachedAttackMs = 0.5f;
+    float cachedReleaseMs = 40.0f;
     float gain = 1.0f;
+    int holdRemaining = 0;
     bool open = true;
+    bool deltaListen = false;
 };
 
 // =============================================================================
@@ -93,6 +167,16 @@ private:
 class DeEsser
 {
 public:
+    struct Settings
+    {
+        float freqHz = 5000.0f;
+        float thresholdDb = -25.0f;
+        float maxReductionDb = 14.0f;
+        float attackMs = 0.5f;
+        float releaseMs = 20.0f;
+        bool deltaListen = false;
+    };
+
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -101,6 +185,9 @@ public:
         detector.setTimes (0.5f, 30.0f, rate);
         attackCoeff = 1.0f - std::exp (-1.0f / (0.0005f * static_cast<float> (rate)));
         releaseCoeff = 1.0f - std::exp (-1.0f / (0.020f * static_cast<float> (rate)));
+        cachedFreqHz = 5000.0f;
+        cachedAttackMs = 0.5f;
+        cachedReleaseMs = 20.0f;
         reset();
     }
 
@@ -112,16 +199,21 @@ public:
         reduction = 1.0f;
     }
 
+    void setDeltaListen (bool enabled) noexcept { deltaListen = enabled; }
+    bool isDeltaListen() const noexcept { return deltaListen; }
+
     void process (float& left, float& right, float amount) noexcept
     {
         const auto depth = clamp01 (amount);
+        const float dryL = left;
+        const float dryR = right;
         const auto lowLeft = splitterLeft.lowPass (left);
         const auto lowRight = splitterRight.lowPass (right);
         const auto highLeft = left - lowLeft;
         const auto highRight = right - lowRight;
 
         const auto envelope = detector.process (std::max (std::abs (highLeft), std::abs (highRight)));
-        const auto threshold = std::pow (10.0f, (-40.0f + 20.0f * (1.0f - depth)) * 0.05f);
+        const auto threshold = j37math::fastDbToGain (-40.0f + 20.0f * (1.0f - depth));
 
         auto target = 1.0f;
 
@@ -129,23 +221,74 @@ public:
         {
             const auto excess = std::min (1.0f, (envelope - threshold) / std::max (threshold, 1.0e-9f));
             const auto maximumReductionDb = 14.0f * depth;
-            target = std::pow (10.0f, -maximumReductionDb * excess * 0.05f);
+            target = j37math::fastDbToGain (-maximumReductionDb * excess);
         }
 
         reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
         reduction = flushDenormal (reduction);
 
-        left = lowLeft + highLeft * reduction;
-        right = lowRight + highRight * reduction;
+        const float cleanL = lowLeft + highLeft * reduction;
+        const float cleanR = lowRight + highRight * reduction;
+        left = deltaListen ? (dryL - cleanL) : cleanL;
+        right = deltaListen ? (dryR - cleanR) : cleanR;
+    }
+
+    void process (float& left, float& right, const Settings& s) noexcept
+    {
+        const float f = std::clamp (s.freqHz, 2000.0f, 12000.0f);
+        if (std::abs (f - cachedFreqHz) > 1.0f)
+        {
+            cachedFreqHz = f;
+            splitterLeft.setCutoff (f, rate);
+            splitterRight.setCutoff (f, rate);
+        }
+        if (std::abs (s.attackMs - cachedAttackMs) > 1.0e-2f)
+        {
+            cachedAttackMs = std::max (0.1f, s.attackMs);
+            attackCoeff = 1.0f - std::exp (-1.0f / (cachedAttackMs * 0.001f * static_cast<float> (rate)));
+        }
+        if (std::abs (s.releaseMs - cachedReleaseMs) > 1.0e-2f)
+        {
+            cachedReleaseMs = std::max (1.0f, s.releaseMs);
+            releaseCoeff = 1.0f - std::exp (-1.0f / (cachedReleaseMs * 0.001f * static_cast<float> (rate)));
+        }
+
+        const float dryL = left;
+        const float dryR = right;
+        const auto lowLeft = splitterLeft.lowPass (left);
+        const auto lowRight = splitterRight.lowPass (right);
+        const auto highLeft = left - lowLeft;
+        const auto highRight = right - lowRight;
+
+        const auto envelope = detector.process (std::max (std::abs (highLeft), std::abs (highRight)));
+        const auto threshold = j37math::fastDbToGain (std::clamp (s.thresholdDb, -60.0f, 0.0f));
+        auto target = 1.0f;
+        if (envelope > threshold)
+        {
+            const auto excess = std::min (1.0f, (envelope - threshold) / std::max (threshold, 1.0e-9f));
+            target = j37math::fastDbToGain (-std::clamp (s.maxReductionDb, 0.0f, 24.0f) * excess);
+        }
+        reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
+        reduction = flushDenormal (reduction);
+
+        const float cleanL = lowLeft + highLeft * reduction;
+        const float cleanR = lowRight + highRight * reduction;
+        const bool useDelta = s.deltaListen || deltaListen;
+        left = useDelta ? (dryL - cleanL) : cleanL;
+        right = useDelta ? (dryR - cleanR) : cleanR;
     }
 
 private:
     OnePole splitterLeft, splitterRight;
     EnvelopeFollower detector;
     double rate = 48000.0;
+    float cachedFreqHz = 5000.0f;
+    float cachedAttackMs = 0.5f;
+    float cachedReleaseMs = 20.0f;
     float attackCoeff = 0.04f;
     float releaseCoeff = 0.001f;
     float reduction = 1.0f;
+    bool deltaListen = false;
 };
 
 // =============================================================================
@@ -157,6 +300,14 @@ private:
 class AntiSpike
 {
 public:
+    struct Settings
+    {
+        float sensitivity01 = 0.5f;
+        float maxSlew = 0.25f;
+        float mix01 = 1.0f;
+        bool deltaListen = false;
+    };
+
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -171,14 +322,32 @@ public:
         filled = 0;
     }
 
+    void setDeltaListen (bool enabled) noexcept { deltaListen = enabled; }
+    bool isDeltaListen() const noexcept { return deltaListen; }
+
     void process (float& left, float& right, float amount) noexcept
+    {
+        Settings s;
+        s.sensitivity01 = clamp01 (amount);
+        s.maxSlew = 0.25f;
+        s.mix01 = clamp01 (amount);
+        s.deltaListen = deltaListen;
+        process (left, right, s);
+    }
+
+    void process (float& left, float& right, const Settings& s) noexcept
     {
         if (! std::isfinite (left)) left = 0.0f;
         if (! std::isfinite (right)) right = 0.0f;
 
-        const auto mix = clamp01 (amount);
+        const auto mix = clamp01 (s.mix01);
+        const auto sens = clamp01 (s.sensitivity01);
+        const bool useDelta = s.deltaListen || deltaListen;
         if (mix <= 1.0e-5f)
+        {
+            if (useDelta) { left = 0.0f; right = 0.0f; }
             return;
+        }
 
         const auto dryLeft = left;
         const auto dryRight = right;
@@ -198,7 +367,7 @@ public:
 
         // Preserve physical V/ms slew rate across 44.1..384 kHz engine rates.
         const auto rateScale = static_cast<float> (std::min (1.0, 48000.0 / rate));
-        const auto maximumStep = (0.25f * rateScale) / std::max (0.1f, mix);
+        const auto maximumStep = (std::max (0.02f, s.maxSlew) * rateScale) / std::max (0.1f, sens);
         const auto limitedLeft = flushDenormal (
             lastLeft + std::clamp (medianLeft - lastLeft, -maximumStep, maximumStep));
         const auto limitedRight = flushDenormal (
@@ -207,8 +376,10 @@ public:
         lastLeft = limitedLeft;
         lastRight = limitedRight;
 
-        left = dryLeft + (limitedLeft - dryLeft) * mix;
-        right = dryRight + (limitedRight - dryRight) * mix;
+        const float cleanL = dryLeft + (limitedLeft - dryLeft) * mix;
+        const float cleanR = dryRight + (limitedRight - dryRight) * mix;
+        left = useDelta ? (dryLeft - cleanL) : cleanL;
+        right = useDelta ? (dryRight - cleanR) : cleanR;
     }
 
 private:
@@ -222,6 +393,7 @@ private:
     double rate = 48000.0;
     float lastLeft = 0.0f, lastRight = 0.0f;
     int filled = 0;
+    bool deltaListen = false;
 };
 
 // =============================================================================
@@ -230,6 +402,15 @@ private:
 class DeHarsh
 {
 public:
+    struct Settings
+    {
+        float lowHz = 2200.0f;
+        float highHz = 5500.0f;
+        float thresholdDb = -24.0f;
+        float maxReductionDb = 12.0f;
+        bool deltaListen = false;
+    };
+
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -237,6 +418,8 @@ public:
         lowerRight.setCutoff (2200.0f, rate);
         upperLeft.setCutoff (5500.0f, rate);
         upperRight.setCutoff (5500.0f, rate);
+        cachedLowHz = 2200.0f;
+        cachedHighHz = 5500.0f;
         bandDetector.setTimes (2.0f, 60.0f, rate);
         broadDetector.setTimes (15.0f, 120.0f, rate);
         attackCoeff = 1.0f - std::exp (-1.0f / (0.0015f * static_cast<float> (rate)));
@@ -255,6 +438,9 @@ public:
         reduction = 1.0f;
     }
 
+    void setDeltaListen (bool enabled) noexcept { deltaListen = enabled; }
+    bool isDeltaListen() const noexcept { return deltaListen; }
+
     void process (float& left, float& right, float amount) noexcept
     {
         if (! std::isfinite (left)) left = 0.0f;
@@ -262,8 +448,13 @@ public:
 
         const auto depth = clamp01 (amount);
         if (depth <= 1.0e-5f)
+        {
+            if (deltaListen) { left = 0.0f; right = 0.0f; }
             return;
+        }
 
+        const float dryL = left;
+        const float dryR = right;
         const auto lowL = lowerLeft.lowPass (left);
         const auto lowR = lowerRight.lowPass (right);
         const auto highL = upperLeft.lowPass (left);
@@ -273,7 +464,7 @@ public:
 
         const auto bandEnv = bandDetector.process (std::max (std::abs (bandL), std::abs (bandR)));
         const auto broadEnv = broadDetector.process (std::max (std::abs (left), std::abs (right)));
-        const auto absThreshold = std::pow (10.0f, (-36.0f + 18.0f * (1.0f - depth)) * 0.05f);
+        const auto absThreshold = j37math::fastDbToGain (-36.0f + 18.0f * (1.0f - depth));
         const auto relThreshold = broadEnv * (0.45f - 0.15f * depth);
         const auto threshold = std::max (absThreshold, relThreshold);
 
@@ -281,23 +472,71 @@ public:
         if (bandEnv > threshold)
         {
             const auto excess = std::min (1.0f, (bandEnv - threshold) / std::max (threshold, 1.0e-9f));
-            target = std::pow (10.0f, -12.0f * depth * excess * 0.05f);
+            target = j37math::fastDbToGain (-12.0f * depth * excess);
         }
 
         reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
         reduction = flushDenormal (reduction);
 
-        left = (left - bandL) + bandL * reduction;
-        right = (right - bandR) + bandR * reduction;
+        const float cleanL = (dryL - bandL) + bandL * reduction;
+        const float cleanR = (dryR - bandR) + bandR * reduction;
+        left = deltaListen ? (dryL - cleanL) : cleanL;
+        right = deltaListen ? (dryR - cleanR) : cleanR;
+    }
+
+    void process (float& left, float& right, const Settings& s) noexcept
+    {
+        if (! std::isfinite (left)) left = 0.0f;
+        if (! std::isfinite (right)) right = 0.0f;
+
+        const float lo = std::clamp (s.lowHz, 800.0f, 6000.0f);
+        const float hi = std::clamp (std::max (s.highHz, lo + 200.0f), 1000.0f, 12000.0f);
+        if (std::abs (lo - cachedLowHz) > 1.0f)
+        {
+            cachedLowHz = lo;
+            lowerLeft.setCutoff (lo, rate);
+            lowerRight.setCutoff (lo, rate);
+        }
+        if (std::abs (hi - cachedHighHz) > 1.0f)
+        {
+            cachedHighHz = hi;
+            upperLeft.setCutoff (hi, rate);
+            upperRight.setCutoff (hi, rate);
+        }
+
+        const float dryL = left;
+        const float dryR = right;
+        const auto bandL = upperLeft.lowPass (left) - lowerLeft.lowPass (left);
+        const auto bandR = upperRight.lowPass (right) - lowerRight.lowPass (right);
+
+        const auto bandEnv = bandDetector.process (std::max (std::abs (bandL), std::abs (bandR)));
+        const auto threshold = j37math::fastDbToGain (std::clamp (s.thresholdDb, -60.0f, 0.0f));
+        auto target = 1.0f;
+        if (bandEnv > threshold)
+        {
+            const auto excess = std::min (1.0f, (bandEnv - threshold) / std::max (threshold, 1.0e-9f));
+            target = j37math::fastDbToGain (-std::clamp (s.maxReductionDb, 0.0f, 24.0f) * excess);
+        }
+        reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
+        reduction = flushDenormal (reduction);
+
+        const float cleanL = (dryL - bandL) + bandL * reduction;
+        const float cleanR = (dryR - bandR) + bandR * reduction;
+        const bool useDelta = s.deltaListen || deltaListen;
+        left = useDelta ? (dryL - cleanL) : cleanL;
+        right = useDelta ? (dryR - cleanR) : cleanR;
     }
 
 private:
     OnePole lowerLeft, lowerRight, upperLeft, upperRight;
     EnvelopeFollower bandDetector, broadDetector;
     double rate = 48000.0;
+    float cachedLowHz = 2200.0f;
+    float cachedHighHz = 5500.0f;
     float attackCoeff = 0.014f;
     float releaseCoeff = 0.0005f;
     float reduction = 1.0f;
+    bool deltaListen = false;
 };
 
 // =============================================================================
@@ -306,6 +545,15 @@ private:
 class DeBox
 {
 public:
+    struct Settings
+    {
+        float lowHz = 200.0f;
+        float highHz = 550.0f;
+        float thresholdDb = -24.0f;
+        float maxReductionDb = 12.0f;
+        bool deltaListen = false;
+    };
+
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -313,6 +561,8 @@ public:
         lowerRight.setCutoff (200.0f, rate);
         upperLeft.setCutoff (550.0f, rate);
         upperRight.setCutoff (550.0f, rate);
+        cachedLowHz = 200.0f;
+        cachedHighHz = 550.0f;
         detector.setTimes (8.0f, 120.0f, rate);
         attackCoeff = 1.0f - std::exp (-1.0f / (0.004f * static_cast<float> (rate)));
         releaseCoeff = 1.0f - std::exp (-1.0f / (0.090f * static_cast<float> (rate)));
@@ -329,6 +579,9 @@ public:
         reduction = 1.0f;
     }
 
+    void setDeltaListen (bool enabled) noexcept { deltaListen = enabled; }
+    bool isDeltaListen() const noexcept { return deltaListen; }
+
     void process (float& left, float& right, float amount) noexcept
     {
         if (! std::isfinite (left)) left = 0.0f;
@@ -336,8 +589,13 @@ public:
 
         const auto depth = clamp01 (amount);
         if (depth <= 1.0e-5f)
+        {
+            if (deltaListen) { left = 0.0f; right = 0.0f; }
             return;
+        }
 
+        const float dryL = left;
+        const float dryR = right;
         const auto lowL = lowerLeft.lowPass (left);
         const auto lowR = lowerRight.lowPass (right);
         const auto highL = upperLeft.lowPass (left);
@@ -346,29 +604,77 @@ public:
         const auto bandR = highR - lowR;
 
         const auto envelope = detector.process (std::max (std::abs (bandL), std::abs (bandR)));
-        const auto threshold = std::pow (10.0f, (-34.0f + 16.0f * (1.0f - depth)) * 0.05f);
+        const auto threshold = j37math::fastDbToGain (-34.0f + 16.0f * (1.0f - depth));
 
         auto target = 1.0f;
         if (envelope > threshold)
         {
             const auto excess = std::min (1.0f, (envelope - threshold) / std::max (threshold, 1.0e-9f));
-            target = std::pow (10.0f, -12.0f * depth * excess * 0.05f);
+            target = j37math::fastDbToGain (-12.0f * depth * excess);
         }
 
         reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
         reduction = flushDenormal (reduction);
 
-        left = (left - bandL) + bandL * reduction;
-        right = (right - bandR) + bandR * reduction;
+        const float cleanL = (dryL - bandL) + bandL * reduction;
+        const float cleanR = (dryR - bandR) + bandR * reduction;
+        left = deltaListen ? (dryL - cleanL) : cleanL;
+        right = deltaListen ? (dryR - cleanR) : cleanR;
+    }
+
+    void process (float& left, float& right, const Settings& s) noexcept
+    {
+        if (! std::isfinite (left)) left = 0.0f;
+        if (! std::isfinite (right)) right = 0.0f;
+
+        const float lo = std::clamp (s.lowHz, 80.0f, 500.0f);
+        const float hi = std::clamp (std::max (s.highHz, lo + 80.0f), 200.0f, 1500.0f);
+        if (std::abs (lo - cachedLowHz) > 1.0f)
+        {
+            cachedLowHz = lo;
+            lowerLeft.setCutoff (lo, rate);
+            lowerRight.setCutoff (lo, rate);
+        }
+        if (std::abs (hi - cachedHighHz) > 1.0f)
+        {
+            cachedHighHz = hi;
+            upperLeft.setCutoff (hi, rate);
+            upperRight.setCutoff (hi, rate);
+        }
+
+        const float dryL = left;
+        const float dryR = right;
+        const auto bandL = upperLeft.lowPass (left) - lowerLeft.lowPass (left);
+        const auto bandR = upperRight.lowPass (right) - lowerRight.lowPass (right);
+
+        const auto envelope = detector.process (std::max (std::abs (bandL), std::abs (bandR)));
+        const auto threshold = j37math::fastDbToGain (std::clamp (s.thresholdDb, -60.0f, 0.0f));
+        auto target = 1.0f;
+        if (envelope > threshold)
+        {
+            const auto excess = std::min (1.0f, (envelope - threshold) / std::max (threshold, 1.0e-9f));
+            target = j37math::fastDbToGain (-std::clamp (s.maxReductionDb, 0.0f, 24.0f) * excess);
+        }
+        reduction += (target - reduction) * (target < reduction ? attackCoeff : releaseCoeff);
+        reduction = flushDenormal (reduction);
+
+        const float cleanL = (dryL - bandL) + bandL * reduction;
+        const float cleanR = (dryR - bandR) + bandR * reduction;
+        const bool useDelta = s.deltaListen || deltaListen;
+        left = useDelta ? (dryL - cleanL) : cleanL;
+        right = useDelta ? (dryR - cleanR) : cleanR;
     }
 
 private:
     OnePole lowerLeft, lowerRight, upperLeft, upperRight;
     EnvelopeFollower detector;
     double rate = 48000.0;
+    float cachedLowHz = 200.0f;
+    float cachedHighHz = 550.0f;
     float attackCoeff = 0.005f;
     float releaseCoeff = 0.00023f;
     float reduction = 1.0f;
+    bool deltaListen = false;
 };
 
 // =============================================================================
@@ -379,11 +685,21 @@ private:
 class MouthDeClick
 {
 public:
+    struct Settings
+    {
+        float sensitivity01 = 0.5f;
+        float highPassHz = 1800.0f;
+        float maxBurstMs = 10.0f;
+        float maxReductionDb = 24.0f;
+        bool deltaListen = false;
+    };
+
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
         splitterLeft.setCutoff (1800.0f, rate);
         splitterRight.setCutoff (1800.0f, rate);
+        cachedHpHz = 1800.0f;
         fastDetector.setTimes (0.15f, 3.0f, rate);
         slowDetector.setTimes (25.0f, 60.0f, rate);
         attackCoeff = 1.0f - std::exp (-1.0f / (0.0002f * static_cast<float> (rate)));
@@ -405,15 +721,44 @@ public:
         filled = 0;
     }
 
+    void setDeltaListen (bool enabled) noexcept { deltaListen = enabled; }
+    bool isDeltaListen() const noexcept { return deltaListen; }
+
     void process (float& left, float& right, float amount) noexcept
+    {
+        Settings s;
+        s.sensitivity01 = clamp01 (amount);
+        s.highPassHz = 1800.0f;
+        s.maxBurstMs = 10.0f;
+        s.maxReductionDb = 24.0f;
+        s.deltaListen = deltaListen;
+        process (left, right, s);
+    }
+
+    void process (float& left, float& right, const Settings& s) noexcept
     {
         if (! std::isfinite (left)) left = 0.0f;
         if (! std::isfinite (right)) right = 0.0f;
 
-        const auto depth = clamp01 (amount);
+        const auto depth = clamp01 (s.sensitivity01);
+        const bool useDelta = s.deltaListen || deltaListen;
         if (depth <= 1.0e-5f)
+        {
+            if (useDelta) { left = 0.0f; right = 0.0f; }
             return;
+        }
 
+        const float hp = std::clamp (s.highPassHz, 800.0f, 8000.0f);
+        if (std::abs (hp - cachedHpHz) > 1.0f)
+        {
+            cachedHpHz = hp;
+            splitterLeft.setCutoff (hp, rate);
+            splitterRight.setCutoff (hp, rate);
+        }
+        maxBurstSamples = std::max (1, static_cast<int> (std::clamp (s.maxBurstMs, 1.0f, 30.0f) * 0.001 * rate));
+
+        const float dryL = left;
+        const float dryR = right;
         const auto lowL = splitterLeft.lowPass (left);
         const auto lowR = splitterRight.lowPass (right);
         const auto highL = left - lowL;
@@ -446,7 +791,7 @@ public:
         {
             const auto ratio = fastEnv / std::max (slowEnv * ratioThresh, 1.0e-6f);
             const auto excess = std::min (1.0f, (ratio - 1.0f) * 0.5f + 0.35f);
-            target = std::pow (10.0f, -24.0f * depth * excess * 0.05f);
+            target = j37math::fastDbToGain (-std::clamp (s.maxReductionDb, 0.0f, 36.0f) * depth * excess);
             medianBlend = std::min (1.0f, depth * excess);
         }
 
@@ -458,8 +803,10 @@ public:
         const auto cleanedL = (highL + (medL - highL) * medianBlend) * reduction;
         const auto cleanedR = (highR + (medR - highR) * medianBlend) * reduction;
 
-        left = lowL + cleanedL;
-        right = lowR + cleanedR;
+        const float cleanL = lowL + cleanedL;
+        const float cleanR = lowR + cleanedR;
+        left = useDelta ? (dryL - cleanL) : cleanL;
+        right = useDelta ? (dryR - cleanR) : cleanR;
     }
 
 private:
@@ -472,12 +819,14 @@ private:
     EnvelopeFollower fastDetector, slowDetector;
     std::array<float, 3> histL {}, histR {};
     double rate = 48000.0;
+    float cachedHpHz = 1800.0f;
     float attackCoeff = 0.098f;
     float releaseCoeff = 0.0035f;
     float reduction = 1.0f;
     int maxBurstSamples = 480;
     int burstSamples = 0;
     int filled = 0;
+    bool deltaListen = false;
 };
 
 // =============================================================================
@@ -573,7 +922,7 @@ public:
         if (std::abs (settings.makeupDb - cachedMakeupDb) > 1.0e-4f)
         {
             cachedMakeupDb = settings.makeupDb;
-            targetMakeup = std::pow (10.0f, cachedMakeupDb * 0.05f);
+            targetMakeup = j37math::fastDbToGain (cachedMakeupDb);
         }
         if (std::abs (settings.attackMs - cachedAttackMs) > 1.0e-3f
             || std::abs (settings.releaseMs - cachedReleaseMs) > 1.0e-3f)
@@ -609,7 +958,7 @@ public:
             const auto peak = std::max (std::abs (leftBands[band]), std::abs (rightBands[band]));
             state.detector.process (peak);
 
-            const auto levelDb = 20.0f * std::log10 (std::max (state.detector.value(), 1.0e-9f));
+            const auto levelDb = j37math::fastGainToDb (std::max (state.detector.value(), 1.0e-9f), -100.0f);
             const auto over = levelDb - thresholdDb;
             const auto halfKnee = std::max (0.0f, settings.kneeDb) * 0.5f;
             const auto slope = 1.0f - 1.0f / ratio;
@@ -626,7 +975,7 @@ public:
             }
 
             maxReductionDb = std::max (maxReductionDb, reductionDb);
-            const auto targetGain = std::pow (10.0f, -reductionDb * 0.05f);
+            const auto targetGain = j37math::fastDbToGain (-reductionDb);
 
             const auto coefficient = targetGain < state.gain ? attack : release;
             state.gain += (targetGain - state.gain) * coefficient;
@@ -652,10 +1001,10 @@ public:
             float targetGain = 1.0f;
             if (upward > 1.0e-5f)
             {
-                const auto levelDb = 20.0f * std::log10 (std::max (upwardDetector.value(), 1.0e-9f));
+                const auto levelDb = j37math::fastGainToDb (std::max (upwardDetector.value(), 1.0e-9f), -100.0f);
                 const auto floorGate = std::clamp ((levelDb + 72.0f) / 12.0f, 0.0f, 1.0f);
                 const auto deficit = std::clamp (-30.0f - levelDb, 0.0f, 18.0f) * floorGate;
-                targetGain = std::pow (10.0f, deficit * upward * 0.05f);
+                targetGain = j37math::fastDbToGain (deficit * upward);
             }
 
             const auto coeff = (targetGain < upwardGain) ? upwardAttackCoeff : upwardReleaseCoeff;

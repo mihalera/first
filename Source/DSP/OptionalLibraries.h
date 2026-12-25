@@ -355,6 +355,18 @@
 #endif
 
 // ------------------------------------------------------------------------------
+//  libebur128 (vendored under ThirdParty/libebur128/ebur128) - ITU-R BS.1770 /
+//  EBU R128 loudness & true-peak measurement. Used strictly off the audio
+//  thread via MasteringMeter's SPSC ring with EBUR128_MODE_HISTOGRAM.
+// ------------------------------------------------------------------------------
+#if ! defined (J37_DSP_HARNESS) && ! defined (J37_HAS_EBUR128) \
+    && __has_include (<ebur128.h>)
+ #define J37_HAS_EBUR128 1
+#elif ! defined (J37_HAS_EBUR128)
+ #define J37_HAS_EBUR128 0
+#endif
+
+// ------------------------------------------------------------------------------
 //  signalsmith-stretch (vendored under ThirdParty/signalsmith-stretch, with the
 //  sibling signalsmith-linear checkout inside it that its own header includes by
 //  a relative path).

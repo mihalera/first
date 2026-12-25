@@ -6,7 +6,10 @@
 #include "Graph/ChainModel.h"
 #include "Graph/ChainNode.h"
 #include "Graph/ChainStateCodec.h"
+#include "Graph/CreativeChainNodes.h"
 #include "Graph/GraphSwapController.h"
+#include "Graph/ModulationEngine.h"
+#include "Graph/ParallelBranchNode.h"
 #include "PluginProcessor.h"
 
 #include <cmath>
@@ -180,7 +183,8 @@ namespace
         expect (swap.activeLatencySamples() == 32, "active latency sums non-bypassed nodes (12+20)");
 
         rawB->bypass.store (true, std::memory_order_relaxed);
-        expect (swap.activeLatencySamples() == 12, "bypassed node excluded from active latency");
+        expect (swap.activeLatencySamples() == 32,
+                "bypassed node preserves declared latency (12+20) to avoid PDC jumps");
 
         // Publish second graph reusing persistent rawA (must NOT reset rawA!)
         auto g2 = std::make_unique<mibox::ChainGraph>();
@@ -191,6 +195,172 @@ namespace
 
         expect (rawA->resetCount == 0, "persistent pooled node is never reset on graph swap");
         expect (swap.activeLatencySamples() == 12, "new graph latency active after swap");
+    }
+
+    void testBypassedMixNodePreservesImpulseLatency()
+    {
+        constexpr int lat = 16;
+        mibox::MixNode mix (std::make_unique<GainDelayNode> (2.0f, lat), lat);
+        mix.setMix (1.0f);
+        mix.bypass.store (true, std::memory_order_relaxed);
+        mix.prepare (48000.0, 64, 2);
+
+        juce::AudioBuffer<float> buf (2, 64);
+        buf.clear();
+        buf.setSample (0, 0, 1.0f);
+        buf.setSample (1, 0, -0.5f);
+
+        mibox::ProcessContext ctx { buf };
+        mix.process (ctx);
+
+        expect (mix.latencySamples() == lat, "bypassed MixNode keeps declared latency");
+        expect (std::abs (buf.getSample (0, lat) - 1.0f) < 1.0e-6f,
+                "bypassed MixNode delays L impulse by exact latency");
+        expect (std::abs (buf.getSample (1, lat) + 0.5f) < 1.0e-6f,
+                "bypassed MixNode delays R impulse by exact latency");
+        expect (std::abs (buf.getSample (0, 0)) < 1.0e-6f,
+                "bypassed MixNode does not pass undelayed sample 0");
+    }
+
+    void testRetirementRingDefersWhenFullAndLeaksZero()
+    {
+        GainDelayNode nodeA (1.0f, 0);
+        GainDelayNode nodeB (1.0f, 0);
+        nodeA.prepare (48000.0, 64, 2);
+        nodeB.prepare (48000.0, 64, 2);
+
+        mibox::GraphSwapController swap;
+        swap.prepare (64, 2);
+
+        juce::AudioBuffer<float> buf (2, 64);
+        buf.clear();
+        mibox::ProcessContext ctx { buf };
+
+        // Prime initial graph + fill all 64 retirement slots without draining.
+        constexpr std::size_t cap = mibox::GraphSwapController::retireRingCapacity;
+        for (std::size_t i = 0; i < cap + 1; ++i)
+        {
+            auto g = std::make_unique<mibox::ChainGraph>();
+            g->setNodes ({ (i % 2 == 0) ? &nodeA : &nodeB });
+            swap.publishGraphDeferred (std::move (g));
+            swap.process (ctx);
+        }
+        expect (swap.pendingRetiredCount() == cap,
+                "retirement ring fills to exact capacity without overflowing");
+
+        // Publish one more graph while ring is full: swap must DEFER (not drop).
+        auto deferredNode = std::make_unique<GainDelayNode> (1.0f, 7);
+        deferredNode->prepare (48000.0, 64, 2);
+        auto deferredGraph = std::make_unique<mibox::ChainGraph>();
+        deferredGraph->setNodes ({ deferredNode.get() });
+        swap.publishGraphDeferred (std::move (deferredGraph));
+        swap.process (ctx);
+        expect (swap.pendingRetiredCount() == cap,
+                "full retirement ring keeps pending count at capacity");
+        expect (swap.activeLatencySamples() == 0,
+                "full retirement ring defers incoming swap instead of leaking current");
+
+        // After draining, the deferred swap commits immediately on the next process().
+        swap.reclaimRetired();
+        expect (swap.pendingRetiredCount() == 0, "reclaimRetired drains all retired graphs");
+        swap.process (ctx);
+        expect (swap.activeLatencySamples() == 7,
+                "deferred swap commits cleanly after retirement ring drains");
+        swap.reclaimRetired();
+    }
+
+    void testOversizedBlockChunkingInMixAndSwap()
+    {
+        // MixNode oversized block: prepare for 64, process 512.
+        {
+            mibox::MixNode mix (std::make_unique<GainDelayNode> (2.0f, 0), 0);
+            mix.setMix (0.5f);
+            mix.prepare (48000.0, 64, 2);
+
+            juce::AudioBuffer<float> buf (2, 512);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 512; ++i)
+                    buf.setSample (c, i, 0.25f);
+
+            mibox::ProcessContext ctx { buf };
+            mix.process (ctx);
+
+            bool ok = true;
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 512; ++i)
+                    if (std::abs (buf.getSample (c, i) - 0.375f) > 1.0e-5f)
+                        ok = false;
+            expect (ok, "MixNode processes full 512-sample oversized block after 64-sample prepare");
+        }
+
+        // GraphSwapController oversized crossfade: prepare for 64, process 512.
+        {
+            GainDelayNode nodeA (0.0f, 0);
+            GainDelayNode nodeB (1.0f, 0);
+            nodeA.prepare (48000.0, 64, 2);
+            nodeB.prepare (48000.0, 64, 2);
+
+            mibox::GraphSwapController swap;
+            swap.prepare (64, 2);
+
+            auto g1 = std::make_unique<mibox::ChainGraph>();
+            g1->setNodes ({ &nodeA });
+            swap.publishGraph (std::move (g1));
+            juce::AudioBuffer<float> prime (2, 64);
+            prime.clear();
+            mibox::ProcessContext primeCtx { prime };
+            swap.process (primeCtx);
+
+            auto g2 = std::make_unique<mibox::ChainGraph>();
+            g2->setNodes ({ &nodeB });
+            swap.publishGraph (std::move (g2));
+
+            juce::AudioBuffer<float> big (2, 512);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 512; ++i)
+                    big.setSample (c, i, 1.0f);
+            mibox::ProcessContext bigCtx { big };
+            swap.process (bigCtx);
+
+            // Tail sample 511 must crossfade all the way to nodeB (1.0f), not stay untouched!
+            expect (std::abs (big.getSample (0, 511) - 1.0f) < 1.0e-4f,
+                    "GraphSwapController crossfades full 512-sample oversized block");
+            expect (std::abs (big.getSample (0, 255) - 0.5f) < 0.01f,
+                    "GraphSwapController midpoint of 512-sample crossfade is ~0.5");
+            swap.reclaimRetired();
+        }
+    }
+
+    void testParametricEqNodeTripleBufferUpdates()
+    {
+        mibox::ParametricEqNode node;
+        node.prepare (48000.0, 256, 2);
+
+        for (int iter = 0; iter < 5; ++iter)
+        {
+            auto p = mibox::ParametricEqParams::makeDefault();
+            p.bands[2].freqHz = 1000.0f;
+            p.bands[2].gainDb = (iter == 4) ? 12.0f : -6.0f;
+            p.bands[2].q = 1.4f;
+            node.setParams (p);
+        }
+
+        juce::AudioBuffer<float> buf (2, 256);
+        for (int blk = 0; blk < 4; ++blk)
+        {
+            for (int i = 0; i < 256; ++i)
+            {
+                const float s = 0.1f * std::sin (6.2831853f * 1000.0f
+                                                 * static_cast<float> (blk * 256 + i) / 48000.0f);
+                buf.setSample (0, i, s);
+                buf.setSample (1, i, s);
+            }
+            mibox::ProcessContext ctx { buf };
+            node.process (ctx);
+        }
+
+        expect (buf.getRMSLevel (0, 0, 256) > 0.1f * 0.7071f * 2.0f,
+                "ParametricEqNode triple buffer applies latest published +12 dB update");
     }
 
     void testChainStateCodecRoundTripAndFutureGuard()
@@ -220,7 +390,7 @@ namespace
     void testPresetTagsCategoriesAndSearch()
     {
         const int total = FirstAudioProcessor::numFactoryPresets();
-        expect (total == 35, "35 factory presets loaded");
+        expect (total == 38, "38 factory presets loaded");
 
         const auto cats = FirstAudioProcessor::getAllPresetCategories();
         const auto tags = FirstAudioProcessor::getAllPresetTags();
@@ -283,7 +453,8 @@ namespace
     {
         auto renderTone = [] (const mibox::ChainState& chain, bool boostEq)
         {
-            FirstAudioProcessor proc;
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
             proc.prepareToPlay (48000.0, 256);
             proc.setChainState (chain);
             if (boostEq)
@@ -389,7 +560,8 @@ namespace
                 st.order.push_back ({ k, 0, false });
             expect (mibox::isValidCoreOrder (st.order), "permuted order visits every core block once");
 
-            FirstAudioProcessor proc;
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
             proc.prepareToPlay (48000.0, 128);
             if (auto* p = proc.parameters.getRawParameterValue ("reverb")) p->store (0.5f);
             if (auto* p = proc.parameters.getRawParameterValue ("vinyl")) p->store (0.4f);
@@ -424,7 +596,8 @@ namespace
                 // Format 11 state round-trip preserves PRE/MID/POST + P11 order + 339 params
                 juce::MemoryBlock blob;
                 proc.getStateInformation (blob);
-                FirstAudioProcessor restored;
+                auto restoredPtr = std::make_unique<FirstAudioProcessor>();
+                auto& restored = *restoredPtr;
                 restored.setStateInformation (blob.getData(), static_cast<int> (blob.getSize()));
                 expect (restored.getChainState().pre == st.pre, "format 10 round-trips PRE zone");
                 expect (restored.getChainState().order == st.order, "format 10 round-trips P11 order");
@@ -435,7 +608,8 @@ namespace
 
     void testCoreMix100BitExactAndUndo()
     {
-        FirstAudioProcessor proc;
+        auto procPtr = std::make_unique<FirstAudioProcessor>();
+        auto& proc = *procPtr;
         proc.prepareToPlay (48000.0, 256);
 
         // Undoable chain add -> undo restores empty chain!
@@ -448,18 +622,348 @@ namespace
         proc.getUndoManager().redo();
         expect (proc.getChainState().post.size() == 1, "redo restores POST EQ cleanly");
     }
+
+    void testEmptyChainBitExactNullAndHonestCeilings()
+    {
+        // Empty chain must pass audio bit-identically (0.0 diff) even on hot +6 dBFS input.
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.prepareToPlay (48000.0, 256);
+            proc.setChainState (mibox::makeEmptyChainState());
+            if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
+
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::AudioBuffer<float> expected (2, 256);
+            for (int i = 0; i < 256; ++i)
+            {
+                const float s = (i == 10) ? 1.99f : (0.8f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f));
+                buf.setSample (0, i, s);
+                buf.setSample (1, i, -s * 0.7f);
+                expected.setSample (0, i, s);
+                expected.setSample (1, i, -s * 0.7f);
+            }
+            juce::MidiBuffer midi;
+            proc.processBlock (buf, midi);
+            expect (std::memcmp (buf.getReadPointer (0), expected.getReadPointer (0),
+                                 sizeof (float) * 256) == 0
+                        && std::memcmp (buf.getReadPointer (1), expected.getReadPointer (1),
+                                        sizeof (float) * 256) == 0,
+                    "empty neutral chain passes audio bit-identically (0.0 sample diff)");
+        }
+
+        // Visible LIMITER at -0.3 dBFS must reach ~0.966 peak (not squashed to hidden 0.70 ceiling).
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            proc.prepareToPlay (48000.0, 256);
+            mibox::ChainState st = mibox::makeEmptyChainState();
+            st.removedCore.erase (
+                std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::limiter),
+                st.removedCore.end());
+            proc.setChainState (st);
+            if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("limiter_gain")) p->store (12.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("limiter_ceiling")) p->store (-0.3f);
+            if (auto* p = proc.parameters.getRawParameterValue ("limiter_lookahead")) p->store (0.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("core_limiter_mix")) p->store (100.0f);
+
+            juce::AudioBuffer<float> buf (2, 256);
+            juce::MidiBuffer midi;
+            float peak = 0.0f;
+            for (int blk = 0; blk < 4; ++blk)
+            {
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float s = 0.8f * std::sin (6.2831853f * 440.0f * static_cast<float> (blk * 256 + i) / 48000.0f);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+                proc.processBlock (buf, midi);
+                peak = std::max (peak, buf.getMagnitude (0, 0, 256));
+            }
+            expect (peak > 0.90f && peak <= 0.97f,
+                    "visible LIMITER (-0.3 dB) outputs honest ceiling (>0.90, <=0.97) with safety_guard off");
+        }
+    }
+
+    void testCreativeChainNodesAndModulation()
+    {
+        constexpr double sr = 48000.0;
+        constexpr int block = 256;
+
+        mibox::TapeChainNode tape;
+        mibox::DelayChainNode delayA;
+        mibox::DelayChainNode delayB;
+        mibox::SpaceChainNode space;
+        mibox::VinylChainNode vinyl;
+
+        tape.prepare (sr, block, 2);
+        delayA.prepare (sr, block, 2);
+        delayB.prepare (sr, block, 2);
+        space.prepare (sr, block, 2);
+        vinyl.prepare (sr, block, 2);
+
+        // 1. Two DelayChainNode instances have zero cross-talk
+        delayA.setTimeMs (10.0f);
+        delayA.setFeedback (0.5f);
+        delayA.setMix (1.0f);
+        delayB.setTimeMs (10.0f);
+        delayB.setFeedback (0.5f);
+        delayB.setMix (1.0f);
+
+        juce::AudioBuffer<float> bufA (2, block), bufB (2, block);
+        bufA.clear();
+        bufB.clear();
+        bufA.setSample (0, 0, 1.0f);
+        bufA.setSample (1, 0, 1.0f);
+        mibox::ProcessContext ctxA { bufA };
+        mibox::ProcessContext ctxB { bufB };
+        delayA.process (ctxA);
+        delayB.process (ctxB);
+        expect (bufB.getMagnitude (0, 0, block) <= 0.0f,
+                "DelayChainNode instances have zero shared-buffer cross-talk");
+
+        // 2. reset() clears delay tail completely
+        delayA.reset();
+        bufA.clear();
+        delayA.process (ctxA);
+        expect (bufA.getMagnitude (0, 0, block) <= 0.0f,
+                "DelayChainNode reset() clears tail completely");
+
+        // 3. VinylChainNode idle bypass & deterministic seed after reset
+        juce::AudioBuffer<float> vRef (2, block), vRun1 (2, block), vRun2 (2, block);
+        for (int i = 0; i < block; ++i)
+        {
+            const float s = 0.25f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / static_cast<float> (sr));
+            vRef.setSample (0, i, s); vRef.setSample (1, i, s);
+            vRun1.setSample (0, i, s); vRun1.setSample (1, i, s);
+            vRun2.setSample (0, i, s); vRun2.setSample (1, i, s);
+        }
+        mibox::ProcessContext vCtxRef { vRef };
+        vinyl.process (vCtxRef);
+        expect (std::abs (vRef.getSample (0, 10) - vRun1.getSample (0, 10)) <= 0.0f,
+                "VinylChainNode idle passes dry audio bit-exact");
+
+        vinyl.setSeed (0xabcdef01u);
+        vinyl.setCrackle (0.7f);
+        vinyl.setWarmth (0.4f);
+        vinyl.setMix (1.0f);
+        vinyl.reset();
+        mibox::ProcessContext vCtx1 { vRun1 };
+        vinyl.process (vCtx1);
+        vinyl.reset();
+        mibox::ProcessContext vCtx2 { vRun2 };
+        vinyl.process (vCtx2);
+        bool vinylDeterministic = true;
+        for (int i = 0; i < block; ++i)
+            if (std::abs (vRun1.getSample (0, i) - vRun2.getSample (0, i)) > 0.0f)
+                vinylDeterministic = false;
+        expect (vinylDeterministic, "VinylChainNode with explicit seed is deterministic across reset()");
+
+        // 4. SpaceChainNode reset clears reverb tail
+        space.setMix (1.0f);
+        space.setSize (0.7f);
+        juce::AudioBuffer<float> sBuf (2, block);
+        sBuf.clear();
+        sBuf.setSample (0, 0, 1.0f);
+        sBuf.setSample (1, 0, 1.0f);
+        mibox::ProcessContext sCtx { sBuf };
+        space.process (sCtx);
+        space.reset();
+        sBuf.clear();
+        space.process (sCtx);
+        expect (sBuf.getMagnitude (0, 0, block) < 1.0e-6f,
+                "SpaceChainNode reset() clears Dattorro reverb tail");
+
+        // 5. Reordering inside ChainGraph with live ModulationEngine -> ModulationFrame
+        mibox::ModulationEngine modEngine;
+        modEngine.prepare (sr);
+        modEngine.setMacro (0, 0.75f);
+        modEngine.setCreativeIntensity (1.0f);
+        mibox::ModRoute driveRoute;
+        driveRoute.enabled = true;
+        driveRoute.source = mibox::ModSource::macro0;
+        driveRoute.targetIndex = 0;
+        driveRoute.depth = 0.8f;
+        driveRoute.minBound = 0.0f;
+        driveRoute.maxBound = 0.8f;
+        modEngine.setRoute (0, driveRoute);
+
+        tape.setDrive (0.0f);
+        tape.setMix (1.0f);
+        tape.setModTargetDrive (0);
+
+        mibox::ChainGraph graph;
+        graph.setNodes ({ &tape, &delayA, &space, &vinyl });
+        graph.prepare (sr, block, 2);
+
+        juce::AudioBuffer<float> gBuf (2, block);
+        for (int i = 0; i < block; ++i)
+        {
+            const float s = 0.5f * std::sin (6.2831853f * 330.0f * static_cast<float> (i) / static_cast<float> (sr));
+            gBuf.setSample (0, i, s);
+            gBuf.setSample (1, i, s);
+        }
+        modEngine.processBlock (gBuf.getReadPointer (0), gBuf.getReadPointer (1), block, sr, 120.0);
+        const auto modFrame = mibox::makeModulationFrame (modEngine);
+        mibox::ProcessContext gCtx { gBuf, nullptr, &modFrame, sr, 120.0, true };
+        graph.process (gCtx);
+        expect (std::isfinite (gBuf.getMagnitude (0, 0, block)),
+                "CreativeChainNodes run cleanly through ChainGraph with ModulationFrame");
+
+        // Reorder and verify zero-intensity disables creative effect on tape
+        graph.setNodes ({ &vinyl, &space, &delayA, &tape });
+        modEngine.setCreativeIntensity (0.0f);
+        modEngine.processBlock (gBuf.getReadPointer (0), gBuf.getReadPointer (1), block, sr, 120.0);
+        const auto zeroMod = mibox::makeModulationFrame (modEngine);
+        juce::AudioBuffer<float> zIn (2, block);
+        for (int i = 0; i < block; ++i)
+        {
+            const float s = 0.3f * std::sin (6.2831853f * 220.0f * static_cast<float> (i) / static_cast<float> (sr));
+            zIn.setSample (0, i, s);
+            zIn.setSample (1, i, s);
+        }
+        const float origVal = zIn.getSample (0, 42);
+        mibox::ProcessContext zCtx { zIn, nullptr, &zeroMod, sr, 120.0, true };
+        graph.process (zCtx);
+        expect (std::abs (zIn.getSample (0, 42) - origVal) <= 0.0f,
+                "ChainGraph creative nodes bypass bit-exact at creativeIntensity=0");
+    }
+
+    void testStage5SidechainBusesAndParallelRouting()
+    {
+        // 1. Full isBusesLayoutSupported() matrix
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            auto makeLayout = [] (juce::AudioChannelSet mainIn, juce::AudioChannelSet mainOut,
+                                  juce::AudioChannelSet scIn, bool includeSc)
+            {
+                juce::AudioProcessor::BusesLayout layout;
+                layout.inputBuses.add (mainIn);
+                if (includeSc)
+                    layout.inputBuses.add (scIn);
+                layout.outputBuses.add (mainOut);
+                return layout;
+            };
+
+            const auto mono = juce::AudioChannelSet::mono();
+            const auto stereo = juce::AudioChannelSet::stereo();
+            const auto disabled = juce::AudioChannelSet::disabled();
+            const auto quad = juce::AudioChannelSet::quadraphonic();
+
+            for (const auto& mainSet : { mono, stereo })
+            {
+                expect (proc.checkBusesLayoutSupported (makeLayout (mainSet, mainSet, disabled, true)),
+                        "Layout matrix accepts disabled sidechain");
+                expect (proc.checkBusesLayoutSupported (makeLayout (mainSet, mainSet, mono, true)),
+                        "Layout matrix accepts mono sidechain");
+                expect (proc.checkBusesLayoutSupported (makeLayout (mainSet, mainSet, stereo, true)),
+                        "Layout matrix accepts stereo sidechain");
+            }
+            expect (! proc.checkBusesLayoutSupported (makeLayout (mono, stereo, disabled, true)),
+                    "Layout matrix rejects mismatched mono/stereo main");
+            expect (! proc.checkBusesLayoutSupported (makeLayout (stereo, stereo, quad, true)),
+                    "Layout matrix rejects quad sidechain");
+        }
+
+        // 2. Live 4-channel main+sidechain processBlock() at 1x and 2x OS
+        {
+            auto procPtr = std::make_unique<FirstAudioProcessor>();
+            auto& proc = *procPtr;
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add (juce::AudioChannelSet::stereo());
+            layout.inputBuses.add (juce::AudioChannelSet::stereo());
+            layout.outputBuses.add (juce::AudioChannelSet::stereo());
+            expect (proc.setBusesLayout (layout), "setBusesLayout accepts stereo main + stereo SC");
+
+            for (int osChoice : { 0, 1 }) // 0 = 1x, 1 = 2x
+            {
+                if (auto* p = proc.parameters.getRawParameterValue ("oversampling"))
+                    p->store (static_cast<float> (osChoice));
+                proc.prepareToPlay (48000.0, 256);
+
+                juce::AudioBuffer<float> buf (4, 256);
+                juce::MidiBuffer midi;
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float mainS = 0.25f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                    const float scS = 0.9f * std::sin (6.2831853f * 1000.0f * static_cast<float> (i) / 48000.0f);
+                    buf.setSample (0, i, mainS);
+                    buf.setSample (1, i, mainS);
+                    buf.setSample (2, i, scS);
+                    buf.setSample (3, i, scS);
+                }
+                proc.processBlock (buf, midi);
+                expect (proc.isSidechainConnected(), "Sidechain bus reported connected during processBlock");
+                expect (std::isfinite (buf.getMagnitude (0, 0, 256)), "Main L finite with active stereo SC");
+                expect (std::isfinite (buf.getMagnitude (1, 0, 256)), "Main R finite with active stereo SC");
+            }
+        }
+
+        // 3. ParallelBranchNode cycle rejection & asymmetric-latency unity null
+        {
+            mibox::ParallelBranchNode outer;
+            mibox::ParallelBranchNode inner;
+
+            std::array<mibox::ParallelBranch, mibox::ParallelBranchNode::maxBranches> selfCycle {};
+            selfCycle[0] = { &outer, 1.0f, false, false };
+            expect (! outer.setBranches (selfCycle, 1), "ParallelBranchNode rejects self-cycle");
+
+            std::array<mibox::ParallelBranch, mibox::ParallelBranchNode::maxBranches> innerToOuter {};
+            innerToOuter[0] = { &outer, 1.0f, false, false };
+            expect (inner.setBranches (innerToOuter, 1), "Inner branch accepts outer before mutual link");
+
+            std::array<mibox::ParallelBranch, mibox::ParallelBranchNode::maxBranches> mutualCycle {};
+            mutualCycle[0] = { &inner, 1.0f, false, false };
+            expect (! outer.setBranches (mutualCycle, 1), "ParallelBranchNode rejects mutual cycle");
+
+            GainDelayNode fast (1.0f, 0);
+            GainDelayNode slow (1.0f, 31);
+            mibox::ParallelBranchNode par;
+            par.setMixLaw (mibox::ParallelMixLaw::average);
+            std::array<mibox::ParallelBranch, mibox::ParallelBranchNode::maxBranches> valid {};
+            valid[0] = { &fast, 1.0f, false, false };
+            valid[1] = { &slow, 1.0f, false, false };
+            expect (par.setBranches (valid, 2), "ParallelBranchNode accepts acyclic branches");
+            par.prepare (48000.0, 256, 2);
+            expect (par.latencySamples() == 31, "ParallelBranchNode reports max branch latency (31)");
+
+            juce::AudioBuffer<float> in (2, 256), out (2, 256);
+            for (int i = 0; i < 256; ++i)
+            {
+                const float s = 0.5f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                in.setSample (0, i, s); in.setSample (1, i, -s);
+                out.setSample (0, i, s); out.setSample (1, i, -s);
+            }
+            mibox::ProcessContext ctx { out };
+            par.process (ctx);
+            float maxNullErr = 0.0f;
+            for (int i = 31; i < 256; ++i)
+                maxNullErr = std::max (maxNullErr, std::abs (out.getSample (0, i) - in.getSample (0, i - 31)));
+            expect (maxNullErr < 1.0e-5f, "ParallelBranchNode aligns asymmetric latencies to unity null (< -100 dB)");
+        }
+    }
 }
 
 int main()
 {
     testMixNodeZeroHundredFiftyAndLatency();
     testChainGraphLatencyAndSwap();
+    testBypassedMixNodePreservesImpulseLatency();
+    testRetirementRingDefersWhenFullAndLeaksZero();
+    testOversizedBlockChunkingInMixAndSwap();
+    testParametricEqNodeTripleBufferUpdates();
     testChainStateCodecRoundTripAndFutureGuard();
     testPresetTagsCategoriesAndSearch();
     testUiComponentsCompileAndEnforceContracts();
     testLiveProcessorInsertZonesAndBypassBitExact();
     testP11FreeChain32PermutationsAndSessionRoundTrip();
     testCoreMix100BitExactAndUndo();
+    testEmptyChainBitExactNullAndHonestCeilings();
+    testCreativeChainNodesAndModulation();
+    testStage5SidechainBusesAndParallelRouting();
 
     if (failures != 0)
     {

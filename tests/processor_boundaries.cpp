@@ -134,7 +134,8 @@ bool checkStateAcrossLifecycle() {
 //  old one's history, so the switch may click with the oversampler's own filter
 //  flush (it does, with AUTOTUNE off as well) but it must not MUTE.
 struct ToneRenderer {
-    FirstAudioProcessor processor;
+    std::unique_ptr<FirstAudioProcessor> processorPtr = std::make_unique<FirstAudioProcessor>();
+    FirstAudioProcessor& processor = *processorPtr;
     juce::MidiBuffer midi;
     std::vector<float> rendered;
     double phase = 0.0;
@@ -214,7 +215,8 @@ double excursionCents(const std::vector<float> &signal, double sampleRate, std::
     TUNE AMOUNT up or down, and the excursion that comes out. */
 double vibratoExcursion(double sampleRate, float amount) {
     constexpr int block = 512;
-    FirstAudioProcessor processor;
+    auto processorPtr = std::make_unique<FirstAudioProcessor>();
+    auto& processor = *processorPtr;
     juce::MidiBuffer midi;
     processor.setPlayConfigDetails(2, 2, sampleRate, block);
     processor.prepareToPlay(sampleRate, block);
@@ -337,8 +339,75 @@ bool checkSwitchWhileEngagedKeepsTheStageFed() {
     return true;
 }
 
+bool checkProcessBlockBypassedAndCorruptState() {
+    auto processorPtr = std::make_unique<FirstAudioProcessor>();
+    auto& processor = *processorPtr;
+    processor.prepareToPlay(48000.0, 256);
+
+    if (!setParameter(processor, "mix", 42.0f))
+        return false;
+
+    // Corrupt / malformed binary state must leave existing state untouched.
+    const char garbage[] = "not-a-valid-juce-xml-state-blob";
+    processor.setStateInformation(garbage, static_cast<int>(sizeof(garbage)));
+    if (!parameterEquals(processor, "mix", 42.0f)) {
+        std::cerr << "corrupt setStateInformation modified existing mix parameter\n";
+        return false;
+    }
+
+    // Valid XML with wrong ValueTree root tag must also be rejected cleanly.
+    const juce::String wrongRoot = "<WRONG_ROOT foo=\"bar\"/>";
+    juce::MemoryBlock wrongBlob;
+    juce::AudioProcessor::copyXmlToBinary(*juce::parseXML(wrongRoot), wrongBlob);
+    processor.setStateInformation(wrongBlob.getData(), static_cast<int>(wrongBlob.getSize()));
+    if (!parameterEquals(processor, "mix", 42.0f)) {
+        std::cerr << "wrong-root setStateInformation modified existing mix parameter\n";
+        return false;
+    }
+
+    // processBlockBypassed() must pass audio through bit-exact.
+    constexpr int frames = 64;
+    juce::AudioBuffer<float> buffer(2, frames);
+    juce::AudioBuffer<float> expected(2, frames);
+    for (int i = 0; i < frames; ++i) {
+        const float l = static_cast<float>(i) * 0.01f - 0.3f;
+        const float r = -l * 0.5f;
+        buffer.setSample(0, i, l);
+        buffer.setSample(1, i, r);
+        expected.setSample(0, i, l);
+        expected.setSample(1, i, r);
+    }
+    juce::MidiBuffer midi;
+    processor.processBlockBypassed(buffer, midi);
+    if (std::memcmp(buffer.getReadPointer(0), expected.getReadPointer(0),
+                    sizeof(float) * frames) != 0 ||
+        std::memcmp(buffer.getReadPointer(1), expected.getReadPointer(1),
+                    sizeof(float) * frames) != 0) {
+        std::cerr << "processBlockBypassed altered audio\n";
+        return false;
+    }
+
+    // Dynamic getTailLengthSeconds(): 0.0 when bypassed, positive when active.
+    if (!setParameter(processor, "bypass", 1.0f) || processor.getTailLengthSeconds() != 0.0) {
+        std::cerr << "getTailLengthSeconds did not return 0.0 while bypassed\n";
+        return false;
+    }
+    if (!setParameter(processor, "bypass", 0.0f) || processor.getTailLengthSeconds() <= 0.0) {
+        std::cerr << "getTailLengthSeconds did not return positive tail while active\n";
+        return false;
+    }
+
+    // Offline render (isNonRealtime) synchronous flush without throwing/allocating.
+    processor.setNonRealtime(true);
+    processor.processBlock(buffer, midi);
+    processor.setNonRealtime(false);
+
+    return true;
+}
+
 int main() {
-    FirstAudioProcessor processor;
+    auto processorPtr = std::make_unique<FirstAudioProcessor>();
+    auto& processor = *processorPtr;
     juce::MidiBuffer midi;
 
     // Cover a zero-frame callback and non-power-of-two sizes with sentinels around
@@ -371,12 +440,18 @@ int main() {
 
     // Preparation and teardown without a single audio callback is a valid host
     // lifecycle and must not depend on processing having initialized state.
-    FirstAudioProcessor neverPlayed;
+    auto neverPlayedPtr = std::make_unique<FirstAudioProcessor>();
+    auto& neverPlayed = *neverPlayedPtr;
     neverPlayed.prepareToPlay(44100.0, 127);
     neverPlayed.releaseResources();
 
     if (!checkStateAcrossLifecycle()) {
         std::cerr << "restored parameter state was lost or ineffective across prepare/release\n";
+        return 1;
+    }
+
+    if (!checkProcessBlockBypassedAndCorruptState()) {
+        std::cerr << "processBlockBypassed, corrupt state, tail length, or offline flush check failed\n";
         return 1;
     }
 

@@ -96,6 +96,9 @@ struct RealtimePitchShifter
         ratio = 1.0f;
     }
 
+    /** Nominal algorithmic latency of the granular shifter in frames. */
+    int nominalLatencyFrames() const noexcept { return period; }
+
     /** One frame through the shifter.
 
         `targetRatio` is the pitch to read at (1 is the input's own pitch),
@@ -160,8 +163,21 @@ struct RealtimePitchShifter
             return ((c3 * fraction + c2) * fraction + c1) * fraction + c0;
         };
 
-        const auto window = [] (float phase) noexcept
-        { return 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * phase); };
+        static const std::array<float, 257> hannLut = [] () noexcept
+        {
+            std::array<float, 257> lut {};
+            constexpr double twoPi = 6.283185307179586476925286766559;
+            for (std::size_t i = 0; i < 257; ++i)
+                lut[i] = static_cast<float> (0.5 - 0.5 * std::cos (twoPi * static_cast<double> (i) / 256.0));
+            return lut;
+        }();
+        const auto window = [&] (float phase) noexcept
+        {
+            const float p = juce::jlimit (0.0f, 1.0f, phase) * 256.0f;
+            const auto i0 = static_cast<std::size_t> (juce::jlimit (0, 255, static_cast<int> (p)));
+            const float frac = p - static_cast<float> (i0);
+            return hannLut[i0] + frac * (hannLut[i0 + 1u] - hannLut[i0]);
+        };
 
         auto output = read (tapPosition[0]) * window (tapPhase[0])
                     + read (tapPosition[1]) * window (tapPhase[1]);

@@ -62,6 +62,14 @@ BYPASS, DELTA and POLARITY alone - a switch is not an amount.
 | **Bass Weight** | Add the octave-below weight a DI bass lacks. | Studer A800 at 30 ips, 4x oversampling, SUB-FUND 65 %, in LOW +4 dB, out LOW +1 dB, DRIVE 48 %, SUS +0.2 at 40 %. |
 | **Bass Console** | A bass recorded through a console rather than a plugin chain. | Ampex 456, DRIVE 50 %, in HP 32 Hz, out LOW +2.5 dB, compressor -24 dB at 3:1 with 80 % MIX, SAG 30 %. |
 
+## Workflow templates
+
+| Preset | Purpose | Starting point |
+| --- | --- | --- |
+| **Template: Empty** | Bit-exact neutral starting chain with zero hidden coloration. | All neutral defaults, 100 % dry/wet neutral pass-through. |
+| **Template: Mixing** | Clean mixing starting template with auto-gain ready. | Neutral core defaults, `auto_gain` enabled. |
+| **Template: Mastering** | Mastering template configured with True Peak limiter and soft clipper defaults. | Limiter ceiling -1.0 dBTP (`True Peak` mode), Clipper ceiling -0.3 dB (`Soft Mode`). |
+
 ## Guitar: valves, amps and transformers
 
 These three blend saturation principles rather than running one machine: the SOURCE knobs

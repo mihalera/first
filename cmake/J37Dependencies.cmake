@@ -949,6 +949,44 @@ else()
 endif()
 
 # ==============================================================================
+#  libebur128 (vendored under ThirdParty/libebur128) - ITU-R BS.1770 / EBU R128
+#  loudness & true-peak measurement. Fed off the audio thread via SPSC ring in
+#  Source/DSP/MasteringMeter.h with EBUR128_MODE_HISTOGRAM (O(1) bounded memory).
+# ==============================================================================
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/libebur128/ebur128/ebur128.c")
+    set(J37_EBUR128_DIR "${CMAKE_CURRENT_LIST_DIR}/../ThirdParty/libebur128/ebur128")
+    set(J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128.c")
+    if(WIN32)
+        list(APPEND J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128/once.windows.c")
+    else()
+        find_package(Threads QUIET)
+        if(TARGET Threads::Threads)
+            list(APPEND J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128/once.pthread.c")
+        else()
+            list(APPEND J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128/ebur128/once.simple.c")
+        endif()
+    endif()
+    if(NOT EXISTS "${J37_EBUR128_DIR}/ebur128/ebur128/once.simple.c" AND EXISTS "${J37_EBUR128_DIR}/ebur128/once.simple.c")
+        list(REMOVE_ITEM J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128/ebur128/once.simple.c")
+        list(APPEND J37_EBUR128_SOURCES "${J37_EBUR128_DIR}/ebur128/once.simple.c")
+    endif()
+    add_library(ebur128 STATIC ${J37_EBUR128_SOURCES})
+    target_include_directories(ebur128
+        PUBLIC  "${J37_EBUR128_DIR}"
+        PRIVATE "${J37_EBUR128_DIR}/queue")
+    set_target_properties(ebur128 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    if(MSVC)
+        target_compile_definitions(ebur128 PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(ebur128 PRIVATE /W0)
+    else()
+        target_compile_options(ebur128 PRIVATE -w)
+        if(TARGET Threads::Threads)
+            target_link_libraries(ebur128 PRIVATE Threads::Threads)
+        endif()
+    endif()
+endif()
+
+# ==============================================================================
 #  libsndfile - the C library for reading and writing sampled audio.
 #
 #  It was left out of the first pass because its newest RELEASE, 1.2.2, opens

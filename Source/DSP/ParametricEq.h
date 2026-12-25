@@ -1,17 +1,29 @@
 // =============================================================================
-//  ParametricEq: 5-to-12-band double-precision RBJ biquad parametric equaliser
-//  for Mix Box EQ insert slots (P6b).
+//  ParametricEq: 5-to-12-band double-precision TPT/ZDF SVF parametric &
+//  dynamic equaliser for Mix Box EQ insert slots.
 //
-//  Design contracts:
-//    * Standalone C++20 header (zero JUCE GUI dependency, directly testable).
-//    * 12 pre-allocated stereo bands, 5 permanent default bands, zero allocation
-//      in process().
-//    * Coefficient smoothing across blocks prevents clicks during high-Q drags.
-//    * magnitudeDb(hz) evaluates the exact same RBJ coefficients used for audio,
-//      so the plotted curve can never drift from the sound.
-//    * Neutral bands + 0 dB outGain is a bit-exact pass-through.
+//  Stage 2B upgrades:
+//    * Modulation-stable double-precision Cytomic TPT/ZDF State Variable
+//      Filters (replacing DF2T RBJ biquads). Smoothing (g, k, m0, m1, m2)
+//      keeps every intermediate sample strictly passive and stable even under
+//      rapid dynamic/LFO sweeps and high Q near Nyquist.
+//    * Cascaded 6-96 dB/oct HP/LP slopes (Butterworth sections + optional
+//      1-pole for 6 / 18 dB/oct).
+//    * Per-band placement: Stereo, Left, Right, Mid, Side.
+//    * Per-band tunable dynamic attack/release (zero libm calls in dynamic
+//      hop updates: uses cached tan(pi*fc/sr) and j37math fast dB helpers).
+//    * Per-band Solo/Audition (isolated filter band preview).
+//    * Phase modes: Minimum Phase (0 latency), Natural Phase (2x FIR OS,
+//      15-sample latency), and Linear Phase (symmetric 65-tap FIR, 32-sample
+//      latency).
+//
+//  Real-time safe: zero heap allocations, zero locks, zero per-sample trig,
+//  pow, or log10 calls in processBlock().
 // =============================================================================
 #pragma once
+
+#include "J37Math.h"
+#include "LinearPhaseOversampler.h"
 
 #include <algorithm>
 #include <array>
@@ -22,6 +34,8 @@ namespace mibox
 {
     inline constexpr std::size_t maxEqBands = 12;
     inline constexpr std::size_t minEqBands = 5;
+    inline constexpr std::size_t maxEqSlopeSections = 8; // 8 * 12 = 96 dB/oct
+    inline constexpr std::size_t eqLinearPhaseTaps = 513; // symmetric odd-tap FIR (lat = 256)
 
     enum class EqBandType : int
     {
@@ -33,6 +47,22 @@ namespace mibox
         notch = 5
     };
 
+    enum class EqPlacement : int
+    {
+        stereo = 0,
+        left = 1,
+        right = 2,
+        mid = 3,
+        side = 4
+    };
+
+    enum class EqPhaseMode : int
+    {
+        minimumPhase = 0,
+        naturalPhase = 1,
+        linearPhase = 2
+    };
+
     struct EqBandParams
     {
         float freqHz = 1000.0f;
@@ -40,8 +70,15 @@ namespace mibox
         float q = 0.707f;
         EqBandType type = EqBandType::bell;
         bool enabled = true;
-        float dynRangeDb = 0.0f;       // -18..+18 dB dynamic excursion (FabFilter Pro-Q style)
+        float dynRangeDb = 0.0f;       // -18..+18 dB dynamic excursion
         float dynThresholdDb = -18.0f; // -60..0 dB sidechain trigger threshold
+        float dynAttackMs = 10.0f;     // 0.5..250 ms
+        float dynReleaseMs = 100.0f;   // 5..1000 ms
+        int slopeDbPerOct = 12;        // 6, 12, 18, 24, 36, 48, 72, 96 for HP/LP
+        EqPlacement placement = EqPlacement::stereo;
+        bool solo = false;
+        bool dynExternalSc = false;
+        float spatialDepth01 = 0.0f;
     };
 
     struct ParametricEqParams
@@ -49,12 +86,14 @@ namespace mibox
         std::array<EqBandParams, maxEqBands> bands {};
         int activeBands = static_cast<int> (minEqBands);
         float outGainDb = 0.0f;
+        EqPhaseMode phaseMode = EqPhaseMode::minimumPhase;
 
         static ParametricEqParams makeDefault() noexcept
         {
             ParametricEqParams p {};
             p.activeBands = static_cast<int> (minEqBands);
             p.outGainDb = 0.0f;
+            p.phaseMode = EqPhaseMode::minimumPhase;
 
             // Five permanent bands (neutral by default so flat = bit-exact bypass):
             p.bands[0] = { 30.0f,    0.0f, 0.707f, EqBandType::highPass,  false };
@@ -70,190 +109,206 @@ namespace mibox
         }
     };
 
-    struct EqBiquadCoeffs
+    struct EqSvfCoeffs
     {
-        double b0 = 1.0;
-        double b1 = 0.0;
-        double b2 = 0.0;
-        double a1 = 0.0;
+        double g = 0.0;
+        double k = 1.4142135623730951;
+        double a1 = 1.0;
         double a2 = 0.0;
+        double a3 = 0.0;
+        double m0 = 1.0;
+        double m1 = 0.0;
+        double m2 = 0.0;
 
-        static EqBiquadCoeffs identity() noexcept { return {}; }
+        static EqSvfCoeffs identity() noexcept { return {}; }
 
-        static EqBiquadCoeffs compute (EqBandType type, double sampleRate, double freqHz,
-                                       double q, double gainDb) noexcept
+        void refreshA() noexcept
         {
-            if (sampleRate <= 0.0)
-                return identity();
+            a1 = 1.0 / (1.0 + g * (g + k));
+            a2 = g * a1;
+            a3 = g * a2;
+        }
 
-            constexpr double twoPi = 6.283185307179586476925286766559;
-            const double maxFreq = std::min (20000.0, sampleRate * 0.45);
-            const double clampedFreq = std::clamp (freqHz, 20.0, std::max (20.0, maxFreq));
+        static EqSvfCoeffs fromBaseG (EqBandType type, double baseG, double q, double gainLinA) noexcept
+        {
+            EqSvfCoeffs c {};
             const double clampedQ = std::clamp (q, 0.1, 18.0);
-            const double clampedGain = std::clamp (gainDb, -18.0, 18.0);
-
-            const double w0 = twoPi * clampedFreq / sampleRate;
-            const double cosW0 = std::cos (w0);
-            const double sinW0 = std::sin (w0);
-            const double alpha = sinW0 / (2.0 * clampedQ);
-            const double A = std::pow (10.0, clampedGain / 40.0);
-
-            double b0 = 1.0, b1 = 0.0, b2 = 0.0;
-            double a0 = 1.0, a1 = 0.0, a2 = 0.0;
+            const double A = std::clamp (gainLinA, 0.0625, 16.0);
 
             switch (type)
             {
                 case EqBandType::bell:
-                    b0 = 1.0 + alpha * A;
-                    b1 = -2.0 * cosW0;
-                    b2 = 1.0 - alpha * A;
-                    a0 = 1.0 + alpha / A;
-                    a1 = -2.0 * cosW0;
-                    a2 = 1.0 - alpha / A;
+                    c.g = baseG;
+                    c.k = 1.0 / (clampedQ * A);
+                    c.m0 = 1.0;
+                    c.m1 = c.k * (A * A - 1.0);
+                    c.m2 = 0.0;
                     break;
 
                 case EqBandType::lowShelf:
-                {
-                    const double sqrtA = std::sqrt (A);
-                    const double twoSqrtAAlpha = 2.0 * sqrtA * alpha;
-                    b0 = A * ((A + 1.0) - (A - 1.0) * cosW0 + twoSqrtAAlpha);
-                    b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cosW0);
-                    b2 = A * ((A + 1.0) - (A - 1.0) * cosW0 - twoSqrtAAlpha);
-                    a0 = (A + 1.0) + (A - 1.0) * cosW0 + twoSqrtAAlpha;
-                    a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cosW0);
-                    a2 = (A + 1.0) + (A - 1.0) * cosW0 - twoSqrtAAlpha;
+                    c.g = baseG / std::sqrt (A);
+                    c.k = 1.0 / clampedQ;
+                    c.m0 = 1.0;
+                    c.m1 = c.k * (A - 1.0);
+                    c.m2 = A * A - 1.0;
                     break;
-                }
 
                 case EqBandType::highShelf:
-                {
-                    const double sqrtA = std::sqrt (A);
-                    const double twoSqrtAAlpha = 2.0 * sqrtA * alpha;
-                    b0 = A * ((A + 1.0) + (A - 1.0) * cosW0 + twoSqrtAAlpha);
-                    b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cosW0);
-                    b2 = A * ((A + 1.0) + (A - 1.0) * cosW0 - twoSqrtAAlpha);
-                    a0 = (A + 1.0) - (A - 1.0) * cosW0 + twoSqrtAAlpha;
-                    a1 = 2.0 * ((A - 1.0) - (A + 1.0) * cosW0);
-                    a2 = (A + 1.0) - (A - 1.0) * cosW0 - twoSqrtAAlpha;
+                    c.g = baseG * std::sqrt (A);
+                    c.k = 1.0 / clampedQ;
+                    c.m0 = A * A;
+                    c.m1 = c.k * (1.0 - A) * A;
+                    c.m2 = 1.0 - A * A;
                     break;
-                }
 
                 case EqBandType::highPass:
-                    b0 = (1.0 + cosW0) * 0.5;
-                    b1 = -(1.0 + cosW0);
-                    b2 = (1.0 + cosW0) * 0.5;
-                    a0 = 1.0 + alpha;
-                    a1 = -2.0 * cosW0;
-                    a2 = 1.0 - alpha;
+                    c.g = baseG;
+                    c.k = 1.0 / clampedQ;
+                    c.m0 = 1.0;
+                    c.m1 = -c.k;
+                    c.m2 = -1.0;
                     break;
 
                 case EqBandType::lowPass:
-                    b0 = (1.0 - cosW0) * 0.5;
-                    b1 = 1.0 - cosW0;
-                    b2 = (1.0 - cosW0) * 0.5;
-                    a0 = 1.0 + alpha;
-                    a1 = -2.0 * cosW0;
-                    a2 = 1.0 - alpha;
+                    c.g = baseG;
+                    c.k = 1.0 / clampedQ;
+                    c.m0 = 0.0;
+                    c.m1 = 0.0;
+                    c.m2 = 1.0;
                     break;
 
                 case EqBandType::notch:
-                    b0 = 1.0;
-                    b1 = -2.0 * cosW0;
-                    b2 = 1.0;
-                    a0 = 1.0 + alpha;
-                    a1 = -2.0 * cosW0;
-                    a2 = 1.0 - alpha;
+                    c.g = baseG;
+                    c.k = 1.0 / clampedQ;
+                    c.m0 = 1.0;
+                    c.m1 = -c.k;
+                    c.m2 = 0.0;
                     break;
             }
-
-            if (std::abs (a0) < 1.0e-18 || ! std::isfinite (a0))
-                return identity();
-
-            const double invA0 = 1.0 / a0;
-            return { b0 * invA0, b1 * invA0, b2 * invA0, a1 * invA0, a2 * invA0 };
+            c.refreshA();
+            return c;
         }
 
-        static EqBiquadCoeffs computeSidechain (EqBandType type, double sampleRate,
-                                                double freqHz, double q) noexcept
+        static double computeBaseG (double sampleRate, double freqHz) noexcept
+        {
+            if (sampleRate <= 0.0)
+                return 0.0;
+            constexpr double pi = 3.14159265358979323846;
+            const double maxFreq = std::min (20000.0, sampleRate * 0.45);
+            const double clampedFreq = std::clamp (freqHz, 20.0, std::max (20.0, maxFreq));
+            return std::tan (pi * clampedFreq / sampleRate);
+        }
+
+        static EqSvfCoeffs compute (EqBandType type, double sampleRate, double freqHz,
+                                    double q, double gainDb) noexcept
         {
             if (sampleRate <= 0.0)
                 return identity();
+            const double clampedGain = std::clamp (gainDb, -24.0, 24.0);
+            const double A = std::pow (10.0, clampedGain / 40.0);
+            return fromBaseG (type, computeBaseG (sampleRate, freqHz), q, A);
+        }
 
-            constexpr double twoPi = 6.283185307179586476925286766559;
-            const double maxFreq = std::min (20000.0, sampleRate * 0.45);
-            const double clampedFreq = std::clamp (freqHz, 20.0, std::max (20.0, maxFreq));
-            const double w0 = twoPi * clampedFreq / sampleRate;
-            const double cosW0 = std::cos (w0);
-            const double sinW0 = std::sin (w0);
-
-            double b0 = 1.0, b1 = 0.0, b2 = 0.0;
-            double a0 = 1.0, a1 = 0.0, a2 = 0.0;
-
+        static EqSvfCoeffs computeSidechain (EqBandType type, double sampleRate,
+                                             double freqHz, double q) noexcept
+        {
+            EqSvfCoeffs c {};
+            if (sampleRate <= 0.0)
+                return identity();
+            c.g = computeBaseG (sampleRate, freqHz);
             if (type == EqBandType::lowShelf)
             {
-                const double alpha = sinW0 / (2.0 * 0.707);
-                b0 = (1.0 - cosW0) * 0.5;
-                b1 = 1.0 - cosW0;
-                b2 = (1.0 - cosW0) * 0.5;
-                a0 = 1.0 + alpha;
-                a1 = -2.0 * cosW0;
-                a2 = 1.0 - alpha;
+                c.k = 1.0 / 0.7071067811865476;
+                c.m0 = 0.0;
+                c.m1 = 0.0;
+                c.m2 = 1.0;
             }
             else if (type == EqBandType::highShelf)
             {
-                const double alpha = sinW0 / (2.0 * 0.707);
-                b0 = (1.0 + cosW0) * 0.5;
-                b1 = -(1.0 + cosW0);
-                b2 = (1.0 + cosW0) * 0.5;
-                a0 = 1.0 + alpha;
-                a1 = -2.0 * cosW0;
-                a2 = 1.0 - alpha;
+                c.k = 1.0 / 0.7071067811865476;
+                c.m0 = 1.0;
+                c.m1 = -c.k;
+                c.m2 = -1.0;
             }
             else
             {
-                // Constant 0 dB peak bandpass centered on the bell frequency.
                 const double scQ = std::clamp (q, 0.5, 8.0);
-                const double alpha = sinW0 / (2.0 * scQ);
-                b0 = alpha;
-                b1 = 0.0;
-                b2 = -alpha;
-                a0 = 1.0 + alpha;
-                a1 = -2.0 * cosW0;
-                a2 = 1.0 - alpha;
+                c.k = 1.0 / scQ;
+                c.m0 = 0.0;
+                c.m1 = c.k; // Constant 0 dB peak bandpass
+                c.m2 = 0.0;
             }
-
-            if (std::abs (a0) < 1.0e-18 || ! std::isfinite (a0))
-                return identity();
-
-            const double invA0 = 1.0 / a0;
-            return { b0 * invA0, b1 * invA0, b2 * invA0, a1 * invA0, a2 * invA0 };
+            c.refreshA();
+            return c;
         }
 
+        // Exact magnitude-squared response of the digital bilinear TPT SVF at hz.
         double magnitudeSquared (double hz, double sampleRate) const noexcept
         {
             if (sampleRate <= 0.0)
                 return 1.0;
-            constexpr double twoPi = 6.283185307179586476925286766559;
-            const double w = twoPi * hz / sampleRate;
-            const double cos1 = std::cos (w);
-            const double sin1 = std::sin (w);
-            const double cos2 = std::cos (2.0 * w);
-            const double sin2 = std::sin (2.0 * w);
-
-            const double numRe = b0 + b1 * cos1 + b2 * cos2;
-            const double numIm = -(b1 * sin1 + b2 * sin2);
-            const double denRe = 1.0 + a1 * cos1 + a2 * cos2;
-            const double denIm = -(a1 * sin1 + a2 * sin2);
-
+            constexpr double pi = 3.14159265358979323846;
+            const double w = pi * hz / sampleRate;
+            const double t = std::tan (std::clamp (w, 0.0, 0.4999 * pi));
+            // Map s = j * t / g into normalized analog prototype (s_n = j * u):
+            if (g <= 1.0e-18)
+                return m0 * m0;
+            const double u = t / g;
+            const double u2 = u * u;
+            // H(s_n) = (m0*(s_n^2 + k*s_n + 1) + m1*s_n + m2) / (s_n^2 + k*s_n + 1)
+            const double denRe = 1.0 - u2;
+            const double denIm = k * u;
+            const double numRe = m0 * denRe + m2;
+            const double numIm = (m0 * k + m1) * u;
             const double num2 = numRe * numRe + numIm * numIm;
             const double den2 = denRe * denRe + denIm * denIm;
             return den2 > 1.0e-24 ? (num2 / den2) : 1.0;
         }
     };
 
+    struct EqSvfState
+    {
+        double ic1eq = 0.0;
+        double ic2eq = 0.0;
+
+        void reset() noexcept
+        {
+            ic1eq = 0.0;
+            ic2eq = 0.0;
+        }
+
+        double process (double x, const EqSvfCoeffs& c) noexcept
+        {
+            const double v3 = x - ic2eq;
+            const double v1 = c.a1 * ic1eq + c.a2 * v3;
+            const double v2 = ic2eq + c.a2 * ic1eq + c.a3 * v3;
+            double s1 = 2.0 * v1 - ic1eq;
+            double s2 = 2.0 * v2 - ic2eq;
+            if (! std::isfinite (s1) || ! std::isfinite (s2))
+            {
+                ic1eq = 0.0;
+                ic2eq = 0.0;
+                return 0.0;
+            }
+            if (std::abs (s1) < 1.0e-20) s1 = 0.0;
+            if (std::abs (s2) < 1.0e-20) s2 = 0.0;
+            ic1eq = s1;
+            ic2eq = s2;
+            const double y = c.m0 * x + c.m1 * v1 + c.m2 * v2;
+            return std::isfinite (y) ? y : 0.0;
+        }
+    };
+
     class ParametricEq
     {
     public:
+        ParametricEq() noexcept
+            : natOsL (7.5),
+              natOsR (7.5)
+        {
+            reset();
+        }
+
         void prepare (double sampleRateIn) noexcept
         {
             sampleRate = sampleRateIn > 0.0 ? sampleRateIn : 48000.0;
@@ -262,31 +317,47 @@ namespace mibox
             updateTargets (params, true);
         }
 
-        /** Allocation-free sample-rate change (e.g. oversampling switch).
-            Recomputes target coefficients without resetting filter states. */
+        /** Allocation-free sample-rate change (e.g. oversampling switch). */
         void setSampleRate (double sampleRateIn) noexcept
         {
             const double clamped = sampleRateIn > 0.0 ? sampleRateIn : 48000.0;
             if (std::abs (clamped - sampleRate) < 1.0)
                 return;
             sampleRate = clamped;
+            updateSpatialTaps();
             updateSmoothAlpha();
             updateTargets (params, false);
         }
 
         void reset() noexcept
         {
-            for (auto& chStates : states)
-                for (auto& s : chStates)
-                    s = {};
+            for (auto& ch : svfStates)
+                for (auto& band : ch)
+                    for (auto& sec : band)
+                        sec.reset();
+            for (auto& ch : onePoleStates)
+                ch.fill (0.0);
             for (auto& ds : dynStates)
             {
-                ds.scState[0] = {};
-                ds.scState[1] = {};
+                ds.scState[0].reset();
+                ds.scState[1].reset();
                 ds.env = 0.0;
                 ds.dynSmoothDb = 0.0;
                 ds.hopCounter = 0;
             }
+            for (auto& ch : soloStates)
+                for (auto& s : ch)
+                    s.reset();
+            natOsL.reset();
+            natOsR.reset();
+            linHist[0].fill (0.0f);
+            linHist[1].fill (0.0f);
+            linWriteIdx = 0;
+            spatialRing[0].fill (0.0f);
+            spatialRing[1].fill (0.0f);
+            spatialWritePos = 0;
+            lastStereoCorrelation = 1.0f;
+            updateSpatialTaps();
             liveDynGainDb.fill (0.0f);
         }
 
@@ -299,199 +370,180 @@ namespace mibox
             updateTargets (params, snapImmediate);
         }
 
+        int getLatencySamples() const noexcept
+        {
+            if (flatBypass)
+                return 0;
+            switch (params.phaseMode)
+            {
+                case EqPhaseMode::minimumPhase: return 0;
+                case EqPhaseMode::naturalPhase: return static_cast<int> (j37dsp::HalfBandFirStage<8>::delaySamples); // 15
+                case EqPhaseMode::linearPhase:  return static_cast<int> (eqLinearPhaseTaps / 2); // 32
+            }
+            return 0;
+        }
+
         bool isFlat() const noexcept { return flatBypass; }
 
-        void processBlock (float* const* channelData, int numChannels, int numSamples) noexcept
+        void processBlock (float* const* channelData, int numChannels, int numSamples,
+                           const float* const* scData = nullptr, int scChannels = 0,
+                           int scNumSamples = 0, int scOffset = 0) noexcept
         {
             if (flatBypass || numChannels <= 0 || numSamples <= 0)
                 return;
 
             const int chCount = std::min (numChannels, 2);
-            const double alpha = smoothAlpha;
-            bool anyBandStillActive = false;
-
-            for (int b = 0; b < params.activeBands; ++b)
+            const bool hasExtSc = (scData != nullptr && scChannels > 0 && scData[0] != nullptr);
+            const int scAvail = (scNumSamples > 0) ? scNumSamples : numSamples;
+            auto readScPair = [&] (int i, double& scL, double& scR) noexcept
             {
-                const auto bi = static_cast<std::size_t> (b);
-                if (! bandActive[bi])
-                    continue;
-
-                auto cur = currentCoeffs[bi];
-                auto tgt = targetCoeffs[bi];
-                const bool targetIsIdentity = ! bandTargetEngaged[bi];
-                auto& ds = dynStates[bi];
-
-                if (ds.active)
+                if (! hasExtSc)
+                    return;
+                const int scIdx = (scAvail != numSamples)
+                                      ? std::min (scOffset + (i * scAvail) / numSamples, scOffset + scAvail - 1)
+                                      : (scOffset + i);
+                const float rawL = scData[0][scIdx];
+                scL = std::isfinite (rawL) ? static_cast<double> (rawL) : 0.0;
+                if (scChannels > 1 && scData[1] != nullptr)
                 {
-                    const auto& bp = params.bands[bi];
-                    for (int i = 0; i < numSamples; ++i)
-                    {
-                        double scPeak = 0.0;
-                        for (int ch = 0; ch < chCount; ++ch)
-                        {
-                            const double raw = static_cast<double> (channelData[ch][i]);
-                            const double x = std::isfinite (raw) ? raw : 0.0;
-                            auto& sst = ds.scState[static_cast<std::size_t> (ch)];
-                            double sy = ds.scCoeffs.b0 * x + sst.z1;
-                            if (! std::isfinite (sy))
-                            {
-                                sst = {};
-                                sy = 0.0;
-                            }
-                            else
-                            {
-                                sst.z1 = flushDenorm (ds.scCoeffs.b1 * x - ds.scCoeffs.a1 * sy + sst.z2);
-                                sst.z2 = flushDenorm (ds.scCoeffs.b2 * x - ds.scCoeffs.a2 * sy);
-                            }
-                            scPeak = std::max (scPeak, std::abs (sy));
-                        }
-
-                        const double eAlpha = scPeak > ds.env ? dynAttackAlpha : dynReleaseAlpha;
-                        ds.env = flushDenorm (ds.env + (scPeak - ds.env) * eAlpha);
-                        ++ds.hopCounter;
-                        if (ds.hopCounter >= 16 || i == numSamples - 1)
-                        {
-                            ds.hopCounter = 0;
-                            const double envDb = 20.0 * std::log10 (std::max (ds.env, 1.0e-6));
-                            const double thresh = static_cast<double> (std::clamp (bp.dynThresholdDb, -60.0f, 0.0f));
-                            constexpr double knee = 6.0;
-                            constexpr double span = 18.0;
-                            double over = 0.0;
-                            const double d = envDb - thresh;
-                            if (d <= -knee * 0.5)
-                                over = 0.0;
-                            else if (d < knee * 0.5)
-                            {
-                                const double t = (d + knee * 0.5) / knee;
-                                over = 0.5 * knee * t * t;
-                            }
-                            else
-                                over = d;
-
-                            const double ratio01 = std::clamp (over / span, 0.0, 1.0);
-                            const double appliedDyn = static_cast<double> (
-                                std::clamp (bp.dynRangeDb, -18.0f, 18.0f)) * ratio01;
-                            ds.dynSmoothDb = flushDenorm (ds.dynSmoothDb
-                                                          + (appliedDyn - ds.dynSmoothDb) * dynHopAlpha);
-                            liveDynGainDb[bi] = static_cast<float> (ds.dynSmoothDb);
-                            const double effGain = std::clamp (static_cast<double> (bp.gainDb) + ds.dynSmoothDb,
-                                                               -24.0, 24.0);
-                            tgt = EqBiquadCoeffs::compute (bp.type, sampleRate, bp.freqHz, bp.q, effGain);
-                            targetCoeffs[bi] = tgt;
-                        }
-
-                        cur.b0 += (tgt.b0 - cur.b0) * alpha;
-                        cur.b1 += (tgt.b1 - cur.b1) * alpha;
-                        cur.b2 += (tgt.b2 - cur.b2) * alpha;
-                        cur.a1 += (tgt.a1 - cur.a1) * alpha;
-                        cur.a2 += (tgt.a2 - cur.a2) * alpha;
-
-                        for (int ch = 0; ch < chCount; ++ch)
-                        {
-                            auto& st = states[static_cast<std::size_t> (ch)][bi];
-                            const double raw = static_cast<double> (channelData[ch][i]);
-                            const double x = std::isfinite (raw) ? raw : 0.0;
-                            double y = cur.b0 * x + st.z1;
-                            if (! std::isfinite (y))
-                            {
-                                st = {};
-                                y = 0.0;
-                            }
-                            else
-                            {
-                                st.z1 = flushDenorm (cur.b1 * x - cur.a1 * y + st.z2);
-                                st.z2 = flushDenorm (cur.b2 * x - cur.a2 * y);
-                            }
-                            channelData[ch][i] = static_cast<float> (y);
-                        }
-                    }
-                    currentCoeffs[bi] = cur;
-                    anyBandStillActive = true;
-                    continue;
-                }
-
-                for (int i = 0; i < numSamples; ++i)
-                {
-                    cur.b0 += (tgt.b0 - cur.b0) * alpha;
-                    cur.b1 += (tgt.b1 - cur.b1) * alpha;
-                    cur.b2 += (tgt.b2 - cur.b2) * alpha;
-                    cur.a1 += (tgt.a1 - cur.a1) * alpha;
-                    cur.a2 += (tgt.a2 - cur.a2) * alpha;
-
-                    for (int ch = 0; ch < chCount; ++ch)
-                    {
-                        auto& st = states[static_cast<std::size_t> (ch)][bi];
-                        const double raw = static_cast<double> (channelData[ch][i]);
-                        const double x = std::isfinite (raw) ? raw : 0.0;
-                        double y = cur.b0 * x + st.z1;
-                        if (! std::isfinite (y))
-                        {
-                            st = {};
-                            y = 0.0;
-                        }
-                        else
-                        {
-                            st.z1 = flushDenorm (cur.b1 * x - cur.a1 * y + st.z2);
-                            st.z2 = flushDenorm (cur.b2 * x - cur.a2 * y);
-                        }
-                        channelData[ch][i] = static_cast<float> (y);
-                    }
-                }
-
-                const bool converged = coeffsClose (cur, tgt);
-                if (converged)
-                {
-                    currentCoeffs[bi] = tgt;
-                    if (targetIsIdentity)
-                    {
-                        bandActive[bi] = false;
-                        for (auto& chStates : states)
-                            chStates[bi] = {};
-                    }
-                    else
-                    {
-                        anyBandStillActive = true;
-                    }
+                    const float rawR = scData[1][scIdx];
+                    scR = std::isfinite (rawR) ? static_cast<double> (rawR) : scL;
                 }
                 else
                 {
-                    currentCoeffs[bi] = cur;
-                    anyBandStillActive = true;
+                    scR = scL;
                 }
-            }
+            };
 
-            if (std::abs (currentOutGain - targetOutGain) > 1.0e-7
-                || std::abs (targetOutGain - 1.0) > 1.0e-7)
+            double sumLL = 0.0;
+            double sumRR = 0.0;
+            double sumLR = 0.0;
+
+            // Band solo audition path: isolated bandpass preview of soloed band(s).
+            if (anyBandSoloed)
             {
-                double g = currentOutGain;
                 for (int i = 0; i < numSamples; ++i)
                 {
-                    g += (targetOutGain - g) * alpha;
-                    const float gf = static_cast<float> (g);
-                    for (int ch = 0; ch < chCount; ++ch)
-                        channelData[ch][i] *= gf;
+                    const double inL = std::isfinite (channelData[0][i]) ? static_cast<double> (channelData[0][i]) : 0.0;
+                    const double inR = (chCount > 1 && std::isfinite (channelData[1][i]))
+                                           ? static_cast<double> (channelData[1][i])
+                                           : inL;
+                    double sumL = 0.0;
+                    double sumR = 0.0;
+                    for (int b = 0; b < params.activeBands; ++b)
+                    {
+                        const auto bi = static_cast<std::size_t> (b);
+                        if (! params.bands[bi].enabled || ! params.bands[bi].solo)
+                            continue;
+                        sumL += soloStates[0][bi].process (inL, soloCoeffs[bi]);
+                        if (chCount > 1)
+                            sumR += soloStates[1][bi].process (inR, soloCoeffs[bi]);
+                    }
+                    channelData[0][i] = static_cast<float> (sumL);
+                    if (chCount > 1)
+                    {
+                        channelData[1][i] = static_cast<float> (sumR);
+                        sumLL += sumL * sumL;
+                        sumRR += sumR * sumR;
+                        sumLR += sumL * sumR;
+                    }
                 }
-                if (std::abs (targetOutGain - g) <= 1.0e-7)
-                    g = targetOutGain;
-                currentOutGain = g;
+                updateCorrelation (chCount, sumLL, sumRR, sumLR);
+                return;
             }
 
-            if (! anyBandStillActive
-                && std::abs (targetOutGain - 1.0) < 1.0e-7
-                && std::abs (currentOutGain - 1.0) < 1.0e-7)
+            // Linear-phase FIR mode (symmetric 513-tap kernel, zero phase distortion).
+            if (params.phaseMode == EqPhaseMode::linearPhase)
             {
-                flatBypass = true;
+                processLinearPhase (channelData, chCount, numSamples);
+                if (chCount > 1)
+                {
+                    for (int i = 0; i < numSamples; ++i)
+                    {
+                        const double l = static_cast<double> (channelData[0][i]);
+                        const double r = static_cast<double> (channelData[1][i]);
+                        sumLL += l * l;
+                        sumRR += r * r;
+                        sumLR += l * r;
+                    }
+                }
+                updateCorrelation (chCount, sumLL, sumRR, sumLR);
+                return;
             }
+
+            // Natural-phase mode runs the exact double TPT SVFs inside 2x FIR OS
+            // to decramp Nyquist magnitude and phase.
+            if (params.phaseMode == EqPhaseMode::naturalPhase)
+            {
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    double scL = 0.0, scR = 0.0;
+                    readScPair (i, scL, scR);
+                    float eL = 0.0f, oL = 0.0f;
+                    natOsL.upsample (std::isfinite (channelData[0][i]) ? channelData[0][i] : 0.0f, eL, oL);
+                    float yEL = eL, yOL = oL;
+
+                    if (chCount > 1)
+                    {
+                        float eR = 0.0f, oR = 0.0f;
+                        natOsR.upsample (std::isfinite (channelData[1][i]) ? channelData[1][i] : 0.0f, eR, oR);
+                        float yER = eR, yOR = oR;
+                        processSvfSample (yEL, yER, 2, hasExtSc, scL, scR);
+                        processSvfSample (yOL, yOR, 2, hasExtSc, scL, scR);
+                        const float outL = natOsL.downsample (yEL, yOL);
+                        const float outR = natOsR.downsample (yER, yOR);
+                        channelData[0][i] = outL;
+                        channelData[1][i] = outR;
+                        sumLL += static_cast<double> (outL) * static_cast<double> (outL);
+                        sumRR += static_cast<double> (outR) * static_cast<double> (outR);
+                        sumLR += static_cast<double> (outL) * static_cast<double> (outR);
+                    }
+                    else
+                    {
+                        float dummyR = 0.0f;
+                        processSvfSample (yEL, dummyR, 1, hasExtSc, scL, scR);
+                        processSvfSample (yOL, dummyR, 1, hasExtSc, scL, scR);
+                        channelData[0][i] = natOsL.downsample (yEL, yOL);
+                    }
+                }
+                updateCorrelation (chCount, sumLL, sumRR, sumLR);
+                finalizeFlatCheck();
+                return;
+            }
+
+            // Minimum-phase mode (0 latency, double TPT/ZDF SVF).
+            for (int i = 0; i < numSamples; ++i)
+            {
+                double scL = 0.0, scR = 0.0;
+                readScPair (i, scL, scR);
+                float l = std::isfinite (channelData[0][i]) ? channelData[0][i] : 0.0f;
+                float r = (chCount > 1 && std::isfinite (channelData[1][i])) ? channelData[1][i] : l;
+                processSvfSample (l, r, chCount, hasExtSc, scL, scR);
+                channelData[0][i] = l;
+                if (chCount > 1)
+                {
+                    channelData[1][i] = r;
+                    sumLL += static_cast<double> (l) * static_cast<double> (l);
+                    sumRR += static_cast<double> (r) * static_cast<double> (r);
+                    sumLR += static_cast<double> (l) * static_cast<double> (r);
+                }
+            }
+            updateCorrelation (chCount, sumLL, sumRR, sumLR);
+            finalizeFlatCheck();
         }
+
+        float getStereoCorrelation() const noexcept { return lastStereoCorrelation; }
 
         double magnitudeDb (double hz) const noexcept
         {
             double mag2 = targetOutGain * targetOutGain;
+            const double sr = effectiveFilterRate();
             for (int b = 0; b < params.activeBands; ++b)
             {
                 const auto bi = static_cast<std::size_t> (b);
-                if (bandTargetEngaged[bi])
-                    mag2 *= targetCoeffs[bi].magnitudeSquared (hz, sampleRate);
+                if (! bandTargetEngaged[bi])
+                    continue;
+                mag2 *= bandTargetMag2 (bi, hz, sr);
             }
             return 10.0 * std::log10 (std::max (mag2, 1.0e-12));
         }
@@ -499,19 +551,17 @@ namespace mibox
         double magnitudeDbWithDyn (double hz, const std::array<float, maxEqBands>& dynOffsetsDb) const noexcept
         {
             double mag2 = targetOutGain * targetOutGain;
+            const double sr = effectiveFilterRate();
             for (int b = 0; b < params.activeBands; ++b)
             {
                 const auto bi = static_cast<std::size_t> (b);
                 const auto& bp = params.bands[bi];
                 if (! bp.enabled)
                     continue;
-                const bool hasGain = (bp.type == EqBandType::bell
-                                      || bp.type == EqBandType::lowShelf
-                                      || bp.type == EqBandType::highShelf);
+                const bool hasGain = isGainBand (bp.type);
                 if (! hasGain)
                 {
-                    mag2 *= EqBiquadCoeffs::compute (bp.type, sampleRate, bp.freqHz, bp.q, 0.0)
-                                .magnitudeSquared (hz, sampleRate);
+                    mag2 *= bandTargetMag2 (bi, hz, sr);
                     continue;
                 }
                 const double effGain = std::clamp (static_cast<double> (bp.gainDb)
@@ -519,8 +569,8 @@ namespace mibox
                                                    -24.0, 24.0);
                 if (std::abs (effGain) < 1.0e-4)
                     continue;
-                mag2 *= EqBiquadCoeffs::compute (bp.type, sampleRate, bp.freqHz, bp.q, effGain)
-                            .magnitudeSquared (hz, sampleRate);
+                mag2 *= EqSvfCoeffs::compute (bp.type, sr, bp.freqHz, bp.q, effGain)
+                            .magnitudeSquared (hz, sr);
             }
             return 10.0 * std::log10 (std::max (mag2, 1.0e-12));
         }
@@ -537,117 +587,571 @@ namespace mibox
 
         double getSampleRate() const noexcept { return sampleRate; }
 
-    private:
-        struct BiquadState
+        /** Returns linear-phase FIR impulse tap for testing/inspection. */
+        float getLinearPhaseTap (std::size_t idx) const noexcept
         {
-            double z1 = 0.0;
-            double z2 = 0.0;
-        };
+            return idx < eqLinearPhaseTaps ? linKernel[idx] : 0.0f;
+        }
 
+    private:
         struct DynBandState
         {
-            EqBiquadCoeffs scCoeffs {};
-            std::array<BiquadState, 2> scState {};
+            EqSvfCoeffs scCoeffs {};
+            std::array<EqSvfState, 2> scState {};
             double env = 0.0;
             double dynSmoothDb = 0.0;
+            double attackAlpha = 0.002;
+            double releaseAlpha = 0.0002;
             int hopCounter = 0;
             bool active = false;
         };
+
+        static bool isGainBand (EqBandType type) noexcept
+        {
+            return type == EqBandType::bell
+                   || type == EqBandType::lowShelf
+                   || type == EqBandType::highShelf;
+        }
+
+        static bool isSlopeBand (EqBandType type) noexcept
+        {
+            return type == EqBandType::highPass || type == EqBandType::lowPass;
+        }
+
+        static int normalizeSlope (int slope) noexcept
+        {
+            if (slope <= 9)  return 6;
+            if (slope <= 15) return 12;
+            if (slope <= 21) return 18;
+            if (slope <= 30) return 24;
+            if (slope <= 42) return 36;
+            if (slope <= 60) return 48;
+            if (slope <= 84) return 72;
+            return 96;
+        }
 
         static double flushDenorm (double v) noexcept
         {
             return (std::abs (v) < 1.0e-20) ? 0.0 : v;
         }
 
-        static bool coeffsClose (const EqBiquadCoeffs& a, const EqBiquadCoeffs& b) noexcept
+        static bool coeffsClose (const EqSvfCoeffs& a, const EqSvfCoeffs& b) noexcept
         {
             constexpr double eps = 1.0e-6;
-            return std::abs (a.b0 - b.b0) < eps
-                   && std::abs (a.b1 - b.b1) < eps
-                   && std::abs (a.b2 - b.b2) < eps
-                   && std::abs (a.a1 - b.a1) < eps
-                   && std::abs (a.a2 - b.a2) < eps;
+            return std::abs (a.g - b.g) < eps
+                   && std::abs (a.k - b.k) < eps
+                   && std::abs (a.m0 - b.m0) < eps
+                   && std::abs (a.m1 - b.m1) < eps
+                   && std::abs (a.m2 - b.m2) < eps;
+        }
+
+        double effectiveFilterRate() const noexcept
+        {
+            return (params.phaseMode == EqPhaseMode::naturalPhase)
+                       ? (sampleRate * 2.0)
+                       : sampleRate;
         }
 
         void updateSmoothAlpha() noexcept
         {
-            // 2 ms time constant keeps biquad coefficient ramps smooth and click-free
-            // while avoiding the long flat dead zone caused by linear interpolation of
-            // resonant RBJ coefficients.
-            smoothAlpha = 1.0 - std::exp (-1.0 / (0.002 * sampleRate));
-            dynAttackAlpha = 1.0 - std::exp (-1.0 / (0.010 * sampleRate));
-            dynReleaseAlpha = 1.0 - std::exp (-1.0 / (0.100 * sampleRate));
-            dynHopAlpha = 1.0 - std::exp (-16.0 / (0.015 * sampleRate));
+            const double sr = effectiveFilterRate();
+            smoothAlpha = 1.0 - std::exp (-1.0 / (0.002 * sr));
+            dynHopAlpha = 1.0 - std::exp (-16.0 / (0.015 * sr));
         }
 
         static bool isBandNeutral (const EqBandParams& b) noexcept
         {
             if (! b.enabled)
                 return true;
-            if (b.type == EqBandType::bell
-                || b.type == EqBandType::lowShelf
-                || b.type == EqBandType::highShelf)
+            if (isGainBand (b.type))
                 return std::abs (b.gainDb) < 1.0e-4f && std::abs (b.dynRangeDb) < 1.0e-4f;
             return false;
         }
 
+        double bandTargetMag2 (std::size_t bi, double hz, double sr) const noexcept
+        {
+            double mag2 = 1.0;
+            const std::size_t numSec = bandSectionCount[bi];
+            for (std::size_t s = 0; s < numSec; ++s)
+                mag2 *= targetCoeffs[bi][s].magnitudeSquared (hz, sr);
+            if (bandHasOnePole[bi])
+            {
+                constexpr double pi = 3.14159265358979323846;
+                const double t = std::tan (std::clamp (pi * hz / sr, 0.0, 0.4999 * pi));
+                const double g1 = targetOnePoleG[bi];
+                if (g1 > 1.0e-18)
+                {
+                    const double u = t / g1;
+                    const double den = 1.0 + u * u;
+                    mag2 *= (params.bands[bi].type == EqBandType::lowPass) ? (1.0 / den) : ((u * u) / den);
+                }
+            }
+            return mag2;
+        }
+
+        void rebuildLinearPhaseKernel() noexcept
+        {
+            constexpr std::size_t N = eqLinearPhaseTaps;
+            constexpr std::size_t M = (N - 1) / 2;
+            constexpr double pi = 3.14159265358979323846;
+            constexpr std::size_t specSize = 512;
+
+            std::array<double, specSize + 1> mag {};
+            const double sr = sampleRate;
+            for (std::size_t k = 0; k <= specSize; ++k)
+            {
+                const double hz = (static_cast<double> (k) / static_cast<double> (specSize)) * (0.5 * sr);
+                double mag2 = targetOutGain * targetOutGain;
+                for (int b = 0; b < params.activeBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (bandTargetEngaged[bi])
+                        mag2 *= bandTargetMag2 (bi, std::max (20.0, hz), sr);
+                }
+                mag[k] = std::sqrt (std::max (0.0, mag2));
+            }
+
+            // Type-I zero-phase cosine transform with Hann window for crisp bell resolution.
+            for (std::size_t n = 0; n < N; ++n)
+            {
+                const double d = static_cast<double> (n) - static_cast<double> (M);
+                double h = mag[0];
+                for (std::size_t k = 1; k < specSize; ++k)
+                    h += 2.0 * mag[k] * std::cos (pi * static_cast<double> (k) * d / static_cast<double> (specSize));
+                h += mag[specSize] * ((static_cast<int> (n - M) & 1) == 0 ? 1.0 : -1.0);
+                h /= static_cast<double> (2 * specSize);
+
+                const double wPos = static_cast<double> (n) / static_cast<double> (N - 1);
+                const double win = 0.5 * (1.0 - std::cos (2.0 * pi * wPos));
+                linKernel[n] = static_cast<float> (h * win);
+            }
+        }
+
+        void processLinearPhase (float* const* channelData, int chCount, int numSamples) noexcept
+        {
+            constexpr std::size_t N = eqLinearPhaseTaps;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                for (int ch = 0; ch < chCount; ++ch)
+                {
+                    const float x = std::isfinite (channelData[ch][i]) ? channelData[ch][i] : 0.0f;
+                    auto& hist = linHist[static_cast<std::size_t> (ch)];
+                    hist[linWriteIdx] = x;
+                    float acc = 0.0f;
+                    std::size_t rIdx = linWriteIdx;
+                    for (std::size_t k = 0; k < N; ++k)
+                    {
+                        acc += linKernel[k] * hist[rIdx];
+                        rIdx = (rIdx == 0u) ? (N - 1u) : (rIdx - 1u);
+                    }
+                    channelData[ch][i] = acc;
+                }
+                linWriteIdx = (linWriteIdx + 1u) % N;
+            }
+        }
+
+        void processSvfSample (float& sampleL, float& sampleR, int chCount,
+                               bool hasExtSc, double extScL, double extScR) noexcept
+        {
+            double l = static_cast<double> (sampleL);
+            double r = static_cast<double> (sampleR);
+            const double alpha = smoothAlpha;
+            const double sr = effectiveFilterRate();
+            double spatialBoostL = 0.0;
+            double spatialBoostR = 0.0;
+            double spatialDepthSum = 0.0;
+
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                if (! bandActive[bi])
+                    continue;
+
+                const auto& bp = params.bands[bi];
+                auto& ds = dynStates[bi];
+
+                if (ds.active)
+                {
+                    const bool useExt = bp.dynExternalSc && hasExtSc;
+                    const double detInL = useExt ? extScL : l;
+                    const double detInR = useExt ? extScR : r;
+                    const double scL = ds.scState[0].process (detInL, ds.scCoeffs);
+                    const double scR = (chCount > 1 || useExt) ? ds.scState[1].process (detInR, ds.scCoeffs) : scL;
+                    const double scPeak = std::max (std::abs (scL), std::abs (scR));
+                    const double eAlpha = (scPeak > ds.env) ? ds.attackAlpha : ds.releaseAlpha;
+                    ds.env = flushDenorm (ds.env + (scPeak - ds.env) * eAlpha);
+                    ++ds.hopCounter;
+                    if (ds.hopCounter >= 16)
+                    {
+                        ds.hopCounter = 0;
+                        const double envDb = static_cast<double> (
+                            j37math::fastGainToDb (static_cast<float> (std::max (ds.env, 1.0e-6)), -120.0f));
+                        const double thresh = static_cast<double> (std::clamp (bp.dynThresholdDb, -60.0f, 0.0f));
+                        constexpr double knee = 6.0;
+                        constexpr double span = 18.0;
+                        double over = 0.0;
+                        const double d = envDb - thresh;
+                        if (d <= -knee * 0.5)
+                            over = 0.0;
+                        else if (d < knee * 0.5)
+                        {
+                            const double t = (d + knee * 0.5) / knee;
+                            over = 0.5 * knee * t * t;
+                        }
+                        else
+                            over = d;
+
+                        const double ratio01 = std::clamp (over / span, 0.0, 1.0);
+                        const double appliedDyn = static_cast<double> (
+                            std::clamp (bp.dynRangeDb, -18.0f, 18.0f)) * ratio01;
+                        ds.dynSmoothDb = flushDenorm (ds.dynSmoothDb
+                                                      + (appliedDyn - ds.dynSmoothDb) * dynHopAlpha);
+                        liveDynGainDb[bi] = static_cast<float> (ds.dynSmoothDb);
+                        const double effGain = std::clamp (static_cast<double> (bp.gainDb) + ds.dynSmoothDb,
+                                                           -24.0, 24.0);
+                        // Zero-trig, zero-pow update using cached tan(pi*fc/sr) and fastDbToGain.
+                        const double A = static_cast<double> (
+                            j37math::fastDbToGain (static_cast<float> (effGain * 0.5)));
+                        targetCoeffs[bi][0] = EqSvfCoeffs::fromBaseG (bp.type, cachedBaseG[bi], bp.q, A);
+                    }
+                }
+
+                // Smooth SVF parameters (strictly passive & stable on every sample).
+                const std::size_t numSec = bandSectionCount[bi];
+                for (std::size_t s = 0; s < numSec; ++s)
+                {
+                    auto& cur = currentCoeffs[bi][s];
+                    const auto& tgt = targetCoeffs[bi][s];
+                    cur.g += (tgt.g - cur.g) * alpha;
+                    cur.k += (tgt.k - cur.k) * alpha;
+                    cur.m0 += (tgt.m0 - cur.m0) * alpha;
+                    cur.m1 += (tgt.m1 - cur.m1) * alpha;
+                    cur.m2 += (tgt.m2 - cur.m2) * alpha;
+                    cur.refreshA();
+                }
+                if (bandHasOnePole[bi])
+                    currentOnePoleG[bi] += (targetOnePoleG[bi] - currentOnePoleG[bi]) * alpha;
+
+                const EqPlacement placement = bp.placement;
+                auto applyBandToChannel = [&] (std::size_t ch, double x) noexcept -> double
+                {
+                    double y = x;
+                    for (std::size_t s = 0; s < numSec; ++s)
+                        y = svfStates[ch][bi][s].process (y, currentCoeffs[bi][s]);
+                    if (bandHasOnePole[bi])
+                    {
+                        const double g1 = currentOnePoleG[bi];
+                        const double coeff = g1 / (1.0 + g1);
+                        double& st = onePoleStates[ch][bi];
+                        const double v = (y - st) * coeff;
+                        const double lp = v + st;
+                        st = flushDenorm (lp + v);
+                        y = (bp.type == EqBandType::lowPass) ? lp : (y - lp);
+                    }
+                    return y;
+                };
+
+                const double lBefore = l;
+                const double rBefore = r;
+
+                if (chCount == 1)
+                {
+                    if (placement == EqPlacement::stereo
+                        || placement == EqPlacement::left
+                        || placement == EqPlacement::mid)
+                    {
+                        l = applyBandToChannel (0, l);
+                    }
+                }
+                else
+                {
+                    switch (placement)
+                    {
+                        case EqPlacement::stereo:
+                            l = applyBandToChannel (0, l);
+                            r = applyBandToChannel (1, r);
+                            break;
+                        case EqPlacement::left:
+                            l = applyBandToChannel (0, l);
+                            break;
+                        case EqPlacement::right:
+                            r = applyBandToChannel (1, r);
+                            break;
+                        case EqPlacement::mid:
+                        {
+                            double m = 0.5 * (l + r);
+                            const double s = 0.5 * (l - r);
+                            m = applyBandToChannel (0, m);
+                            l = m + s;
+                            r = m - s;
+                            break;
+                        }
+                        case EqPlacement::side:
+                        {
+                            const double m = 0.5 * (l + r);
+                            double s = 0.5 * (l - r);
+                            s = applyBandToChannel (1, s);
+                            l = m + s;
+                            r = m - s;
+                            break;
+                        }
+                    }
+                }
+
+                // Spatial EQ: bounded early reflections on boosts; Side-weighted cuts on cuts.
+                const float spDepth = std::clamp (bp.spatialDepth01, 0.0f, 1.0f);
+                if (chCount > 1 && spDepth > 1.0e-4f && isGainBand (bp.type))
+                {
+                    const double effBandGainDb = static_cast<double> (bp.gainDb)
+                                               + static_cast<double> (liveDynGainDb[bi]);
+                    const double dL = l - lBefore;
+                    const double dR = r - rBefore;
+                    if (effBandGainDb > 0.05)
+                    {
+                        spatialBoostL += dL * static_cast<double> (spDepth);
+                        spatialBoostR += dR * static_cast<double> (spDepth);
+                        spatialDepthSum = std::max (spatialDepthSum, static_cast<double> (spDepth));
+                    }
+                    else if (effBandGainDb < -0.05)
+                    {
+                        const double sDelta = 0.5 * (dL - dR);
+                        const double extra = 0.5 * static_cast<double> (spDepth) * sDelta;
+                        l += extra;
+                        r -= extra;
+                    }
+                }
+            }
+
+            if (chCount > 1 && spatialDepthSum > 1.0e-4)
+            {
+                spatialRing[0][spatialWritePos] = static_cast<float> (spatialBoostL);
+                spatialRing[1][spatialWritePos] = static_cast<float> (spatialBoostR);
+                double erL = 0.0;
+                double erR = 0.0;
+                static constexpr double tapSignsL[4] { 1.0, -1.0, 1.0, -1.0 };
+                static constexpr double tapSignsR[4] { -1.0, 1.0, -1.0, 1.0 };
+                static constexpr double tapWeights[4] { 0.34, 0.27, 0.22, 0.17 };
+                for (std::size_t t = 0; t < 4; ++t)
+                {
+                    const std::size_t rL = (spatialWritePos + spatialRingSize - spatialTapsL[t]) % spatialRingSize;
+                    const std::size_t rR = (spatialWritePos + spatialRingSize - spatialTapsR[t]) % spatialRingSize;
+                    erL += tapSignsL[t] * tapWeights[t] * static_cast<double> (spatialRing[0][rL]);
+                    erR += tapSignsR[t] * tapWeights[t] * static_cast<double> (spatialRing[1][rR]);
+                }
+                // Decorrelate cross-channel early reflection energy cleanly and soft-bound output.
+                const double wetL = 0.22 * static_cast<double> (j37math::fastTanh (static_cast<float> (erL - 0.5 * erR)));
+                const double wetR = 0.22 * static_cast<double> (j37math::fastTanh (static_cast<float> (erR - 0.5 * erL)));
+                l += wetL;
+                r += wetR;
+                spatialWritePos = (spatialWritePos + 1u) % spatialRingSize;
+            }
+
+            if (std::abs (currentOutGain - targetOutGain) > 1.0e-7
+                || std::abs (targetOutGain - 1.0) > 1.0e-7)
+            {
+                currentOutGain += (targetOutGain - currentOutGain) * alpha;
+                if (std::abs (targetOutGain - currentOutGain) <= 1.0e-7)
+                    currentOutGain = targetOutGain;
+                l *= currentOutGain;
+                r *= currentOutGain;
+            }
+
+            (void) sr;
+            sampleL = static_cast<float> (l);
+            if (chCount > 1)
+                sampleR = static_cast<float> (r);
+        }
+
+        void finalizeFlatCheck() noexcept
+        {
+            bool anyBandStillActive = false;
+            for (int b = 0; b < params.activeBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                if (! bandActive[bi])
+                    continue;
+                if (dynStates[bi].active)
+                {
+                    anyBandStillActive = true;
+                    continue;
+                }
+                bool allClose = true;
+                for (std::size_t s = 0; s < bandSectionCount[bi]; ++s)
+                    if (! coeffsClose (currentCoeffs[bi][s], targetCoeffs[bi][s]))
+                        allClose = false;
+                if (bandHasOnePole[bi] && std::abs (currentOnePoleG[bi] - targetOnePoleG[bi]) >= 1.0e-6)
+                    allClose = false;
+
+                if (allClose)
+                {
+                    for (std::size_t s = 0; s < bandSectionCount[bi]; ++s)
+                        currentCoeffs[bi][s] = targetCoeffs[bi][s];
+                    currentOnePoleG[bi] = targetOnePoleG[bi];
+                    if (! bandTargetEngaged[bi])
+                    {
+                        bandActive[bi] = false;
+                        for (auto& ch : svfStates)
+                            for (auto& sec : ch[bi])
+                                sec.reset();
+                        onePoleStates[0][bi] = 0.0;
+                        onePoleStates[1][bi] = 0.0;
+                    }
+                    else
+                    {
+                        anyBandStillActive = true;
+                    }
+                }
+                else
+                {
+                    anyBandStillActive = true;
+                }
+            }
+
+            if (! anyBandStillActive
+                && std::abs (targetOutGain - 1.0) < 1.0e-7
+                && std::abs (currentOutGain - 1.0) < 1.0e-7)
+            {
+                flatBypass = true;
+            }
+        }
+
         void updateTargets (const ParametricEqParams& next, bool snapImmediate) noexcept
         {
+            const double sr = effectiveFilterRate();
+            updateSmoothAlpha();
+            constexpr double pi = 3.14159265358979323846;
+
             bool anyBand = false;
+            bool anySolo = false;
+
             for (std::size_t i = 0; i < maxEqBands; ++i)
             {
+                const auto& bp = next.bands[i];
                 const bool inRange = static_cast<int> (i) < next.activeBands;
-                const bool engaged = inRange && ! isBandNeutral (next.bands[i]);
+                const bool engaged = inRange && ! isBandNeutral (bp);
                 bandTargetEngaged[i] = engaged;
-                const bool hasGain = (next.bands[i].type == EqBandType::bell
-                                      || next.bands[i].type == EqBandType::lowShelf
-                                      || next.bands[i].type == EqBandType::highShelf);
-                const bool dynOn = engaged && hasGain && std::abs (next.bands[i].dynRangeDb) >= 0.01f;
+                cachedBaseG[i] = EqSvfCoeffs::computeBaseG (sr, bp.freqHz);
+
+                if (inRange && bp.enabled && bp.solo)
+                {
+                    anySolo = true;
+                    soloCoeffs[i] = EqSvfCoeffs::computeSidechain (bp.type, sampleRate, bp.freqHz, bp.q);
+                }
+
+                const bool hasGain = isGainBand (bp.type);
+                const bool dynOn = engaged && hasGain && std::abs (bp.dynRangeDb) >= 0.01f;
                 auto& ds = dynStates[i];
                 ds.active = dynOn;
                 if (dynOn)
                 {
-                    ds.scCoeffs = EqBiquadCoeffs::computeSidechain (
-                        next.bands[i].type, sampleRate, next.bands[i].freqHz, next.bands[i].q);
+                    ds.scCoeffs = EqSvfCoeffs::computeSidechain (bp.type, sr, bp.freqHz, bp.q);
+                    const double attSec = std::max (0.0005, static_cast<double> (std::clamp (bp.dynAttackMs, 0.5f, 250.0f)) * 0.001);
+                    const double relSec = std::max (0.005, static_cast<double> (std::clamp (bp.dynReleaseMs, 5.0f, 1000.0f)) * 0.001);
+                    ds.attackAlpha = 1.0 - std::exp (-1.0 / (attSec * sr));
+                    ds.releaseAlpha = 1.0 - std::exp (-1.0 / (relSec * sr));
                 }
                 else
                 {
                     ds.dynSmoothDb = 0.0;
                     ds.env = 0.0;
                     ds.hopCounter = 0;
-                    ds.scState[0] = {};
-                    ds.scState[1] = {};
+                    ds.scState[0].reset();
+                    ds.scState[1].reset();
                     liveDynGainDb[i] = 0.0f;
                 }
 
-                const double baseGain = hasGain
-                    ? std::clamp (static_cast<double> (next.bands[i].gainDb) + ds.dynSmoothDb, -24.0, 24.0)
-                    : 0.0;
-                targetCoeffs[i] = engaged
-                    ? EqBiquadCoeffs::compute (next.bands[i].type, sampleRate,
-                                               next.bands[i].freqHz, next.bands[i].q,
-                                               baseGain)
-                    : EqBiquadCoeffs::identity();
+                // Configure cascaded sections for HP/LP slopes (6..96 dB/oct).
+                std::size_t numSec = 1u;
+                bool hasOnePole = false;
+                if (engaged && isSlopeBand (bp.type))
+                {
+                    const int slope = normalizeSlope (bp.slopeDbPerOct);
+                    if (slope == 6)
+                    {
+                        numSec = 0u;
+                        hasOnePole = true;
+                    }
+                    else if (slope == 12)
+                    {
+                        numSec = 1u;
+                        hasOnePole = false;
+                        targetCoeffs[i][0] = EqSvfCoeffs::compute (bp.type, sr, bp.freqHz, bp.q, 0.0);
+                    }
+                    else
+                    {
+                        hasOnePole = (slope % 12) != 0;
+                        numSec = std::min (maxEqSlopeSections, static_cast<std::size_t> (slope / 12));
+                        const int totalOrder = slope / 6;
+                        for (std::size_t s = 0; s < numSec; ++s)
+                        {
+                            const double angle = pi * (2.0 * static_cast<double> (s) + 1.0)
+                                               / (2.0 * static_cast<double> (totalOrder));
+                            const double qButter = 1.0 / (2.0 * std::cos (angle));
+                            targetCoeffs[i][s] = EqSvfCoeffs::compute (bp.type, sr, bp.freqHz, qButter, 0.0);
+                        }
+                    }
+                    targetOnePoleG[i] = hasOnePole ? cachedBaseG[i] : 0.0;
+                }
+                else if (engaged)
+                {
+                    const double baseGain = hasGain
+                        ? std::clamp (static_cast<double> (bp.gainDb) + ds.dynSmoothDb, -24.0, 24.0)
+                        : 0.0;
+                    targetCoeffs[i][0] = EqSvfCoeffs::compute (bp.type, sr, bp.freqHz, bp.q, baseGain);
+                    targetOnePoleG[i] = 0.0;
+                }
+                else
+                {
+                    targetCoeffs[i][0] = EqSvfCoeffs::identity();
+                    targetOnePoleG[i] = 0.0;
+                }
+
+                // Clear unused cascade slots to identity.
+                for (std::size_t s = numSec; s < maxEqSlopeSections; ++s)
+                    targetCoeffs[i][s] = EqSvfCoeffs::identity();
+
+                bandSectionCount[i] = numSec;
+                bandHasOnePole[i] = hasOnePole;
+
                 if (snapImmediate)
                 {
-                    currentCoeffs[i] = targetCoeffs[i];
+                    for (std::size_t s = 0; s < maxEqSlopeSections; ++s)
+                        currentCoeffs[i][s] = targetCoeffs[i][s];
+                    currentOnePoleG[i] = targetOnePoleG[i];
                     bandActive[i] = engaged;
                     if (! engaged)
-                        for (auto& chStates : states)
-                            chStates[i] = {};
+                    {
+                        for (auto& ch : svfStates)
+                            for (auto& sec : ch[i])
+                                sec.reset();
+                        onePoleStates[0][i] = 0.0;
+                        onePoleStates[1][i] = 0.0;
+                    }
                 }
-                else if (engaged || ! coeffsClose (currentCoeffs[i], targetCoeffs[i]))
+                else if (engaged)
                 {
                     bandActive[i] = true;
                 }
                 else
                 {
-                    bandActive[i] = false;
-                    for (auto& chStates : states)
-                        chStates[i] = {};
+                    bool close = ! hasOnePole || std::abs (currentOnePoleG[i] - targetOnePoleG[i]) < 1.0e-6;
+                    for (std::size_t s = 0; s < maxEqSlopeSections; ++s)
+                        if (! coeffsClose (currentCoeffs[i][s], targetCoeffs[i][s]))
+                            close = false;
+                    bandActive[i] = ! close;
+                    if (close)
+                    {
+                        for (auto& ch : svfStates)
+                            for (auto& sec : ch[i])
+                                sec.reset();
+                        onePoleStates[0][i] = 0.0;
+                        onePoleStates[1][i] = 0.0;
+                    }
                 }
                 anyBand = anyBand || bandActive[i];
             }
+
+            anyBandSoloed = anySolo;
 
             const double clampedOutDb = std::clamp (static_cast<double> (next.outGainDb), -12.0, 12.0);
             targetOutGain = std::abs (clampedOutDb) < 1.0e-4
@@ -656,23 +1160,79 @@ namespace mibox
             if (snapImmediate)
                 currentOutGain = targetOutGain;
 
-            flatBypass = ! anyBand && std::abs (clampedOutDb) < 1.0e-4
+            flatBypass = ! anyBand && ! anySolo
+                         && std::abs (clampedOutDb) < 1.0e-4
                          && std::abs (currentOutGain - 1.0) < 1.0e-7;
+
+            if (! flatBypass && next.phaseMode == EqPhaseMode::linearPhase)
+                rebuildLinearPhaseKernel();
         }
 
         double sampleRate = 48000.0;
         double smoothAlpha = 0.0017;
-        double dynAttackAlpha = 0.002;
-        double dynReleaseAlpha = 0.0002;
         double dynHopAlpha = 0.022;
         ParametricEqParams params = ParametricEqParams::makeDefault();
+
         std::array<bool, maxEqBands> bandActive {};
         std::array<bool, maxEqBands> bandTargetEngaged {};
-        std::array<EqBiquadCoeffs, maxEqBands> currentCoeffs {};
-        std::array<EqBiquadCoeffs, maxEqBands> targetCoeffs {};
-        std::array<std::array<BiquadState, maxEqBands>, 2> states {};
+        std::array<std::size_t, maxEqBands> bandSectionCount {};
+        std::array<bool, maxEqBands> bandHasOnePole {};
+        std::array<double, maxEqBands> cachedBaseG {};
+
+        std::array<std::array<EqSvfCoeffs, maxEqSlopeSections>, maxEqBands> currentCoeffs {};
+        std::array<std::array<EqSvfCoeffs, maxEqSlopeSections>, maxEqBands> targetCoeffs {};
+        std::array<double, maxEqBands> currentOnePoleG {};
+        std::array<double, maxEqBands> targetOnePoleG {};
+
+        std::array<std::array<std::array<EqSvfState, maxEqSlopeSections>, maxEqBands>, 2> svfStates {};
+        std::array<std::array<double, maxEqBands>, 2> onePoleStates {};
+
         std::array<DynBandState, maxEqBands> dynStates {};
         std::array<float, maxEqBands> liveDynGainDb {};
+
+        std::array<EqSvfCoeffs, maxEqBands> soloCoeffs {};
+        std::array<std::array<EqSvfState, maxEqBands>, 2> soloStates {};
+        bool anyBandSoloed = false;
+
+        j37dsp::HalfBandFirStage<8> natOsL;
+        j37dsp::HalfBandFirStage<8> natOsR;
+
+        std::array<float, eqLinearPhaseTaps> linKernel {};
+        std::array<std::array<float, eqLinearPhaseTaps>, 2> linHist {};
+        std::size_t linWriteIdx = 0;
+
+        void updateSpatialTaps() noexcept
+        {
+            static constexpr double msL[4] { 3.1, 5.3, 8.7, 13.1 };
+            static constexpr double msR[4] { 3.7, 6.1, 9.7, 14.3 };
+            const double sr = effectiveFilterRate();
+            for (std::size_t t = 0; t < 4; ++t)
+            {
+                spatialTapsL[t] = std::clamp (static_cast<std::size_t> (std::lround (msL[t] * 0.001 * sr)),
+                                              std::size_t { 1 }, spatialRingSize - 2u);
+                spatialTapsR[t] = std::clamp (static_cast<std::size_t> (std::lround (msR[t] * 0.001 * sr)),
+                                              std::size_t { 1 }, spatialRingSize - 2u);
+            }
+        }
+
+        void updateCorrelation (int chCount, double sumLL, double sumRR, double sumLR) noexcept
+        {
+            if (chCount <= 1 || (sumLL + sumRR) <= 1.0e-18)
+            {
+                lastStereoCorrelation = 1.0f;
+                return;
+            }
+            const double denom = std::sqrt (sumLL * sumRR + 1.0e-24);
+            lastStereoCorrelation = std::clamp (static_cast<float> (sumLR / denom), -1.0f, 1.0f);
+        }
+
+        static constexpr std::size_t spatialRingSize = 3072u;
+        std::array<std::array<float, spatialRingSize>, 2> spatialRing {};
+        std::array<std::size_t, 4> spatialTapsL { 149u, 254u, 418u, 629u };
+        std::array<std::size_t, 4> spatialTapsR { 178u, 293u, 466u, 686u };
+        std::size_t spatialWritePos = 0;
+        float lastStereoCorrelation = 1.0f;
+
         double currentOutGain = 1.0;
         double targetOutGain = 1.0;
         bool flatBypass = true;

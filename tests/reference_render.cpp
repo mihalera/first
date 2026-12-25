@@ -211,19 +211,19 @@ struct Scenario
 
 std::vector<Scenario> scenarios()
 {
-    // Re-pinned after fixing stereo AutoGain power normalization
-    // (postCompressorPower /= activeChannels in ProcessorSignalPath.cpp, keeping
-    // the single-pole AutoGainCompensator contract):
-    //   tape:      rms 0.117970 -> 0.123628 (+0.41 dB), peak 0.254795 -> 0.258073
-    //   tape2x:    rms 0.118350 -> 0.125902 (+0.54 dB), peak 0.225231 -> 0.230388
-    //   tape_char: rms 0.089255 -> 0.107035 (+1.58 dB), peak 0.221691 -> 0.221835
+    // Re-pinned in Stage 1B after retiring hidden 0.70 safety limiting behind
+    // opt-in safety_guard (default OFF) and switching factory defaults to neutral
+    // (glue_on = 0, drive = 0, wow = 0, flutter = 0, noise = 0, mix = 100%):
+    //   tape:      rms 0.123628 -> 0.122992, peak 0.258073 -> 0.191688
+    //   tape2x:    rms 0.125902 -> 0.125648, peak 0.230388 -> 0.197705
+    //   tape_char: rms 0.107035 -> 0.094279, peak 0.221835 -> 0.206479
     return {
         { "tape",     { { "bypass", 0.0f }, { "mix", 100.0f }, { "transport", 1.0f },
                         { "oversampling", 0.0f }, { "osc_on", 0.0f }, { "drive", 0.6f } },
-                        0.123628, 0.258073 },
+                        0.122992, 0.191688 },
         { "tape2x",   { { "bypass", 0.0f }, { "mix", 100.0f }, { "transport", 1.0f },
                         { "oversampling", 1.0f }, { "osc_on", 0.0f }, { "drive", 0.6f } },
-                        0.125902, 0.230388 },
+                        0.125648, 0.197705 },
         // The vinyl stage is OFF in this scenario, on purpose, and the name
         // says so: with the stage on, its crackle impulses and periodic
         // click faults moved the peak by tens of percent between runs of
@@ -235,7 +235,7 @@ std::vector<Scenario> scenarios()
         // with its own harnesses (tests/vinyl).
         { "tape_char", { { "bypass", 0.0f }, { "mix", 100.0f }, { "transport", 1.0f },
                          { "oversampling", 0.0f }, { "osc_on", 0.0f }, { "vinyl", 0.0f },
-                         { "character", 0.72f }, { "tone", 0.35f } }, 0.107035, 0.221835 },
+                         { "character", 0.72f }, { "tone", 0.35f } }, 0.094279, 0.206479 },
     };
 }
 } // namespace

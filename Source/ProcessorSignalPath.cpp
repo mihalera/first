@@ -359,12 +359,43 @@ void FirstAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     juce::ScopedNoDenormals noDenormals;
 
+    // During offline bounce (VST3 kOfflineProcessing / AU offline), timerCallback()
+    // does not fire between blocks, so flush retired graphs and latency synchronously.
+    if (isNonRealtime())
+    {
+        insertRackEngine.reclaimRetired();
+        masteringMeter.drainAndCompute();
+        const int pendingLatency = requestedLatencySamples.load (std::memory_order_acquire);
+        if (getLatencySamples() != pendingLatency)
+            AudioProcessor::setLatencySamples (pendingLatency);
+    }
+
+    auto mainBuffer = getBusBuffer (buffer, true, 0);
+    juce::AudioBuffer<float> scBuffer;
+    bool scConnected = false;
+    if (getBusCount (true) > 1)
+    {
+        if (auto* scBus = getBus (true, 1); scBus != nullptr && scBus->isEnabled())
+        {
+            scBuffer = getBusBuffer (buffer, true, 1);
+            scConnected = scBuffer.getNumChannels() > 0
+                       && scBuffer.getNumSamples() >= mainBuffer.getNumSamples();
+        }
+    }
+    sidechainConnectedPublished.store (scConnected, std::memory_order_relaxed);
+    struct ScPtrGuard
+    {
+        const juce::AudioBuffer<float>*& ptr;
+        ~ScPtrGuard() noexcept { ptr = nullptr; }
+    } scPtrGuard { activeSidechainBuffer };
+    activeSidechainBuffer = scConnected ? &scBuffer : nullptr;
+
     // The block probe: off with the switch, and then not even a clock read. With
     // it on, one steady_clock reading and one peak scan per block - the peak is
     // what makes a click, a NaN and a runaway gain distinguishable after the
     // fact, and the second reading is what says whether the block overran the
     // time it was given. This is measurement, never behaviour.
-    const BlockProbe probe (buffer, getSampleRate(), j37diag::enabled());
+    const BlockProbe probe (mainBuffer, getSampleRate(), j37diag::enabled());
 
     // The oversampling switch is a host parameter; a change requires rebuilding
     // nothing (three fixed engines exist side by side) - only the routing picks
@@ -387,9 +418,13 @@ void FirstAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             {
                 // The block must be non-const: processSamplesDown writes the result
                 // back into it, in place over the host's audio.
-                juce::dsp::AudioBlock<float> block (buffer);
+                juce::dsp::AudioBlock<float> block (mainBuffer);
                 processTapeEngine (oversampler->processSamplesUp (block), midiMessages);
                 oversampler->processSamplesDown (block);
+                masteringMeter.pushBlock (
+                    mainBuffer.getReadPointer (0),
+                    mainBuffer.getNumChannels() >= 2 ? mainBuffer.getReadPointer (1) : nullptr,
+                    mainBuffer.getNumChannels(), mainBuffer.getNumSamples());
                 // Autotune is part of the engine's final sample path, so it is
                 // already processed at the same rate as the tape stage before
                 // processSamplesDown(). Do not run a second post-downsample path.
@@ -402,7 +437,66 @@ void FirstAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             break;
     }
 
-    processTapeEngine (buffer, midiMessages);
+    processTapeEngine (mainBuffer, midiMessages);
+    masteringMeter.pushBlock (
+        mainBuffer.getReadPointer (0),
+        mainBuffer.getNumChannels() >= 2 ? mainBuffer.getReadPointer (1) : nullptr,
+        mainBuffer.getNumChannels(), mainBuffer.getNumSamples());
+}
+
+void FirstAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
+                                                juce::MidiBuffer& midiMessages)
+{
+    juce::ScopedNoDenormals noDenormals;
+    juce::ignoreUnused (midiMessages);
+
+    if (isNonRealtime())
+    {
+        insertRackEngine.reclaimRetired();
+        masteringMeter.drainAndCompute();
+        const int pendingLatency = requestedLatencySamples.load (std::memory_order_acquire);
+        if (getLatencySamples() != pendingLatency)
+            AudioProcessor::setLatencySamples (pendingLatency);
+    }
+
+    bypassActive.store (true, std::memory_order_relaxed);
+    sidechainConnectedPublished.store (false, std::memory_order_relaxed);
+    activeSidechainBuffer = nullptr;
+
+    auto mainBuffer = getBusBuffer (buffer, true, 0);
+    const int channels = mainBuffer.getNumChannels();
+    const int samples = mainBuffer.getNumSamples();
+    if (channels <= 0 || samples <= 0)
+        return;
+
+    juce::dsp::AudioBlock<float> block (mainBuffer);
+    const BlockContext context { samples, channels, static_cast<float> (getSampleRate()) };
+    const auto metrics = computeBypassPeakAndRms (block, context);
+    const auto peakDb = juce::Decibels::gainToDecibels (metrics.peak, -70.0f);
+    const auto rmsDb = juce::Decibels::gainToDecibels (metrics.rms, -70.0f);
+    const auto combined = peakDb * 0.25f + rmsDb * 0.75f;
+
+    preservePeak (inputPeakLevel, metrics.peak);
+    preservePeak (outputPeakLevel, metrics.peak);
+    inputRmsLevel.store (metrics.rms, std::memory_order_relaxed);
+    outputRmsLevel.store (metrics.rms, std::memory_order_relaxed);
+    inputPeakDb.store (peakDb, std::memory_order_relaxed);
+    outputPeakDb.store (peakDb, std::memory_order_relaxed);
+    inputRmsDb.store (rmsDb, std::memory_order_relaxed);
+    outputRmsDb.store (rmsDb, std::memory_order_relaxed);
+    inputLufs.store (rmsDb, std::memory_order_relaxed);
+    outputLufs.store (rmsDb, std::memory_order_relaxed);
+    inputVuDb.store (rmsDb, std::memory_order_relaxed);
+    outputVuDb.store (rmsDb, std::memory_order_relaxed);
+    inputCombinedDb.store (combined, std::memory_order_relaxed);
+    outputCombinedDb.store (combined, std::memory_order_relaxed);
+    inputClipping.store (metrics.peak > 1.0f, std::memory_order_relaxed);
+    outputClipping.store (metrics.peak > 1.0f, std::memory_order_relaxed);
+    inputGainReductionDb.store (0.0f, std::memory_order_relaxed);
+    outputGainReductionDb.store (0.0f, std::memory_order_relaxed);
+    inputCompressorActivity.store (0.0f, std::memory_order_relaxed);
+    outputCompressorActivity.store (0.0f, std::memory_order_relaxed);
+    compressorActivity.store (0.0f, std::memory_order_relaxed);
 }
 
 //==============================================================================
@@ -501,7 +595,8 @@ bool FirstAudioProcessor::processBypassedBlock (juce::dsp::AudioBlock<float>& bl
 }
 
 bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>& block,
-                                                    const BlockContext& context)
+                                                    const BlockContext& context,
+                                                    const juce::MidiBuffer* midiMessages)
 {
     const auto channels = context.channels;
     const auto samples = context.samples;
@@ -758,9 +853,12 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
             postCh > 1 ? block.getChannelPointer (1) : block.getChannelPointer (0)
         };
         juce::AudioBuffer<float> postView (ptrs, postCh, samples);
-        mibox::ProcessContext postCtx { postView, nullptr, nullptr,
+        mibox::ProcessContext postCtx { postView, midiMessages, nullptr,
                                         context.sampleRate,
-                                        hostTempoBpm.load (std::memory_order_relaxed), true };
+                                        hostTempoBpm.load (std::memory_order_relaxed),
+                                        hostRollingPublished.load (std::memory_order_relaxed),
+                                        activeSidechainBuffer,
+                                        activeSidechainBuffer != nullptr, 0 };
         insertRackEngine.processPost (postCtx);
     }
 
@@ -914,6 +1012,20 @@ void FirstAudioProcessor::processPostEffectsSafetyLimiter (juce::dsp::AudioBlock
                                                            int channels, int samples)
 {
     const auto frameWidth = juce::jmin (2, channels);
+    const bool guardOn = safetyGuardParam != nullptr
+                         && safetyGuardParam->load (std::memory_order_relaxed) >= 0.5f;
+    if (! guardOn)
+    {
+        for (int c = 0; c < frameWidth; ++c)
+        {
+            auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+            for (int i = 0; i < samples; ++i)
+                if (! std::isfinite (data[i]))
+                    data[i] = 0.0f;
+        }
+        return;
+    }
+
     for (int i = 0; i < samples; ++i)
     {
         float peak = 0.0f;
@@ -1548,6 +1660,7 @@ bool FirstAudioProcessor::readHostTempo (bool& hostRolling) noexcept
         }
     }
 
+    hostRollingPublished.store (hostRolling, std::memory_order_relaxed);
     return hostRolling;
 }
 
@@ -1722,24 +1835,67 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
                                        numSamples);
     }
 
-    if (insertRackEngine.hasActivePre() && state.activeChannels > 0 && numSamples > 0)
+    // Unified Stage 1 planar ChainGraph execution (PRE inserts -> core engine -> POST stages/inserts).
+    struct MasterGraphRunState
     {
-        const int preCh = juce::jmin (2, state.activeChannels);
+        FirstAudioProcessor* self = nullptr;
+        juce::dsp::AudioBlock<float>* block = nullptr;
+        EngineBlockContext* state = nullptr;
+        const BlockContext* blockContext = nullptr;
+        int numSamples = 0;
+    };
+
+    MasterGraphRunState runState { this, &block, &state, &blockContext, numSamples };
+
+    preZoneAdapterNode.bind (&runState, [] (void* user, mibox::ProcessContext& ctx) noexcept
+    {
+        auto* r = static_cast<MasterGraphRunState*> (user);
+        if (r->self->insertRackEngine.hasActivePre()
+            && r->state->activeChannels > 0 && r->numSamples > 0)
+            r->self->insertRackEngine.processPre (ctx);
+    });
+    coreEngineAdapterNode.bind (&runState, [] (void* user, mibox::ProcessContext&) noexcept
+    {
+        auto* r = static_cast<MasterGraphRunState*> (user);
+        for (int sample = 0; sample < r->numSamples; ++sample)
+            r->self->processOneSample (*r->state, sample);
+    });
+    postMachineAdapterNode.bind (&runState, [] (void* user, mibox::ProcessContext& ctx) noexcept
+    {
+        auto* r = static_cast<MasterGraphRunState*> (user);
+        r->self->processPostMachineStages (*r->block, *r->blockContext, ctx.midi);
+    });
+
+    if (state.activeChannels > 0 && numSamples > 0)
+    {
+        const int viewCh = juce::jmin (2, state.activeChannels);
         float* ptrs[2] {
             block.getChannelPointer (0),
-            preCh > 1 ? block.getChannelPointer (1) : block.getChannelPointer (0)
+            viewCh > 1 ? block.getChannelPointer (1) : block.getChannelPointer (0)
         };
-        juce::AudioBuffer<float> preView (ptrs, preCh, numSamples);
-        mibox::ProcessContext preCtx { preView, nullptr, nullptr,
-                                       blockContext.sampleRate,
-                                       hostTempoBpm.load (std::memory_order_relaxed), true };
-        insertRackEngine.processPre (preCtx);
+        const double tempoBpm = hostTempoBpm.load (std::memory_order_relaxed);
+        modulationEngine.processBlock (ptrs[0], viewCh > 1 ? ptrs[1] : nullptr,
+                                       numSamples, blockContext.sampleRate, tempoBpm);
+        mibox::ModulationFrame liveModFrame;
+        liveModFrame.macros = modulationEngine.macros();
+        liveModFrame.offsets = std::span<const float> (modulationEngine.offsets().data(),
+                                                       modulationEngine.offsets().size());
+        liveModFrame.creativeIntensity = modulationEngine.getCreativeIntensity();
+
+        juce::AudioBuffer<float> masterView (ptrs, viewCh, numSamples);
+        mibox::ProcessContext masterCtx { masterView, state.midiMessages, &liveModFrame,
+                                          blockContext.sampleRate, tempoBpm,
+                                          hostRollingPublished.load (std::memory_order_relaxed),
+                                          activeSidechainBuffer,
+                                          activeSidechainBuffer != nullptr, 0 };
+        masterChainGraph.process (masterCtx);
     }
-
-    for (int sample = 0; sample < numSamples; ++sample)
-        processOneSample (state, sample);
-
-    processPostMachineStages (block, blockContext);
+    else
+    {
+        for (int sample = 0; sample < numSamples; ++sample)
+            processOneSample (state, sample);
+        processPostMachineStages (block, blockContext, state.midiMessages);
+    }
 }
 
 void FirstAudioProcessor::finishTapeEngineBlock (EngineBlockContext& state,
@@ -1766,10 +1922,12 @@ void FirstAudioProcessor::finishTapeEngineBlock (EngineBlockContext& state,
     const auto& activeRider = activeRiderProcessor();
     riderMeasuredDbPublished.store (activeRider.getLastMeasuredDb(), std::memory_order_relaxed);
     riderGainDbPublished.store (activeRider.getLastAppliedGainDb(), std::memory_order_relaxed);
-    const auto& activeLim = activeLimiterProcessor();
+    auto& activeLim = activeLimiterProcessor();
+    activeLim.finishBlockMeters();
     limiterModuleGrDbPublished.store (activeLim.getLastGainReductionDb(), std::memory_order_relaxed);
     limiterModuleOutDbPublished.store (activeLim.getLastOutputPeakDb(), std::memory_order_relaxed);
-    const auto& activeClip = activeClipperProcessor();
+    auto& activeClip = activeClipperProcessor();
+    activeClip.finishBlockMeters();
     clipperModuleClipDbPublished.store (activeClip.getLastClipDb(), std::memory_order_relaxed);
     clipperModuleInDbPublished.store (activeClip.getLastInputPeakDb(), std::memory_order_relaxed);
 
@@ -1792,12 +1950,63 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // The block state lives for exactly this host block; setup fills it before the
     // sample machine runs, and the telemetry tail reads its accumulated results.
     EngineBlockContext state;
-    juce::ignoreUnused (midiMessages);
+    state.midiMessages = &midiMessages;
 
     int numSamples = 0;
     BlockContext blockContext;
     if (! prepareTapeBlock (block, state, numSamples, blockContext))
         return;
+
+    state.safetyGuardOn = safetyGuardParam != nullptr
+                          && safetyGuardParam->load (std::memory_order_relaxed) >= 0.5f;
+
+    // Bit-exact empty-chain passthrough: when every core module is removed/muted,
+    // no inserts are active, and master gain/polarity/safety-guard/osc/delta are
+    // neutral, pass audio untouched (0.0 sample diff) while updating meters.
+    {
+        constexpr std::uint64_t allCoreMask = (std::uint64_t { 1 } << mibox::coreKindCount) - 1u;
+        const bool allCoreMuted = (mutedCoreMask.load (std::memory_order_acquire) & allCoreMask) == allCoreMask;
+        const bool noInserts = ! insertRackEngine.hasActivePre()
+                               && ! insertRackEngine.hasActiveMid()
+                               && ! insertRackEngine.hasActivePost();
+        const bool neutralMaster = ! state.safetyGuardOn
+                                   && (inputDbParam == nullptr || std::abs (inputDbParam->load (std::memory_order_relaxed)) < 1.0e-5f)
+                                   && (outputDbParam == nullptr || std::abs (outputDbParam->load (std::memory_order_relaxed)) < 1.0e-5f)
+                                   && (polarityParam == nullptr || polarityParam->load (std::memory_order_relaxed) < 0.5f)
+                                   && (deltaParam == nullptr || deltaParam->load (std::memory_order_relaxed) < 0.5f)
+                                   && (oscOnParam == nullptr || oscOnParam->load (std::memory_order_relaxed) < 0.5f)
+                                   && ! inputGainSmoothed.isSmoothing()
+                                   && ! outputGainSmoothed.isSmoothing()
+                                   && ! bypassSmoothed.isSmoothing()
+                                   && ! deltaListenSmoothed.isSmoothing();
+        if (allCoreMuted && noInserts && neutralMaster)
+        {
+            const auto metrics = computeBypassPeakAndRms (block, blockContext);
+            const auto peakDb = juce::Decibels::gainToDecibels (metrics.peak, -70.0f);
+            const auto rmsDb = juce::Decibels::gainToDecibels (metrics.rms, -70.0f);
+            const auto combined = peakDb * 0.25f + rmsDb * 0.75f;
+            preservePeak (inputPeakLevel, metrics.peak);
+            preservePeak (outputPeakLevel, metrics.peak);
+            inputRmsLevel.store (metrics.rms, std::memory_order_relaxed);
+            outputRmsLevel.store (metrics.rms, std::memory_order_relaxed);
+            inputPeakDb.store (peakDb, std::memory_order_relaxed);
+            outputPeakDb.store (peakDb, std::memory_order_relaxed);
+            inputRmsDb.store (rmsDb, std::memory_order_relaxed);
+            outputRmsDb.store (rmsDb, std::memory_order_relaxed);
+            inputLufs.store (rmsDb, std::memory_order_relaxed);
+            outputLufs.store (rmsDb, std::memory_order_relaxed);
+            inputVuDb.store (rmsDb, std::memory_order_relaxed);
+            outputVuDb.store (rmsDb, std::memory_order_relaxed);
+            inputCombinedDb.store (combined, std::memory_order_relaxed);
+            outputCombinedDb.store (combined, std::memory_order_relaxed);
+            inputClipping.store (metrics.peak > 1.0f, std::memory_order_relaxed);
+            outputClipping.store (metrics.peak > 1.0f, std::memory_order_relaxed);
+            inputGainReductionDb.store (0.0f, std::memory_order_relaxed);
+            outputGainReductionDb.store (0.0f, std::memory_order_relaxed);
+            limiterGainPublished.store (1.0f, std::memory_order_relaxed);
+            return;
+        }
+    }
 
     neuralL.adoptPendingModel();
     neuralR.adoptPendingModel();
@@ -1852,6 +2061,34 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
             : 0);
     state.limiterCoeffs = j37dsp::LimiterProcessor::computeBlockCoeffs (
         state.engineSampleRate, state.limiterSettings);
+
+    // Fixed-latency active-playback PDC: latch limiter lookahead when stopped,
+    // offline, or transitioning active <-> inactive so live drags never cause
+    // CLAP restart storms or VST3 kLatencyChanged dropouts during playback.
+    {
+        const bool limiterActive = ((mutedCoreMask.load (std::memory_order_acquire)
+                                     & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::limiter))) == 0u)
+                                   && (coreLimiterMixParam == nullptr
+                                       || coreLimiterMixParam->load (std::memory_order_relaxed) > 0.01f);
+        const bool rolling = hostRollingPublished.load (std::memory_order_relaxed);
+        const bool shouldUpdatePdc = (! rolling) || isNonRealtime()
+                                     || (limiterActive != lastPublishedLimiterActive);
+        if (shouldUpdatePdc)
+        {
+            const int limSessionLat = limiterActive
+                                          ? j37dsp::LimiterProcessor::lookaheadSamplesFor (
+                                                static_cast<double> (juce::jmax (1.0f, sampleRate)),
+                                                state.limiterSettings.lookaheadMs)
+                                          : 0;
+            if (limSessionLat != publishedLimiterLatencySamples.load (std::memory_order_relaxed)
+                || limiterActive != lastPublishedLimiterActive)
+            {
+                publishedLimiterLatencySamples.store (limSessionLat, std::memory_order_release);
+                lastPublishedLimiterActive = limiterActive;
+                publishReportedLatency();
+            }
+        }
+    }
 
     state.clipperSettings.driveDb = clipperDriveParam != nullptr
                                         ? juce::jlimit (0.0f, 24.0f, clipperDriveParam->load (std::memory_order_relaxed))
@@ -2697,9 +2934,12 @@ void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sampl
         const int midCh = juce::jmin (2, state.activeChannels);
         float* ptrs[2] { &outputSignal[0], midCh > 1 ? &outputSignal[1] : &outputSignal[0] };
         juce::AudioBuffer<float> midView (ptrs, midCh, 1);
-        mibox::ProcessContext midCtx { midView, nullptr, nullptr,
+        mibox::ProcessContext midCtx { midView, state.midiMessages, nullptr,
                                        static_cast<double> (state.engineSampleRate),
-                                       hostTempoBpm.load (std::memory_order_relaxed), true };
+                                       hostTempoBpm.load (std::memory_order_relaxed),
+                                       hostRollingPublished.load (std::memory_order_relaxed),
+                                       activeSidechainBuffer,
+                                       activeSidechainBuffer != nullptr, 0 };
         insertRackEngine.processMid (midCtx);
     }
 
@@ -3798,15 +4038,18 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
         runOutputTrimStage();
     }
 
-    float framePeak = 0.0f;
-    for (int channel = 0; channel < state.activeChannels; ++channel)
-        framePeak = juce::jmax (framePeak, std::abs (outputSignal[static_cast<std::size_t> (channel)]));
+    float limiterGain = 1.0f;
+    if (state.safetyGuardOn)
+    {
+        float framePeak = 0.0f;
+        for (int channel = 0; channel < state.activeChannels; ++channel)
+            framePeak = juce::jmax (framePeak, std::abs (outputSignal[static_cast<std::size_t> (channel)]));
 
-    const auto limiterGain = limiter.process (framePeak);
+        limiterGain = limiter.process (framePeak);
+        for (int channel = 0; channel < state.activeChannels; ++channel)
+            outputSignal[static_cast<std::size_t> (channel)] *= limiterGain;
+    }
     limiterGainPublished.store (limiterGain, std::memory_order_relaxed);
-
-    for (int channel = 0; channel < state.activeChannels; ++channel)
-        outputSignal[static_cast<std::size_t> (channel)] *= limiterGain;
 
     const bool captureLofiSample = frame.loFiModeForFrame
                                 && loFiHoldClock.beginFrame (lofiHoldSamples);
@@ -3833,7 +4076,9 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             modeProcessed = lofiHold;
         }
 
-        const auto limitedOut = softClip (modeProcessed) * state.polaritySign;
+        const auto safeOut = std::isfinite (modeProcessed) ? modeProcessed : 0.0f;
+        const auto limitedOut = (state.safetyGuardOn ? softClip (safeOut) : safeOut)
+                                * state.polaritySign;
         destination = limitedOut;
         state.meters.outputPeak = juce::jmax (state.meters.outputPeak, std::abs (limitedOut));
         state.meters.outputSquares += static_cast<double> (limitedOut) * limitedOut;

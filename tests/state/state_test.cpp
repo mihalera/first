@@ -252,7 +252,7 @@ void checkTheTable()
     if (const auto* mixFloat = dynamic_cast<const juce::AudioParameterFloat*> (mix))
     {
         checkEqual (mixFloat->getRange().getEnd(), 100.0f, "MIX's range ends at 100 percent");
-        checkEqual (mixFloat->getDefaultValue(), 50.0f, "MIX defaults to 50 percent");
+        checkEqual (mixFloat->getDefaultValue(), 100.0f, "MIX defaults to 100 percent");
     }
     else
     {
@@ -472,7 +472,7 @@ void checkTheMigration()
 
     {
         FirstAudioProcessor fresh;
-        checkEqual (mixOf (fresh), 50.0f, "a fresh instance starts at MIX 50 percent");
+        checkEqual (mixOf (fresh), 100.0f, "a fresh instance starts at MIX 100 percent");
     }
 }
 
@@ -617,28 +617,24 @@ void checkRefusal()
 
     processor.lastPresetIndex.store (7, std::memory_order_relaxed);
     processor.markPresetClean (juce::String ("Another Preset"));
+    auto expectedSlotA = processor.compareSlots[0].createCopy();
+    auto expectedSlotB = processor.compareSlots[1].createCopy();
 
     const char garbage[] = "this is not a state block at all";
     processor.setStateInformation (garbage, static_cast<int> (sizeof (garbage)));
 
     checkEqual (mixOf (processor), 12.5f, "a rejected block leaves the parameters alone");
 
-    // The session bookkeeping at the end of setStateInformation runs whether or
-    // not the block was accepted - the guard covers the state, not the tail. So a
-    // refused block still re-seeds the A/B slots (with the CURRENT state, which
-    // is harmless) and still clears the preset badge and the preset index. The
-    // checks below pin that down: they are what the shipping code does today, and
-    // the note in the report is that the tail is arguably outside the guard.
-    auto expectedLive = processor.parameters.copyState();
-    processor.attachChainStateToTree (expectedLive);
-    check (processor.compareSlots[0].isEquivalentTo (expectedLive),
-           "a rejected block still seeds slot A with the live state");
-    check (processor.compareSlots[1].isEquivalentTo (expectedLive),
-           "a rejected block still seeds slot B with the live state");
-    check (processor.currentPresetName.isEmpty(),
-           "a rejected block clears the preset badge (the tail is outside the guard)");
-    checkEqual (static_cast<float> (processor.lastPresetIndex.load (std::memory_order_relaxed)), -1.0f,
-                "a rejected block clears the preset index (the tail is outside the guard)");
+    // Stage 1A/1B: pre-validation returns early on malformed blobs so compare
+    // slots, preset badge, and preset index are preserved untouched.
+    check (processor.compareSlots[0].isEquivalentTo (expectedSlotA),
+           "a rejected block leaves slot A untouched");
+    check (processor.compareSlots[1].isEquivalentTo (expectedSlotB),
+           "a rejected block leaves slot B untouched");
+    check (processor.currentPresetName == juce::String ("Another Preset"),
+           "a rejected block preserves the preset badge");
+    checkEqual (static_cast<float> (processor.lastPresetIndex.load (std::memory_order_relaxed)), 7.0f,
+                "a rejected block preserves the preset index");
 
     // An empty block is the other shape a host can hand over.
     {
@@ -710,8 +706,8 @@ void checkTheModelLists()
 
     const auto* glue = processor.parameters.getParameter ("glue_on");
     check (glue != nullptr, "the glue compressor switch is in the table");
-    check (glue != nullptr && glue->getDefaultValue() == 1.0f,
-           "the glue compressors default to on, which is the machine every earlier build was");
+    check (glue != nullptr && glue->getDefaultValue() == 0.0f,
+           "the glue compressors default to off in the neutral Stage 1B chain");
 }
 
 } // namespace

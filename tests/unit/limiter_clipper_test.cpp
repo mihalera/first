@@ -187,3 +187,38 @@ TEST_CASE ("ClipperProcessor: all 4 Soft Mode curves are monotonic, bounded, and
     CHECK (l == 0.0f);
     CHECK (r == 0.0f);
 }
+
+TEST_CASE ("LimiterProcessor dynamically sizes lookahead buffer for 192 kHz x 8x", "[limiter]")
+{
+    constexpr double highRate = 192000.0 * 8.0; // 1536 kHz
+    j37dsp::LimiterProcessor lim;
+    lim.prepare (highRate);
+
+    j37dsp::LimiterProcessor::Settings s;
+    s.inputGainDb = 0.0f;
+    s.ceilingDb = 0.0f;
+    s.lookaheadMs = 5.0f;
+    s.mode = j37dsp::LimiterProcessor::Mode::transparent;
+
+    const auto coeffs = j37dsp::LimiterProcessor::computeBlockCoeffs (highRate, s);
+    CHECK (lim.getBufferCapacity() > 7680u);
+    CHECK (coeffs.lookaheadSamples == 7680);
+    CHECK (j37dsp::LimiterProcessor::lookaheadSamplesFor (highRate, 5.0f) == 7680);
+
+    // Feed unit impulse and verify it arrives at exact sample 7680 (zero clamping).
+    int peakIdx = -1;
+    float peakVal = 0.0f;
+    for (int i = 0; i < 8000; ++i)
+    {
+        float l = (i == 0) ? 0.5f : 0.0f;
+        float r = l;
+        lim.processFrame (l, r, 2, s, 1.0f, coeffs);
+        if (std::abs (l) > peakVal)
+        {
+            peakVal = std::abs (l);
+            peakIdx = i;
+        }
+    }
+    CHECK (peakIdx == 7680);
+    CHECK (peakVal == Catch::Approx (0.5f).margin (1.0e-5f));
+}

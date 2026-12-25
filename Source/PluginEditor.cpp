@@ -83,8 +83,8 @@ void FirstAudioProcessorEditor::attachButtonSounds()
     for (auto* button : transportKeys)
         attachVoice (*button, UiSoundEngine::Voice::press);
 
-    const std::array<juce::Button*, 15> utilityButtons { {
-        &uiSoundsButton, &antiPhaseGuardButton, &reducedMotionButton, &parameterSheetButton,
+    const std::array<juce::Button*, 16> utilityButtons { {
+        &uiSoundsButton, &antiPhaseGuardButton, &safetyGuardButton, &reducedMotionButton, &parameterSheetButton,
         &userThemeButton, &loadNeuralButton, &clearNeuralButton, &loadIrButton,
         &clearIrButton, &loadNoiseButton, &clearNoiseButton,
         &v4EngineButton, &v4SettingsButton, &v4IoSheetButton, &v4DrawerCloseButton
@@ -555,6 +555,7 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     vinylCartridgeBox.setLookAndFeel (nullptr);
     uiSoundsButton.setLookAndFeel (nullptr);
     antiPhaseGuardButton.setLookAndFeel (nullptr);
+    safetyGuardButton.setLookAndFeel (nullptr);
     reducedMotionButton.setLookAndFeel (nullptr);
     diPadBox.setLookAndFeel (nullptr);
     tracksBox.setLookAndFeel (nullptr);

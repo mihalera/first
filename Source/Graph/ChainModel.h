@@ -180,6 +180,14 @@ namespace mibox
         return st;
     }
 
+    inline ChainState makeEmptyChainState()
+    {
+        ChainState st {};
+        for (std::size_t c = 0; c < coreKindCount; ++c)
+            st.removedCore.push_back (static_cast<ModuleKind> (c));
+        return st;
+    }
+
     constexpr bool isCoreKind (ModuleKind kind) noexcept
     {
         const auto v = static_cast<int> (kind);

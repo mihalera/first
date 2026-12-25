@@ -48,6 +48,9 @@
 "CLEANUP" = "CLEANUP";
 "ACTIVE" = "ACTIVE";
 "NEUTRAL" = "NEUTRAL";
+"SAFETY GUARD" = "SAFETY GUARD";
+"Safety Guard" = "Safety Guard";
+"SAFETY GUARD - optional legacy 0.70 (-3.1 dBFS) output safety limiter and soft clipper. Off by default so visible LIMITER and CLIPPER modules own the exact ceiling." = "SAFETY GUARD - optional legacy 0.70 (-3.1 dBFS) output safety limiter and soft clipper. Off by default so visible LIMITER and CLIPPER modules own the exact ceiling.";
 "SUBTLE" = "SUBTLE";
 "CREATIVE" = "CREATIVE";
 "CHAOS" = "CHAOS";

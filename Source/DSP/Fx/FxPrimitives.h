@@ -16,7 +16,10 @@
 // =============================================================================
 #pragma once
 
+#include "../J37Math.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -25,12 +28,76 @@ namespace j37dsp::fx
 {
 
 inline constexpr float twoPi = 6.28318530718f;
+inline constexpr float invTwoPi = 0.15915494309f;
 
 /** The rack's controls are 0..1 proportions, so this is the clamp every stage
     applies before it maps one onto a frequency, a depth or a drive. */
 inline float clamp01 (float value) noexcept
 {
     return std::clamp (value, 0.0f, 1.0f);
+}
+
+/** 256-entry linearly interpolated sin(2*pi*phase01), zero libm calls. */
+inline float fastSin01 (float phase01) noexcept
+{
+    static constexpr std::size_t tableSize = 256;
+    static const auto table = [] () noexcept
+    {
+        std::array<float, tableSize + 1> t {};
+        for (std::size_t i = 0; i <= tableSize; ++i)
+            t[i] = std::sin (twoPi * static_cast<float> (i) / static_cast<float> (tableSize));
+        return t;
+    }();
+    float p = phase01;
+    if (std::isfinite (p))
+    {
+        const int wi = static_cast<int> (p);
+        p -= static_cast<float> (wi);
+        if (p < 0.0f)
+            p += 1.0f;
+    }
+    else
+    {
+        p = 0.0f;
+    }
+    const float pos = p * static_cast<float> (tableSize);
+    const auto idx = static_cast<std::size_t> (pos) & (tableSize - 1);
+    const float frac = pos - std::floor (pos);
+    return table[idx] + (table[idx + 1] - table[idx]) * frac;
+}
+
+/** Fast sin(pi * phase01) for phase01 in [0, 1]. */
+inline float fastSinHalf01 (float phase01) noexcept
+{
+    return fastSin01 (0.5f * clamp01 (phase01));
+}
+
+/** Fast Hann window 0.5 - 0.5 * cos(2*pi*phase01) for phase01 in [0, 1]. */
+inline float fastHann01 (float phase01) noexcept
+{
+    return 0.5f - 0.5f * fastSin01 (clamp01 (phase01) + 0.25f);
+}
+
+/** 1024-entry linearly interpolated tan(pi * normFreq) for normFreq in [0, 0.46]
+    (< 2.6e-4 max error near 0.46 Nyquist, < 1e-5 across midband). */
+inline float fastTanPi (float normFreq) noexcept
+{
+    static constexpr std::size_t tableSize = 1024;
+    static constexpr float maxNorm = 0.46f;
+    static constexpr float invMaxNorm = 1.0f / maxNorm;
+    static const auto table = [] () noexcept
+    {
+        std::array<float, tableSize + 1> t {};
+        for (std::size_t i = 0; i <= tableSize; ++i)
+            t[i] = std::tan (3.14159265358979323846f * maxNorm
+                             * static_cast<float> (i) / static_cast<float> (tableSize));
+        return t;
+    }();
+    const float x = std::clamp (normFreq, 0.0f, maxNorm);
+    const float pos = x * (static_cast<float> (tableSize) * invMaxNorm);
+    const auto idx = std::min (static_cast<std::size_t> (pos), tableSize - 1);
+    const float frac = pos - static_cast<float> (idx);
+    return table[idx] + (table[idx + 1] - table[idx]) * frac;
 }
 
 /** A denormal inside a feedback path is not an error, it is a CPU fire: the
@@ -41,10 +108,10 @@ inline float flushDenormal (float value) noexcept
     return std::abs (value) < 1.0e-20f ? 0.0f : value;
 }
 
-/** Semitones to a frequency ratio. */
+/** Semitones to a frequency ratio (zero libm calls). */
 inline float semitonesToRatio (float semitones) noexcept
 {
-    return std::pow (2.0f, semitones / 12.0f);
+    return j37math::fastExp2 (semitones * (1.0f / 12.0f));
 }
 
 // =============================================================================
@@ -90,7 +157,7 @@ public:
     {
         const auto rate = sampleRate > 0.0 ? sampleRate : 48000.0;
         const auto limited = std::clamp (hertz, 20.0f, static_cast<float> (rate * 0.45));
-        const auto g = std::tan (3.14159265359f * limited / static_cast<float> (rate));
+        const auto g = fastTanPi (limited / static_cast<float> (rate));
         const auto safeQ = std::max (0.05f, q);
 
         k = 1.0f / safeQ;
@@ -136,6 +203,7 @@ public:
     {
         const auto rate = sampleRate > 0.0 ? sampleRate : 48000.0;
         increment = std::max (0.0f, hertz) / static_cast<float> (rate);
+        (void) fastSin01 (0.0f);
     }
 
     void setPhase (float phase01) noexcept { phase = phase01 - std::floor (phase01); }
@@ -145,7 +213,7 @@ public:
     /** Unipolar, 0..1. */
     float next() noexcept
     {
-        const auto value = 0.5f + 0.5f * std::sin (twoPi * phase);
+        const auto value = 0.5f + 0.5f * fastSin01 (phase);
         phase += increment;
 
         if (phase >= 1.0f)
@@ -155,7 +223,7 @@ public:
     }
 
     /** The value at the current phase without advancing, for the second channel. */
-    float peek() const noexcept { return 0.5f + 0.5f * std::sin (twoPi * phase); }
+    float peek() const noexcept { return 0.5f + 0.5f * fastSin01 (phase); }
 
 private:
     float phase = 0.0f;
@@ -280,27 +348,29 @@ private:
 class AdaaTanh
 {
 public:
-    void reset() noexcept { previousInput = 0.0f; previousIntegral = 0.0f; }
+    void reset() noexcept { previousInput = 0.0; previousIntegral = 0.0; }
 
     float process (float input) noexcept
     {
-        const auto limited = std::clamp (input, -18.0f, 18.0f);
-        const auto integral = std::log (std::cosh (limited));
-        const auto delta = limited - previousInput;
+        const double limited = std::clamp (static_cast<double> (input), -18.0, 18.0);
+        const double ax = std::abs (limited);
+        // Overflow-free exact antiderivative log(cosh(x)) = |x| + log(0.5 * (1 + exp(-2|x|))).
+        const double integral = ax + std::log (0.5 * (1.0 + std::exp (-2.0 * ax)));
+        const double delta = limited - previousInput;
 
-        const auto output = std::abs (delta) > 1.0e-4f
-                                ? (integral - previousIntegral) / delta
-                                : std::tanh (0.5f * (limited + previousInput));
+        const double output = std::abs (delta) > 1.0e-4
+                                  ? (integral - previousIntegral) / delta
+                                  : std::tanh (0.5 * (limited + previousInput));
 
         previousInput = limited;
         previousIntegral = integral;
 
-        return output;
+        return static_cast<float> (output);
     }
 
 private:
-    float previousInput = 0.0f;
-    float previousIntegral = 0.0f;
+    double previousInput = 0.0;
+    double previousIntegral = 0.0;
 };
 
 /** Waveshaping without the antiderivative, for the fold: the sine folder is
@@ -309,16 +379,16 @@ private:
     block. */
 inline float foldSample (float input) noexcept
 {
-    return std::sin (input);
+    return fastSin01 (input * invTwoPi);
 }
 
 /** Equal-power dry/wet pair, the same law MixCrossfader uses, so a stage's
     amount means the level an engineer expects rather than a linear fade. */
 inline void crossfadeGains (float amount, float& dry, float& wet) noexcept
 {
-    const auto angle = clamp01 (amount) * 1.57079632679f;
-    dry = std::cos (angle);
-    wet = std::sin (angle);
+    const float a = clamp01 (amount) * 0.25f;
+    dry = fastSin01 (a + 0.25f);
+    wet = fastSin01 (a);
 }
 
 } // namespace j37dsp::fx

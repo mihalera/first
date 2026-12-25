@@ -190,6 +190,15 @@ struct PitchTracker
         drives runs at the session rate: one is a multiple of the other. */
     float analysisRateHz() const noexcept { return analysisRate; }
 
+    /** True when the last analysis found a confident, voiced pitch (not gated
+        by the unvoiced sibilant guard). */
+    bool isVoiced() const noexcept
+    {
+        return frequencyValue > 0.0f && confidenceValue >= 0.70f && ! lastUnvoicedSibilant;
+    }
+
+    float lastZeroCrossingRate() const noexcept { return lastZcr; }
+
 private:
     void clearReading() noexcept
     {
@@ -226,9 +235,27 @@ private:
 
         if (std::sqrt (std::max (0.0f, energy) / static_cast<float> (differenceFrames)) < silentRms)
         {
+            lastZcr = 0.0f;
+            lastUnvoicedSibilant = false;
             clearReading();
             return;
         }
+
+        // Normalized zero-crossing rate over the analysis window to distinguish
+        // unvoiced sibilants (/s/, /sh/, /f/) from voiced pitch periods.
+        int crossings = 0;
+        float prevSample = at (0);
+        for (int frame = 1; frame < differenceFrames; ++frame)
+        {
+            const float curSample = at (frame);
+            if ((prevSample < 0.0f && curSample >= 0.0f)
+                || (prevSample >= 0.0f && curSample < 0.0f))
+            {
+                ++crossings;
+            }
+            prevSample = curSample;
+        }
+        lastZcr = static_cast<float> (crossings) / static_cast<float> (std::max (1, differenceFrames));
 
         // The difference function, over every lag the normalisation needs - 
         // including the very short ones, because it is the MEAN over all shorter
@@ -300,6 +327,16 @@ private:
         }
 
         confidence = juce::jlimit (0.0f, 1.0f, 1.0f - normalised[static_cast<std::size_t> (tau - 1)]);
+
+        // Unvoiced sibilant guard: high ZCR with weak periodicity should not
+        // pull unvoiced consonants off pitch.
+        if (lastZcr > 0.38f && confidence < 0.82f)
+        {
+            lastUnvoicedSibilant = true;
+            clearReading();
+            return;
+        }
+        lastUnvoicedSibilant = false;
 
         // Parabolic interpolation between the chosen lag and its neighbours, on
         // the NORMALISED difference: the refinement is what makes the estimate
@@ -400,4 +437,6 @@ private:
     float confidenceValue = 0.0f;
     float lastFrequency = 0.0f;
     float lastConfidence = 0.0f;
+    float lastZcr = 0.0f;
+    bool lastUnvoicedSibilant = false;
 };

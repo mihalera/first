@@ -709,6 +709,10 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Label antiPhaseGuardLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> antiPhaseGuardAttachment;
 
+    juce::ToggleButton safetyGuardButton;
+    juce::Label safetyGuardLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> safetyGuardAttachment;
+
     juce::ToggleButton reducedMotionButton;
     juce::Label reducedMotionLabel;
 

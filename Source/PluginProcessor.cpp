@@ -90,7 +90,7 @@ namespace
             "character", "delta", "delay_time", "delay_feedback",
             "delay_pingpong", "delay_tone", "delay_lowcut", "delay_damp",
             "st_offset", "noise", "noise_lvl", "transport", "spindown",
-            "ui_sounds", "language", "anti_phase_guard", "osc_on",
+            "ui_sounds", "language", "anti_phase_guard", "safety_guard", "osc_on",
             "sat_valve_drive", "sat_valve_bias", "sat_valve_tone",
             "sat_pentode_drive", "sat_pentode_bias", "sat_pentode_tone",
             "sat_triode_drive", "sat_triode_bias", "sat_triode_tone",
@@ -266,9 +266,10 @@ FirstAudioProcessor::FirstAudioProcessor()
      : AudioProcessor (BusesProperties()
                      #if ! JucePlugin_IsMidiEffect
                       #if ! JucePlugin_IsSynth
-                       .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                       .withInput  ("Input",     juce::AudioChannelSet::stereo(), true)
+                       .withInput  ("Sidechain", juce::AudioChannelSet::stereo(), false)
                       #endif
-                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                       .withOutput ("Output",    juce::AudioChannelSet::stereo(), true)
                      #endif
                        ),
        parameters (*this, nullptr, "TAPE_NONLIN", createParameterLayout())
@@ -283,6 +284,7 @@ FirstAudioProcessor::FirstAudioProcessor()
     // meter read of zero, never a dereference of a bad pointer.
     cacheRawParameterPointers();
     insertRackEngine.bindParameters (parameters);
+    masterChainGraph.setNodes ({ &preZoneAdapterNode, &coreEngineAdapterNode, &postMachineAdapterNode });
     setChainState (mibox::makeDefaultChainState());
 
     spindownHeld.store (spindownParam != nullptr && spindownParam->load() >= 0.5f,
@@ -391,6 +393,7 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "ui_sounds", &FirstAudioProcessor::uiSoundsParam },
         { "language", &FirstAudioProcessor::languageParam },
         { "anti_phase_guard", &FirstAudioProcessor::antiPhaseGuardParam },
+        { "safety_guard", &FirstAudioProcessor::safetyGuardParam },
         { "osc_on", &FirstAudioProcessor::oscOnParam },
         { "sag", &FirstAudioProcessor::sagParam },
         { "presence", &FirstAudioProcessor::presenceParam },
@@ -679,7 +682,7 @@ void FirstAudioProcessor::auditFactoryPresets()
         // Anything else missing from every preset is a bug, and the jassert
         // says which id by name rather than just failing.
         const std::set<juce::String> intentionallyNotPresettable {
-            "bypass", "delta", "ui_sounds", "language", "anti_phase_guard",
+            "bypass", "delta", "ui_sounds", "language", "anti_phase_guard", "safety_guard",
             "transport", "spindown",
             "transient_attack", "transient_sustain", "transient_mix",
             "transient_attack_time", "transient_release_time", "neural_mix",
@@ -964,11 +967,39 @@ bool FirstAudioProcessor::isMidiEffect() const
 
 double FirstAudioProcessor::getTailLengthSeconds() const
 {
-    // The longest measured reverb T60 is 4.9 s, with up to 100 ms of pre-delay.
-    // The tape head can also feed its delayed signal back at unity, so use a
-    // conservative finite host-render allowance rather than claiming no tail.
-    // Keep this finite: JUCE's AUv2 silence timeout converts the duration to frames.
-    return 30.0;
+    if (bypassParam != nullptr && bypassParam->load (std::memory_order_relaxed) >= 0.5f)
+        return 0.0;
+
+    const auto mutedCore = mutedCoreMask.load (std::memory_order_acquire);
+    const auto isCoreUnmuted = [mutedCore] (const std::atomic<float>* mixPtr,
+                                            mibox::ModuleKind kind) noexcept -> bool
+    {
+        if ((mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (kind))) != 0u)
+            return false;
+        return mixPtr == nullptr || mixPtr->load (std::memory_order_relaxed) > 0.01f;
+    };
+
+    const bool spaceTail = reverbParam != nullptr
+                           && reverbParam->load (std::memory_order_relaxed) > 1.0e-4f
+                           && isCoreUnmuted (coreSpaceMixParam, mibox::ModuleKind::space);
+    const bool delayTail = delayFeedbackParam != nullptr
+                           && delayFeedbackParam->load (std::memory_order_relaxed) > 1.0e-4f
+                           && isCoreUnmuted (coreDelayMixParam, mibox::ModuleKind::delay);
+    const bool vinylTail = vinylParam != nullptr
+                           && vinylParam->load (std::memory_order_relaxed) > 1.0e-4f
+                           && isCoreUnmuted (coreVinylMixParam, mibox::ModuleKind::vinyl);
+    if (spaceTail || delayTail || vinylTail)
+        return 30.0;
+
+    const bool hasInserts = insertRackEngine.hasActivePre()
+                            || insertRackEngine.hasActiveMid()
+                            || insertRackEngine.hasActivePost();
+    const bool mainMixActive = mixParam == nullptr
+                               || mixParam->load (std::memory_order_relaxed) > 1.0e-4f;
+    if (! mainMixActive && ! hasInserts)
+        return 0.0;
+
+    return 2.0;
 }
 
 int FirstAudioProcessor::getNumPrograms()
@@ -1015,6 +1046,23 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     resetPreparedTapeState();
     prepareRateDependentPlaybackState (sampleRateToUse, samplesPerBlock);
     resetPreparedSignalStages (sampleRateToUse);
+    masterChainGraph.prepare (sampleRateToUse, juce::jmax (1, samplesPerBlock), 2);
+    modulationEngine.prepare (sampleRateToUse);
+
+    const bool limiterActive = ((mutedCoreMask.load (std::memory_order_acquire)
+                                 & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::limiter))) == 0u)
+                               && (coreLimiterMixParam == nullptr
+                                   || coreLimiterMixParam->load (std::memory_order_relaxed) > 0.01f);
+    const float lookMs = limiterLookaheadParam != nullptr
+                             ? juce::jlimit (0.0f, 5.0f, limiterLookaheadParam->load (std::memory_order_relaxed))
+                             : 1.5f;
+    const int limSessionLat = limiterActive
+                                  ? j37dsp::LimiterProcessor::lookaheadSamplesFor (sampleRateToUse, lookMs)
+                                  : 0;
+    publishedLimiterLatencySamples.store (limSessionLat, std::memory_order_release);
+    lastPublishedLimiterActive = limiterActive;
+    publishReportedLatency();
+    AudioProcessor::setLatencySamples (requestedLatencySamples.load (std::memory_order_acquire));
 }
 
 void FirstAudioProcessor::prepareOscillatorAndOversampling (double sampleRateToUse,
@@ -1245,6 +1293,7 @@ void FirstAudioProcessor::prepareRateDependentBuffers (double sampleRateToUse, i
     // its decoded form so a later rate switch costs arithmetic rather than
     // another read of the file.
     noiseLoader.prepare (sampleRateToUse);
+    masteringMeter.prepare (sampleRateToUse);
     postFxScratch.setSize (2, juce::jmax (1, samplesPerBlock * 8), false, true, true);
     postFxScratch.clear();
     bypassDryScratch.setSize (2, juce::jmax (1, samplesPerBlock * 8), false, true, true);
@@ -1517,6 +1566,7 @@ void FirstAudioProcessor::publishReportedLatency()
                                       : 0;
     const auto total = oversamplerLatencySamples.load (std::memory_order_acquire)
                      + publishedCorrectorLatencySamples.load (std::memory_order_acquire)
+                     + publishedLimiterLatencySamples.load (std::memory_order_acquire)
                      + insertSessionLat;
     requestedLatencySamples.store (total, std::memory_order_release);
 }
@@ -1839,6 +1889,16 @@ bool FirstAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
    #if ! JucePlugin_IsSynth
     if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
         return false;
+    if (layouts.outputBuses.size() > 1 || layouts.inputBuses.size() > 2)
+        return false;
+    if (layouts.inputBuses.size() == 2)
+    {
+        const auto sc = layouts.inputBuses.getReference (1);
+        if (! sc.isDisabled()
+            && sc != juce::AudioChannelSet::mono()
+            && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
    #endif
 
     return true;
@@ -2201,19 +2261,16 @@ void FirstAudioProcessor::setStateInformation (const void* data, int sizeInBytes
     // casting it to size_t only bought a size_t -> int narrowing warning.
     std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
 
-    if (xmlState != nullptr)
-    {
-        // This is the path every existing DAW project arrives on, and the one the
-        // MIX rescale hits hardest. The tree holds RAW parameter values, so a
-        // session saved at MIX 0.5 would be read as 0.5 PERCENT by the new 0..100
-        // range and the machine would come back all but silent. Migrated here,
-        // before the state reaches the parameters, and only for states written
-        // before the format marker existed.
-        auto tree = juce::ValueTree::fromXml (*xmlState);
-        migrateStateFormat (tree);
-        restoreChainStateFromTree (tree);
-        parameters.replaceState (tree);
-    }
+    if (xmlState == nullptr)
+        return;
+
+    auto tree = juce::ValueTree::fromXml (*xmlState);
+    if (! tree.isValid() || ! tree.hasType (parameters.state.getType()))
+        return;
+
+    migrateStateFormat (tree);
+    restoreChainStateFromTree (tree);
+    parameters.replaceState (tree);
 
     // A freshly loaded session defines both A/B slots: the loaded state becomes
     // the active side and both slots are seeded with it, so compare starts clean.

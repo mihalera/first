@@ -245,12 +245,22 @@ for member in sorted(declared | fetched_members):
                         "is wired to a handle the engine never dereferences, which is the "
                         "\"the knob does nothing\" case" % member)
 
+# Bounded host-visible APVTS ceiling (docs/dsp-refresh-plan.md ch. 7).
+MAX_HOST_APVTS_PARAMETERS = 640
+if len(registered) > MAX_HOST_APVTS_PARAMETERS:
+    problems.append("Source/ParameterTable.cpp registers %d host parameters, exceeding the "
+                    "MAX_HOST_APVTS_PARAMETERS ceiling of %d"
+                    % (len(registered), MAX_HOST_APVTS_PARAMETERS))
+
 # ---------------------------------------------------------------------------
 if problems:
     for problem in problems:
         print("check_parameters: " + problem)
     sys.exit(1)
 
+print("check_parameters: %d / %d host APVTS ceiling (%d headroom)"
+      % (len(registered), MAX_HOST_APVTS_PARAMETERS,
+         MAX_HOST_APVTS_PARAMETERS - len(registered)))
 print("check_parameters: %d parameters registered, %d fetched by the engine and %d read "
       "through the editor's own lookup"
       % (len(registered), len(set(fetch_ids)), len(set(lookup_ids) - set(fetch_ids))))

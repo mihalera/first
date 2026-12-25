@@ -28,6 +28,8 @@
 // =============================================================================
 #pragma once
 
+#include "FxPrimitives.h"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -158,8 +160,7 @@ private:
         const auto fadeOut = static_cast<float> (capturedSliceLength - position)
                            / static_cast<float> (windowLength);
         const auto ramp = std::clamp (std::min (fadeIn, fadeOut), 0.0f, 1.0f);
-        constexpr float pi = 3.14159265358979323846f;
-        return 0.5f - 0.5f * std::cos (ramp * pi);
+        return fx::fastHann01 (0.5f * ramp);
     }
 
     void captureSlice() noexcept

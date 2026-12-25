@@ -123,31 +123,30 @@ struct LoudnessMeter
         return j37math::exp (-1.0f / (juce::jmax (1.0f, sampleRate) * 0.4f));
     }
 
-    /** Feeds one stereo frame and returns the current loudness in LUFS. */
-    float processFrame (float left, float right, float windowCoefficient) noexcept
+    /** Feeds one stereo frame and returns the running K-weighted mean square
+        (linear power, zero log10 calls). */
+    float processFramePower (float left, float right, float windowCoefficient) noexcept
     {
-        // A non-finite frame is not audio, and this meter's biquads carry state: a
-        // NaN in their history stays there, the mean square goes NaN with it, and
-        // the reading then sits on the -70 floor for the rest of the session while
-        // the panel says the output is silent. Feed the filters silence instead -
-        // the reading a bad frame earns - so the meter recovers with the signal.
         const auto inputLeft = std::isfinite (left) ? left : 0.0f;
         const auto inputRight = std::isfinite (right) ? right : 0.0f;
 
         const auto weightedLeft = highPass.process (shelf.process (inputLeft, 0), 0);
         const auto weightedRight = highPass.process (shelf.process (inputRight, 1), 1);
 
-        // BS.1770 sums the per-channel mean squares; the channels here are already
-        // gain-weighted equally, so it is a plain sum.
         const auto frameMeanSquare = weightedLeft * weightedLeft
                                    + weightedRight * weightedRight;
 
-        // A 400 ms sliding window, implemented as a one-pole that is close enough for
-        // a live display while staying cheap and block-size independent.
-        const auto coefficient = windowCoefficient;
-        meanSquare = coefficient * meanSquare + (1.0f - coefficient) * frameMeanSquare;
+        meanSquare = windowCoefficient * meanSquare + (1.0f - windowCoefficient) * frameMeanSquare;
+        if (! std::isfinite (meanSquare) || meanSquare < 1.0e-20f)
+            meanSquare = 0.0f;
+        return meanSquare;
+    }
 
-        const auto loudness = -0.691f + 10.0f * j37math::log10 (juce::jmax (1.0e-12f, meanSquare));
+    /** Feeds one stereo frame and returns the current loudness in LUFS. */
+    float processFrame (float left, float right, float windowCoefficient) noexcept
+    {
+        const auto ms = processFramePower (left, right, windowCoefficient);
+        const auto loudness = -0.691f + j37math::fastPowerToDb (ms, -120.0f);
         return juce::jmax (-70.0f, loudness);
     }
 
@@ -169,6 +168,10 @@ private:
             x1[channel] = x;
             y2[channel] = y1[channel];
             y1[channel] = y;
+            if (std::abs (x1[channel]) < 1.0e-20f) x1[channel] = 0.0f;
+            if (std::abs (x2[channel]) < 1.0e-20f) x2[channel] = 0.0f;
+            if (std::abs (y1[channel]) < 1.0e-20f) y1[channel] = 0.0f;
+            if (std::abs (y2[channel]) < 1.0e-20f) y2[channel] = 0.0f;
             return y;
         }
 

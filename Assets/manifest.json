@@ -45,7 +45,7 @@
     {
       "name": "factory_preset_art",
       "file": "factory_preset_art.png",
-      "width": 2240,
+      "width": 2432,
       "height": 64,
       "used_by": "Source/GUI/EditorMeters.cpp (PresetArtworkBadge; selected tile follows FACTORY_PRESET_FILES order)",
       "tile_size": 64,
@@ -84,11 +84,15 @@
         "wide_chorus",
         "dub_echo",
         "vocal_presence",
-        "bass_console"
+        "bass_console",
+        "template_empty",
+        "template_mixing",
+        "template_mastering"
       ],
       "licence": "CC0-1.0",
-      "source": "Original 35-tile artwork atlas created for MiBoX; procedurally drawn with Python and Pillow, with preset parameters used to vary the illustrations.",
-      "author": "OpenAI Codex"
+      "source": "Original 38-tile artwork atlas created for MiBoX; procedurally drawn with Python and Pillow, with preset parameters used to vary the illustrations.",
+      "author": "OpenAI Codex",
+      "columns": 38
     },
     {
       "name": "ui_icons",

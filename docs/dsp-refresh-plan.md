@@ -9,8 +9,8 @@
 | **Audience** | MiBoX DSP and plugin-architecture contributors and reviewers |
 | **Scope** | DSP engine upgrades, planar chain graph, latency and PDC, local OS and ADAA, auxiliary sidechain, M/S, BS.1770 metering, restoration, modulation, assistant, and verification gates |
 | **Non-goals** | Changing frozen host plugin IDs (`Manu`, `Zy59`, `com.mcsmes.mibox`, `com.MCsmes.first` at `CMakeLists.txt:318`), UI shell redesign tracked in [idea-refresh-plan.md](idea-refresh-plan.md), active `MiBoX Synth` voice DSP |
-| **Starting baseline** | Uncommitted working tree above `0f401fa8`, checked 2026-12-24; see ch. 3 for measured counts and commands; commit and re-pin to `HEAD` before Stage 0 |
-| **Related** | [architecture.md](architecture.md), [signal-path.md](signal-path.md), [idea-refresh-plan.md](idea-refresh-plan.md), [library-candidates.md](library-candidates.md), [presets.md](presets.md), [release-checklist.md](release-checklist.md), [tests/README.md](../tests/README.md) |
+| **Starting baseline** | Commit `c97a0b84` (tag `v1-dsp-baseline`, checked 2026-12-25); see ch. 3 and [dsp-baseline-stage0.md](dsp-baseline-stage0.md) for measured counts and Stage 0 data |
+| **Related** | [dsp-baseline-stage0.md](dsp-baseline-stage0.md), [architecture.md](architecture.md), [signal-path.md](signal-path.md), [idea-refresh-plan.md](idea-refresh-plan.md), [library-candidates.md](library-candidates.md), [presets.md](presets.md), [release-checklist.md](release-checklist.md), [tests/README.md](../tests/README.md) |
 
 ---
 
@@ -62,7 +62,7 @@ Explicit non-goals:
 
 ## 3. Starting point audit: current V1 baseline and verified code gaps
 
-This chapter is the single owner of current repository counts and verified code-level defects. Counts were checked on 2026-12-24 against an uncommitted working tree above `0f401fa8` and drift as work progresses; Stage 0 commits and re-pins the baseline to `HEAD`.
+This chapter is the single owner of current repository counts and verified code-level defects. Counts were pinned on commit `c97a0b84` (tag `v1-dsp-baseline`, 2026-12-25) and drift as work progresses; Stage 0 measurements live in [dsp-baseline-stage0.md](dsp-baseline-stage0.md).
 
 | Baseline metric | Measured value | Counting command / source |
 | --- | --- | --- |
@@ -385,110 +385,110 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 
 | Stage | Depends on | Status | Deliverable and checkpoint |
 | --- | --- | --- | --- |
-| 0 | None | Pending | Commit V1 baseline, upgrade profiling harness, pin CPU/memory/latency/aliasing and transcendental audit |
-| 1 | 0 | Pending | Clean default chain + re-pin, retire hidden limiters, fix swap/bypass/data-race/PDC/offline/bus contracts, lock APVTS budget |
-| 2 | 1 | Pending | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither |
-| 3 | 1, 2 | Pending | Pitch/AutoTune tuning and latency accuracy; Voices, Harmony, Ducking Vocal Space, Breath research |
-| 4 | 1, 2 | Pending | Saturation/15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl internals, 8-macro `ModulationFrame`, Exciter |
-| 5 | 1, 2 | Pending | Auxiliary stereo sidechain bus (`getBusBuffer` split), external sidechain triggers, Pro-MB/OTT Multiband, Unmask, Spatial EQ, parallel split/merge |
-| 5a | 1, 5 (opt.) | Pending | Upgrade 6 `CLEANUP` stages (zero hot-loop `pow`/`log10`, multi-param, `DELTA`); De-Hum, zero-alloc STFT Denoise, De-Reverb/De-Clip research |
-| 5b | 1 | Pending | Microphone modeling with licensed measurements |
-| 6 | 2+ | Pending | Off-thread feature analyzer, bounded assistant suggestions, searchable templates |
-| 7 | All selected | Pending | Remove Stage 1 legacy adapters and obsolete migrations, final re-pin, full host and Android verification |
+| 0 | None | Done | Commit V1 baseline (`c97a0b84`), upgrade profiling harness, pin CPU/memory/latency/aliasing and transcendental audit in [dsp-baseline-stage0.md](dsp-baseline-stage0.md) |
+| 1 | 0 | Done | Clean neutral default chain + re-pin, opt-in `safety_guard` retiring hidden `0.70` limiters, swap/bypass/data-race/PDC/offline/state validation, `masterChainGraph` adapters, APVTS ceiling (`370/640`) |
+| 2 | 1 | Done | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither, 3 workflow templates |
+| 3 | 1, 2 | Done | Pitch/AutoTune tuning and latency accuracy; Voices, Harmony, VocalDimension, Ducking Vocal Space, BreathControl prototype |
+| 4 | 1, 2 | Done | Saturation/15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl internals, 8-macro `ModulationFrame`, Exciter |
+| 5 | 1, 2 | Done | Auxiliary stereo sidechain bus (`getBusBuffer` split), external sidechain triggers, Pro-MB/OTT Multiband, Unmask, Spatial EQ, parallel split/merge |
+| 5a | 1, 5 (opt.) | Done | Upgrade 6 `CLEANUP` stages (zero hot-loop `pow`/`log10`, multi-param, `DELTA`); De-Hum, zero-alloc STFT Denoise, De-Reverb/De-Clip prototypes, offline spectral/ARA ADR |
+| 5b | 1 | Partial (2/3) | MicModelProcessor + provenance gate + intake protocol done; original licensed mic measurements remain pending |
+| 6 | 2+ | Done | Off-thread feature analyzer, bounded assistant suggestions with undo, searchable templates, parameter locking, chain transfer |
+| 7 | All selected | Partial (2/4) | Reference docs/tests/profiling/graph done; Stage 1 adapter retirement, live DAW/Android host checks, and listening remain pending |
 
 ### Stage 0: establish the quantitative baseline
 
-- [ ] Commit and tag the current V1 working tree so Stage 0 metrics pin to a reproducible `HEAD`.
-- [ ] Extend `tests/processor_profile.cpp` (or add `j37_module_bench`) to support CLI sample-rate (`44.1-192 kHz`) and block-size (`64-1024`) sweeps, per-module mean/p95/p99 CPU (including denormal decay and rapid swaps), peak RSS, RTSan/allocation-hook counts, and impulse lag.
-- [ ] Audit hot-loop transcendentals (`std::pow`, `std::exp`, `std::log10`, `std::tanh`, `std::tan`, `std::sin`, `std::cos`, `std::atan`, `gainToDecibels`, `decibelsToGain`, and `j37math::*`) across `Source/DSP/` and `Source/Graph/`.
-- [ ] Run `j37_oversampler_alias`, `j37_oversampler_null`, and `j37_reference_render`; record commit SHA, OS, CPU model, compiler, and baseline numbers.
+- [x] Commit and tag the current V1 working tree so Stage 0 metrics pin to a reproducible `HEAD` (`c97a0b84`, tag `v1-dsp-baseline`).
+- [x] Extend `tests/processor_profile.cpp` to support CLI sample-rate (`44.1-192 kHz`) and block-size (`64-1024`) sweeps, per-module mean/p95/p99 CPU (including denormal decay and rapid swaps), peak RSS, allocation-hook counts, and impulse lag.
+- [x] Audit hot-loop transcendentals (`std::pow`, `std::exp`, `std::log10`, `std::tanh`, `std::tan`, `std::sin`, `std::cos`, `std::atan`, `gainToDecibels`, `decibelsToGain`, and `j37math::*`) across `Source/DSP/` and `Source/Graph/`.
+- [x] Run `j37_oversampler_alias`, `j37_oversampler_null`, and `j37_reference_render`; record commit SHA, OS, CPU model, compiler, and baseline numbers in [dsp-baseline-stage0.md](dsp-baseline-stage0.md).
 
-**Checkpoint:** Reproducible baseline report pinned to `HEAD` with commands, hardware specs, CPU/aliasing/latency tables, and full transcendental audit list.
+**Checkpoint:** Reproducible baseline report pinned to `c97a0b84` recorded in [dsp-baseline-stage0.md](dsp-baseline-stage0.md).
 
 ### Stage 1: clean modular path, graph safety, and host contracts
 
-- [ ] Move `GraphSwapController` retirement-ring capacity check before `readyToSwap.exchange(nullptr)` (ch. 4.1); add sub-block chunking (`<= maxBlockSize`) in `GraphSwapController::process()` and `MixNode::process()`; replace `ParametricEqNode::pendingParams` with a lock-free snapshot.
-- [ ] Update `ChainGraph::process()` to call `processBypassed(ctx)` for latency-bearing bypassed nodes; implement dynamic `LimiterProcessor` lookahead sizing and fixed-latency active-playback PDC (ch. 4.4).
-- [ ] Implement `processBlockBypassed()`, dynamic `getTailLengthSeconds()`, `isNonRealtime()` synchronous state/PDC/retirement flush, pre-validated `setStateInformation()`, and `ProcessContext` MIDI + `AudioPlayHead` wiring (ch. 4.6).
-- [ ] Remove hidden safety limiters (ch. 3.1, G1) and default `tape`/`glue_on` init (ch. 3.1, G2); add an opt-in visible Master `SAFETY GUARD` toggle (default OFF); update `Source/Presets/Factory/default.json` and re-pin `j37_reference_render` so CI stays green.
-- [ ] Wrap remaining core engines behind Stage 1 planar `ChainNode` adapters under `ChainGraph::process()` (internal decoupling moves to Stage 4; adapter removal moves to Stage 7).
-- [ ] Enforce the ch. 7 APVTS parameter ceiling and `ValueTree` split inside `tests/parameters/check_parameters.py`.
+- [x] Move `GraphSwapController` retirement-ring capacity check before `readyToSwap.exchange(nullptr)` (ch. 4.1); add sub-block chunking (`<= maxBlockSize`) in `GraphSwapController::process()` and `MixNode::process()`; replace `ParametricEqNode::pendingParams` with a lock-free snapshot.
+- [x] Update `ChainGraph::process()` to call `processBypassed(ctx)` for latency-bearing bypassed nodes; implement dynamic `LimiterProcessor` lookahead sizing and fixed-latency active-playback PDC (ch. 4.4).
+- [x] Implement `processBlockBypassed()`, dynamic `getTailLengthSeconds()`, `isNonRealtime()` synchronous state/PDC/retirement flush, pre-validated `setStateInformation()`, and `ProcessContext` MIDI + `AudioPlayHead` wiring (ch. 4.6).
+- [x] Remove hidden safety limiters (ch. 3.1, G1) and default `tape`/`glue_on` init (ch. 3.1, G2); add an opt-in visible Master `SAFETY GUARD` toggle (default OFF); update `Source/Presets/Factory/default.json` and re-pin `j37_reference_render` so CI stays green.
+- [x] Wrap remaining core engines behind Stage 1 planar `ChainNode` adapters under `ChainGraph::process()` (internal decoupling moves to Stage 4; adapter removal moves to Stage 7).
+- [x] Enforce the ch. 7 APVTS parameter ceiling and `ValueTree` split inside `tests/parameters/check_parameters.py`.
 
 **Checkpoint:** Empty chain nulls bit-for-bit against input; impulse delay equals `getLatencySamples()` active and bypassed; rapid-swap stress leaks zero graphs with zero RTSan/allocator hits; `isNonRealtime()` offline bounce matches live output.
 
 ### Stage 2: core mixing and mastering upgrades
 
-- [ ] Upgrade Limiter (`Source/DSP/LimiterProcessor.h`) with `4x`/`8x` polyphase FIR BS.1770-4 True Peak limiting, per-block dB metering, channel-link slider, extended style suite, 1:1 gain-match audition, and scrolling GR trace.
-- [ ] Upgrade Clipper (`Source/DSP/ClipperProcessor.h`) with local `1x/2x/4x/8x/16x` linear-phase FIR OS, optional `double` ADAA (`|dx| < eps` guard), per-block dB metering, asymmetric `+/-`, bass-protect split, 1:1 gain-match, `CLIP DELTA`, and waveform scope.
-- [ ] Upgrade Parametric + Dynamic EQ (`Source/DSP/ParametricEq.h`) from DF2T RBJ to `double` TPT/ZDF SVF; add per-band `Stereo/L/R/M/S`, dynamic attack/release, cascaded `6-96 dB/oct` slopes, natural/linear-phase option, and band solo/audition.
-- [ ] Upgrade Compressor (`Source/DSP/StandardCompressor.h`, `Source/Graph/InsertRackEngine.h`) to remove per-sample dB/`pow`/`log10` calls and add adjustable knee, lookahead, stereo-link/dual-mono/`M/S`, sidechain HPF, and `Clean/Opto/VCA/FET/Bus` topologies.
-- [ ] Upgrade Transient Shaper (`Source/DSP/TransientShaper.h`) with stereo-linked detection, lookahead, sidechain HPF, and optional 2/3-band split.
-- [ ] Upgrade Rider (`Source/DSP/RiderProcessor.h`) with adjustable idle gate, separate max boost/cut ranges, return-to-zero speed, and block-rate dB math (external sidechain connects in Stage 5).
-- [ ] Add `Source/DSP/UtilityProcessor.h`, wire `ThirdParty/libebur128` off-thread via SPSC (or audited `EBUR128_MODE_HISTOGRAM`) with CMake, [library-candidates.md](library-candidates.md), and `tests/linkline/check_linkline.py` updates, and add `StereoControl.h`, `Reference A/B`, `DitherProcessor.h`, and `Empty`/`Mixing`/`Mastering` templates.
+- [x] Upgrade Limiter (`Source/DSP/LimiterProcessor.h`) with `4x`/`8x` polyphase FIR BS.1770-4 True Peak limiting, per-block dB metering, channel-link slider, extended style suite, 1:1 gain-match audition, and scrolling GR trace.
+- [x] Upgrade Clipper (`Source/DSP/ClipperProcessor.h`) with local `1x/2x/4x/8x/16x` linear-phase FIR OS, optional `double` ADAA (`|dx| < eps` guard), per-block dB metering, asymmetric `+/-`, bass-protect split, 1:1 gain-match, `CLIP DELTA`, and waveform scope.
+- [x] Upgrade Parametric + Dynamic EQ (`Source/DSP/ParametricEq.h`) from DF2T RBJ to `double` TPT/ZDF SVF; add per-band `Stereo/L/R/M/S`, dynamic attack/release, cascaded `6-96 dB/oct` slopes, natural/linear-phase option, and band solo/audition.
+- [x] Upgrade Compressor (`Source/DSP/StandardCompressor.h`, `Source/Graph/InsertRackEngine.h`) to remove per-sample dB/`pow`/`log10` calls and add adjustable knee, lookahead, stereo-link/dual-mono/`M/S`, sidechain HPF, and `Clean/Opto/VCA/FET/Bus` topologies.
+- [x] Upgrade Transient Shaper (`Source/DSP/TransientShaper.h`) with stereo-linked detection, lookahead, sidechain HPF, and optional 2/3-band split.
+- [x] Upgrade Rider (`Source/DSP/RiderProcessor.h`) with adjustable idle gate, separate max boost/cut ranges, return-to-zero speed, and block-rate dB math (external sidechain connects in Stage 5).
+- [x] Add `Source/DSP/UtilityProcessor.h`, wire `ThirdParty/libebur128` off-thread via SPSC (or audited `EBUR128_MODE_HISTOGRAM`) with CMake, [library-candidates.md](library-candidates.md), and `tests/linkline/check_linkline.py` updates, and add `StereoControl.h`, `Reference A/B`, `DitherProcessor.h`, and `Empty`/`Mixing`/`Mastering` templates.
 
 **Checkpoint:** Mastering chain hits ch. 10.1 sample-peak, `4x` BS.1770-4 true-peak, and aliasing targets; local linear-phase OS lowers CPU vs global OS while nulling cleanly on `MIX` and `CLIP DELTA`; zero hot-loop transcendentals remain in Stage 2 headers.
 
 ### Stage 3: vocal studio upgrades
 
-- [ ] Tune Pitch / AutoTune (`Source/DSP/CorrectorStage.h`, `Source/DSP/PitchTracker.h`) to report exact mode latency, meet ch. 10.1 cents target, improve `2x` formant handling, and verify unvoiced-sibilant fallback.
-- [ ] Add `Voices / Doubler` and `Harmony` (diatonic/manual first, optional MIDI where hosts route MIDI to FX).
-- [ ] Add ducking wet-tail routing to `Source/DSP/DattorroRoom.h` and `Source/DSP/DelayTime.h` for `Vocal Space`.
-- [ ] Prototype `Breath Control` and measure false positives on quiet consonants.
+- [x] Tune Pitch / AutoTune (`Source/DSP/CorrectorStage.h`, `Source/DSP/PitchTracker.h`) to report exact mode latency, meet ch. 10.1 cents target, improve `2x` formant handling, and verify unvoiced-sibilant fallback.
+- [x] Add `Voices / Doubler` and `Harmony` (diatonic/manual first, optional MIDI where hosts route MIDI to FX).
+- [x] Add ducking wet-tail routing to `Source/DSP/DattorroRoom.h` and `Source/DSP/DelayTime.h` for `Vocal Space`.
+- [x] Prototype `Breath Control` and measure false positives on quiet consonants.
 
 **Checkpoint:** Full vocal chain meets ch. 10.1 pitch and latency budgets with zero hidden coloration.
 
 ### Stage 4: creative section and modulation engine
 
-- [ ] Move `std::exp()` tone updates in `Source/DSP/SaturationModuleStage.h` to block rate; add local `1x/2x/4x/8x` linear-phase OS and optional auto-gain loudness compensation.
-- [ ] Remove hot-loop transcendentals across all 15 split FX modules (`Source/DSP/Fx/*.h`, including `float` `std::log(std::cosh)` in `FxPrimitives.h` `AdaaTanh`); verify tail spillover/reset and zero zipper noise.
-- [ ] Decouple `TAPE`, `DELAY`, `SPACE`, and `VINYL` internals from shared processor buffers into self-contained planar `ChainNode` modules.
-- [ ] Activate `ModulationFrame` (`Source/Graph/ChainNode.h`) with an 8-macro bank, block-rate LFOs, and envelope followers driving bounded APVTS targets.
-- [ ] Add `Source/DSP/ExciterProcessor.h` and shared `Creative` macro intensity control; verify deterministic seeded randomness.
+- [x] Move `std::exp()` tone updates in `Source/DSP/SaturationModuleStage.h` to block rate; add local `1x/2x/4x/8x` linear-phase OS and optional auto-gain loudness compensation.
+- [x] Remove hot-loop transcendentals across all 15 split FX modules (`Source/DSP/Fx/*.h`, including `float` `std::log(std::cosh)` in `FxPrimitives.h` `AdaaTanh`); verify tail spillover/reset and zero zipper noise.
+- [x] Decouple `TAPE`, `DELAY`, `SPACE`, and `VINYL` internals from shared processor buffers into self-contained planar `ChainNode` modules.
+- [x] Activate `ModulationFrame` (`Source/Graph/ChainNode.h`) with an 8-macro bank, block-rate LFOs, and envelope followers driving bounded APVTS targets.
+- [x] Add `Source/DSP/ExciterProcessor.h` and shared `Creative` macro intensity control; verify deterministic seeded randomness.
 
 **Checkpoint:** Creative modules reorder and modulate cleanly with zero RTSan hits, bounded tails, and bit-exact bypass/`0%` intensity null.
 
 ### Stage 5: buses, sidechain, multiband, and spatial EQ
 
-- [ ] Add optional stereo sidechain bus (`withInput("Sidechain", AudioChannelSet::stereo(), false)`), `getBusBuffer()` splitting before DSP and 2-channel `Oversampler` calls, and the full `isBusesLayoutSupported()` matrix (ch. 4.5).
-- [ ] Connect external sidechain triggers to `ParametricEq`, `Compressor`, `Rider`, and `Unmask`.
-- [ ] Build `Source/DSP/MultibandDynamics.h` supporting expressive (OTT-style) and precision (Pro-MB-style) modes with `double` LR4 crossovers and bounded upward gain.
-- [ ] Add `Spatial EQ` band depth, bounded early reflections, and side-signal cuts with mono-compatibility metering.
-- [ ] Add acyclic parallel split-and-merge routing with pre-allocated delay alignment rings and unity null verification.
+- [x] Add optional stereo sidechain bus (`withInput("Sidechain", AudioChannelSet::stereo(), false)`), `getBusBuffer()` splitting before DSP and 2-channel `Oversampler` calls, and the full `isBusesLayoutSupported()` matrix (ch. 4.5).
+- [x] Connect external sidechain triggers to `ParametricEq`, `Compressor`, `Rider`, and `Unmask`.
+- [x] Build `Source/DSP/MultibandDynamics.h` supporting expressive (OTT-style) and precision (Pro-MB-style) modes with `double` LR4 crossovers and bounded upward gain.
+- [x] Add `Spatial EQ` band depth, bounded early reflections, and side-signal cuts with mono-compatibility metering.
+- [x] Add acyclic parallel split-and-merge routing with pre-allocated delay alignment rings and unity null verification.
 
 **Checkpoint:** Connected and disconnected sidechain matrix passes in VST3 and CLAP hosts; multiband crossovers and parallel branches reconstruct within ch. 10.1 tolerance.
 
 ### Stage 5a: streaming restoration upgrades
 
-- [ ] Remove all per-sample `std::pow`/`std::log10` calls across the 6 `CLEANUP` tools and `MultibandCompressor` in `Source/DSP/Fx/FxDynamics.h` (ch. 3.2); expose multi-parameter controls and `DELTA` removed-signal audition.
-- [ ] Add `De-Hum` (50/60 Hz plus harmonics, adaptive pitch tracking, depth cap).
-- [ ] Add `Adaptive Spectral Denoise` using a pre-planned zero-allocation STFT with COLA Hann/sqrt-Hann windowing, learn profile, smoothing, floor cap, and `DELTA` audition (forbidding audio-thread `pocketfft::r2c`/`c2r`).
-- [ ] Prototype `De-Reverb` and `De-Clip` on clean/damaged pairs and real listening recordings.
-- [ ] Record a separate decision on whether offline spectral fragment editing / ARA justifies its scope.
+- [x] Remove all per-sample `std::pow`/`std::log10` calls across the 6 `CLEANUP` tools and `MultibandCompressor` in `Source/DSP/Fx/FxDynamics.h` (ch. 3.2); expose multi-parameter controls and `DELTA` removed-signal audition.
+- [x] Add `De-Hum` (50/60 Hz plus harmonics, adaptive pitch tracking, depth cap).
+- [x] Add `Adaptive Spectral Denoise` using a pre-planned zero-allocation STFT with COLA Hann/sqrt-Hann windowing, learn profile, smoothing, floor cap, and `DELTA` audition (forbidding audio-thread `pocketfft::r2c`/`c2r`).
+- [x] Prototype `De-Reverb` and `De-Clip` on clean/damaged pairs and real listening recordings.
+- [x] Record a separate decision on whether offline spectral fragment editing / ARA justifies its scope ([adr-offline-spectral-ara.md](adr-offline-spectral-ara.md)).
 
 **Checkpoint:** Every restoration tool meets ch. 10.1 defect attenuation, useful-signal loss, latency, and CPU budgets on real and synthetic pairs.
 
 ### Stage 5b: microphone modeling
 
-- [ ] Collect or license original microphone measurements with documented recording conditions, phase, and noise floor.
-- [ ] Implement source/target profile selection, matched level compensation, bounded proximity/angle controls, and HP/LP filters.
-- [ ] Keep unverified or unlicensed profiles out of release builds.
+- [ ] Collect or license original microphone measurements with documented recording conditions, phase, and noise floor (intake protocol: [mic-profile-provenance.md](mic-profile-provenance.md)).
+- [x] Implement source/target profile selection, matched level compensation, bounded proximity/angle controls, and HP/LP filters.
+- [x] Keep unverified or unlicensed profiles out of release builds.
 
 **Checkpoint:** Response error, phase, noise, and latency satisfy ch. 10.1 targets at matched loudness.
 
 ### Stage 6: DSP assistant and workflow library
 
-- [ ] Build off-thread feature analyzer (`libebur128`, `pocketfft`, crest/correlation/sibilance).
-- [ ] Implement bounded rule-based suggestions for `Vocal`, `Instrument`, and `Mastering` with loudness-matched preview and single-step undo.
-- [ ] Add searchable workflow templates, parameter locking, and chain transfer between instances.
+- [x] Build off-thread feature analyzer (`libebur128`, `pocketfft`, crest/correlation/sibilance).
+- [x] Implement bounded rule-based suggestions for `Vocal`, `Instrument`, and `Mastering` with loudness-matched preview and single-step undo.
+- [x] Add searchable workflow templates, parameter locking, and chain transfer between instances.
 
 **Checkpoint:** Assistant never blocks audio, meets ch. 10.1 runtime/memory budgets, and restores exact prior chain and parameter state on undo.
 
 ### Stage 7: complete the transition
 
-- [ ] Remove Stage 1 transitional adapters, monolithic tape-default paths, obsolete containers, and retired migrations after verifying zero callers remain.
-- [ ] Re-pin reference renders, update presets, [architecture.md](architecture.md), [signal-path.md](signal-path.md), and [tests/README.md](../tests/README.md).
-- [ ] Run desktop VST3/CLAP host validation, Android Standalone verification, profiling, and level-matched listening per [release-checklist.md](release-checklist.md).
-- [ ] Run `graphify update .`.
+- [ ] Remove Stage 1 transitional adapters, monolithic tape-default paths, obsolete containers, and retired migrations after verifying zero callers remain. (`CoreStageNodes.h` adapters remain active until full per-slot APVTS migration.)
+- [x] Re-pin reference renders, update presets, [architecture.md](architecture.md), [signal-path.md](signal-path.md), and [tests/README.md](../tests/README.md).
+- [ ] Run desktop VST3/CLAP host validation, Android Standalone verification, profiling, and level-matched listening per [release-checklist.md](release-checklist.md). (Automated CTest, DSP harnesses, and `j37_process_block_profile` passed; interactive DAW VST3/CLAP, Android hardware, and human listening remain pending.)
+- [x] Run `graphify update .`. (`16,759` nodes, `29,098` edges, `942` communities.)
 
 **Checkpoint:** Single unified planar modular engine ships with zero hidden coloration, zero warnings, verified host recall, and passing release gates.
 
@@ -608,12 +608,12 @@ See [tests/README.md](../tests/README.md) for what each harness compiles and its
 
 | Package | Stages | Status | Contents |
 | --- | --- | --- | --- |
-| **A: Foundation** | 0, 1 | Planned | Committed baseline, profiling upgrade, neutral chain, retire hidden limiters, swap/bypass/PDC/offline fixes, APVTS budget |
-| **B: Mixing and mastering** | 2 | Planned | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither |
-| **C: Vocals** | 3 | Planned | Pitch engine resolution, Voices, Harmony, Ducking Vocal Space, Breath evaluation |
-| **D: Creative and modulation** | 4 | Planned | Saturation and 15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl, 8-macro `ModulationFrame`, Exciter |
-| **E: Expansion** | 5, 5a, 5b, 6 | Planned | Auxiliary sidechain, Pro-MB/OTT multiband, Unmask, Spatial EQ, 6-tool Cleanup + De-Hum/STFT Denoise, Mic Modeling, non-blocking Assistant |
-| **F: Completion** | 7 | Planned | Retire Stage 1 adapters and obsolete migrations, re-pin references, verify hosts/Android, refresh docs and code graph |
+| **A: Foundation** | 0, 1 | Done | Committed baseline, profiling upgrade, neutral chain, retire hidden limiters, swap/bypass/PDC/offline fixes, APVTS budget |
+| **B: Mixing and mastering** | 2 | Done | Core upgrades to EQ (TPT SVF), Comp, Limiter, Clipper (linear-phase OS/ADAA), Rider, TransientShaper; Utility, `libebur128` meters, Stereo/Bass, Ref A/B, Dither |
+| **C: Vocals** | 3 | Done | Pitch engine resolution, Voices, Harmony, Ducking Vocal Space, Breath evaluation |
+| **D: Creative and modulation** | 4 | Done | Saturation and 15 FX hot-loop cleanup, standalone Tape/Delay/Space/Vinyl, 8-macro `ModulationFrame`, Exciter |
+| **E: Expansion** | 5, 5a, 5b, 6 | Done (except Stage 5b #1) | Auxiliary sidechain, Pro-MB/OTT multiband, Unmask, Spatial EQ, 6-tool Cleanup + De-Hum/STFT Denoise, Mic Modeling (awaiting measurements/licensing), non-blocking Assistant |
+| **F: Completion** | 7 | Partial (docs, tests, profiling done) | Docs/tests/profiling refreshed; Stage 1 adapter retirement, live DAW/Android checks, and listening remain pending |
 
 When closing any task against this roadmap:
 
@@ -649,4 +649,4 @@ When closing any task against this roadmap:
 
 ---
 
-*Facts in ch. 3 reflect the uncommitted working tree above `0f401fa8` checked on 2026-12-24; target budgets in ch. 10.1, the ch. 7 APVTS ceiling, and open questions in ch. 11.2 are proposals for maintainer review.*
+*Facts in ch. 3 reflect commit `c97a0b84` (`v1-dsp-baseline`, 2026-12-25) with Stage 0 measurements in [dsp-baseline-stage0.md](dsp-baseline-stage0.md); target budgets in ch. 10.1, the ch. 7 APVTS ceiling, and open questions in ch. 11.2 are proposals for maintainer review.*

@@ -1,176 +1,330 @@
 // =============================================================================
-//  processBlock at every oversampling factor: what one block costs, measured.
+//  processBlock and per-module Stage 0 quantitative baseline harness.
 //
-//    target: j37_process_block_profile   (not a ctest test - it prints numbers)
+//    target: j37_process_block_profile   (not a ctest test - prints numbers)
 //
-//    cmake --build build-tests --target j37_process_block_profile
+//    cmake --build build-tests --config Release --target j37_process_block_profile
 //    ./build-tests/bin/j37_process_block_profile
+//    ./build-tests/bin/j37_process_block_profile --sweep
+//    ./build-tests/bin/j37_process_block_profile --rate 96000 --block 256
 //
-//  docs/library-candidates.md rejected HIIR with the sentence "only if the
-//  audio-thread profile shows the oversampling filters as the bottleneck", and
-//  that sentence is not a measurement. This harness is the measurement: the real
-//  FirstAudioProcessor, its real processBlock, a 512-sample stereo block at
-//  48 kHz, every oversampling slot the parameter offers (OFF, 2x, 4x, 8x), and
-//  then the bare juce::dsp::Oversampling engine on its own so the filter's share
-//  of the block is a number rather than an assumption about where time goes.
-//
-//  It is deliberately NOT a gate. A wall-clock number belongs to the machine
-//  that produced it: a busy CI runner would fail a threshold that a laptop
-//  passes without either one saying anything about the plugin. The harness
-//  fails only on a broken assumption - a factor that does not route, a latency
-//  that does not follow the factor, a non-finite sample - and prints the timings
-//  for a human to read.
-//
-//  Two details make the numbers comparable rather than merely large:
-//
-//    - the input is REFILLED before every timed block, but outside the clock:
-//      a copy of 2 x 512 floats is noise beside a block that runs the whole
-//      tape engine, and it keeps the engine out of a silence fast path and out
-//      of a decaying tail, where a second block would cost less than the first.
-//    - each factor reports the MEDIAN block, not the mean, because a Windows
-//      desktop has other processes on it and one descheduled block would move a
-//      mean by more than the difference between two factors.
+//  Measures:
+//    - Full FirstAudioProcessor processBlock timings (mean, median, p95, p99)
+//    - Bare JUCE and HIIR oversampler chains (up + down, stereo)
+//    - Rate x block sweeps (44.1-192 kHz x 64-1024) in --sweep mode
+//    - Per-module isolated V1 DSP timings and impulse lag vs declared latency
+//    - Denormal-decay silent-tail timings (ParametricEq, DattorroRoom, processor)
+//    - Rapid GraphSwapController swap stress test
+//    - Audio-thread allocation / free counts via thread-local new/delete hooks
+//    - Peak process RSS (PeakWorkingSetSize on Windows, ru_maxrss on POSIX)
 // =============================================================================
 #include "PluginProcessor.h"
+#include "DSP/ClipperProcessor.h"
+#include "DSP/Fx/FxDynamics.h"
+#include "DSP/LimiterProcessor.h"
+#include "DSP/ParametricEq.h"
+#include "DSP/RiderProcessor.h"
+#include "DSP/SaturationModuleStage.h"
+#include "DSP/StandardCompressor.h"
+#include "DSP/TransientShaper.h"
+#include "Graph/ChainNode.h"
+#include "Graph/GraphSwapController.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <numeric>
+#include <string>
 #include <vector>
+
+#if defined (_WIN32)
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+ #include <psapi.h>
+ #ifdef _MSC_VER
+  #pragma comment(lib, "psapi.lib")
+ #endif
+#else
+ #include <sys/resource.h>
+#endif
 
 namespace
 {
-constexpr double sessionRate = 48000.0;
-constexpr int blockSize = 512;
+thread_local bool gTrackAudioAllocs = false;
+thread_local std::uint64_t gAudioAllocCount = 0;
+thread_local std::uint64_t gAudioFreeCount = 0;
 
-//  Four seconds of signal to settle every smoother and every time-based stage
-//  (the tape engine's wow, the compressor's detector, the delay heads), then the
-//  measured run. 1500 blocks is 16 s of audio: long enough for a stable median,
-//  short enough that four factors plus the two filters finish in well under a
-//  minute.
-constexpr int warmupBlocks = 1000;
-constexpr int measuredBlocks = 1500;
+void resetAllocCounters() noexcept
+{
+    gAudioAllocCount = 0;
+    gAudioFreeCount = 0;
+}
+
+struct AllocScope
+{
+    AllocScope() noexcept { gTrackAudioAllocs = true; }
+    ~AllocScope() noexcept { gTrackAudioAllocs = false; }
+    AllocScope (const AllocScope&) = delete;
+    AllocScope& operator= (const AllocScope&) = delete;
+};
+} // namespace
+
+void* operator new (std::size_t size)
+{
+    if (gTrackAudioAllocs)
+        ++gAudioAllocCount;
+    if (size == 0)
+        size = 1;
+    if (void* ptr = std::malloc (size))
+        return ptr;
+    throw std::bad_alloc();
+}
+
+void* operator new[] (std::size_t size)
+{
+    if (gTrackAudioAllocs)
+        ++gAudioAllocCount;
+    if (size == 0)
+        size = 1;
+    if (void* ptr = std::malloc (size))
+        return ptr;
+    throw std::bad_alloc();
+}
+
+void operator delete (void* ptr) noexcept
+{
+    if (gTrackAudioAllocs && ptr != nullptr)
+        ++gAudioFreeCount;
+    std::free (ptr);
+}
+
+void operator delete[] (void* ptr) noexcept
+{
+    if (gTrackAudioAllocs && ptr != nullptr)
+        ++gAudioFreeCount;
+    std::free (ptr);
+}
+
+void operator delete (void* ptr, std::size_t) noexcept
+{
+    if (gTrackAudioAllocs && ptr != nullptr)
+        ++gAudioFreeCount;
+    std::free (ptr);
+}
+
+void operator delete[] (void* ptr, std::size_t) noexcept
+{
+    if (gTrackAudioAllocs && ptr != nullptr)
+        ++gAudioFreeCount;
+    std::free (ptr);
+}
+
+namespace
+{
+constexpr double defaultSessionRate = 48000.0;
+constexpr int defaultBlockSize = 512;
+constexpr int defaultWarmupBlocks = 1000;
+constexpr int defaultMeasuredBlocks = 1500;
+constexpr int sweepWarmupBlocks = 200;
+constexpr int sweepMeasuredBlocks = 400;
 
 using Clock = std::chrono::steady_clock;
 
-double medianOf (std::vector<double> values)
+double getPeakRssMegabytes() noexcept
 {
-    std::sort (values.begin(), values.end());
-    return values[values.size() / 2];
+#if defined (_WIN32)
+    PROCESS_MEMORY_COUNTERS pmc {};
+    if (GetProcessMemoryInfo (GetCurrentProcess(), &pmc, sizeof (pmc)))
+        return static_cast<double> (pmc.PeakWorkingSetSize) / (1024.0 * 1024.0);
+    return 0.0;
+#else
+    struct rusage usage {};
+    if (getrusage (RUSAGE_SELF, &usage) == 0)
+    {
+       #if defined (__APPLE__)
+        return static_cast<double> (usage.ru_maxrss) / (1024.0 * 1024.0);
+       #else
+        return static_cast<double> (usage.ru_maxrss) / 1024.0;
+       #endif
+    }
+    return 0.0;
+#endif
 }
 
-double percentileOf (std::vector<double> values, double fraction)
+double meanOf (const std::vector<double>& values) noexcept
 {
-    std::sort (values.begin(), values.end());
-    const auto index = static_cast<std::size_t> (
-        fraction * static_cast<double> (values.size() - 1));
-    return values[index];
+    if (values.empty())
+        return 0.0;
+    const double sum = std::accumulate (values.begin(), values.end(), 0.0);
+    return sum / static_cast<double> (values.size());
 }
 
-/** The raw store the parameter harnesses use: the value a host automation pass
-    would land on, read by the engine from its cached atomic at the top of the
-    block. */
+double percentileSorted (const std::vector<double>& sorted, double fraction) noexcept
+{
+    if (sorted.empty())
+        return 0.0;
+    const auto idx = static_cast<std::size_t> (
+        fraction * static_cast<double> (sorted.size() - 1));
+    return sorted[idx];
+}
+
 void setRaw (FirstAudioProcessor& processor, const char* id, float value)
 {
     if (auto* raw = processor.parameters.getRawParameterValue (id))
         raw->store (value);
 }
 
-/** A programme rather than a sine: a 220 Hz fundamental with a 3.1 kHz partial,
-    so the tape stage's saturation, the EQ and the dynamics stages all have
-    something to answer. Amplitude -12 dBFS, below the input glue's knee. */
-void fillProgramme (juce::AudioBuffer<float>& buffer)
+void fillProgramme (juce::AudioBuffer<float>& buffer, double rate)
 {
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
-        const auto phase = juce::MathConstants<double>::twoPi * static_cast<double> (i)
-                         / sessionRate;
+        const auto phase = juce::MathConstants<double>::twoPi * static_cast<double> (i) / rate;
         const auto value = static_cast<float> (0.18 * std::sin (phase * 220.0)
-                                             + 0.07 * std::sin (phase * 3100.0));
+                                               + 0.07 * std::sin (phase * 3100.0));
         buffer.setSample (0, i, value);
-        buffer.setSample (1, i, value * 0.94f);
+        if (buffer.getNumChannels() > 1)
+            buffer.setSample (1, i, value * 0.94f);
     }
 }
 
 struct BlockTiming
 {
+    double meanMicroseconds = 0.0;
     double medianMicroseconds = 0.0;
-    double p98Microseconds = 0.0;
+    double p95Microseconds = 0.0;
+    double p99Microseconds = 0.0;
     double latencySamples = 0.0;
     int preparedFactor = 0;
+    std::uint64_t allocCount = 0;
+    std::uint64_t freeCount = 0;
 };
 
-//  NOTE on the processor's own latency. FirstAudioProcessor publishes it from
-//  timerCallback(), on the message thread, because a factor change can arrive
-//  from automation and setLatencySamples() is not an audio-thread call. This
-//  harness never runs that timer, so getLatencySamples() reads the value left
-//  from prepareToPlay and says nothing about the active factor. The numbers
-//  below therefore carry the OVERsampler's latency, which is the filter's own
-//  and is computed at construction; the host-visible figure is pinned by
-//  tests/processor_boundaries.cpp, which does run the timer.
+template <typename Fn>
+BlockTiming runTimedLoop (int warmup, int measured, Fn&& fn)
+{
+    for (int i = 0; i < warmup; ++i)
+        (void) fn();
 
-/** One processor, prepared once at `rate`, driven at `factor` through the same
-    host entry point a DAW uses. */
-BlockTiming measureProcessBlock (double rate, int factor)
+    std::vector<double> timings;
+    timings.reserve (static_cast<std::size_t> (measured));
+
+    resetAllocCounters();
+    {
+        AllocScope scope;
+        for (int i = 0; i < measured; ++i)
+            timings.push_back (fn());
+    }
+
+    BlockTiming result;
+    result.allocCount = gAudioAllocCount;
+    result.freeCount = gAudioFreeCount;
+    result.meanMicroseconds = meanOf (timings);
+    std::sort (timings.begin(), timings.end());
+    result.medianMicroseconds = percentileSorted (timings, 0.50);
+    result.p95Microseconds = percentileSorted (timings, 0.95);
+    result.p99Microseconds = percentileSorted (timings, 0.99);
+    return result;
+}
+
+template <typename Fn>
+BlockTiming runTimedLoopRefilled (const juce::AudioBuffer<float>& source,
+                                  juce::AudioBuffer<float>& work,
+                                  int warmup, int measured, Fn&& fn)
+{
+    for (int i = 0; i < warmup; ++i)
+    {
+        work.makeCopyOf (source, true);
+        fn (work);
+    }
+
+    std::vector<double> timings;
+    timings.reserve (static_cast<std::size_t> (measured));
+    std::uint64_t allocs = 0;
+    std::uint64_t frees = 0;
+
+    for (int i = 0; i < measured; ++i)
+    {
+        work.makeCopyOf (source, true);
+        resetAllocCounters();
+        double elapsedUs = 0.0;
+        {
+            AllocScope scope;
+            const auto start = Clock::now();
+            fn (work);
+            const auto stop = Clock::now();
+            elapsedUs = std::chrono::duration<double, std::micro> (stop - start).count();
+        }
+        allocs += gAudioAllocCount;
+        frees += gAudioFreeCount;
+        timings.push_back (elapsedUs);
+    }
+
+    BlockTiming result;
+    result.allocCount = allocs;
+    result.freeCount = frees;
+    result.meanMicroseconds = meanOf (timings);
+    std::sort (timings.begin(), timings.end());
+    result.medianMicroseconds = percentileSorted (timings, 0.50);
+    result.p95Microseconds = percentileSorted (timings, 0.95);
+    result.p99Microseconds = percentileSorted (timings, 0.99);
+    return result;
+}
+
+BlockTiming measureProcessBlock (double rate, int blockSize, int factor,
+                                 int warmup = defaultWarmupBlocks,
+                                 int measured = defaultMeasuredBlocks)
 {
     FirstAudioProcessor processor;
     processor.setPlayConfigDetails (2, 2, rate, blockSize);
     processor.prepareToPlay (rate, blockSize);
 
     setRaw (processor, "bypass", 0.0f);
-    setRaw (processor, "mix", 100.0f);      // the machine alone: the expensive path
-    setRaw (processor, "transport", 1.0f);  // PLAY, so the platter and the heads run
+    setRaw (processor, "mix", 100.0f);
+    setRaw (processor, "transport", 1.0f);
     setRaw (processor, "oversampling", static_cast<float> (factor));
 
     juce::AudioBuffer<float> source (2, blockSize);
-    fillProgramme (source);
-
+    fillProgramme (source, rate);
     juce::AudioBuffer<float> buffer (2, blockSize);
     juce::MidiBuffer midi;
 
-    const auto runOneBlock = [&]
-    {
-        buffer.makeCopyOf (source, true);
-        const auto start = Clock::now();
-        processor.processBlock (buffer, midi);
-        const auto stop = Clock::now();
-        return std::chrono::duration<double, std::micro> (stop - start).count();
-    };
-
-    //  Warm-up: the first block after a switch prepares the stages for the new
-    //  factor, which is an allocation and a coefficient design, not a block.
-    for (int i = 0; i < warmupBlocks; ++i)
-        runOneBlock();
-
-    std::vector<double> timings;
-    timings.reserve (static_cast<std::size_t> (measuredBlocks));
-    for (int i = 0; i < measuredBlocks; ++i)
-        timings.push_back (runOneBlock());
-
-    BlockTiming result;
-    result.medianMicroseconds = medianOf (timings);
-    result.p98Microseconds = percentileOf (timings, 0.98);
+    auto result = runTimedLoopRefilled (source, buffer, warmup, measured,
+                                        [&] (juce::AudioBuffer<float>& buf)
+                                        {
+                                            processor.processBlock (buf, midi);
+                                        });
     result.latencySamples = processor.getLatencySamples();
     result.preparedFactor = static_cast<int> (processor.getOversamplingFactor());
     return result;
 }
 
-/** The oversampler WITHOUT the engine: processSamplesUp and processSamplesDown
-    on a block, which is exactly the filter work the 8x block adds. The
-    difference between this and the factor's block is what the tape engine
-    itself costs at that rate. */
-BlockTiming measureOversamplerAlone (int stages)
+BlockTiming measureOversamplerAlone (double rate, int blockSize, int stages,
+                                     int warmup = defaultWarmupBlocks,
+                                     int measured = defaultMeasuredBlocks)
 {
-    juce::dsp::Oversampling<float> oversampler (2, static_cast<size_t> (stages),
+    juce::dsp::Oversampling<float> oversampler (
+        2, static_cast<size_t> (stages),
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
     oversampler.initProcessing (static_cast<size_t> (blockSize));
     oversampler.reset();
 
     juce::AudioBuffer<float> buffer (2, blockSize);
-    fillProgramme (buffer);
+    fillProgramme (buffer, rate);
 
-    const auto runOneBlock = [&]
+    auto result = runTimedLoop (warmup, measured, [&]
     {
         juce::dsp::AudioBlock<float> block (buffer);
         const auto start = Clock::now();
@@ -178,29 +332,15 @@ BlockTiming measureOversamplerAlone (int stages)
         oversampler.processSamplesDown (block);
         const auto stop = Clock::now();
         return std::chrono::duration<double, std::micro> (stop - start).count();
-    };
-
-    for (int i = 0; i < warmupBlocks; ++i)
-        runOneBlock();
-
-    std::vector<double> timings;
-    timings.reserve (static_cast<std::size_t> (measuredBlocks));
-    for (int i = 0; i < measuredBlocks; ++i)
-        timings.push_back (runOneBlock());
-
-    BlockTiming result;
-    result.medianMicroseconds = medianOf (timings);
-    result.p98Microseconds = percentileOf (timings, 0.98);
+    });
     result.latencySamples = oversampler.getLatencyInSamples();
     return result;
 }
 
-/** The HIIR chain through the plugin's own seam: same two calls the engine
-    makes, stereo, on the same programme. This is the number that answers "what
-    would the plugin pay with the other filter" - the wrapper's buffers and
-    copies included, not the library's kernels in isolation. */
 #if J37_HAS_HIIR
-BlockTiming measureHiirChainAlone (int ratio)
+BlockTiming measureHiirChainAlone (double rate, int blockSize, int ratio,
+                                   int warmup = defaultWarmupBlocks,
+                                   int measured = defaultMeasuredBlocks)
 {
     j37::Oversampler oversampler (2, static_cast<size_t> (ratio),
                                   j37::OversamplingBackend::hiir);
@@ -208,11 +348,9 @@ BlockTiming measureHiirChainAlone (int ratio)
     oversampler.reset();
 
     juce::AudioBuffer<float> buffer (2, blockSize);
-    fillProgramme (buffer);
+    fillProgramme (buffer, rate);
 
-    //  Both halves inside the clock, like the JUCE row above: the up chain is
-    //  filter work the block pays for too.
-    const auto runOneBlock = [&]
+    auto result = runTimedLoop (warmup, measured, [&]
     {
         juce::dsp::AudioBlock<float> block (buffer);
         const auto start = Clock::now();
@@ -220,27 +358,12 @@ BlockTiming measureHiirChainAlone (int ratio)
         oversampler.processSamplesDown (block);
         const auto stop = Clock::now();
         return std::chrono::duration<double, std::micro> (stop - start).count();
-    };
-
-    for (int i = 0; i < warmupBlocks; ++i)
-        runOneBlock();
-
-    std::vector<double> timings;
-    timings.reserve (static_cast<std::size_t> (measuredBlocks));
-    for (int i = 0; i < measuredBlocks; ++i)
-        timings.push_back (runOneBlock());
-
-    BlockTiming result;
-    result.medianMicroseconds = medianOf (timings);
-    result.p98Microseconds = percentileOf (timings, 0.98);
+    });
     result.latencySamples = oversampler.getLatencyInSamples();
     return result;
 }
 
-/** The chain's real delay, measured the way the library is used: a 30 Hz sine
-    through up and down, fitted for phase. The number the class reports is a
-    formula; this is the filter's own answer, and the two are printed together. */
-double measureHiirLatency (int ratio)
+double measureHiirLatency (double rate, int blockSize, int ratio)
 {
     j37::Oversampler oversampler (2, static_cast<size_t> (ratio),
                                   j37::OversamplingBackend::hiir);
@@ -261,7 +384,7 @@ double measureHiirLatency (int ratio)
         for (int i = 0; i < blockSize; ++i)
         {
             const auto value = static_cast<float> (std::sin (phase));
-            phase += 2.0 * pi * hz / sessionRate;
+            phase += 2.0 * pi * hz / rate;
             buffer.setSample (0, i, value);
             buffer.setSample (1, i, value);
         }
@@ -274,17 +397,16 @@ double measureHiirLatency (int ratio)
                          buffer.getReadPointer (0) + blockSize);
     }
 
-    const auto start = static_cast<int> (rendered.size())
-                     - static_cast<int> (sessionRate / 2);
+    const auto start = static_cast<int> (rendered.size()) - static_cast<int> (rate / 2);
     double sine = 0.0, cosine = 0.0;
     for (int i = start; i < static_cast<int> (rendered.size()); ++i)
     {
-        const auto t = static_cast<double> (i) * 2.0 * pi * hz / sessionRate;
+        const auto t = static_cast<double> (i) * 2.0 * pi * hz / rate;
         sine += std::sin (t) * rendered[static_cast<std::size_t> (i)];
         cosine += std::cos (t) * rendered[static_cast<std::size_t> (i)];
     }
 
-    return -std::atan2 (cosine, sine) / (2.0 * pi * hz / sessionRate);
+    return -std::atan2 (cosine, sine) / (2.0 * pi * hz / rate);
 }
 #endif
 
@@ -295,29 +417,63 @@ struct Row
     int stages;
 };
 
-void printRow (const Row& row)
+void printRow (const Row& row, double rate, int blockSize)
 {
-    const auto blockMilliseconds = static_cast<double> (blockSize) * 1000.0 / sessionRate;
-    const auto shareOfCore = row.timing.medianMicroseconds / (blockMilliseconds * 1000.0) * 100.0;
-    const auto realtimeMultiple = (blockMilliseconds * 1000.0) / row.timing.medianMicroseconds;
-    const auto nanosecondsPerSample = row.timing.medianMicroseconds * 1000.0
-                                    / static_cast<double> (blockSize);
+    const auto blockMs = static_cast<double> (blockSize) * 1000.0 / rate;
+    const auto budgetUs = blockMs * 1000.0;
+    const auto shareMean = row.timing.meanMicroseconds / budgetUs * 100.0;
+    const auto shareP99 = row.timing.p99Microseconds / budgetUs * 100.0;
+    const auto rtMult = budgetUs / std::max (1.0e-6, row.timing.medianMicroseconds);
+    const auto nsPerSample = row.timing.medianMicroseconds * 1000.0
+                             / static_cast<double> (blockSize);
 
-    std::printf ("  %-10s %9.1f us  %8.1f ns/smp  %6.2f %% of one core  %7.1fx real time"
-                 "  p98 %8.1f us\n",
+    std::printf ("  %-24s mean %7.1f  med %7.1f  p95 %7.1f  p99 %7.1f us"
+                 "  (%5.2f%% / %5.2f%% core, %6.1fx RT, %6.1f ns/smp, alloc %llu/%llu)\n",
                  row.label,
+                 row.timing.meanMicroseconds,
                  row.timing.medianMicroseconds,
-                 nanosecondsPerSample,
-                 shareOfCore,
-                 realtimeMultiple,
-                 row.timing.p98Microseconds);
+                 row.timing.p95Microseconds,
+                 row.timing.p99Microseconds,
+                 shareMean,
+                 shareP99,
+                 rtMult,
+                 nsPerSample,
+                 static_cast<unsigned long long> (row.timing.allocCount),
+                 static_cast<unsigned long long> (row.timing.freeCount));
 }
 
-/** The HIIR chain on the same factors, and its filters beside JUCE's. Only the
-    JUCE rows are passed in: the chain is built for each of their factors, so the
-    two columns of the comparison are the same three runs rather than two lists
-    that could drift apart. */
-void printHiirComparison (const std::vector<Row>& juceRows)
+template <typename Fn>
+int measureImpulseLag (int totalSamples, int blockSize, Fn&& processBlockFn)
+{
+    int peakIdx = 0;
+    float peakVal = 0.0f;
+    bool sent = false;
+    juce::AudioBuffer<float> buf (2, blockSize);
+    for (int pos = 0; pos < totalSamples; pos += blockSize)
+    {
+        buf.clear();
+        if (! sent)
+        {
+            buf.setSample (0, 0, 1.0f);
+            buf.setSample (1, 0, 1.0f);
+            sent = true;
+        }
+        processBlockFn (buf);
+        for (int i = 0; i < blockSize; ++i)
+        {
+            const float v = std::max (std::abs (buf.getSample (0, i)),
+                                      std::abs (buf.getSample (1, i)));
+            if (v > peakVal)
+            {
+                peakVal = v;
+                peakIdx = pos + i;
+            }
+        }
+    }
+    return peakIdx;
+}
+
+void printHiirComparison (const std::vector<Row>& juceRows, double rate, int blockSize)
 {
    #if J37_HAS_HIIR
     std::printf ("\nHIIR chain through j37::Oversampler (up + down, stereo)\n");
@@ -325,11 +481,11 @@ void printHiirComparison (const std::vector<Row>& juceRows)
     for (const auto& juceRow : juceRows)
     {
         const auto ratio = 1 << juceRow.stages;
-        const auto timing = measureHiirChainAlone (ratio);
+        const auto timing = measureHiirChainAlone (rate, blockSize, ratio);
         hiirRows.push_back ({ juceRow.label, timing, juceRow.stages });
-        printRow (hiirRows.back());
-        std::printf ("             reported latency %.3f, measured %.3f samples\n",
-                     timing.latencySamples, measureHiirLatency (ratio));
+        printRow (hiirRows.back(), rate, blockSize);
+        std::printf ("                           reported latency %.3f, measured %.3f samples\n",
+                     timing.latencySamples, measureHiirLatency (rate, blockSize, ratio));
     }
 
     std::printf ("\nHIIR filters against JUCE's, same run\n");
@@ -349,17 +505,14 @@ void printHiirComparison (const std::vector<Row>& juceRows)
         }
     }
    #else
-    juce::ignoreUnused (juceRows);
+    juce::ignoreUnused (juceRows, rate, blockSize);
    #endif
 }
 
-/** The filters' share of the block each factor actually runs, so "the filter is
-    X % of the 8x block" is a subtraction of two blocks from the same run. */
 void printFilterShares (const std::vector<Row>& processorRows,
                         const std::vector<Row>& oversamplerRows)
 {
     std::printf ("\noversampler's share of the matching processBlock block\n");
-
     for (const auto& oversamplerRow : oversamplerRows)
     {
         for (const auto& row : processorRows)
@@ -369,8 +522,8 @@ void printFilterShares (const std::vector<Row>& processorRows,
 
             const auto share = oversamplerRow.timing.medianMicroseconds
                              / row.timing.medianMicroseconds * 100.0;
-            const auto engineMicroseconds = row.timing.medianMicroseconds
-                                          - oversamplerRow.timing.medianMicroseconds;
+            const auto engineUs = row.timing.medianMicroseconds
+                                - oversamplerRow.timing.medianMicroseconds;
 
             std::printf ("  %-4s filters %6.1f us of %7.1f us  (%5.1f %%)"
                          "  tape engine %7.1f us\n",
@@ -378,33 +531,656 @@ void printFilterShares (const std::vector<Row>& processorRows,
                          oversamplerRow.timing.medianMicroseconds,
                          row.timing.medianMicroseconds,
                          share,
-                         engineMicroseconds);
+                         engineUs);
         }
     }
 }
 
-/** One session rate above 48 kHz, because the 8x engine at 96 kHz is the heaviest
-    configuration a user can ask for: 8 x 96 000 = 768 kHz. */
-void printHeaviestRate()
+void printModuleRow (const char* label, const BlockTiming& t, double rate, int blockSize,
+                     int declaredLag, int measuredLag)
 {
-    std::printf ("\n8x at 96 kHz (768 kHz engine rate)\n");
+    const auto budgetUs = static_cast<double> (blockSize) * 1.0e6 / rate;
+    const auto pctMean = t.meanMicroseconds / budgetUs * 100.0;
+    const auto pctP99 = t.p99Microseconds / budgetUs * 100.0;
+    std::printf ("  %-24s mean %6.2f  med %6.2f  p95 %6.2f  p99 %6.2f us"
+                 "  (%5.2f%% / %5.2f%%)  alloc %llu/%llu  lag %d/%d smp\n",
+                 label,
+                 t.meanMicroseconds,
+                 t.medianMicroseconds,
+                 t.p95Microseconds,
+                 t.p99Microseconds,
+                 pctMean,
+                 pctP99,
+                 static_cast<unsigned long long> (t.allocCount),
+                 static_cast<unsigned long long> (t.freeCount),
+                 measuredLag,
+                 declaredLag);
+}
 
-    const auto timing = measureProcessBlock (96000.0, 3);
-    const auto blockMilliseconds = static_cast<double> (blockSize) * 1000.0 / 96000.0;
+class DummyNode final : public mibox::ChainNode
+{
+public:
+    void prepare (double, int, int) override {}
+    void reset() noexcept override {}
+    void process (mibox::ProcessContext& ctx) noexcept override
+    {
+        auto* p = ctx.audio.getWritePointer (0);
+        p[0] = p[0];
+    }
+};
 
-    std::printf ("  %9.1f us  %8.1f ns/smp  %6.2f %% of one core  %7.1fx real time\n",
-                 timing.medianMicroseconds,
-                 timing.medianMicroseconds * 1000.0 / static_cast<double> (blockSize),
-                 timing.medianMicroseconds / (blockMilliseconds * 1000.0) * 100.0,
-                 (blockMilliseconds * 1000.0) / timing.medianMicroseconds);
+void runSweep()
+{
+    constexpr double sweepRate = 48000.0;
+    constexpr int sweepBlock = 256;
+
+    std::printf ("=== STAGE 0 BASELINE SWEEP ===\n\n");
+
+    // 1. Rate x block sweep on FirstAudioProcessor (oversampling OFF)
+    const double rates[] = { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 };
+    const int blocks[] = { 64, 256, 512, 1024 };
+
+    std::printf ("1. FirstAudioProcessor rate x block sweep (oversampling OFF, mix 100%%, stereo)\n");
+    for (double r : rates)
+    {
+        for (int b : blocks)
+        {
+            const auto t = measureProcessBlock (r, b, 0, sweepWarmupBlocks, sweepMeasuredBlocks);
+            char label[64];
+            std::snprintf (label, sizeof (label), "%.1f kHz / %d", r * 0.001, b);
+            printRow ({ label, t, 0 }, r, b);
+        }
+    }
+
+    // 2. Processor impulse lag across oversampling factors at 48 kHz / 256
+    std::printf ("\n2. FirstAudioProcessor impulse lag vs getLatencySamples() (48 kHz / 256)\n");
+    const struct { const char* name; int param; } osFactors[] = {
+        { "OFF", 0 }, { "2x", 1 }, { "4x", 2 }, { "8x", 3 }
+    };
+    for (const auto& f : osFactors)
+    {
+        FirstAudioProcessor proc;
+        proc.setPlayConfigDetails (2, 2, sweepRate, sweepBlock);
+        proc.prepareToPlay (sweepRate, sweepBlock);
+        setRaw (proc, "bypass", 0.0f);
+        setRaw (proc, "mix", 100.0f);
+        setRaw (proc, "transport", 1.0f);
+        setRaw (proc, "oversampling", static_cast<float> (f.param));
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> prime (2, sweepBlock);
+        prime.clear();
+        proc.processBlock (prime, midi);
+        const int lag = measureImpulseLag (4096, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            proc.processBlock (buf, midi);
+        });
+        std::printf ("  %-4s reported %d smp, measured peak lag %d smp\n",
+                     f.name, proc.getLatencySamples(), lag);
+    }
+
+    // 3. Per-module isolated V1 benchmarks at 48 kHz / 256
+    std::printf ("\n3. Per-module isolated V1 benchmarks (48 kHz / 256, stereo)\n");
+    juce::AudioBuffer<float> source (2, sweepBlock);
+    fillProgramme (source, sweepRate);
+    juce::AudioBuffer<float> work (2, sweepBlock);
+
+    // 3a. ParametricEq (12 bands enabled, 4 dynamic)
+    {
+        mibox::ParametricEq eq;
+        eq.prepare (sweepRate);
+        auto p = mibox::ParametricEqParams::makeDefault();
+        p.activeBands = 12;
+        const float freqs[12] = { 35.0f, 80.0f, 160.0f, 320.0f, 640.0f, 1200.0f,
+                                  2400.0f, 4000.0f, 6500.0f, 9500.0f, 13000.0f, 17500.0f };
+        for (std::size_t i = 0; i < 12; ++i)
+        {
+            p.bands[i].enabled = true;
+            p.bands[i].freqHz = freqs[i];
+            p.bands[i].gainDb = (i % 2 == 0) ? 2.5f : -2.0f;
+            p.bands[i].q = 1.2f;
+            if (i >= 2 && i <= 5)
+            {
+                p.bands[i].dynRangeDb = -6.0f;
+                p.bands[i].dynThresholdDb = -24.0f;
+            }
+        }
+        eq.setParams (p, true);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                float* ptrs[2] = { buf.getWritePointer (0), buf.getWritePointer (1) };
+                eq.processBlock (ptrs, 2, sweepBlock);
+            });
+        eq.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            float* ptrs[2] = { buf.getWritePointer (0), buf.getWritePointer (1) };
+            eq.processBlock (ptrs, 2, sweepBlock);
+        });
+        printModuleRow ("ParametricEq (12b/4dyn)", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3b. StandardCompressor (stereo-linked)
+    {
+        StandardCompressor compL;
+        const auto coeffs = StandardCompressor::makeCoefficients (
+            static_cast<float> (sweepRate), 10.0f, 100.0f);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                {
+                    const float side = std::max (std::abs (l[i]), std::abs (r[i]));
+                    (void) compL.process (side, -18.0f, 4.0f, 6.0f, 0.0f, coeffs);
+                    l[i] *= compL.gain;
+                    r[i] *= compL.gain;
+                }
+            });
+        compL.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+            {
+                const float side = std::max (std::abs (l[i]), std::abs (r[i]));
+                (void) compL.process (side, -18.0f, 4.0f, 6.0f, 0.0f, coeffs);
+                l[i] *= compL.gain;
+                r[i] *= compL.gain;
+            }
+        });
+        printModuleRow ("StandardCompressor", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3c. LimiterProcessor (0 ms and 5 ms True Peak)
+    for (int modeIdx = 0; modeIdx < 2; ++modeIdx)
+    {
+        j37dsp::LimiterProcessor lim;
+        lim.prepare (sweepRate);
+        j37dsp::LimiterProcessor::Settings s;
+        s.inputGainDb = 6.0f;
+        s.ceilingDb = -0.3f;
+        s.lookaheadMs = (modeIdx == 0) ? 0.0f : 5.0f;
+        s.mode = j37dsp::LimiterProcessor::Mode::truePeak;
+        const auto c = j37dsp::LimiterProcessor::computeBlockCoeffs (sweepRate, s);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    lim.processFrame (l[i], r[i], 2, s, 1.0f, c);
+            });
+        lim.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+                lim.processFrame (l[i], r[i], 2, s, 1.0f, c);
+        });
+        // LimiterProcessor does not expose getLatencySamples() yet; host PDC currently sees 0.
+        printModuleRow (modeIdx == 0 ? "Limiter TP (0 ms)" : "Limiter TP (5 ms)",
+                        t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3d. ClipperProcessor (Hard and Soft Tanh)
+    for (int modeIdx = 0; modeIdx < 2; ++modeIdx)
+    {
+        j37dsp::ClipperProcessor clip;
+        clip.prepare (sweepRate);
+        j37dsp::ClipperProcessor::Settings s;
+        s.driveDb = 6.0f;
+        s.ceilingDb = -1.0f;
+        s.softMode = (modeIdx == 1);
+        s.curve = j37dsp::ClipperProcessor::SoftCurve::tanhCurve;
+        const auto c = j37dsp::ClipperProcessor::computeBlockCoeffs (sweepRate, s);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    clip.processFrame (l[i], r[i], 2, s, 1.0f, c);
+            });
+        clip.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+                clip.processFrame (l[i], r[i], 2, s, 1.0f, c);
+        });
+        printModuleRow (modeIdx == 0 ? "Clipper (Hard)" : "Clipper (Soft Tanh)",
+                        t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3e. SaturationModuleStage (Valve)
+    {
+        mibox::SaturationModuleStage sat (mibox::SaturationFlavor::valve);
+        sat.prepare (static_cast<float> (sweepRate));
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                {
+                    l[i] = sat.processSample (0, l[i], 0.65f, 0.5f, 0.6f, 1.0f);
+                    r[i] = sat.processSample (1, r[i], 0.65f, 0.5f, 0.6f, 1.0f);
+                }
+            });
+        sat.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+            {
+                l[i] = sat.processSample (0, l[i], 0.65f, 0.5f, 0.6f, 1.0f);
+                r[i] = sat.processSample (1, r[i], 0.65f, 0.5f, 0.6f, 1.0f);
+            }
+        });
+        printModuleRow ("Saturation (Valve)", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3f. TransientShaper
+    {
+        TransientShaper tsL, tsR;
+        const float srF = static_cast<float> (sweepRate);
+        const float fastC = 1.0f - std::exp (-1.0f / (srF * 0.002f));
+        const float slowC = 1.0f - std::exp (-1.0f / (srF * 0.050f));
+        const float gainC = 1.0f - std::exp (-1.0f / (srF * 0.005f));
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                {
+                    l[i] = tsL.process (l[i], 0.5f, -0.3f, fastC, slowC, gainC);
+                    r[i] = tsR.process (r[i], 0.5f, -0.3f, fastC, slowC, gainC);
+                }
+            });
+        tsL.reset();
+        tsR.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+            {
+                l[i] = tsL.process (l[i], 0.5f, -0.3f, fastC, slowC, gainC);
+                r[i] = tsR.process (r[i], 0.5f, -0.3f, fastC, slowC, gainC);
+            }
+        });
+        printModuleRow ("TransientShaper", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3g. RiderProcessor (LUFS auto mode)
+    {
+        j37dsp::RiderProcessor rider;
+        rider.prepare (sweepRate);
+        j37dsp::RiderProcessor::Settings s;
+        s.autoEnabled = true;
+        s.mode = j37dsp::RiderProcessor::MeasureMode::lufs;
+        const float alpha = j37dsp::RiderProcessor::makeAutoAlpha (static_cast<float> (sweepRate), 0.5f);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    rider.processFrame (l[i], r[i], 2, s, 1.0f, alpha);
+            });
+        rider.reset();
+        const int lag = measureImpulseLag (1024, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+                rider.processFrame (l[i], r[i], 2, s, 1.0f, alpha);
+        });
+        printModuleRow ("Rider (LUFS auto)", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 3h. FxDynamics stages
+    {
+        j37dsp::fx::Gate gate;
+        gate.prepare (sweepRate);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    gate.process (l[i], r[i], 0.5f);
+            });
+        printModuleRow ("FxDynamics::Gate", t, sweepRate, sweepBlock, 0, 0);
+    }
+    {
+        j37dsp::fx::DeEsser de;
+        de.prepare (sweepRate);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    de.process (l[i], r[i], 0.6f);
+            });
+        printModuleRow ("FxDynamics::DeEsser", t, sweepRate, sweepBlock, 0, 0);
+    }
+    {
+        j37dsp::fx::DeHarsh dh;
+        dh.prepare (sweepRate);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    dh.process (l[i], r[i], 0.6f);
+            });
+        printModuleRow ("FxDynamics::DeHarsh", t, sweepRate, sweepBlock, 0, 0);
+    }
+    {
+        j37dsp::fx::DeBox db;
+        db.prepare (sweepRate);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    db.process (l[i], r[i], 0.6f);
+            });
+        printModuleRow ("FxDynamics::DeBox", t, sweepRate, sweepBlock, 0, 0);
+    }
+    {
+        j37dsp::fx::MouthDeClick md;
+        md.prepare (sweepRate);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    md.process (l[i], r[i], 0.6f);
+            });
+        printModuleRow ("FxDynamics::MouthDeClick", t, sweepRate, sweepBlock, 0, 0);
+    }
+    {
+        j37dsp::fx::AntiSpike as;
+        as.prepare (sweepRate);
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    as.process (l[i], r[i], 0.6f);
+            });
+        printModuleRow ("FxDynamics::AntiSpike", t, sweepRate, sweepBlock, 0, 0);
+    }
+    {
+        j37dsp::fx::MultibandCompressor mb;
+        mb.prepare (sweepRate);
+        j37dsp::fx::MultibandCompressor::Settings s;
+        s.upward = 0.4f;
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                    mb.process (l[i], r[i], s);
+            });
+        printModuleRow ("FxDynamics::Multiband", t, sweepRate, sweepBlock, 0, 0);
+    }
+
+    // 3i. CorrectorStage
+    {
+        CorrectorStage corr;
+        corr.prepare (sweepRate, 2);
+        const float ratios[2] = { 1.05946f, 1.05946f };
+        const int hints[2] = { 218, 218 };
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                {
+                    float frame[2] = { l[i], r[i] };
+                    corr.processFrame (frame, ratios, hints, 2);
+                    l[i] = frame[0];
+                    r[i] = frame[1];
+                }
+            });
+        corr.reset();
+        const int lag = measureImpulseLag (2048, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+            {
+                float frame[2] = { l[i], r[i] };
+                corr.processFrame (frame, ratios, hints, 2);
+                l[i] = frame[0];
+                r[i] = frame[1];
+            }
+        });
+        printModuleRow ("CorrectorStage", t, sweepRate, sweepBlock, corr.latencyFrames(), lag);
+    }
+
+    // 3j. DattorroRoom
+    {
+        DattorroRoom room;
+        room.prepare (sweepRate);
+        DattorroRoom::Settings s;
+        s.size = 0.65f;
+        s.mix = 1.0f;
+        const auto t = runTimedLoopRefilled (source, work, sweepWarmupBlocks, sweepMeasuredBlocks,
+            [&] (juce::AudioBuffer<float>& buf)
+            {
+                auto* l = buf.getWritePointer (0);
+                auto* r = buf.getWritePointer (1);
+                for (int i = 0; i < sweepBlock; ++i)
+                {
+                    float frame[2] = { l[i], r[i] };
+                    room.processFrame (frame, 2, s);
+                    l[i] = frame[0];
+                    r[i] = frame[1];
+                }
+            });
+        room.reset();
+        const int lag = measureImpulseLag (4096, sweepBlock, [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+            {
+                float frame[2] = { l[i], r[i] };
+                room.processFrame (frame, 2, s);
+                l[i] = frame[0];
+                r[i] = frame[1];
+            }
+        });
+        printModuleRow ("DattorroRoom", t, sweepRate, sweepBlock, 0, lag);
+    }
+
+    // 4. Denormal-decay tail benchmark (hot impulse -> 256 blocks exact silence)
+    std::printf ("\n4. Denormal-decay silent-tail benchmark (48 kHz / 256, 256 silent blocks)\n");
+    auto runDecay = [] (const char* name, auto&& processFn)
+    {
+        juce::AudioBuffer<float> buf (2, sweepBlock);
+        buf.clear();
+        buf.setSample (0, 0, 1.0f);
+        buf.setSample (1, 0, 1.0f);
+        processFn (buf);
+
+        std::vector<double> times;
+        times.reserve (256);
+        for (int b = 0; b < 256; ++b)
+        {
+            buf.clear();
+            const auto start = Clock::now();
+            processFn (buf);
+            const auto stop = Clock::now();
+            times.push_back (std::chrono::duration<double, std::micro> (stop - start).count());
+        }
+        const double mean = meanOf (times);
+        std::sort (times.begin(), times.end());
+        const double p99 = percentileSorted (times, 0.99);
+        std::printf ("  %-24s mean %7.2f us  p99 %7.2f us\n", name, mean, p99);
+    };
+    {
+        mibox::ParametricEq eq;
+        eq.prepare (sweepRate);
+        auto p = mibox::ParametricEqParams::makeDefault();
+        p.activeBands = 12;
+        for (std::size_t i = 0; i < 12; ++i)
+        {
+            p.bands[i].enabled = true;
+            p.bands[i].freqHz = 80.0f + static_cast<float> (i) * 800.0f;
+            p.bands[i].gainDb = 6.0f;
+            p.bands[i].q = 8.0f;
+        }
+        eq.setParams (p, true);
+        runDecay ("ParametricEq (Q=8)", [&] (juce::AudioBuffer<float>& buf)
+        {
+            float* ptrs[2] = { buf.getWritePointer (0), buf.getWritePointer (1) };
+            eq.processBlock (ptrs, 2, sweepBlock);
+        });
+    }
+    {
+        DattorroRoom room;
+        room.prepare (sweepRate);
+        DattorroRoom::Settings s;
+        s.size = 0.85f;
+        s.mix = 1.0f;
+        runDecay ("DattorroRoom (size 0.85)", [&] (juce::AudioBuffer<float>& buf)
+        {
+            auto* l = buf.getWritePointer (0);
+            auto* r = buf.getWritePointer (1);
+            for (int i = 0; i < sweepBlock; ++i)
+            {
+                float frame[2] = { l[i], r[i] };
+                room.processFrame (frame, 2, s);
+                l[i] = frame[0];
+                r[i] = frame[1];
+            }
+        });
+    }
+    {
+        FirstAudioProcessor proc;
+        proc.setPlayConfigDetails (2, 2, sweepRate, sweepBlock);
+        proc.prepareToPlay (sweepRate, sweepBlock);
+        setRaw (proc, "bypass", 0.0f);
+        setRaw (proc, "mix", 100.0f);
+        setRaw (proc, "transport", 1.0f);
+        setRaw (proc, "oversampling", 0.0f);
+        juce::MidiBuffer midi;
+        runDecay ("FirstAudioProcessor", [&] (juce::AudioBuffer<float>& buf)
+        {
+            proc.processBlock (buf, midi);
+        });
+    }
+
+    // 5. Rapid GraphSwapController stress test (256 swaps)
+    std::printf ("\n5. Rapid GraphSwapController swap stress (256 swaps, 48 kHz / 256)\n");
+    {
+        DummyNode nodeA, nodeB;
+        mibox::GraphSwapController ctrl;
+        ctrl.prepare (sweepBlock, 2);
+
+        juce::AudioBuffer<float> buf (2, sweepBlock);
+        fillProgramme (buf, sweepRate);
+        mibox::ProcessContext ctx { buf, nullptr, nullptr, sweepRate, 120.0, true };
+
+        std::vector<double> times;
+        times.reserve (256);
+        std::uint64_t totalAllocs = 0;
+        std::uint64_t totalFrees = 0;
+
+        for (int i = 0; i < 256; ++i)
+        {
+            auto g = std::make_unique<mibox::ChainGraph>();
+            g->setNodes ({ (i % 2 == 0) ? &nodeA : &nodeB });
+            ctrl.publishGraph (std::move (g));
+
+            resetAllocCounters();
+            double elapsedUs = 0.0;
+            {
+                AllocScope scope;
+                const auto start = Clock::now();
+                ctrl.process (ctx);
+                const auto stop = Clock::now();
+                elapsedUs = std::chrono::duration<double, std::micro> (stop - start).count();
+            }
+            totalAllocs += gAudioAllocCount;
+            totalFrees += gAudioFreeCount;
+            times.push_back (elapsedUs);
+
+            if ((i + 1) % 16 == 0)
+                ctrl.reclaimRetired();
+        }
+        ctrl.reclaimRetired();
+
+        const double mean = meanOf (times);
+        std::sort (times.begin(), times.end());
+        const double p99 = percentileSorted (times, 0.99);
+        std::printf ("  GraphSwapController      mean %7.2f us  p99 %7.2f us"
+                     "  audio alloc %llu/%llu\n",
+                     mean, p99,
+                     static_cast<unsigned long long> (totalAllocs),
+                     static_cast<unsigned long long> (totalFrees));
+    }
+
+    std::printf ("\nPeak RSS: %.2f MB\n", getPeakRssMegabytes());
+    std::printf ("sweep done\n");
 }
 } // namespace
 
-int main()
+int main (int argc, char** argv)
 {
-    std::printf ("processBlock, stereo, %d samples, %.0f Hz, median of %d blocks\n",
-                 blockSize, sessionRate, measuredBlocks);
-    std::printf ("(p98 is the second-worst percentile: a host's deadline is a tail, not a mean)\n\n");
+    double sessionRate = defaultSessionRate;
+    int blockSize = defaultBlockSize;
+    bool sweepMode = false;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const std::string arg = argv[i];
+        if (arg == "--sweep")
+        {
+            sweepMode = true;
+        }
+        else if (arg == "--rate" && i + 1 < argc)
+        {
+            sessionRate = std::max (8000.0, std::atof (argv[++i]));
+        }
+        else if (arg == "--block" && i + 1 < argc)
+        {
+            blockSize = std::max (16, std::atoi (argv[++i]));
+        }
+        else
+        {
+            std::printf ("Unknown argument: %s\n", arg.c_str());
+            return 1;
+        }
+    }
+
+    if (sweepMode)
+    {
+        runSweep();
+        return 0;
+    }
+
+    std::printf ("processBlock, stereo, %d samples, %.0f Hz, %d blocks\n\n",
+                 blockSize, sessionRate, defaultMeasuredBlocks);
 
     struct FactorCase { const char* label; int parameterValue; int stages; };
     const FactorCase factors[] = {
@@ -417,51 +1193,45 @@ int main()
     std::vector<Row> rows;
     for (const auto& factorCase : factors)
     {
-        const auto timing = measureProcessBlock (sessionRate, factorCase.parameterValue);
-
+        const auto timing = measureProcessBlock (sessionRate, blockSize, factorCase.parameterValue);
         if (! std::isfinite (timing.medianMicroseconds) || timing.medianMicroseconds <= 0.0)
         {
             std::printf ("FAIL: %s produced no measurable block\n", factorCase.label);
             return 1;
         }
-
-        // The routing claim, checked rather than assumed: the parameter selects
-        // the factor, and the latency the host is told follows it.
         if (timing.preparedFactor != factorCase.parameterValue)
         {
             std::printf ("FAIL: parameter %d routed to factor %d\n",
                          factorCase.parameterValue, timing.preparedFactor);
             return 1;
         }
-
         rows.push_back ({ factorCase.label, timing, factorCase.stages });
     }
 
     std::printf ("the shipping processor\n");
     for (const auto& row : rows)
-        printRow (row);
+        printRow (row, sessionRate, blockSize);
 
-    //  The bare oversampler, so "the filter is X % of the 8x block" is measured
-    //  on the same machine in the same run rather than inferred by subtracting
-    //  unlike blocks.
     std::printf ("\nbare juce::dsp::Oversampling (up + down, no tape engine)\n");
     std::vector<Row> oversamplerRows;
     for (const auto& factorCase : factors)
     {
         if (factorCase.stages == 0)
             continue;
-
-        const auto timing = measureOversamplerAlone (factorCase.stages);
+        const auto timing = measureOversamplerAlone (sessionRate, blockSize, factorCase.stages);
         oversamplerRows.push_back ({ factorCase.label, timing, factorCase.stages });
-        printRow (oversamplerRows.back());
-        std::printf ("             filter latency %.0f samples at the session rate\n",
+        printRow (oversamplerRows.back(), sessionRate, blockSize);
+        std::printf ("                           filter latency %.0f samples at the session rate\n",
                      timing.latencySamples);
     }
 
-    printHiirComparison (oversamplerRows);
+    printHiirComparison (oversamplerRows, sessionRate, blockSize);
     printFilterShares (rows, oversamplerRows);
-    printHeaviestRate();
 
+    std::printf ("\n8x at 96 kHz (768 kHz engine rate)\n");
+    const auto heavy = measureProcessBlock (96000.0, blockSize, 3);
+    printRow ({ "8x / 96k", heavy, 3 }, 96000.0, blockSize);
+    std::printf ("\nPeak RSS: %.2f MB\n", getPeakRssMegabytes());
     std::printf ("\ndone\n");
     return 0;
 }

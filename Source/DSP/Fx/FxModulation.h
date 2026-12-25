@@ -158,6 +158,8 @@ public:
 
         minimumHz = 200.0f;
         maximumHz = 3000.0f;
+        log2FreqRatio = std::log2 (maximumHz / minimumHz);
+        (void) fastTanPi (0.01f);
         reset();
     }
 
@@ -175,8 +177,8 @@ public:
     void process (float& left, float& right, float amount) noexcept
     {
         const auto depthNow = clamp01 (amount);
-        const auto sweepLeft = minimumHz * std::pow (maximumHz / minimumHz, leftLfo.next());
-        const auto sweepRight = minimumHz * std::pow (maximumHz / minimumHz, rightLfo.next());
+        const auto sweepLeft = minimumHz * j37math::fastExp2 (log2FreqRatio * leftLfo.next());
+        const auto sweepRight = minimumHz * j37math::fastExp2 (log2FreqRatio * rightLfo.next());
 
         const auto wetLeft = processChannel (left + feedbackLeft * 0.5f * depthNow,
                                              sweepLeft, 0);
@@ -195,10 +197,9 @@ private:
 
     float processChannel (float input, float cutoff, int side) noexcept
     {
-        const auto tangent = std::tan (3.14159265359f
-                                       * std::clamp (cutoff, 20.0f,
-                                                     static_cast<float> (rate * 0.45))
-                                       / static_cast<float> (rate));
+        const auto tangent = fastTanPi (std::clamp (cutoff, 20.0f,
+                                                    static_cast<float> (rate * 0.45))
+                                        / static_cast<float> (rate));
         const auto coefficient = (tangent - 1.0f) / (tangent + 1.0f);
         auto& states = side == 0 ? leftState : rightState;
 
@@ -219,6 +220,7 @@ private:
     Lfo leftLfo, rightLfo;
     double rate = 48000.0;
     float minimumHz = 200.0f, maximumHz = 3000.0f;
+    float log2FreqRatio = 3.9068906f;
     float feedbackLeft = 0.0f, feedbackRight = 0.0f;
 };
 

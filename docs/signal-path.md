@@ -18,14 +18,20 @@ which header owns which stage.
 ```
 host block (session rate)
   |
+  +-- getBusBuffer(): split main bus (0) and optional stereo Sidechain bus (1)
+  |     `ProcessContext` forwards `sidechain`, `sidechainConnected`,
+  |     `sidechainOffset`, MIDI, `AudioPlayHead` transport, and `ModulationFrame`.
+  |
   +-- oversampler up (x2 / x4 / x8, or OFF)
   |     |
-  |     +-- processTapeEngine()
+  |     +-- processTapeEngine()  (neutral defaults: glue_on=false, drive=wow=flutter=noise=0, mix=100%)
   |           PRE zone:    InsertRackEngine::processPre()   <- before stage 1
   |           per sample:  processOneSample()               <- stages 1..21 + MID zone + stages 22..35 (with P6c Core MIX & P11 free order)
-  |           per block:   processPostMachineStages()       <- AUTOTUNE / IR / SPACE / VINYL + POST zone + PostEffectsSafetyLimiter
+  |           per block:   processPostMachineStages()       <- AUTOTUNE / IR / SPACE / VINYL + POST zone (hidden 0.70 limiters retired behind opt-in safety_guard, default OFF)
   |     |
   |     +-- oversampler down
+  |
+  +-- MasteringMeter::pushBlock()  (lock-free SPSC ring -> off-thread ThirdParty/libebur128)
   |
 host block (session rate)
 ```

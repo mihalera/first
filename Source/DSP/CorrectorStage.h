@@ -246,6 +246,7 @@ struct CorrectorStage
 
         for (auto& shifter : fallbackShifters)
             shifter.reset();
+        formantTiltLp.fill (0.0f);
 
        #if J37_HAS_SIGNALSMITH
         for (auto& engine : engines)
@@ -260,6 +261,24 @@ struct CorrectorStage
     }
 
     bool isPrepared() const noexcept { return prepared; }
+
+    /** Optional high-octave (> 1.35x) spectral-tilt formant compensation. */
+    void setHighOctaveFormantComp (bool enable) noexcept
+    {
+        highOctaveFormantComp = enable;
+    }
+
+    /** Exact algorithmic latency for the active mode (vocoder or granular). */
+    int exactModeLatencyFrames (int periodHint = 0) const noexcept
+    {
+        if (libraryLatency > 0)
+            return blockFrames + libraryLatency;
+        if (periodHint > 0)
+            return std::clamp (periodHint,
+                               RealtimePitchShifter::minPeriod,
+                               fallbackShifters[0].maxPeriod);
+        return RealtimePitchShifter::fallbackPeriod;
+    }
 
     /** The lookahead this stage costs, in frames of the rate it was prepared at
         (the engine's, not the session's): zero on the granular fallback, the
@@ -339,6 +358,16 @@ struct CorrectorStage
            #endif
 
             frame[index] = fallbackShifters[index].process (frame[index], ratio, hint);
+            if (highOctaveFormantComp && ratio > 1.35f)
+            {
+                const float octUp = std::clamp (std::log2 (ratio) - 0.43f, 0.0f, 1.0f);
+                const float alpha = 0.25f + 0.35f * octUp;
+                formantTiltLp[index] += alpha * (frame[index] - formantTiltLp[index]);
+                if (std::abs (formantTiltLp[index]) < 1.0e-18f)
+                    formantTiltLp[index] = 0.0f;
+                const float highPart = frame[index] - formantTiltLp[index];
+                frame[index] = formantTiltLp[index] + highPart * (1.0f - 0.45f * octUp);
+            }
         }
 
        #if J37_HAS_SIGNALSMITH
@@ -467,6 +496,8 @@ private:
     int activeChannels = 2;
     int libraryLatency = 0;
     bool formantCompensation = true;
+    bool highOctaveFormantComp = false;
+    std::array<float, maxChannels> formantTiltLp { 0.0f, 0.0f };
     int framesHeld = 0;
     int lastFrameChannels = -1;
     bool blockReady = false;

@@ -56,8 +56,8 @@ inline constexpr Slot slots[] = {
      "The title-bar and taskbar icon of the USER THEME window. Square, and it "
      "should read at 16 px."},
 
-    {"factory_preset_art", "factory_preset_art.png", "factory_preset_art_png", 2240, 64,
-     "Thirty-five 64 px preset artwork tiles in the exact FACTORY_PRESET_FILES "
+    {"factory_preset_art", "factory_preset_art.png", "factory_preset_art_png", 2432, 64,
+     "Thirty-eight 64 px preset artwork tiles in the exact FACTORY_PRESET_FILES "
      "order from CMakeLists.txt; selected in the deck's current-preset badge."},
 
     {"ui_icons", "ui_icons.png", "ui_icons_png", 512, 832,

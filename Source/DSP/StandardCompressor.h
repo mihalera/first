@@ -1,15 +1,22 @@
 // =============================================================================
-//  The conventional feed-forward compressor on the finished signal.
+//  The conventional feed-forward compressor on the finished signal, plus the
+//  upgraded StereoCompressor with 5 topologies (Clean/Opto/VCA/FET/Bus),
+//  Linked/DualMono/MidSide channel modes, variable knee, dynamic lookahead,
+//  and TPT sidechain HPF.
 //
-//  Deliberately separate from GlueCompressor, including its detector state -
-//  which is why it is a header of its own rather than a mode of that one.
-//  Moved out of PluginProcessor.h whole, prose and all. It reaches for
-//  juce::Decibels and juce::jmax, which its includer has already declared. The
-//  conventions of Source/DSP/ are stated in J37Math.h.
+//  Real-time safe: zero heap allocations on audio thread, zero per-sample
+//  exp/pow/log10/Decibels calls (uses j37math fast branchless dB helpers and
+//  block-rate coefficients).
 // =============================================================================
 #pragma once
 
+#include "J37Math.h"
+
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 //==============================================================================
 /** A conventional feed-forward compressor for the finished signal. It is
@@ -21,12 +28,7 @@ struct StandardCompressor
 
     void reset() noexcept { envelope = 0.0f; gain = 1.0f; }
 
-    /** Block-rate coefficients, so the per-sample loop does no std::exp work.
-        The two coefficients are functions of the sample rate, the attack and the
-        release durations - none of which move within a block - so evaluating them
-        per sample was two std::exp calls per sample per channel for values that
-        change once per block. The same discipline GlueCompressor and SafetyLimiter
-        already follow. */
+    /** Block-rate coefficients, so the per-sample loop does no std::exp work. */
     struct Coefficients
     {
         float attack = 0.0f;
@@ -36,10 +38,10 @@ struct StandardCompressor
     static Coefficients makeCoefficients (float sampleRate, float attackMs,
                                           float releaseMs) noexcept
     {
-        const auto coefficientForMs = [] (float sRate, float milliseconds)
+        const auto coefficientForMs = [] (float sRate, float milliseconds) noexcept
         {
-            const auto seconds = juce::jmax (0.001f, milliseconds * 0.001f);
-            return 1.0f - std::exp (-1.0f / (juce::jmax (1.0f, sRate) * seconds));
+            const auto seconds = std::max (0.001f, milliseconds * 0.001f);
+            return 1.0f - std::exp (-1.0f / (std::max (1.0f, sRate) * seconds));
         };
 
         return { coefficientForMs (sampleRate, attackMs),
@@ -50,12 +52,6 @@ struct StandardCompressor
                    float kneeDb, float makeupDb,
                    const Coefficients& coefficients) noexcept
     {
-        // A non-finite frame is not a level, and both one-poles below keep a NaN
-        // forever: `envelope += (detector - envelope) * c` never comes back. Measured
-        // before the guard, one bad frame left `envelope` at nan and the gain at
-        // 0.999 - the stage stopped compressing for the rest of the session while the
-        // audio still passed (RMS 0.269 against the clean render's 0.192). The frame
-        // is dropped and the detector kept, so the next real sample continues it.
         if (! std::isfinite (input))
             return 0.0f;
 
@@ -63,10 +59,12 @@ struct StandardCompressor
         const auto detectorCoefficient = detector > envelope
             ? coefficients.attack : coefficients.release;
         envelope += (detector - envelope) * detectorCoefficient;
-        const auto envelopeDb = juce::Decibels::gainToDecibels (
-            std::sqrt (std::max (0.0f, envelope)), -100.0f);
-        const auto safeRatio = juce::jmax (1.0f, ratio);
-        const auto halfKnee = juce::jmax (0.01f, kneeDb * 0.5f);
+        if (! std::isfinite (envelope) || envelope < 1.0e-20f)
+            envelope = 0.0f;
+
+        const auto envelopeDb = j37math::fastPowerToDb (envelope, -100.0f);
+        const auto safeRatio = std::max (1.0f, ratio);
+        const auto halfKnee = std::max (0.01f, kneeDb * 0.5f);
         const auto over = envelopeDb - thresholdDb;
         float reductionDb = 0.0f;
         if (over > halfKnee)
@@ -77,10 +75,339 @@ struct StandardCompressor
             reductionDb = -(1.0f - 1.0f / safeRatio) * progress * progress
                         / (4.0f * halfKnee);
         }
-        const auto targetGain = juce::Decibels::decibelsToGain (reductionDb + makeupDb);
+        const auto targetGain = j37math::fastDbToGain (reductionDb + makeupDb);
         const auto gainCoefficient = targetGain < gain
             ? coefficients.attack : coefficients.release;
         gain += (targetGain - gain) * gainCoefficient;
+        if (! std::isfinite (gain))
+            gain = 1.0f;
         return input * gain;
     }
+};
+
+//==============================================================================
+/** Upgraded stereo compressor supporting variable knee, lookahead (0-5 ms),
+    sidechain HPF, Linked/DualMono/MidSide modes, and 5 classic topologies. */
+class StereoCompressor
+{
+public:
+    enum class Topology : int
+    {
+        clean = 0,
+        opto = 1,
+        vca = 2,
+        fet = 3,
+        bus = 4
+    };
+
+    enum class ChannelMode : int
+    {
+        linked = 0,
+        dualMono = 1,
+        midSide = 2
+    };
+
+    struct Settings
+    {
+        float thresholdDb = -18.0f;
+        float ratio = 2.0f;
+        float attackMs = 10.0f;
+        float releaseMs = 100.0f;
+        float kneeDb = 3.0f;
+        float makeupDb = 0.0f;
+        float lookaheadMs = 0.0f;
+        float scHpfHz = 0.0f;
+        ChannelMode channelMode = ChannelMode::linked;
+        Topology topology = Topology::clean;
+    };
+
+    struct BlockCoeffs
+    {
+        float attackAlpha = 0.05f;
+        float releaseAlpha = 0.001f;
+        float slowReleaseAlpha = 0.0002f;
+        float progAlpha = 0.0002f;
+        float makeupGainLin = 1.0f;
+        float effectiveKneeDb = 3.0f;
+        float scHpfG = 0.0f;
+        bool scHpfEnabled = false;
+        int lookaheadSamples = 0;
+    };
+
+    static constexpr std::size_t minLookaheadCapacity = 2048;
+
+    static std::size_t requiredCapacityFor (double sr) noexcept
+    {
+        const double rate = std::max (8000.0, sr);
+        return std::max (minLookaheadCapacity,
+                         static_cast<std::size_t> (std::ceil (rate * 0.0055)) + 16u);
+    }
+
+    static int lookaheadSamplesFor (double sr, float lookaheadMs) noexcept
+    {
+        const double rate = std::max (8000.0, sr);
+        const double lookSec = static_cast<double> (std::clamp (lookaheadMs, 0.0f, 5.0f)) * 0.001;
+        const int maxLag = static_cast<int> (requiredCapacityFor (rate)) - 2;
+        return std::clamp (static_cast<int> (std::lround (lookSec * rate)), 0, maxLag);
+    }
+
+    StereoCompressor()
+    {
+        prepare (48000.0);
+    }
+
+    void prepare (double sr)
+    {
+        sampleRate = std::max (8000.0, sr);
+        const std::size_t cap = requiredCapacityFor (sampleRate);
+        delayL.assign (cap, 0.0f);
+        delayR.assign (cap, 0.0f);
+        reset();
+    }
+
+    std::size_t getBufferCapacity() const noexcept { return delayL.size(); }
+
+    void reset() noexcept
+    {
+        std::fill (delayL.begin(), delayL.end(), 0.0f);
+        std::fill (delayR.begin(), delayR.end(), 0.0f);
+        writeIdx = 0;
+        env = { 0.0f, 0.0f };
+        gain = { 1.0f, 1.0f };
+        progEnv = { 0.0f, 0.0f };
+        fbPrevOut = { 0.0f, 0.0f };
+        scHpfState = { 0.0f, 0.0f };
+        lastGainLin = 1.0f;
+    }
+
+    static BlockCoeffs computeBlockCoeffs (double sr, const Settings& s) noexcept
+    {
+        constexpr double pi = 3.14159265358979323846;
+        const double rate = std::max (8000.0, sr);
+        const float rateF = static_cast<float> (rate);
+
+        float attMs = std::clamp (s.attackMs, 0.05f, 250.0f);
+        float relMs = std::clamp (s.releaseMs, 5.0f, 2000.0f);
+        float kneeDb = std::clamp (s.kneeDb, 0.0f, 24.0f);
+        float slowRelMs = relMs;
+
+        switch (s.topology)
+        {
+            case Topology::clean:
+                break;
+            case Topology::opto:
+                attMs = std::max (attMs, 8.0f);
+                slowRelMs = std::max (relMs * 2.5f, 250.0f);
+                kneeDb += 4.0f;
+                break;
+            case Topology::vca:
+                break;
+            case Topology::fet:
+                attMs = std::min (attMs * 0.25f, 2.0f);
+                relMs = std::max (5.0f, relMs * 0.70f);
+                slowRelMs = relMs;
+                break;
+            case Topology::bus:
+                slowRelMs = std::max (relMs * 2.0f, 200.0f);
+                kneeDb = std::max (kneeDb, 2.0f);
+                break;
+        }
+
+        BlockCoeffs c;
+        c.attackAlpha = onePoleAlpha (rateF, attMs * 0.001f);
+        c.releaseAlpha = onePoleAlpha (rateF, relMs * 0.001f);
+        c.slowReleaseAlpha = onePoleAlpha (rateF, slowRelMs * 0.001f);
+        c.progAlpha = onePoleAlpha (rateF, 0.150f);
+        c.makeupGainLin = std::pow (10.0f, std::clamp (s.makeupDb, -24.0f, 24.0f) * 0.05f);
+        c.effectiveKneeDb = std::max (0.01f, kneeDb);
+        c.lookaheadSamples = lookaheadSamplesFor (rate, s.lookaheadMs);
+
+        if (s.scHpfHz >= 20.0f)
+        {
+            const double fc = std::min (static_cast<double> (std::clamp (s.scHpfHz, 20.0f, 400.0f)),
+                                        rate * 0.40);
+            c.scHpfG = static_cast<float> (std::tan (pi * fc / rate));
+            c.scHpfEnabled = true;
+        }
+        return c;
+    }
+
+    void processFrame (float& left, float& right, int numChannels,
+                       const Settings& s, const BlockCoeffs& c,
+                       float extScL = 0.0f, float extScR = 0.0f,
+                       bool useExternalSc = false) noexcept
+    {
+        const float inL = std::isfinite (left) ? left : 0.0f;
+        const float inR = (numChannels >= 2) ? (std::isfinite (right) ? right : 0.0f) : inL;
+
+        const std::size_t cap = delayL.size();
+        if (cap < 4u)
+            return;
+
+        // Lookahead ring for the audio path.
+        delayL[writeIdx] = inL;
+        delayR[writeIdx] = inR;
+        const std::size_t lag = static_cast<std::size_t> (
+            std::clamp (c.lookaheadSamples, 0, static_cast<int> (cap) - 2));
+        const std::size_t readIdx = (writeIdx + cap - lag) % cap;
+        const float delL = delayL[readIdx];
+        const float delR = delayR[readIdx];
+        writeIdx = (writeIdx + 1u) % cap;
+
+        float sigDetL = useExternalSc ? (std::isfinite (extScL) ? extScL : 0.0f) : inL;
+        float sigDetR = useExternalSc
+                            ? ((numChannels >= 2) ? (std::isfinite (extScR) ? extScR : 0.0f) : sigDetL)
+                            : inR;
+
+        if (c.scHpfEnabled)
+        {
+            sigDetL = processOnePoleHpf (sigDetL, c.scHpfG, scHpfState[0]);
+            sigDetR = (numChannels >= 2)
+                          ? processOnePoleHpf (sigDetR, c.scHpfG, scHpfState[1])
+                          : sigDetL;
+        }
+
+        const bool isFet = (s.topology == Topology::fet);
+        if (isFet && ! useExternalSc)
+        {
+            // Feedback-influenced peak detection characteristic of classic FET units.
+            sigDetL = 0.5f * sigDetL + 0.5f * fbPrevOut[0];
+            sigDetR = 0.5f * sigDetR + 0.5f * fbPrevOut[1];
+        }
+
+        const bool useRms = (s.topology == Topology::vca);
+        const bool dualStageRel = (s.topology == Topology::opto || s.topology == Topology::bus);
+
+        float outL = delL;
+        float outR = delR;
+        float appliedGainMin = 1.0f;
+
+        if (s.channelMode == ChannelMode::midSide && numChannels >= 2)
+        {
+            const float delM = 0.5f * (delL + delR);
+            const float delS = 0.5f * (delL - delR);
+            const float detM = 0.5f * (sigDetL + sigDetR);
+            const float detS = 0.5f * (sigDetL - sigDetR);
+
+            const float gM = updateChannel (0, detM, s, c, useRms, dualStageRel);
+            const float gS = updateChannel (1, detS, s, c, useRms, dualStageRel);
+            const float outM = delM * gM * c.makeupGainLin;
+            const float outS = delS * gS * c.makeupGainLin;
+            outL = outM + outS;
+            outR = outM - outS;
+            appliedGainMin = std::min (gM, gS);
+        }
+        else if (s.channelMode == ChannelMode::dualMono && numChannels >= 2)
+        {
+            const float gL = updateChannel (0, sigDetL, s, c, useRms, dualStageRel);
+            const float gR = updateChannel (1, sigDetR, s, c, useRms, dualStageRel);
+            outL = delL * gL * c.makeupGainLin;
+            outR = delR * gR * c.makeupGainLin;
+            appliedGainMin = std::min (gL, gR);
+        }
+        else
+        {
+            const float linkedDet = (numChannels >= 2)
+                                        ? std::max (std::abs (sigDetL), std::abs (sigDetR))
+                                        : std::abs (sigDetL);
+            const float g = updateChannel (0, linkedDet, s, c, useRms, dualStageRel);
+            gain[1] = gain[0];
+            outL = delL * g * c.makeupGainLin;
+            outR = delR * g * c.makeupGainLin;
+            appliedGainMin = g;
+        }
+
+        fbPrevOut[0] = std::isfinite (outL) ? outL : 0.0f;
+        fbPrevOut[1] = std::isfinite (outR) ? outR : 0.0f;
+        if (std::abs (fbPrevOut[0]) < 1.0e-18f) fbPrevOut[0] = 0.0f;
+        if (std::abs (fbPrevOut[1]) < 1.0e-18f) fbPrevOut[1] = 0.0f;
+
+        left = outL;
+        if (numChannels >= 2)
+            right = outR;
+        lastGainLin = std::clamp (appliedGainMin, 1.0e-6f, 1.0f);
+    }
+
+    float getLastGainLin() const noexcept { return lastGainLin; }
+
+    float getLastGainReductionDb() const noexcept
+    {
+        return j37math::fastGainToDb (std::max (lastGainLin, 1.0e-6f), -60.0f);
+    }
+
+private:
+    static float onePoleAlpha (float sr, float seconds) noexcept
+    {
+        const float s = std::max (1.0e-5f, seconds);
+        return std::clamp (1.0f - std::exp (-1.0f / (sr * s)), 0.0f, 1.0f);
+    }
+
+    static float processOnePoleHpf (float x, float g, float& state) noexcept
+    {
+        const float v = (x - state) * (g / (1.0f + g));
+        const float lp = v + state;
+        state = lp + v;
+        if (! std::isfinite (state) || std::abs (state) < 1.0e-18f)
+            state = 0.0f;
+        return x - lp;
+    }
+
+    float updateChannel (std::size_t ch, float detSample, const Settings& s,
+                         const BlockCoeffs& c, bool useRms, bool dualStageRel) noexcept
+    {
+        const float det = useRms ? (detSample * detSample) : std::abs (detSample);
+        float& e = env[ch];
+        float& g = gain[ch];
+        float& p = progEnv[ch];
+
+        const float envCoeff = (det > e) ? c.attackAlpha : c.releaseAlpha;
+        e += (det - e) * envCoeff;
+        if (! std::isfinite (e) || e < 1.0e-20f)
+            e = 0.0f;
+
+        const float envDb = useRms
+                                ? j37math::fastPowerToDb (e, -100.0f)
+                                : j37math::fastGainToDb (e, -100.0f);
+        const float safeRatio = std::max (1.0f, s.ratio);
+        const float halfKnee = c.effectiveKneeDb * 0.5f;
+        const float over = envDb - s.thresholdDb;
+        float reductionDb = 0.0f;
+        if (over > halfKnee)
+            reductionDb = -(1.0f - 1.0f / safeRatio) * over;
+        else if (over > -halfKnee)
+        {
+            const float progress = over + halfKnee;
+            reductionDb = -(1.0f - 1.0f / safeRatio) * progress * progress
+                        / (4.0f * halfKnee);
+        }
+
+        const float targetGain = j37math::fastDbToGain (reductionDb);
+        float relAlpha = c.releaseAlpha;
+        if (dualStageRel)
+        {
+            p += c.progAlpha * ((1.0f - targetGain) - p);
+            if (! std::isfinite (p) || std::abs (p) < 1.0e-18f)
+                p = 0.0f;
+            relAlpha = c.releaseAlpha
+                     + std::clamp (p, 0.0f, 1.0f) * (c.slowReleaseAlpha - c.releaseAlpha);
+        }
+
+        const float gCoeff = (targetGain < g) ? c.attackAlpha : relAlpha;
+        g += (targetGain - g) * gCoeff;
+        if (! std::isfinite (g))
+            g = 1.0f;
+        return g;
+    }
+
+    double sampleRate = 48000.0;
+    std::vector<float> delayL;
+    std::vector<float> delayR;
+    std::size_t writeIdx = 0;
+
+    std::array<float, 2> env { 0.0f, 0.0f };
+    std::array<float, 2> gain { 1.0f, 1.0f };
+    std::array<float, 2> progEnv { 0.0f, 0.0f };
+    std::array<float, 2> fbPrevOut { 0.0f, 0.0f };
+    std::array<float, 2> scHpfState { 0.0f, 0.0f };
+    float lastGainLin = 1.0f;
 };

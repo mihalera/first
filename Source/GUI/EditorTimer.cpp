@@ -231,6 +231,7 @@ void FirstAudioProcessorEditor::refreshStatusLabel (bool bypassed)
 void FirstAudioProcessorEditor::timerCallback()
 {
     audioProcessor.flushPendingTransportHostSync();
+    audioProcessor.drainMasteringMeter();
 
     if (! isShowing())
         return;

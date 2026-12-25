@@ -39,7 +39,7 @@ public:
     {
         const auto depth = clamp01 (amount);
         const auto bits = 16.0f - 12.0f * depth;
-        const auto levels = std::pow (2.0f, bits - 1.0f);
+        const auto levels = j37math::fastExp2 (bits - 1.0f);
         const auto inverse = 1.0f / levels;
 
         const auto absMax = std::max (std::abs (left), std::abs (right));
@@ -130,6 +130,7 @@ public:
     void prepare (double sampleRate) noexcept
     {
         rate = sampleRate > 0.0 ? sampleRate : 48000.0;
+        (void) fastSin01 (0.0f);
         reset();
     }
 
@@ -138,10 +139,10 @@ public:
     void process (float& left, float& right, float amount) noexcept
     {
         const auto mix = clamp01 (amount);
-        const auto hertz = 30.0f * std::pow (2.0f, 5.0f * mix);
+        const auto hertz = 30.0f * j37math::fastExp2 (5.0f * mix);
         const auto increment = hertz / static_cast<float> (rate);
 
-        const auto carrier = std::sin (twoPi * phase);
+        const auto carrier = fastSin01 (phase);
         phase += increment;
 
         if (phase >= 1.0f)

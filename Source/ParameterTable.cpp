@@ -127,7 +127,7 @@ namespace
         // gain reduction is scaled by a smoothed share, so the machine keeps
         // running and only the squeeze fades out.
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "glue_on", 1 },
-                                                                "Glue Compressors", true));
+                                                                "Glue Compressors", false));
     }
 
     /** The subharmonic generator, the stereo width control and the anti-phase
@@ -187,6 +187,8 @@ namespace
         // -------------------------------------------------------------------------
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "anti_phase_guard", 1 },
                                                                 "Anti-Phase Guard", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "safety_guard", 1 },
+                                                                "Safety Guard", false));
     }
 
     /** The deck itself: the stock and the speed, the instrument voicing, the drive
@@ -231,7 +233,7 @@ namespace
         // DRIVE defaults to the studio-default 30 percent: an audible but polite
         // thickening that leaves a mastered mix believable. The old 42 read "hot out
         // of the box" and made every fresh instance fight the mix it was dropped on.
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "drive", 1 }, "Drive", percentageRange (0.45f), 0.30f,
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "drive", 1 }, "Drive", percentageRange (0.45f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
         // BIAS defaults to 42 percent, close to the flattest, most transparent part
         // of the transfer curve: a fresh instance is audibly neutral until the user
@@ -256,9 +258,9 @@ namespace
         // a +4 dB smile on every fresh instance before the user touched anything.
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tone", 1 }, "Brightness", percentageRange (0.50f), 0.50f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "wow", 1 }, "Wow", percentageRange (0.35f), 0.14f,
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "wow", 1 }, "Wow", percentageRange (0.35f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "flutter", 1 }, "Flutter", percentageRange (0.35f), 0.18f,
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "flutter", 1 }, "Flutter", percentageRange (0.35f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
 
         // MIX is a true crossfade from 0 % (pure dry) to 100 % (pure wet), default 50 %.
@@ -280,7 +282,7 @@ namespace
         //     there is no portable way for a plugin to rescale its own automation.
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "mix", 1 }, "Mix",
                                                                 juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
-                                                                50.0f,
+                                                                100.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
 
         // -------------------------------------------------------------------------
@@ -484,7 +486,7 @@ namespace
         // trims the tape floor and the vinyl noise together, because they are one
         // noise department rather than two.
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "noise", 1 }, "Noise Mix",
-                                                                percentageRange (0.50f), 0.50f,
+                                                                percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "noise_lvl", 1 }, "Noise Level",
                                                                 percentageRange (0.50f), 1.0f,

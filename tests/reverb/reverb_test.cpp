@@ -574,6 +574,44 @@ void testTheConversionIsAbsentAtTheTanksRate()
 }
 } // namespace
 
+void testDuckingAttenuatesWetUnderActiveSignal()
+{
+    constexpr double rate = 48000.0;
+    DattorroRoom dryRoom, duckRoom;
+    dryRoom.prepare (rate);
+    duckRoom.prepare (rate);
+
+    DattorroRoom::Settings sOff, sOn;
+    sOff.size = 0.6f;
+    sOff.mix = 1.0f;
+    sOff.duckAmount01 = 0.0f;
+
+    sOn = sOff;
+    sOn.duckAmount01 = 1.0f;
+    sOn.duckThresholdDb = -24.0f;
+
+    double wetDiffOff = 0.0;
+    double wetDiffOn = 0.0;
+    for (int i = 0; i < 16000; ++i)
+    {
+        const float sig = 0.5f * static_cast<float> (std::sin (kTwoPi * 440.0 * static_cast<double> (i) / rate));
+        float fOff[2] { sig, sig };
+        float fOn[2]  { sig, sig };
+        dryRoom.processFrame (fOff, 2, sOff);
+        duckRoom.processFrame (fOn, 2, sOn);
+        if (i >= 8000)
+        {
+            const double wOff = static_cast<double> (fOff[0] - sig);
+            const double wOn  = static_cast<double> (fOn[0] - sig);
+            wetDiffOff += wOff * wOff;
+            wetDiffOn  += wOn * wOn;
+        }
+    }
+    const double duckDb = 10.0 * std::log10 (std::max (1.0e-12, wetDiffOn) / std::max (1.0e-12, wetDiffOff));
+    check (duckDb < -6.0, "ducking attenuates wet reverb tail by > 6 dB under active signal ("
+                          + std::to_string (duckDb) + " dB)");
+}
+
 int main()
 {
     std::printf ("the room: Dattorro's plate against ThirdParty/dattorro-verb\n");
@@ -597,6 +635,7 @@ int main()
     testDampingDarkensTheTail();
     testLowCutKeepsTheBottomOut();
     testWidthSetsTheImage();
+    testDuckingAttenuatesWetUnderActiveSignal();
 
     std::printf ("\n%s (%d failure%s)\n", gFailures == 0 ? "ROOM CHECK PASSED" : "FAILURES PRESENT",
                  gFailures, gFailures == 1 ? "" : "s");

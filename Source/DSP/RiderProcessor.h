@@ -3,8 +3,8 @@
 //
 //  Reuses LoudnessMeter (ITU-R BS.1770 K-weighting) for LUFS mode alongside
 //  RMS, Peak (fast attack / smooth release), and VU (300 ms rectified average).
-//  Real-time safe: zero allocations, zero locks, zero per-sample exp/pow calls
-//  (block-rate autoAlpha is computed once per block via makeAutoAlpha()).
+//  Real-time safe: zero allocations, zero locks, zero per-sample exp/pow/log10
+//  calls (block-rate BlockCoeffs + branchless j37math fast dB helpers).
 // =============================================================================
 #pragma once
 
@@ -36,6 +36,16 @@ public:
         float rangeDb = 12.0f;
         bool autoEnabled = false;
         MeasureMode mode = MeasureMode::rms;
+        float idleGateDb = -55.0f;
+        float maxBoostDb = -1.0f;    // < 0 uses rangeDb
+        float maxCutDb = -1.0f;      // < 0 uses rangeDb
+        float returnSpeed01 = -1.0f; // < 0 uses speed01
+    };
+
+    struct BlockCoeffs
+    {
+        float autoAlpha = 0.001f;
+        float returnAlpha = 0.001f;
     };
 
     void prepare (double sr) noexcept
@@ -82,8 +92,27 @@ public:
         return 1.0f - j37math::exp (-1.0f / (rate * tauSec));
     }
 
+    static BlockCoeffs computeBlockCoeffs (float sr, const Settings& s) noexcept
+    {
+        BlockCoeffs c;
+        c.autoAlpha = makeAutoAlpha (sr, s.speed01);
+        c.returnAlpha = (s.returnSpeed01 >= 0.0f)
+                            ? makeAutoAlpha (sr, s.returnSpeed01)
+                            : c.autoAlpha;
+        return c;
+    }
+
     void processFrame (float& left, float& right, int numChannels,
                        const Settings& s, float mix01, float autoAlpha) noexcept
+    {
+        const BlockCoeffs c { autoAlpha, autoAlpha };
+        processFrame (left, right, numChannels, s, mix01, c);
+    }
+
+    void processFrame (float& left, float& right, int numChannels,
+                       const Settings& s, float mix01, const BlockCoeffs& c,
+                       float extScL = 0.0f, float extScR = 0.0f,
+                       bool useExternalSc = false, bool duckMode = false) noexcept
     {
         if (mix01 <= 1.0e-5f)
             return;
@@ -111,25 +140,34 @@ public:
                                ? (std::isfinite (right) ? right : 0.0f)
                                : dryL;
 
+        const float detL = useExternalSc ? (std::isfinite (extScL) ? extScL : 0.0f) : dryL;
+        const float detR = useExternalSc
+                               ? ((numChannels >= 2) ? (std::isfinite (extScR) ? extScR : 0.0f) : detL)
+                               : dryR;
+
         // Keep all 4 lightweight detectors warm so mode switches never jump.
-        const float framePow = 0.5f * (dryL * dryL + dryR * dryR);
+        const float framePow = 0.5f * (detL * detL + detR * detR);
         rmsMeanSq = rmsCoeff * rmsMeanSq + (1.0f - rmsCoeff) * framePow;
-        const float rmsDb = juce::jmax (
-            -70.0f, 10.0f * j37math::log10 (juce::jmax (1.0e-12f, rmsMeanSq)));
+        if (! std::isfinite (rmsMeanSq) || rmsMeanSq < 1.0e-20f)
+            rmsMeanSq = 0.0f;
+        const float rmsDb = j37math::fastPowerToDb (rmsMeanSq, -70.0f);
 
-        const float lufsDb = lufsMeter.processFrame (dryL, dryR, lufsWinCoeff);
+        const float lufsPower = lufsMeter.processFramePower (detL, detR, lufsWinCoeff);
+        const float lufsDb = juce::jmax (-70.0f, -0.691f + j37math::fastPowerToDb (lufsPower, -120.0f));
 
-        const float framePeak = juce::jmax (std::abs (dryL), std::abs (dryR));
+        const float framePeak = juce::jmax (std::abs (detL), std::abs (detR));
         const float pCoeff = (framePeak > peakEnv) ? peakAttackAlpha : peakReleaseAlpha;
         peakEnv += pCoeff * (framePeak - peakEnv);
-        const float peakDb = juce::jmax (
-            -70.0f, 20.0f * j37math::log10 (juce::jmax (1.0e-6f, peakEnv)));
+        if (! std::isfinite (peakEnv) || peakEnv < 1.0e-12f)
+            peakEnv = 0.0f;
+        const float peakDb = j37math::fastGainToDb (peakEnv, -70.0f);
 
         // 1.1107207 = pi / (2 * sqrt(2)) so full-wave rectified sine reads its RMS dB
-        const float frameRect = 0.5f * (std::abs (dryL) + std::abs (dryR)) * 1.1107207f;
+        const float frameRect = 0.5f * (std::abs (detL) + std::abs (detR)) * 1.1107207f;
         vuEnv = vuCoeff * vuEnv + (1.0f - vuCoeff) * frameRect;
-        const float vuDb = juce::jmax (
-            -70.0f, 20.0f * j37math::log10 (juce::jmax (1.0e-6f, vuEnv)));
+        if (! std::isfinite (vuEnv) || vuEnv < 1.0e-12f)
+            vuEnv = 0.0f;
+        const float vuDb = j37math::fastGainToDb (vuEnv, -70.0f);
 
         float measuredDb = rmsDb;
         switch (s.mode)
@@ -141,18 +179,31 @@ public:
         }
 
         const float clampedRange = juce::jlimit (0.0f, 24.0f, s.rangeDb);
-        float desiredAutoDb = 0.0f;
-        if (s.autoEnabled && measuredDb > -55.0f && clampedRange > 0.0f)
-            desiredAutoDb = juce::jlimit (-clampedRange, clampedRange, s.targetDb - measuredDb);
+        const float effMaxBoost = (s.maxBoostDb >= 0.0f)
+                                      ? juce::jlimit (0.0f, 24.0f, s.maxBoostDb)
+                                      : clampedRange;
+        const float effMaxCut = (s.maxCutDb >= 0.0f)
+                                    ? juce::jlimit (0.0f, 24.0f, s.maxCutDb)
+                                    : clampedRange;
+        const float gateDb = juce::jlimit (-90.0f, 0.0f, s.idleGateDb);
 
-        const float alpha = juce::jlimit (0.0f, 1.0f, autoAlpha);
+        const bool gated = (! s.autoEnabled) || (measuredDb <= gateDb);
+        float desiredAutoDb = 0.0f;
+        if (! gated)
+        {
+            const float err = duckMode
+                                  ? std::min (0.0f, s.targetDb - measuredDb)
+                                  : (s.targetDb - measuredDb);
+            desiredAutoDb = juce::jlimit (-effMaxCut, effMaxBoost, err);
+        }
+
+        const float alpha = juce::jlimit (0.0f, 1.0f, gated ? c.returnAlpha : c.autoAlpha);
         appliedAutoGainDb += alpha * (desiredAutoDb - appliedAutoGainDb);
-        if (! std::isfinite (appliedAutoGainDb))
+        if (! std::isfinite (appliedAutoGainDb) || (gated && std::abs (appliedAutoGainDb) < 1.0e-5f))
             appliedAutoGainDb = 0.0f;
 
         const float totalDb = juce::jlimit (-48.0f, 48.0f, smoothedManualGainDb + appliedAutoGainDb);
-        // 10^(dB/20) = exp(dB * ln(10)/20)
-        const float linGain = j37math::exp (totalDb * 0.11512925465f);
+        const float linGain = j37math::fastDbToGain (totalDb);
 
         const float clampedMix = juce::jlimit (0.0f, 1.0f, mix01);
         const float wetL = dryL * linGain;
