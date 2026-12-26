@@ -115,12 +115,12 @@ namespace
 
     void checkContainers()
     {
-        constexpr std::size_t expectedControls = 176; // matches PanelText.h controlCount
-        static_assert (j37panel::numContainers == 44, "Mix Box V4 has 44 core containers");
+        constexpr std::size_t expectedControls = 178; // matches PanelText.h controlCount
+        static_assert (j37panel::numContainers == 45, "Mix Box V4 has 45 core containers");
         static_assert (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
-                       "All 176 core controls must belong to exactly one V4 container or globalControlIndices");
-        static_assert (j37panel::containerSpecs[2].subViewCount == 2,
-                       "REVERB (space) has 2 tabs: REVERB and VOCAL SPACE");
+                       "All 178 core controls must belong to exactly one V4 container or globalControlIndices");
+        static_assert (j37panel::containerSpecs[2].subViewCount == 0,
+                       "REVERB (space) is unified with no sub-view tabs");
         static_assert (j37panel::containerSpecs[33].subViewCount == 3,
                        "CLEANUP has 3 tabs: RESTORE, DE-HUM, and DE-NOISE");
         check (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
@@ -129,7 +129,7 @@ namespace
         std::array<int, expectedControls> seen {};
         for (const auto idx : j37panel::globalControlIndices)
         {
-            check (idx < seen.size(), "global control index within 0..176");
+            check (idx < seen.size(), "global control index within 0..177");
             if (idx < seen.size())
                 ++seen[idx];
         }
@@ -141,7 +141,7 @@ namespace
             for (std::size_t i = 0; i < spec.count; ++i)
             {
                 const auto idx = spec.controls[i];
-                check (idx < seen.size(), "control index within 0..176");
+                check (idx < seen.size(), "control index within 0..177");
                 if (idx < seen.size())
                     ++seen[idx];
             }

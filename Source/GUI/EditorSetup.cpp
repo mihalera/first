@@ -307,27 +307,30 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
         slider.setRange(0.0, 6.0, 0.1);
         slider.setNumDecimalPlacesToDisplay(1);
         slider.setTextValueSuffix(" dB");
-    } else if (id == "vspace_delay_ms") {
-        slider.setRange(10.0, 1000.0, 1.0);
-        slider.setSkewFactorFromMidPoint(250.0);
-        slider.setNumDecimalPlacesToDisplay(0);
-        slider.setTextValueSuffix(" ms");
-    } else if (id == "vspace_feedback") {
-        slider.setRange(0.0, 90.0, 0.5);
+    } else if (id == "reverb_duck_thresh") {
+        slider.setRange(-48.0, 0.0, 0.5);
         slider.setNumDecimalPlacesToDisplay(1);
-        slider.setTextValueSuffix(" %");
-    } else if (id == "vspace_damping") {
-        slider.setRange(400.0, 18000.0, 10.0);
-        slider.setSkewFactorFromMidPoint(4000.0);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "spectral_tilt") {
+        slider.setRange(-100.0, 100.0, 1.0);
         slider.setNumDecimalPlacesToDisplay(0);
-        slider.setTextValueSuffix(" Hz");
-    } else if (id == "vspace_lowcut") {
+        slider.setTextValueSuffix(" %");
+    } else if (id == "spectral_lowcut") {
         slider.setRange(20.0, 1000.0, 1.0);
         slider.setSkewFactorFromMidPoint(180.0);
         slider.setNumDecimalPlacesToDisplay(0);
         slider.setTextValueSuffix(" Hz");
-    } else if (id == "vspace_duck_thresh") {
-        slider.setRange(-48.0, 0.0, 0.5);
+    } else if (id == "spectral_highcut") {
+        slider.setRange(1000.0, 20000.0, 10.0);
+        slider.setSkewFactorFromMidPoint(6000.0);
+        slider.setNumDecimalPlacesToDisplay(0);
+        slider.setTextValueSuffix(" Hz");
+    } else if (id == "autoeq_range") {
+        slider.setRange(1.0, 12.0, 0.1);
+        slider.setNumDecimalPlacesToDisplay(1);
+        slider.setTextValueSuffix(" dB");
+    } else if (id == "autoeq_tilt") {
+        slider.setRange(-6.0, 6.0, 0.1);
         slider.setNumDecimalPlacesToDisplay(1);
         slider.setTextValueSuffix(" dB");
     } else {
@@ -2489,12 +2492,37 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
     voicesHarmModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         audioProcessor.parameters, "voices_harm_mode", voicesHarmModeBox);
 
-    initAuxToggle (vspaceSyncLabel, vspaceSyncButton, "SYNC", "vspace_sync", vspaceSyncAttachment);
-    setUpInlineList (vspaceRateLabel, vspaceRateBox, "RATE",
-                     juce::StringArray { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" },
-                     parameterTooltipText ("vspace_rate"));
-    vspaceRateAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
-        audioProcessor.parameters, "vspace_rate", vspaceRateBox);
+    initAuxToggle (spectralFreezeLabel, spectralFreezeButton, "FREEZE", "spectral_freeze", spectralFreezeAttachment);
+
+    setUpInlineList (autoEqTargetLabel, autoEqTargetBox, "TARGET",
+                     juce::StringArray { "Reference", "Pink", "Brown", "White", "Blue", "Orange", "Green", "Gray" },
+                     parameterTooltipText ("autoeq_target"));
+    autoEqTargetAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        audioProcessor.parameters, "autoeq_target", autoEqTargetBox);
+
+    autoEqLearnButton.setClickingTogglesState (true);
+    autoEqLearnButton.setButtonText (xlat ("LEARN REF"));
+    autoEqLearnButton.setTooltip (xlat (parameterTooltipText ("autoeq_learn")));
+    autoEqLearnButton.setLookAndFeel (&customLookAndFeel);
+    addAndMakeVisible (autoEqLearnButton);
+    autoEqLearnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        audioProcessor.parameters, "autoeq_learn", autoEqLearnButton);
+
+    autoEqLoadRefButton.setButtonText (xlat ("LOAD REF"));
+    autoEqLoadRefButton.setTooltip (xlat ("Load an audio reference track (WAV, AIFF, FLAC, MP3, OGG) to match."));
+    autoEqLoadRefButton.setLookAndFeel (&customLookAndFeel);
+    addAndMakeVisible (autoEqLoadRefButton);
+    autoEqLoadRefButton.onClick = [this] { loadAutoEqRefFromFile(); };
+
+    autoEqClearRefButton.setButtonText (xlat ("CLEAR"));
+    autoEqClearRefButton.setTooltip (xlat ("Clear the loaded or learned AutoEQ reference curve."));
+    autoEqClearRefButton.setLookAndFeel (&customLookAndFeel);
+    addAndMakeVisible (autoEqClearRefButton);
+    autoEqClearRefButton.onClick = [this]
+    {
+        audioProcessor.clearAutoEqReference();
+        refreshV4ModuleVisualStage();
+    };
 
     //  The four corner switches. The corner knobs already bypass themselves at
     //  the ends of their travel, but that is a fallback rather than a control:
@@ -2840,24 +2868,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4DrawerBackdrop->onDismiss = [this] { toggleV4Drawer (0); };
     addChildComponent (*v4DrawerBackdrop);
 
-    // 1. Floating drawer toggles + quick OS cycle pill in the Top Bar
-    v4OsButton.setButtonText (xlat ("OS OFF"));
-    v4OsButton.setClickingTogglesState (false);
-    v4OsButton.setLookAndFeel (&inlineLookAndFeel);
-    v4OsButton.onClick = [this]
-    {
-        const int cur = juce::jlimit (
-            0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("oversampling", 0.0f))));
-        const int next = (cur + 1) % 4;
-        v4BeginGesture ("oversampling");
-        v4SetApvtsDenorm ("oversampling", static_cast<float> (next));
-        v4EndGesture ("oversampling");
-        refreshV4OsButtonCaption();
-    };
-    setTip (v4OsButton,
-            "OVERSAMPLING - click to cycle the internal oversampling rate (Off, 2x, 4x, 8x). Higher rates cut aliasing with automatic PDC.");
-    addAndMakeVisible (v4OsButton);
-
+    // 1. Floating drawer toggles in the Top Bar
     v4EngineButton.setButtonText (xlat ("ENGINE"));
     v4EngineButton.setClickingTogglesState (true);
     v4EngineButton.setLookAndFeel (&inlineLookAndFeel);
@@ -3475,27 +3486,43 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         addChildComponent (v4InsertSliders[i]);
     }
 
-    v4InsertModeLabel.setText (xlat ("MODE"), juce::dontSendNotification);
-    v4InsertModeLabel.setJustificationType (juce::Justification::centredLeft);
-    v4InsertModeLabel.setFont (j37panel::panelFont (10.0f, juce::Font::bold));
-    addChildComponent (v4InsertModeLabel);
+    for (std::size_t c = 0; c < v4InsertChoiceBoxes.size(); ++c)
+    {
+        v4InsertChoiceLabels[c].setText (xlat ("MODE"), juce::dontSendNotification);
+        v4InsertChoiceLabels[c].setJustificationType (juce::Justification::centredLeft);
+        v4InsertChoiceLabels[c].setFont (j37panel::panelFont (10.0f, juce::Font::bold));
+        addChildComponent (v4InsertChoiceLabels[c]);
 
-    v4InsertModeBox.setLookAndFeel (&inlineLookAndFeel);
-    v4InsertModeBox.addItemList ({ "LP (Lowpass)", "HP (Highpass)", "BP (Bandpass)" }, 1);
-    v4InsertModeBox.onChange = [this] {
-        if (v4InsertModeParamId.isNotEmpty() && v4InsertModeBox.getSelectedId() > 0)
-            v4SetApvtsDenorm (v4InsertModeParamId,
-                              static_cast<float> (v4InsertModeBox.getSelectedId() - 1));
-    };
-    addChildComponent (v4InsertModeBox);
+        v4InsertChoiceBoxes[c].setLookAndFeel (&inlineLookAndFeel);
+        v4InsertChoiceBoxes[c].onChange = [this, c] {
+            if (v4InsertChoiceParamIds[c].isNotEmpty() && v4InsertChoiceBoxes[c].getSelectedId() > 0)
+            {
+                const auto pid = v4InsertChoiceParamIds[c];
+                v4BeginGesture (pid);
+                v4SetApvtsDenorm (pid, static_cast<float> (v4InsertChoiceBoxes[c].getSelectedId() - 1));
+                v4EndGesture (pid);
+                if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+                    refreshV4ModuleVisualStage();
+                repaint();
+            }
+        };
+        addChildComponent (v4InsertChoiceBoxes[c]);
+    }
 
     v4InsertToggleButton.setLookAndFeel (&customLookAndFeel);
     v4InsertToggleButton.setClickingTogglesState (true);
     v4InsertToggleButton.getProperties().set ("mibox_capsule_toggle", true);
     v4InsertToggleButton.onClick = [this] {
         if (v4InsertToggleParamId.isNotEmpty())
-            v4SetApvtsDenorm (v4InsertToggleParamId,
-                              v4InsertToggleButton.getToggleState() ? 1.0f : 0.0f);
+        {
+            const auto pid = v4InsertToggleParamId;
+            v4BeginGesture (pid);
+            v4SetApvtsDenorm (pid, v4InsertToggleButton.getToggleState() ? 1.0f : 0.0f);
+            v4EndGesture (pid);
+            if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+                refreshV4ModuleVisualStage();
+            repaint();
+        }
     };
     addChildComponent (v4InsertToggleButton);
 
@@ -3520,6 +3547,8 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             v4EndGesture (modeId);
             for (std::size_t k = 0; k < v4CompModeButtons.size(); ++k)
                 v4CompModeButtons[k].setToggleState (k == m, juce::dontSendNotification);
+            configureV4InsertSliders (entry.kind, entry.instance);
+            layoutV4Shell();
             if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
                 refreshV4ModuleVisualStage();
             repaint();
@@ -3587,5 +3616,4 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     syncV4RackFromProcessor();
     refreshV4PresetPillCaption();
-    refreshV4OsButtonCaption();
 }

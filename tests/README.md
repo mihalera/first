@@ -24,7 +24,7 @@ tests/layout/render.sh    # the state badge on the PIXELS: the real editor paint
 tests/tooltip/run.sh      # the tooltip dwell, at exact millisecond boundaries
 tests/state/run.sh        # session state round trip, format-14 versioning, and canonical miboxChain normalization (pre-release < 14 migrations retired in Stage 7)
 tests/eq/run.sh           # ParametricEq 5-12 band DSP response, flat bypass, high-Q stability, and ChainModel/MixNode checks
-tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (463 total)
+tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (507 total)
 tests/transport/run.sh    # the transport rig, frame by frame
 tests/pitch/run.sh        # the pitch tracker, the corrector stage, and BOTH of its engines
 tests/phase/run.sh        # the three-band output anti-phase guard, band by band

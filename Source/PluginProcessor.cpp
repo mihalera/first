@@ -102,6 +102,7 @@ namespace
             "sag", "presence", "cabinet", "amp_bias",
             "preamp", "flux", "wear", "mechanics", "reverb", "reverb_size",
             "reverb_predelay", "reverb_damp", "reverb_width", "reverb_lowcut",
+            "reverb_duck", "reverb_duck_thresh",
             "di", "di_load", "di_transformer", "di_pad",
             "delay_type", "distortion", "modern_mode", "lofi_mode",
             "vinyl", "vinyl_crackle", "vinyl_rumble", "vinyl_speed",
@@ -123,6 +124,7 @@ namespace
             "fx_pitch", "fx_comb", "fx_formant", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike", "fx_de_esser",
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
             "fx_rotary", "fx_vocoder", "fx_granular", "fx_spectral", "fx_stutter", "fx_speed",
+            "spectral_tilt", "spectral_lowcut", "spectral_highcut", "spectral_width", "spectral_freeze",
             "core_tape_mix", "core_delay_mix",
             "core_dynamics_mix", "core_autotune_mix", "core_space_mix",
             "core_vinyl_mix", "core_preamp_mix", "core_di_box_mix",
@@ -157,17 +159,26 @@ namespace
             "voices_doubler_mix", "voices_doubler_detune", "voices_doubler_delay", "voices_doubler_voices",
             "voices_harm_mix", "voices_harm_mode", "voices_harm_interval", "voices_harm_spread",
             "voices_dim_amount", "voices_dim_air",
-            "vspace_delay_mix", "vspace_delay_ms", "vspace_feedback", "vspace_pingpong",
-            "vspace_reverb_mix", "vspace_damping", "vspace_lowcut", "vspace_duck",
-            "vspace_duck_thresh", "vspace_sync", "vspace_rate",
             "core_rider_mix", "core_cleanup_mix", "core_limiter_mix", "core_clipper_mix",
             "core_subfund_mix", "core_anti_resonant_mix", "core_gate_mix",
             "core_utility_mix", "core_stereo_control_mix",
-            "core_exciter_mix", "core_unmask_mix", "core_vocal_voices_mix",
+            "core_exciter_mix", "core_unmask_mix", "core_vocal_voices_mix", "core_master_autoeq_mix",
+            "autoeq_amount", "autoeq_target", "autoeq_smooth", "autoeq_range",
+            "autoeq_speed", "autoeq_tilt", "autoeq_learn",
             "ins_comp1_thresh", "ins_comp1_ratio", "ins_comp1_attack", "ins_comp1_release",
             "ins_comp1_makeup", "ins_comp1_upward", "ins_comp1_mode", "ins_comp1_mix",
+            "ins_comp1_knee", "ins_comp1_sc_hpf", "ins_comp1_lookahead", "ins_comp1_input",
+            "ins_comp1_peak_red", "ins_comp1_emphasis", "ins_comp1_opto_limit", "ins_comp1_fet_ratio",
+            "ins_comp1_tube_tc", "ins_comp1_bus_ratio", "ins_comp1_bus_attack", "ins_comp1_bus_release",
+            "ins_comp1_ch_mode", "ins_comp1_auto_rel", "ins_comp1_mb_range", "ins_comp1_ott_time",
+            "ins_comp1_ott_down", "ins_comp1_ott_low", "ins_comp1_ott_mid", "ins_comp1_ott_high",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
             "ins_comp2_makeup", "ins_comp2_upward", "ins_comp2_mode", "ins_comp2_mix",
+            "ins_comp2_knee", "ins_comp2_sc_hpf", "ins_comp2_lookahead", "ins_comp2_input",
+            "ins_comp2_peak_red", "ins_comp2_emphasis", "ins_comp2_opto_limit", "ins_comp2_fet_ratio",
+            "ins_comp2_tube_tc", "ins_comp2_bus_ratio", "ins_comp2_bus_attack", "ins_comp2_bus_release",
+            "ins_comp2_ch_mode", "ins_comp2_auto_rel", "ins_comp2_mb_range", "ins_comp2_ott_time",
+            "ins_comp2_ott_down", "ins_comp2_ott_low", "ins_comp2_ott_mid", "ins_comp2_ott_high",
             "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
             "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
             "ins_eq1_b1_freq", "ins_eq1_b1_gain",
@@ -436,6 +447,8 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "reverb_damp", &FirstAudioProcessor::reverbDampParam },
         { "reverb_width", &FirstAudioProcessor::reverbWidthParam },
         { "reverb_lowcut", &FirstAudioProcessor::reverbLowCutParam },
+        { "reverb_duck", &FirstAudioProcessor::reverbDuckParam },
+        { "reverb_duck_thresh", &FirstAudioProcessor::reverbDuckThreshParam },
         { "di", &FirstAudioProcessor::diParam },
         { "di_load", &FirstAudioProcessor::diLoadParam },
         { "di_transformer", &FirstAudioProcessor::diTransformerParam },
@@ -509,6 +522,11 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "fx_vocoder", &FirstAudioProcessor::fxVocoderParam },
         { "fx_granular", &FirstAudioProcessor::fxGranularParam },
         { "fx_spectral", &FirstAudioProcessor::fxSpectralParam },
+        { "spectral_tilt", &FirstAudioProcessor::spectralTiltParam },
+        { "spectral_lowcut", &FirstAudioProcessor::spectralLowCutParam },
+        { "spectral_highcut", &FirstAudioProcessor::spectralHighCutParam },
+        { "spectral_width", &FirstAudioProcessor::spectralWidthParam },
+        { "spectral_freeze", &FirstAudioProcessor::spectralFreezeParam },
         { "fx_stutter", &FirstAudioProcessor::fxStutterParam },
         { "fx_speed", &FirstAudioProcessor::fxSpeedParam },
         { "core_tape_mix", &FirstAudioProcessor::coreTapeMixParam },
@@ -590,6 +608,14 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "unmask_sc_source", &FirstAudioProcessor::unmaskScSourceParam },
         { "unmask_delta", &FirstAudioProcessor::unmaskDeltaParam },
         { "core_vocal_voices_mix", &FirstAudioProcessor::coreVocalVoicesMixParam },
+        { "core_master_autoeq_mix", &FirstAudioProcessor::coreMasterAutoEqMixParam },
+        { "autoeq_amount", &FirstAudioProcessor::autoEqAmountParam },
+        { "autoeq_target", &FirstAudioProcessor::autoEqTargetParam },
+        { "autoeq_smooth", &FirstAudioProcessor::autoEqSmoothParam },
+        { "autoeq_range", &FirstAudioProcessor::autoEqRangeParam },
+        { "autoeq_speed", &FirstAudioProcessor::autoEqSpeedParam },
+        { "autoeq_tilt", &FirstAudioProcessor::autoEqTiltParam },
+        { "autoeq_learn", &FirstAudioProcessor::autoEqLearnParam },
         { "voices_doubler_mix", &FirstAudioProcessor::voicesDoublerMixParam },
         { "voices_doubler_detune", &FirstAudioProcessor::voicesDoublerDetuneParam },
         { "voices_doubler_delay", &FirstAudioProcessor::voicesDoublerDelayParam },
@@ -600,17 +626,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "voices_harm_spread", &FirstAudioProcessor::voicesHarmSpreadParam },
         { "voices_dim_amount", &FirstAudioProcessor::voicesDimAmountParam },
         { "voices_dim_air", &FirstAudioProcessor::voicesDimAirParam },
-        { "vspace_delay_mix", &FirstAudioProcessor::vspaceDelayMixParam },
-        { "vspace_delay_ms", &FirstAudioProcessor::vspaceDelayMsParam },
-        { "vspace_feedback", &FirstAudioProcessor::vspaceFeedbackParam },
-        { "vspace_pingpong", &FirstAudioProcessor::vspacePingPongParam },
-        { "vspace_reverb_mix", &FirstAudioProcessor::vspaceReverbMixParam },
-        { "vspace_damping", &FirstAudioProcessor::vspaceDampingParam },
-        { "vspace_lowcut", &FirstAudioProcessor::vspaceLowCutParam },
-        { "vspace_duck", &FirstAudioProcessor::vspaceDuckParam },
-        { "vspace_duck_thresh", &FirstAudioProcessor::vspaceDuckThreshParam },
-        { "vspace_sync", &FirstAudioProcessor::vspaceSyncParam },
-        { "vspace_rate", &FirstAudioProcessor::vspaceRateParam },
         { "anti_res_depth", &FirstAudioProcessor::antiResDepthParam },
         { "anti_res_sharpness", &FirstAudioProcessor::antiResSharpnessParam },
         { "anti_res_selectivity", &FirstAudioProcessor::antiResSelectivityParam },
@@ -673,6 +688,8 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         coreFxMixParams[i] = parameters.getRawParameterValue (fxMixIds[i]);
         jassert (coreFxMixParams[i] != nullptr);
     }
+    for (auto& v : spectralCloudBandsDb)
+        v.store (-90.0f, std::memory_order_relaxed);
 }
 
 #if DEBUG
@@ -849,8 +866,18 @@ void FirstAudioProcessor::auditFactoryPresets()
             // 35 legacy factory presets; user presets and chain presets capture all 304.
             "ins_comp1_thresh", "ins_comp1_ratio", "ins_comp1_attack", "ins_comp1_release",
             "ins_comp1_makeup", "ins_comp1_upward", "ins_comp1_mode", "ins_comp1_mix",
+            "ins_comp1_knee", "ins_comp1_sc_hpf", "ins_comp1_lookahead", "ins_comp1_input",
+            "ins_comp1_peak_red", "ins_comp1_emphasis", "ins_comp1_opto_limit", "ins_comp1_fet_ratio",
+            "ins_comp1_tube_tc", "ins_comp1_bus_ratio", "ins_comp1_bus_attack", "ins_comp1_bus_release",
+            "ins_comp1_ch_mode", "ins_comp1_auto_rel", "ins_comp1_mb_range", "ins_comp1_ott_time",
+            "ins_comp1_ott_down", "ins_comp1_ott_low", "ins_comp1_ott_mid", "ins_comp1_ott_high",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
             "ins_comp2_makeup", "ins_comp2_upward", "ins_comp2_mode", "ins_comp2_mix",
+            "ins_comp2_knee", "ins_comp2_sc_hpf", "ins_comp2_lookahead", "ins_comp2_input",
+            "ins_comp2_peak_red", "ins_comp2_emphasis", "ins_comp2_opto_limit", "ins_comp2_fet_ratio",
+            "ins_comp2_tube_tc", "ins_comp2_bus_ratio", "ins_comp2_bus_attack", "ins_comp2_bus_release",
+            "ins_comp2_ch_mode", "ins_comp2_auto_rel", "ins_comp2_mb_range", "ins_comp2_ott_time",
+            "ins_comp2_ott_down", "ins_comp2_ott_low", "ins_comp2_ott_mid", "ins_comp2_ott_high",
             "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
             "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
             "ins_eq1_b1_freq", "ins_eq1_b1_gain", "ins_eq1_b1_q", "ins_eq1_b1_type",
@@ -1179,12 +1206,19 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     dehumProcessor.prepare (sampleRateToUse);
     dehumDryScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
     spectralDenoiseProcessor.prepare (sampleRateToUse);
+    spectralBlurProcessor.prepare (sampleRateToUse);
+    spectralBlurWasActive = false;
+    publishedSpectralLatencySamples.store (0, std::memory_order_release);
+    for (auto& v : spectralCloudBandsDb)
+        v.store (-90.0f, std::memory_order_relaxed);
     exciterProcessor.prepare (sampleRateToUse);
     unmaskProcessor.prepare (sampleRateToUse);
     vocalDoubler.prepare (sampleRateToUse);
     vocalHarmony.prepare (sampleRateToUse);
     vocalDimension.prepare (sampleRateToUse);
-    vocalSpaceProcessor.prepare (sampleRateToUse);
+    masterAutoEqProcessor.prepare (sampleRateToUse);
+    masterAutoEqWasActive = false;
+    publishedAutoEqLatencySamples.store (0, std::memory_order_release);
     referenceAb.prepare (sampleRateToUse, 0);
     referenceFadeTailSamples = 0;
     const auto capFrames = static_cast<std::size_t> (
@@ -1228,7 +1262,7 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     for (auto& g : unmaskBandCutsPublished)
         g.store (0.0f, std::memory_order_relaxed);
     unmaskSidechainActivePublished.store (false, std::memory_order_relaxed);
-    vocalSpaceDuckGainPublished.store (1.0f, std::memory_order_relaxed);
+    reverbDuckGainPublished.store (1.0f, std::memory_order_relaxed);
     publishReportedLatency();
     AudioProcessor::setLatencySamples (requestedLatencySamples.load (std::memory_order_acquire));
 }
@@ -1728,12 +1762,17 @@ void FirstAudioProcessor::resetSampleRateDependentState()
         d.reset();
     dehumProcessor.reset();
     spectralDenoiseProcessor.reset();
+    spectralBlurProcessor.reset();
+    spectralBlurWasActive = false;
+    for (auto& v : spectralCloudBandsDb)
+        v.store (-90.0f, std::memory_order_relaxed);
     exciterProcessor.reset();
     unmaskProcessor.reset();
     vocalDoubler.reset();
     vocalHarmony.reset();
     vocalDimension.reset();
-    vocalSpaceProcessor.reset();
+    masterAutoEqProcessor.reset();
+    masterAutoEqWasActive = false;
     referenceAb.reset();
     referenceFadeTailSamples = 0;
 
@@ -1760,7 +1799,9 @@ void FirstAudioProcessor::publishReportedLatency()
                      + publishedGateLatencySamples.load (std::memory_order_acquire)
                      + publishedAntiResLatencySamples.load (std::memory_order_acquire)
                      + publishedDenoiseLatencySamples.load (std::memory_order_acquire)
+                     + publishedSpectralLatencySamples.load (std::memory_order_acquire)
                      + publishedExciterLatencySamples.load (std::memory_order_acquire)
+                     + publishedAutoEqLatencySamples.load (std::memory_order_acquire)
                      + insertSessionLat;
     requestedLatencySamples.store (total, std::memory_order_release);
 }
@@ -2449,6 +2490,7 @@ void FirstAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     // migrating when it is opened again.
     auto state = captureState (parameters);
     attachChainStateToTree (state);
+    attachAutoEqRefToTree (state);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -2468,6 +2510,7 @@ void FirstAudioProcessor::setStateInformation (const void* data, int sizeInBytes
 
     migrateStateFormat (tree);
     restoreChainStateFromTree (tree);
+    restoreAutoEqRefFromTree (tree);
     parameters.replaceState (tree);
 
     // A freshly loaded session defines both A/B slots: the loaded state becomes
@@ -2523,7 +2566,106 @@ bool FirstAudioProcessor::loadReferenceSamples (const float* left, const float* 
 
     const juce::ScopedLock sl (referenceMetaLock);
     referenceFileName = displayName.isNotEmpty() ? displayName : juce::String ("Reference");
+    if (! masterAutoEqProcessor.hasCustomReference())
+        loadAutoEqReferenceSamples (left, right, count, srcRate, referenceFileName);
     return true;
+}
+
+bool FirstAudioProcessor::loadAutoEqReferenceFile (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        return false;
+
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+        return false;
+
+    const auto maxFrames = static_cast<std::int64_t> (reader->sampleRate * 300.0);
+    const auto framesToRead = static_cast<int> (std::min<std::int64_t> (reader->lengthInSamples, maxFrames));
+    const int chs = juce::jlimit (1, 2, static_cast<int> (reader->numChannels));
+    juce::AudioBuffer<float> tmp (chs, framesToRead);
+    if (! reader->read (&tmp, 0, framesToRead, 0, true, chs > 1))
+        return false;
+
+    return loadAutoEqReferenceSamples (tmp.getReadPointer (0),
+                                       chs > 1 ? tmp.getReadPointer (1) : nullptr,
+                                       static_cast<std::size_t> (framesToRead),
+                                       reader->sampleRate,
+                                       file.getFileNameWithoutExtension());
+}
+
+bool FirstAudioProcessor::loadAutoEqReferenceSamples (const float* left, const float* right,
+                                                      std::size_t count, double srcRate,
+                                                      const juce::String& displayName)
+{
+    std::array<float, j37dsp::MasterAutoEq::numBands> curve {};
+    if (! j37dsp::MasterAutoEq::analyzeReferenceBuffer (left, right, count, srcRate, curve))
+        return false;
+
+    masterAutoEqProcessor.setCustomReferenceCurve (curve);
+    const juce::ScopedLock sl (autoEqMetaLock);
+    autoEqRefName = displayName.isNotEmpty() ? displayName : juce::String ("Reference");
+    return true;
+}
+
+void FirstAudioProcessor::clearAutoEqReference()
+{
+    masterAutoEqProcessor.clearCustomReference();
+    const juce::ScopedLock sl (autoEqMetaLock);
+    autoEqRefName.clear();
+}
+
+juce::String FirstAudioProcessor::getAutoEqReferenceName() const
+{
+    const juce::ScopedLock sl (autoEqMetaLock);
+    return autoEqRefName;
+}
+
+void FirstAudioProcessor::attachAutoEqRefToTree (juce::ValueTree& state) const
+{
+    if (masterAutoEqProcessor.hasCustomReference())
+    {
+        const auto curve = masterAutoEqProcessor.getCustomReferenceCurve();
+        juce::StringArray parts;
+        parts.ensureStorageAllocated (static_cast<int> (curve.size()));
+        for (float v : curve)
+            parts.add (juce::String (v, 3));
+        state.setProperty ("autoEqRefCurve", parts.joinIntoString (","), nullptr);
+        state.setProperty ("autoEqRefName", getAutoEqReferenceName(), nullptr);
+    }
+    else
+    {
+        state.removeProperty ("autoEqRefCurve", nullptr);
+        state.removeProperty ("autoEqRefName", nullptr);
+    }
+}
+
+void FirstAudioProcessor::restoreAutoEqRefFromTree (const juce::ValueTree& tree)
+{
+    if (tree.hasProperty ("autoEqRefCurve"))
+    {
+        const auto parts = juce::StringArray::fromTokens (
+            tree.getProperty ("autoEqRefCurve").toString(), ",", "");
+        if (parts.size() == static_cast<int> (j37dsp::MasterAutoEq::numBands))
+        {
+            std::array<float, j37dsp::MasterAutoEq::numBands> curve {};
+            for (std::size_t b = 0; b < curve.size(); ++b)
+                curve[b] = parts[static_cast<int> (b)].getFloatValue();
+            masterAutoEqProcessor.setCustomReferenceCurve (curve);
+            const juce::ScopedLock sl (autoEqMetaLock);
+            autoEqRefName = tree.getProperty ("autoEqRefName").toString();
+        }
+        else
+        {
+            clearAutoEqReference();
+        }
+    }
+    else
+    {
+        clearAutoEqReference();
+    }
 }
 
 void FirstAudioProcessor::clearReferenceTrack()

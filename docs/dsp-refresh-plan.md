@@ -497,7 +497,7 @@ The assistant runs entirely off the audio thread using bounded ring snapshots:
 | Decision | Blocking stage | Status | Recorded outcome / evidence |
 | --- | --- | --- | --- |
 | Hidden safety limiter removal and opt-in Master guard | Stage 1 | Decided | Hidden `0.70` limiters retired behind opt-in `safety_guard` (default OFF); empty chain passes bit-exact (`0.0` diff); visible `LIMITER`/`CLIPPER` reach exact ceiling |
-| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Decided | `463 / 640` APVTS ceiling (`177` headroom); verified by `check_parameters.py`, `check_dirty_tracking.py`, and `tests/parameters/run.sh` |
+| APVTS ceiling, slot capacity, and automation reuse policy | Stage 1 | Decided | `454 / 640` APVTS ceiling (`186` headroom); verified by `check_parameters.py`, `check_dirty_tracking.py`, and `tests/parameters/run.sh` |
 | Fixed-latency PDC clamping vs stopped-transport latch | Stage 1 | Decided | Dynamic `LimiterProcessor` / `GateProcessor` / `AntiResonantProcessor` lookahead + fixed-latency PDC in `ChainGraph`; empty-chain OS impulse lag matches `getLatencySamples()` within `±1` sample (`OFF 0/0`, `2x 5/4`, `4x 6/6`, `8x 7/6`) |
 | Linear-phase FIR OS vs ADAA default per waveshaper | Stage 2 | Decided | Local `LinearPhaseOversampler` (`1x..16x`) + `double` ADAA1 in `ClipperProcessor`; `j37_oversampler_alias` measures `JUCE -82.2/-77.6/-87.0 dB` vs `HIIR -71.6/-75.8/-81.2 dB` (`-47.0 dB` control) |
 | Pitch engine default (`granular` vs `signalsmith-stretch`) | Stage 3 | Decided | `signalsmith-stretch` when enabled (`J37_CORRECTOR_USE_STRETCH`) with 256-entry Hann LUT granular fallback, ZCR sibilant guard (`< 2%` false voiced), and `exactModeLatencyFrames` |

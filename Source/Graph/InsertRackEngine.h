@@ -48,6 +48,22 @@ namespace mibox
         float scHpfHz = 0.0f;
         int channelMode = 0; // 0 = Linked, 1 = DualMono, 2 = MidSide
         bool externalSidechain = false;
+        float inputDb = 0.0f;
+        float peakRed = 0.0f;
+        float emphasis = 0.0f;
+        bool optoLimit = false;
+        int fetRatioIdx = 0;
+        int tubeTcIdx = 0;
+        int busRatioIdx = 1;
+        int busAttackIdx = 4;
+        int busReleaseIdx = 4;
+        bool autoRelease = false;
+        float mbRangeDb = 24.0f;
+        float ottTimePct = 100.0f;
+        float ottDownPct = 50.0f;
+        float ottLowDb = 0.0f;
+        float ottMidDb = 0.0f;
+        float ottHighDb = 0.0f;
     };
 
     struct InsertFilterParams
@@ -162,12 +178,38 @@ namespace mibox
             releaseMs.store (next.releaseMs, std::memory_order_relaxed);
             makeupDb.store (next.makeupDb, std::memory_order_relaxed);
             upward.store (juce::jlimit (0.0f, 1.0f, next.upward), std::memory_order_relaxed);
-            compMode.store (juce::jlimit (0, 7, next.mode), std::memory_order_relaxed);
+            const int m = juce::jlimit (0, 7, next.mode);
+            compMode.store (m, std::memory_order_relaxed);
             kneeDb.store (juce::jlimit (0.0f, 24.0f, next.kneeDb), std::memory_order_relaxed);
-            lookaheadMs.store (juce::jlimit (0.0f, 5.0f, next.lookaheadMs), std::memory_order_relaxed);
+            const float la = juce::jlimit (0.0f, 5.0f, next.lookaheadMs);
+            lookaheadMs.store (la, std::memory_order_relaxed);
             scHpfHz.store (juce::jlimit (0.0f, 400.0f, next.scHpfHz), std::memory_order_relaxed);
             channelMode.store (juce::jlimit (0, 2, next.channelMode), std::memory_order_relaxed);
             externalSc.store (next.externalSidechain, std::memory_order_relaxed);
+            inputDb.store (juce::jlimit (-12.0f, 24.0f, next.inputDb), std::memory_order_relaxed);
+            peakRed.store (juce::jlimit (0.0f, 100.0f, next.peakRed), std::memory_order_relaxed);
+            emphasis.store (juce::jlimit (0.0f, 100.0f, next.emphasis), std::memory_order_relaxed);
+            optoLimit.store (next.optoLimit, std::memory_order_relaxed);
+            fetRatioIdx.store (juce::jlimit (0, 4, next.fetRatioIdx), std::memory_order_relaxed);
+            tubeTcIdx.store (juce::jlimit (0, 5, next.tubeTcIdx), std::memory_order_relaxed);
+            busRatioIdx.store (juce::jlimit (0, 2, next.busRatioIdx), std::memory_order_relaxed);
+            busAttackIdx.store (juce::jlimit (0, 5, next.busAttackIdx), std::memory_order_relaxed);
+            busReleaseIdx.store (juce::jlimit (0, 4, next.busReleaseIdx), std::memory_order_relaxed);
+            autoRelease.store (next.autoRelease, std::memory_order_relaxed);
+            mbRangeDb.store (juce::jlimit (0.0f, 24.0f, next.mbRangeDb), std::memory_order_relaxed);
+            ottTimePct.store (juce::jlimit (25.0f, 400.0f, next.ottTimePct), std::memory_order_relaxed);
+            ottDownPct.store (juce::jlimit (0.0f, 100.0f, next.ottDownPct), std::memory_order_relaxed);
+            ottLowDb.store (juce::jlimit (-12.0f, 12.0f, next.ottLowDb), std::memory_order_relaxed);
+            ottMidDb.store (juce::jlimit (-12.0f, 12.0f, next.ottMidDb), std::memory_order_relaxed);
+            ottHighDb.store (juce::jlimit (-12.0f, 12.0f, next.ottHighDb), std::memory_order_relaxed);
+            activeLatency.store (
+                m == 5 ? StereoCompressor::lookaheadSamplesFor (static_cast<double> (sampleRate), la) : 0,
+                std::memory_order_relaxed);
+        }
+
+        int latencySamples() const noexcept override
+        {
+            return activeLatency.load (std::memory_order_relaxed);
         }
 
         void prepare (double sr, int, int) override
@@ -234,8 +276,28 @@ namespace mibox
             const float kn = juce::jlimit (0.0f, 24.0f, kneeDb.load (std::memory_order_relaxed));
             const float la = juce::jlimit (0.0f, 5.0f, lookaheadMs.load (std::memory_order_relaxed));
             const float hp = juce::jlimit (0.0f, 400.0f, scHpfHz.load (std::memory_order_relaxed));
-            const auto chMode = static_cast<StereoCompressor::ChannelMode> (
-                juce::jlimit (0, 2, channelMode.load (std::memory_order_relaxed)));
+            const int rawChMode = juce::jlimit (0, 2, channelMode.load (std::memory_order_relaxed));
+            const auto chMode = static_cast<StereoCompressor::ChannelMode> (rawChMode);
+            const float inDb = juce::jlimit (-12.0f, 24.0f, inputDb.load (std::memory_order_relaxed));
+            const float pr = juce::jlimit (0.0f, 100.0f, peakRed.load (std::memory_order_relaxed));
+            const float emph = juce::jlimit (0.0f, 100.0f, emphasis.load (std::memory_order_relaxed));
+            const bool optoLim = optoLimit.load (std::memory_order_relaxed);
+            const int fetIdx = juce::jlimit (0, 4, fetRatioIdx.load (std::memory_order_relaxed));
+            const int tubeIdx = juce::jlimit (0, 5, tubeTcIdx.load (std::memory_order_relaxed));
+            const int bRatIdx = juce::jlimit (0, 2, busRatioIdx.load (std::memory_order_relaxed));
+            const int bAttIdx = juce::jlimit (0, 5, busAttackIdx.load (std::memory_order_relaxed));
+            const int bRelIdx = juce::jlimit (0, 4, busReleaseIdx.load (std::memory_order_relaxed));
+            const bool autoRel = autoRelease.load (std::memory_order_relaxed);
+            const float mbRng = juce::jlimit (0.0f, 24.0f, mbRangeDb.load (std::memory_order_relaxed));
+            const float ottT = juce::jlimit (25.0f, 400.0f, ottTimePct.load (std::memory_order_relaxed));
+            const float ottDn = juce::jlimit (0.0f, 100.0f, ottDownPct.load (std::memory_order_relaxed));
+            const float ottL = juce::jlimit (-12.0f, 12.0f, ottLowDb.load (std::memory_order_relaxed));
+            const float ottM = juce::jlimit (-12.0f, 12.0f, ottMidDb.load (std::memory_order_relaxed));
+            const float ottH = juce::jlimit (-12.0f, 12.0f, ottHighDb.load (std::memory_order_relaxed));
+
+            activeLatency.store (
+                modeVal == 5 ? StereoCompressor::lookaheadSamplesFor (static_cast<double> (sampleRate), la) : 0,
+                std::memory_order_relaxed);
 
             static constexpr StereoCompressor::Topology modeToTopo[6] {
                 StereoCompressor::Topology::vca,
@@ -247,9 +309,9 @@ namespace mibox
             };
             const auto topo = modeToTopo[juce::jlimit (0, 5, modeVal)];
 
-            if (! isMultiband && ! isOtt && rat <= 1.0001f && std::abs (mk) < 1.0e-4f
-                && up <= 1.0e-5f && std::abs (upwardGain - 1.0f) < 1.0e-4f
-                && la <= 1.0e-4f)
+            if ((modeVal == 0 || modeVal == 5) && rat <= 1.0001f && std::abs (mk) < 1.0e-4f
+                && std::abs (inDb) < 1.0e-4f && up <= 1.0e-5f
+                && std::abs (upwardGain - 1.0f) < 1.0e-4f && la <= 1.0e-4f)
             {
                 lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
                 for (auto& g : lastBandGrDb)
@@ -273,11 +335,11 @@ namespace mibox
                 j37dsp::MultibandDynamics::Settings ms {};
                 if (isOtt)
                 {
-                    const float timeScale = std::clamp (rel / 200.0f, 0.25f, 4.0f);
-                    const float downDepth = std::clamp ((rat - 1.0f) / 7.0f, 0.15f, 1.0f);
-                    const float upDepth = std::clamp (0.45f + up * 0.55f, 0.0f, 1.0f);
                     ms = j37dsp::MultibandDynamics::makeExpressiveSettings (
-                        1.0f, upDepth, downDepth, timeScale, 0.0f, mk);
+                        1.0f, up, ottDn * 0.01f, ottT * 0.01f, inDb, mk);
+                    ms.bands[0].makeupDb = ottL;
+                    ms.bands[1].makeupDb = ottM;
+                    ms.bands[2].makeupDb = ottH;
                 }
                 else
                 {
@@ -286,6 +348,8 @@ namespace mibox
                     ms.crossoversHz = { 80.0f, 250.0f, 1000.0f, 3500.0f, 10000.0f };
                     ms.outputGainDb = mk;
                     ms.mix01 = 1.0f;
+                    const bool isMs = (rawChMode == 2);
+                    const float linkVal = (rawChMode == 1) ? 0.0f : 1.0f;
                     for (std::size_t b = 0; b < ms.bands.size(); ++b)
                     {
                         auto& bd = ms.bands[b];
@@ -293,12 +357,15 @@ namespace mibox
                         bd.thresholdDb = thr;
                         bd.ratio = rat;
                         bd.kneeDb = kn;
+                        bd.maxRangeDb = mbRng;
                         bd.attackMs = att;
                         bd.releaseMs = rel;
                         bd.upwardRatio = 1.0f + up * 3.0f;
                         bd.upwardThresholdDb = -36.0f;
                         bd.upwardMaxGainDb = 12.0f;
                         bd.upwardFloorDb = -60.0f;
+                        bd.midSide = isMs;
+                        bd.stereoLink01 = linkVal;
                     }
                 }
 
@@ -323,31 +390,106 @@ namespace mibox
             }
 
             StereoCompressor::Settings cs {};
-            cs.thresholdDb = thr;
-            cs.ratio = rat;
-            cs.attackMs = att;
-            cs.releaseMs = rel;
-            cs.kneeDb = kn;
-            cs.makeupDb = mk;
-            cs.lookaheadMs = la;
-            cs.scHpfHz = hp;
-            cs.channelMode = chMode;
             cs.topology = topo;
+            cs.makeupDb = mk;
+            cs.scHpfHz = hp;
 
-            if (std::abs (att - cachedAttackMs) > 1.0e-3f
-                || std::abs (rel - cachedReleaseMs) > 1.0e-3f
-                || std::abs (mk - cachedMakeupDb) > 1.0e-4f
-                || std::abs (kn - cachedKneeDb) > 1.0e-3f
-                || std::abs (la - cachedLookaheadMs) > 1.0e-3f
-                || std::abs (hp - cachedScHpfHz) > 0.1f
+            switch (modeVal)
+            {
+                case 0: // VCA (dbx 160 / API 2500)
+                    cs.thresholdDb = thr;
+                    cs.ratio = rat;
+                    cs.attackMs = att;
+                    cs.releaseMs = rel;
+                    cs.kneeDb = kn;
+                    cs.channelMode = chMode;
+                    break;
+                case 1: // FET (1176 LN)
+                {
+                    static constexpr float fetRatios[5] { 4.0f, 8.0f, 12.0f, 20.0f, 20.0f };
+                    cs.allButtons = (fetIdx == 4);
+                    cs.inputDb = inDb;
+                    cs.thresholdDb = cs.allButtons ? -24.0f : -18.0f;
+                    cs.ratio = fetRatios[fetIdx];
+                    cs.attackMs = 0.02f + (std::clamp (att, 0.1f, 100.0f) - 0.1f) / 99.9f * 0.78f;
+                    cs.releaseMs = 50.0f + (std::clamp (rel, 10.0f, 1000.0f) - 10.0f) / 990.0f * 1050.0f;
+                    cs.kneeDb = cs.allButtons ? 0.5f : 1.5f;
+                    cs.channelMode = StereoCompressor::ChannelMode::linked;
+                    break;
+                }
+                case 2: // OPTO (LA-2A)
+                    cs.thresholdDb = -48.0f * (pr * 0.01f);
+                    cs.ratio = optoLim ? 10.0f : 3.0f;
+                    cs.attackMs = 10.0f;
+                    cs.releaseMs = 60.0f;
+                    cs.kneeDb = optoLim ? 4.0f : 8.0f;
+                    cs.scEmphasis01 = emph * 0.01f;
+                    cs.autoRelease = true;
+                    cs.channelMode = StereoCompressor::ChannelMode::linked;
+                    break;
+                case 3: // TUBE (Fairchild 670 / Vari-Mu)
+                {
+                    static constexpr float tubeAtt[6] { 0.2f, 0.2f, 0.4f, 0.8f, 0.4f, 0.8f };
+                    static constexpr float tubeRel[6] { 300.0f, 800.0f, 2000.0f, 5000.0f, 400.0f, 1200.0f };
+                    cs.inputDb = inDb;
+                    cs.thresholdDb = thr;
+                    cs.ratio = 8.0f;
+                    cs.attackMs = tubeAtt[tubeIdx];
+                    cs.releaseMs = tubeRel[tubeIdx];
+                    cs.autoRelease = (tubeIdx >= 4);
+                    cs.kneeDb = 6.0f;
+                    cs.channelMode = chMode;
+                    break;
+                }
+                case 4: // BUS (SSL 4000 G-Bus)
+                {
+                    static constexpr float busRatios[3] { 2.0f, 4.0f, 10.0f };
+                    static constexpr float busAttacks[6] { 0.1f, 0.3f, 1.0f, 3.0f, 10.0f, 30.0f };
+                    static constexpr float busReleases[5] { 100.0f, 300.0f, 600.0f, 1200.0f, 100.0f };
+                    cs.thresholdDb = thr;
+                    cs.ratio = busRatios[bRatIdx];
+                    cs.attackMs = busAttacks[bAttIdx];
+                    cs.releaseMs = busReleases[bRelIdx];
+                    cs.autoRelease = (bRelIdx == 4);
+                    cs.kneeDb = 2.0f;
+                    cs.channelMode = StereoCompressor::ChannelMode::linked;
+                    break;
+                }
+                case 5: // CLEAN (Pro-C 2 Clean)
+                default:
+                    cs.thresholdDb = thr;
+                    cs.ratio = rat;
+                    cs.attackMs = att;
+                    cs.releaseMs = rel;
+                    cs.kneeDb = kn;
+                    cs.lookaheadMs = la;
+                    cs.autoRelease = autoRel;
+                    cs.channelMode = chMode;
+                    break;
+            }
+
+            if (std::abs (cs.attackMs - cachedAttackMs) > 1.0e-3f
+                || std::abs (cs.releaseMs - cachedReleaseMs) > 1.0e-3f
+                || std::abs (cs.makeupDb - cachedMakeupDb) > 1.0e-4f
+                || std::abs (cs.inputDb - cachedInputDb) > 1.0e-4f
+                || std::abs (cs.kneeDb - cachedKneeDb) > 1.0e-3f
+                || std::abs (cs.lookaheadMs - cachedLookaheadMs) > 1.0e-3f
+                || std::abs (cs.scHpfHz - cachedScHpfHz) > 0.1f
+                || std::abs (cs.scEmphasis01 - cachedScEmph01) > 1.0e-4f
+                || cs.autoRelease != cachedAutoRelease
+                || cs.allButtons != cachedAllButtons
                 || static_cast<int> (topo) != cachedTopology)
             {
-                cachedAttackMs = att;
-                cachedReleaseMs = rel;
-                cachedMakeupDb = mk;
-                cachedKneeDb = kn;
-                cachedLookaheadMs = la;
-                cachedScHpfHz = hp;
+                cachedAttackMs = cs.attackMs;
+                cachedReleaseMs = cs.releaseMs;
+                cachedMakeupDb = cs.makeupDb;
+                cachedInputDb = cs.inputDb;
+                cachedKneeDb = cs.kneeDb;
+                cachedLookaheadMs = cs.lookaheadMs;
+                cachedScHpfHz = cs.scHpfHz;
+                cachedScEmph01 = cs.scEmphasis01;
+                cachedAutoRelease = cs.autoRelease;
+                cachedAllButtons = cs.allButtons;
                 cachedTopology = static_cast<int> (topo);
                 cachedStereoCoeffs = StereoCompressor::computeBlockCoeffs (
                     static_cast<double> (sampleRate), cs);
@@ -414,9 +556,13 @@ namespace mibox
             cs.attackMs = cachedAttackMs;
             cs.releaseMs = cachedReleaseMs;
             cs.makeupDb = cachedMakeupDb;
+            cs.inputDb = cachedInputDb;
             cs.kneeDb = cachedKneeDb;
             cs.lookaheadMs = cachedLookaheadMs;
             cs.scHpfHz = cachedScHpfHz;
+            cs.scEmphasis01 = cachedScEmph01;
+            cs.autoRelease = cachedAutoRelease;
+            cs.allButtons = cachedAllButtons;
             cs.topology = static_cast<StereoCompressor::Topology> (cachedTopology);
             cachedStereoCoeffs = StereoCompressor::computeBlockCoeffs (
                 static_cast<double> (sampleRate), cs);
@@ -428,15 +574,20 @@ namespace mibox
         float cachedAttackMs = 10.0f;
         float cachedReleaseMs = 100.0f;
         float cachedMakeupDb = 0.0f;
+        float cachedInputDb = 0.0f;
         float cachedKneeDb = 3.0f;
         float cachedLookaheadMs = 0.0f;
         float cachedScHpfHz = 0.0f;
+        float cachedScEmph01 = 0.0f;
+        bool cachedAutoRelease = false;
+        bool cachedAllButtons = false;
         int cachedTopology = 0;
         j37dsp::MultibandDynamics multibandEngine;
         j37dsp::fx::EnvelopeFollower upwardDetector;
         float upwardAttackCoeff = 0.007f;
         float upwardReleaseCoeff = 0.0001f;
         float upwardGain = 1.0f;
+        std::atomic<int> activeLatency { 0 };
         std::atomic<float> lastGainReductionDb { 0.0f };
         std::array<std::atomic<float>, j37dsp::MultibandDynamics::maxBands> lastBandGrDb {};
         std::atomic<float> thresholdDb { -18.0f };
@@ -451,6 +602,22 @@ namespace mibox
         std::atomic<float> scHpfHz { 0.0f };
         std::atomic<int> channelMode { 0 };
         std::atomic<bool> externalSc { false };
+        std::atomic<float> inputDb { 0.0f };
+        std::atomic<float> peakRed { 0.0f };
+        std::atomic<float> emphasis { 0.0f };
+        std::atomic<bool> optoLimit { false };
+        std::atomic<int> fetRatioIdx { 0 };
+        std::atomic<int> tubeTcIdx { 0 };
+        std::atomic<int> busRatioIdx { 1 };
+        std::atomic<int> busAttackIdx { 4 };
+        std::atomic<int> busReleaseIdx { 4 };
+        std::atomic<bool> autoRelease { false };
+        std::atomic<float> mbRangeDb { 24.0f };
+        std::atomic<float> ottTimePct { 100.0f };
+        std::atomic<float> ottDownPct { 50.0f };
+        std::atomic<float> ottLowDb { 0.0f };
+        std::atomic<float> ottMidDb { 0.0f };
+        std::atomic<float> ottHighDb { 0.0f };
     };
 
     class InsertFilterNode final : public ChainNode
@@ -614,7 +781,7 @@ namespace mibox
                 compNodes[i] = comp.get();
                 filterNodes[i] = filter.get();
                 eqPool[i] = std::make_unique<MixNode> (std::move (eq));
-                compPool[i] = std::make_unique<MixNode> (std::move (comp));
+                compPool[i] = std::make_unique<MixNode> (std::move (comp), 2048);
                 filterPool[i] = std::make_unique<MixNode> (std::move (filter));
             }
         }
@@ -741,6 +908,7 @@ namespace mibox
                 case ModuleKind::exciter:
                 case ModuleKind::unmask:
                 case ModuleKind::vocalVoices:
+                case ModuleKind::masterAutoEq:
                     return nullptr;
             }
             return nullptr;
@@ -779,7 +947,7 @@ namespace mibox
         // processor constructor (off the audio thread).
         void bindParameters (juce::AudioProcessorValueTreeState& apvts)
         {
-            // COMP x2 (unified single + 3-band upward compressor)
+            // COMP x2 (8 authentic analog & multiband topologies)
             compHandles[0] = {
                 apvts.getRawParameterValue ("ins_comp1_thresh"),
                 apvts.getRawParameterValue ("ins_comp1_ratio"),
@@ -788,7 +956,27 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp1_makeup"),
                 apvts.getRawParameterValue ("ins_comp1_upward"),
                 apvts.getRawParameterValue ("ins_comp1_mode"),
-                apvts.getRawParameterValue ("ins_comp1_mix")
+                apvts.getRawParameterValue ("ins_comp1_mix"),
+                apvts.getRawParameterValue ("ins_comp1_knee"),
+                apvts.getRawParameterValue ("ins_comp1_sc_hpf"),
+                apvts.getRawParameterValue ("ins_comp1_lookahead"),
+                apvts.getRawParameterValue ("ins_comp1_input"),
+                apvts.getRawParameterValue ("ins_comp1_peak_red"),
+                apvts.getRawParameterValue ("ins_comp1_emphasis"),
+                apvts.getRawParameterValue ("ins_comp1_opto_limit"),
+                apvts.getRawParameterValue ("ins_comp1_fet_ratio"),
+                apvts.getRawParameterValue ("ins_comp1_tube_tc"),
+                apvts.getRawParameterValue ("ins_comp1_bus_ratio"),
+                apvts.getRawParameterValue ("ins_comp1_bus_attack"),
+                apvts.getRawParameterValue ("ins_comp1_bus_release"),
+                apvts.getRawParameterValue ("ins_comp1_ch_mode"),
+                apvts.getRawParameterValue ("ins_comp1_auto_rel"),
+                apvts.getRawParameterValue ("ins_comp1_mb_range"),
+                apvts.getRawParameterValue ("ins_comp1_ott_time"),
+                apvts.getRawParameterValue ("ins_comp1_ott_down"),
+                apvts.getRawParameterValue ("ins_comp1_ott_low"),
+                apvts.getRawParameterValue ("ins_comp1_ott_mid"),
+                apvts.getRawParameterValue ("ins_comp1_ott_high")
             };
             compHandles[1] = {
                 apvts.getRawParameterValue ("ins_comp2_thresh"),
@@ -798,7 +986,27 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp2_makeup"),
                 apvts.getRawParameterValue ("ins_comp2_upward"),
                 apvts.getRawParameterValue ("ins_comp2_mode"),
-                apvts.getRawParameterValue ("ins_comp2_mix")
+                apvts.getRawParameterValue ("ins_comp2_mix"),
+                apvts.getRawParameterValue ("ins_comp2_knee"),
+                apvts.getRawParameterValue ("ins_comp2_sc_hpf"),
+                apvts.getRawParameterValue ("ins_comp2_lookahead"),
+                apvts.getRawParameterValue ("ins_comp2_input"),
+                apvts.getRawParameterValue ("ins_comp2_peak_red"),
+                apvts.getRawParameterValue ("ins_comp2_emphasis"),
+                apvts.getRawParameterValue ("ins_comp2_opto_limit"),
+                apvts.getRawParameterValue ("ins_comp2_fet_ratio"),
+                apvts.getRawParameterValue ("ins_comp2_tube_tc"),
+                apvts.getRawParameterValue ("ins_comp2_bus_ratio"),
+                apvts.getRawParameterValue ("ins_comp2_bus_attack"),
+                apvts.getRawParameterValue ("ins_comp2_bus_release"),
+                apvts.getRawParameterValue ("ins_comp2_ch_mode"),
+                apvts.getRawParameterValue ("ins_comp2_auto_rel"),
+                apvts.getRawParameterValue ("ins_comp2_mb_range"),
+                apvts.getRawParameterValue ("ins_comp2_ott_time"),
+                apvts.getRawParameterValue ("ins_comp2_ott_down"),
+                apvts.getRawParameterValue ("ins_comp2_ott_low"),
+                apvts.getRawParameterValue ("ins_comp2_ott_mid"),
+                apvts.getRawParameterValue ("ins_comp2_ott_high")
             };
 
             // FILTER x2
@@ -871,15 +1079,35 @@ namespace mibox
                 if (auto* node = compNodes[i])
                 {
                     const auto& h = compHandles[i];
-                    node->setParams ({
-                        loadOr (h.thresh, 0.0f),
-                        loadOr (h.ratio, 2.0f),
-                        loadOr (h.attack, 10.0f),
-                        loadOr (h.release, 120.0f),
-                        loadOr (h.makeup, 0.0f),
-                        loadOr (h.upward, 0.0f),
-                        static_cast<int> (std::lround (loadOr (h.mode, 0.0f)))
-                    });
+                    InsertCompParams cp {};
+                    cp.thresholdDb = loadOr (h.thresh, 0.0f);
+                    cp.ratio = loadOr (h.ratio, 2.0f);
+                    cp.attackMs = loadOr (h.attack, 10.0f);
+                    cp.releaseMs = loadOr (h.release, 120.0f);
+                    cp.makeupDb = loadOr (h.makeup, 0.0f);
+                    cp.upward = loadOr (h.upward, 0.0f);
+                    cp.mode = static_cast<int> (std::lround (loadOr (h.mode, 0.0f)));
+                    cp.kneeDb = loadOr (h.knee, 3.0f);
+                    cp.lookaheadMs = loadOr (h.lookahead, 0.0f);
+                    cp.scHpfHz = loadOr (h.scHpf, 0.0f);
+                    cp.channelMode = static_cast<int> (std::lround (loadOr (h.chMode, 0.0f)));
+                    cp.inputDb = loadOr (h.input, 0.0f);
+                    cp.peakRed = loadOr (h.peakRed, 0.0f);
+                    cp.emphasis = loadOr (h.emphasis, 0.0f);
+                    cp.optoLimit = loadOr (h.optoLimit, 0.0f) >= 0.5f;
+                    cp.fetRatioIdx = static_cast<int> (std::lround (loadOr (h.fetRatio, 0.0f)));
+                    cp.tubeTcIdx = static_cast<int> (std::lround (loadOr (h.tubeTc, 0.0f)));
+                    cp.busRatioIdx = static_cast<int> (std::lround (loadOr (h.busRatio, 1.0f)));
+                    cp.busAttackIdx = static_cast<int> (std::lround (loadOr (h.busAttack, 4.0f)));
+                    cp.busReleaseIdx = static_cast<int> (std::lround (loadOr (h.busRelease, 4.0f)));
+                    cp.autoRelease = loadOr (h.autoRel, 0.0f) >= 0.5f;
+                    cp.mbRangeDb = loadOr (h.mbRange, 24.0f);
+                    cp.ottTimePct = loadOr (h.ottTime, 100.0f);
+                    cp.ottDownPct = loadOr (h.ottDown, 50.0f);
+                    cp.ottLowDb = loadOr (h.ottLow, 0.0f);
+                    cp.ottMidDb = loadOr (h.ottMid, 0.0f);
+                    cp.ottHighDb = loadOr (h.ottHigh, 0.0f);
+                    node->setParams (cp);
                     compPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
                 }
 
@@ -1000,6 +1228,26 @@ namespace mibox
             std::atomic<float>* upward = nullptr;
             std::atomic<float>* mode = nullptr;
             std::atomic<float>* mix = nullptr;
+            std::atomic<float>* knee = nullptr;
+            std::atomic<float>* scHpf = nullptr;
+            std::atomic<float>* lookahead = nullptr;
+            std::atomic<float>* input = nullptr;
+            std::atomic<float>* peakRed = nullptr;
+            std::atomic<float>* emphasis = nullptr;
+            std::atomic<float>* optoLimit = nullptr;
+            std::atomic<float>* fetRatio = nullptr;
+            std::atomic<float>* tubeTc = nullptr;
+            std::atomic<float>* busRatio = nullptr;
+            std::atomic<float>* busAttack = nullptr;
+            std::atomic<float>* busRelease = nullptr;
+            std::atomic<float>* chMode = nullptr;
+            std::atomic<float>* autoRel = nullptr;
+            std::atomic<float>* mbRange = nullptr;
+            std::atomic<float>* ottTime = nullptr;
+            std::atomic<float>* ottDown = nullptr;
+            std::atomic<float>* ottLow = nullptr;
+            std::atomic<float>* ottMid = nullptr;
+            std::atomic<float>* ottHigh = nullptr;
         };
         struct FilterHandles
         {

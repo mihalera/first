@@ -14,6 +14,7 @@
 #pragma once
 
 #include "DSP/ClipperProcessor.h"
+#include "DSP/MasterAutoEq.h"
 #include "Graph/ChainModel.h"
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelPaint.h"
@@ -73,6 +74,21 @@ namespace mibox::ui
         float spacePreDelayMs = 18.0f;
         float spaceDamp = 0.45f;
         float spaceWidth = 0.8f;
+        float spaceDuck01 = 0.0f;
+        float spaceDuckGain = 1.0f;
+
+        // Spectral Blur / Freeze
+        float spectralBlur01 = 0.0f;
+        float spectralTilt = 0.0f;
+        float spectralLowCutHz = 80.0f;
+        float spectralHighCutHz = 16000.0f;
+        float spectralWidth01 = 0.75f;
+        bool spectralFreeze = false;
+        std::array<float, 24> spectralCloudDb = [] {
+            std::array<float, 24> a {};
+            a.fill (-90.0f);
+            return a;
+        }();
 
         // Vinyl
         float vinylWear = 0.2f;
@@ -83,7 +99,10 @@ namespace mibox::ui
         // Dynamics / Compressor / Transient
         float compThreshDb = -18.0f;
         float compRatio = 4.0f;
+        float compKneeDb = 3.0f;
+        float compInputDb = 0.0f;
         float compUpward = 0.0f;
+        bool compAllButtons = false;
         int compMode = 0; // 0=VCA, 1=FET, 2=OPTO, 3=TUBE, 4=BUS, 5=CLEAN, 6=MULTIBAND, 7=OTT
         std::array<float, 6> compBandGrDb {};
         float transAttack = 0.0f;
@@ -182,16 +201,21 @@ namespace mibox::ui
         float voicesHarmSpread01 = 0.65f;
         float voicesDimAmt01 = 0.0f;
 
-        // Vocal Space
-        float vspaceDelayMix01 = 0.0f;
-        float vspaceDelayMs = 250.0f;
-        float vspaceFeedback01 = 0.35f;
-        float vspacePingPong01 = 0.50f;
-        float vspaceReverbMix01 = 0.0f;
-        float vspaceDuck01 = 0.0f;
-        bool vspaceSync = false;
-        int vspaceRateIndex = 2;
-        float vspaceDuckGain = 1.0f;
+        // Master AutoEQ
+        float autoEqAmount01 = 0.0f;
+        int autoEqTarget = 1;
+        float autoEqMaxRangeDb = 6.0f;
+        float autoEqTiltDb = 0.0f;
+        bool autoEqLearning = false;
+        bool autoEqHasCustomRef = false;
+        juce::String autoEqRefName;
+        std::array<float, 32> autoEqInputDb = [] {
+            std::array<float, 32> a {};
+            a.fill (-90.0f);
+            return a;
+        }();
+        std::array<float, 32> autoEqTargetDb {};
+        std::array<float, 32> autoEqEqDb {};
 
         // Filter insert
         float filterCutoffHz = 1200.0f;
@@ -307,6 +331,9 @@ namespace mibox::ui
                            || state.clipperSoftMode != next.clipperSoftMode
                            || state.clipperCurve != next.clipperCurve
                            || state.compMode != next.compMode
+                           || std::abs (state.compKneeDb - next.compKneeDb) > 0.1f
+                           || std::abs (state.compInputDb - next.compInputDb) > 0.05f
+                           || state.compAllButtons != next.compAllButtons
                            || std::abs (state.compUpward - next.compUpward) > 0.002f
                            || std::abs (state.subfundTrackedHz - next.subfundTrackedHz) > 0.5f
                            || std::abs (state.subfundConfidence - next.subfundConfidence) > 0.01f
@@ -357,14 +384,35 @@ namespace mibox::ui
                            || state.voicesHarmMode != next.voicesHarmMode
                            || state.voicesHarmInterval != next.voicesHarmInterval
                            || std::abs (state.voicesDimAmt01 - next.voicesDimAmt01) > 0.004f
-                           || std::abs (state.vspaceDelayMix01 - next.vspaceDelayMix01) > 0.004f
-                           || std::abs (state.vspaceDelayMs - next.vspaceDelayMs) > 0.5f
-                           || std::abs (state.vspaceFeedback01 - next.vspaceFeedback01) > 0.004f
-                           || std::abs (state.vspaceReverbMix01 - next.vspaceReverbMix01) > 0.004f
-                           || std::abs (state.vspaceDuck01 - next.vspaceDuck01) > 0.004f
-                           || state.vspaceSync != next.vspaceSync
-                           || state.vspaceRateIndex != next.vspaceRateIndex
-                           || std::abs (state.vspaceDuckGain - next.vspaceDuckGain) > 0.01f
+                           || std::abs (state.spaceDuck01 - next.spaceDuck01) > 0.004f
+                           || std::abs (state.spaceDuckGain - next.spaceDuckGain) > 0.01f
+                           || std::abs (state.spectralBlur01 - next.spectralBlur01) > 0.004f
+                           || std::abs (state.spectralTilt - next.spectralTilt) > 0.005f
+                           || std::abs (state.spectralLowCutHz - next.spectralLowCutHz) > 1.0f
+                           || std::abs (state.spectralHighCutHz - next.spectralHighCutHz) > 10.0f
+                           || std::abs (state.spectralWidth01 - next.spectralWidth01) > 0.005f
+                           || state.spectralFreeze != next.spectralFreeze
+                           || std::abs (state.autoEqAmount01 - next.autoEqAmount01) > 0.004f
+                           || state.autoEqTarget != next.autoEqTarget
+                           || std::abs (state.autoEqMaxRangeDb - next.autoEqMaxRangeDb) > 0.05f
+                           || std::abs (state.autoEqTiltDb - next.autoEqTiltDb) > 0.05f
+                           || state.autoEqLearning != next.autoEqLearning
+                           || state.autoEqHasCustomRef != next.autoEqHasCustomRef
+                           || state.autoEqRefName != next.autoEqRefName
+                           || [&] {
+                                  for (std::size_t i = 0; i < 32; ++i)
+                                      if (std::abs (state.autoEqInputDb[i] - next.autoEqInputDb[i]) > 0.4f
+                                          || std::abs (state.autoEqTargetDb[i] - next.autoEqTargetDb[i]) > 0.25f
+                                          || std::abs (state.autoEqEqDb[i] - next.autoEqEqDb[i]) > 0.15f)
+                                          return true;
+                                  return false;
+                              }()
+                           || [&] {
+                                  for (std::size_t i = 0; i < 24; ++i)
+                                      if (std::abs (state.spectralCloudDb[i] - next.spectralCloudDb[i]) > 0.4f)
+                                          return true;
+                                  return false;
+                              }()
                            || std::abs (state.spacePreDelayMs - next.spacePreDelayMs) > 0.1f
                            || std::abs (state.spaceWidth - next.spaceWidth) > 0.002f
                            || std::abs (state.delayTone - next.delayTone) > 0.002f
@@ -441,10 +489,7 @@ namespace mibox::ui
                     paintDelayStage (g, plot);
                     break;
                 case mibox::ModuleKind::space:
-                    if (state.subView == 1)
-                        paintVocalSpaceStage (g, plot);
-                    else
-                        paintSpaceStage (g, plot);
+                    paintSpaceStage (g, plot);
                     break;
                 case mibox::ModuleKind::dynamics:
                 case mibox::ModuleKind::insertComp:
@@ -458,8 +503,10 @@ namespace mibox::ui
                 case mibox::ModuleKind::fxRotary:
                 case mibox::ModuleKind::fxWah:
                 case mibox::ModuleKind::fxComb:
-                case mibox::ModuleKind::fxFormant:
                 case mibox::ModuleKind::fxSpectral:
+                    paintSpectralBlurStage (g, plot);
+                    break;
+                case mibox::ModuleKind::fxFormant:
                 case mibox::ModuleKind::fxCrusher:
                 case mibox::ModuleKind::fxRingMod:
                 case mibox::ModuleKind::fxPitch:
@@ -513,6 +560,9 @@ namespace mibox::ui
                     break;
                 case mibox::ModuleKind::vocalVoices:
                     paintVocalVoicesStage (g, plot);
+                    break;
+                case mibox::ModuleKind::masterAutoEq:
+                    paintMasterAutoEqStage (g, plot);
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::ampCab:
@@ -1058,14 +1108,37 @@ namespace mibox::ui
                 const float thr = juce::jlimit (-60.0f, 0.0f, state.compThreshDb);
                 const float ratio = juce::jmax (1.0f, state.compRatio);
                 const float upward = juce::jlimit (0.0f, 1.0f, state.compUpward);
+                const int mIdx = juce::jlimit (0, 7, state.compMode);
+                const float effKnee = (mIdx == 2) ? (state.compKneeDb + 4.0f)
+                                    : (mIdx == 3) ? (state.compKneeDb + 6.0f)
+                                    : (state.compAllButtons ? 0.5f : juce::jmax (0.01f, state.compKneeDb));
+                const float halfKnee = effKnee * 0.5f;
 
                 juce::Path comp;
-                constexpr int pts = 60;
+                constexpr int pts = 80;
                 for (int i = 0; i <= pts; ++i)
                 {
                     const float t = static_cast<float> (i) / static_cast<float> (pts);
                     const float inDb = -60.0f + t * 60.0f;
-                    float outDb = (inDb > thr) ? (thr + (inDb - thr) / ratio) : inDb;
+                    const float drivenDb = inDb + (mIdx == 1 || mIdx == 3 ? state.compInputDb : 0.0f);
+                    const float over = drivenDb - thr;
+                    float effRatio = ratio;
+                    if (mIdx == 3 && over > 0.0f)
+                    {
+                        const float prog = juce::jlimit (0.0f, 1.0f, over / 18.0f);
+                        effRatio = 1.0f + (ratio - 1.0f) * (0.45f + 0.55f * prog);
+                    }
+                    float redDb = 0.0f;
+                    if (over > halfKnee)
+                        redDb = -(1.0f - 1.0f / effRatio) * over;
+                    else if (over > -halfKnee && halfKnee > 0.01f)
+                    {
+                        const float prog = over + halfKnee;
+                        redDb = -(1.0f - 1.0f / effRatio) * prog * prog / (4.0f * halfKnee);
+                    }
+                    float outDb = drivenDb + redDb;
+                    if (mIdx == 1 && state.compAllButtons && over > 0.0f)
+                        outDb -= 1.2f * juce::jlimit (0.0f, 1.0f, over / 12.0f);
                     if (upward > 0.01f && outDb < -30.0f)
                         outDb += juce::jlimit (0.0f, 18.0f, -30.0f - outDb) * upward;
                     const float px = curveBox.getX() + t * curveBox.getWidth();
@@ -1081,18 +1154,18 @@ namespace mibox::ui
                                                           juce::PathStrokeType::rounded));
 
                 // Threshold knee marker dot
-                const float tn = (thr + 60.0f) / 60.0f;
+                const float tn = juce::jlimit (0.0f, 1.0f, (thr + 60.0f) / 60.0f);
                 const float kx = curveBox.getX() + tn * curveBox.getWidth();
                 const float ky = curveBox.getBottom() - tn * curveBox.getHeight();
                 g.setColour (state.text);
                 g.fillEllipse (kx - 3.5f, ky - 3.5f, 7.0f, 7.0f);
 
-                // Active Comp Mode badge (VCA, FET, OPTO, TUBE, BUS, CLEAN, MULTIBAND, OTT)
+                // Active Comp Mode badge (hardware analog references)
                 static constexpr const char* modeTags[8] {
-                    "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "6-BAND", "OTT"
+                    "VCA 160", "FET 1176", "OPTO LA-2A", "TUBE 670",
+                    "BUS SSL-G", "CLEAN PRO", "6-BAND MB", "OTT 3-BAND"
                 };
-                const int mIdx = juce::jlimit (0, 7, state.compMode);
-                const auto mbPill = juce::Rectangle<float> (curveBox.getX() + 5.0f, curveBox.getY() + 5.0f, 52.0f, 14.0f);
+                const auto mbPill = juce::Rectangle<float> (curveBox.getX() + 5.0f, curveBox.getY() + 5.0f, 66.0f, 14.0f);
                 g.setColour (state.accent.withAlpha (0.22f));
                 g.fillRoundedRectangle (mbPill, 3.0f);
                 g.setColour (state.accent);
@@ -1190,9 +1263,9 @@ namespace mibox::ui
             // Draw expressive live curve tailored to each FX module family
             using K = mibox::ModuleKind;
             const auto k = state.kind;
-            if (k == K::fxSpectral || k == K::fxVocoder)
+            if (k == K::fxVocoder)
             {
-                const int bands = (k == K::fxSpectral) ? 7 : 16;
+                const int bands = 16;
                 const float gap = 5.0f;
                 const float bw = juce::jmax (4.0f, (area.getWidth() - gap * static_cast<float> (bands - 1)) / static_cast<float> (bands));
                 bool hasLiveSpec = false;
@@ -1208,16 +1281,9 @@ namespace mibox::ui
                     const float shape = 0.22f + 0.68f * std::sin (u * juce::MathConstants<float>::pi)
                                         * (0.72f + 0.28f * std::cos (u * 9.0f));
                     const float h = area.getHeight() * 0.80f * juce::jmax (rawSpec * 0.9f, shape * (0.42f + 0.58f * amt));
-                    const bool open = (k != K::fxSpectral) || (h / area.getHeight() > amt * 0.55f);
-                    g.setColour (open ? state.accent.withAlpha (amt > 0.01f ? 0.78f : 0.42f) : state.muted.withAlpha (0.22f));
+                    g.setColour (state.accent.withAlpha (amt > 0.01f ? 0.78f : 0.42f));
                     g.fillRoundedRectangle (area.getX() + static_cast<float> (i) * (bw + gap),
                                             area.getBottom() - h, bw, h, 3.0f);
-                }
-                if (k == K::fxSpectral)
-                {
-                    const float thrY = area.getBottom() - area.getHeight() * 0.80f * (0.05f + 0.55f * amt);
-                    g.setColour (state.text.withAlpha (0.75f));
-                    g.drawHorizontalLine (juce::roundToInt (thrY), area.getX(), area.getRight());
                 }
             }
             else if (k == K::fxGranular)
@@ -2381,43 +2447,296 @@ namespace mibox::ui
             }
         }
 
-        void paintVocalSpaceStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        void paintSpectralBlurStage (juce::Graphics& g, juce::Rectangle<float> plot) const
         {
-            const float x0 = area.getX() + 14.0f;
-            const float w = area.getWidth() - 28.0f;
-            const float botY = area.getBottom() - 10.0f;
-            const float h = juce::jmax (24.0f, area.getHeight() - 24.0f);
+            const auto area = plot.withTrimmedBottom (20.0f).reduced (8.0f, 4.0f);
+            if (area.getWidth() < 60.0f || area.getHeight() < 32.0f)
+                return;
 
-            // Diffused reverb envelope
-            if (state.vspaceReverbMix01 > 0.005f)
+            paintSpectrumBackdrop (g, area);
+
+            const auto cloudCol = state.spectralFreeze
+                                      ? juce::Colour (0xff38bdf8)
+                                      : state.accent;
+            const float x0 = area.getX();
+            const float w = area.getWidth();
+            const float botY = area.getBottom();
+            const float h = area.getHeight();
+            const float blur = juce::jlimit (0.0f, 1.0f, state.spectralBlur01);
+
+            auto hzToNorm = [] (float hz) noexcept -> float
             {
-                juce::Path env;
-                env.startNewSubPath (x0, botY);
-                for (int i = 0; i <= 32; ++i)
+                const float f = juce::jlimit (20.0f, 20000.0f, hz);
+                return std::log2 (f / 20.0f) / std::log2 (20000.0f / 20.0f);
+            };
+
+            // Shaded Low Cut / High Cut attenuation zones
+            const float lcX = x0 + hzToNorm (state.spectralLowCutHz) * w;
+            const float hcX = x0 + hzToNorm (state.spectralHighCutHz) * w;
+            if (lcX > x0 + 2.0f)
+            {
+                g.setColour (state.muted.withAlpha (state.darkTheme ? 0.14f : 0.18f));
+                g.fillRect (juce::Rectangle<float> (x0, area.getY(), lcX - x0, h));
+            }
+            if (hcX < area.getRight() - 2.0f)
+            {
+                g.setColour (state.muted.withAlpha (state.darkTheme ? 0.14f : 0.18f));
+                g.fillRect (juce::Rectangle<float> (hcX, area.getY(), area.getRight() - hcX, h));
+            }
+
+            // 24-band glowing spectral cloud curve (live STFT energy when active, serene preview when idle)
+            bool hasLive = false;
+            for (float v : state.spectralCloudDb)
+                if (v > -84.0f)
+                    hasLive = true;
+            const bool useLive = hasLive && (blur > 0.001f || state.spectralFreeze);
+
+            std::array<juce::Point<float>, 24> pts {};
+            for (int i = 0; i < 24; ++i)
+            {
+                const float u = static_cast<float> (i) / 23.0f;
+                const float px = x0 + u * w;
+                const float f = 20.0f * std::pow (1000.0f, u);
+                const float tiltLift = state.spectralTilt * 0.16f * (u - 0.56f);
+                const float passMask = (f < state.spectralLowCutHz ? 0.25f : 1.0f)
+                                       * (f > state.spectralHighCutHz ? 0.25f : 1.0f);
+                const float liveNorm = juce::jlimit (
+                    0.02f, 1.0f, (state.spectralCloudDb[static_cast<std::size_t> (i)] + 82.0f) / 72.0f);
+                const float idleShape = 0.22f + 0.44f * std::sin (u * juce::MathConstants<float>::pi)
+                                        * (0.76f + 0.24f * std::cos (u * 7.5f));
+                const float energy = useLive ? liveNorm : (idleShape * (0.45f + 0.55f * (state.spectralFreeze ? 1.0f : blur)));
+                const float yNorm = juce::jlimit (0.03f, 0.90f, energy * passMask + tiltLift);
+                pts[static_cast<std::size_t> (i)] = { px, botY - yNorm * h };
+            }
+
+            juce::Path cloud;
+            cloud.startNewSubPath (x0, botY);
+            cloud.lineTo (pts[0]);
+            for (int i = 1; i < 23; ++i)
+            {
+                const auto p0 = pts[static_cast<std::size_t> (i)];
+                const auto p1 = pts[static_cast<std::size_t> (i + 1)];
+                cloud.quadraticTo (p0, (p0 + p1) * 0.5f);
+            }
+            cloud.lineTo (pts[23]);
+            cloud.lineTo (area.getRight(), botY);
+            cloud.closeSubPath();
+
+            // Soft glowing gradient fill + bright crest
+            juce::ColourGradient grad (cloudCol.withAlpha (state.spectralFreeze ? 0.46f : (0.20f + 0.24f * blur)),
+                                       x0, area.getY() + h * 0.15f,
+                                       cloudCol.withAlpha (0.03f),
+                                       x0, botY, false);
+            g.setGradientFill (grad);
+            g.fillPath (cloud);
+
+            // Soft halo stroke
+            g.setColour (cloudCol.withAlpha (state.spectralFreeze ? 0.40f : 0.22f));
+            g.strokePath (cloud, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+            g.setColour (cloudCol.withAlpha (0.92f));
+            g.strokePath (cloud, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                       juce::PathStrokeType::rounded));
+
+            // Subtle Tilt slope guideline across 1 kHz pivot
+            const float tiltY0 = area.getCentreY() + state.spectralTilt * h * 0.24f;
+            const float tiltY1 = area.getCentreY() - state.spectralTilt * h * 0.24f;
+            g.setColour (state.text.withAlpha (0.35f));
+            const float dash[2] { 4.0f, 4.0f };
+            g.drawDashedLine (juce::Line<float> (x0 + 4.0f, tiltY0, area.getRight() - 4.0f, tiltY1),
+                              dash, 2, 1.0f);
+
+            // Low/High cut vertical markers
+            g.setColour (state.muted.withAlpha (0.55f));
+            g.drawVerticalLine (juce::roundToInt (lcX), area.getY(), botY);
+            g.drawVerticalLine (juce::roundToInt (hcX), area.getY(), botY);
+
+            // Show centered ice-blue FROZEN badge only when freeze is latched.
+            if (state.spectralFreeze)
+            {
+                const auto pill = juce::Rectangle<float> (area.getCentreX() - 38.0f, area.getY() + 6.0f, 76.0f, 18.0f);
+                g.setColour (cloudCol.withAlpha (0.30f));
+                g.fillRoundedRectangle (pill, 4.0f);
+                g.setColour (cloudCol.withAlpha (0.75f));
+                g.drawRoundedRectangle (pill, 4.0f, 1.0f);
+                g.setColour (juce::Colour (0xffe0f2fe));
+                g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
+                g.drawText ("FROZEN", pill.toNearestInt(), juce::Justification::centred, false);
+            }
+        }
+
+        void paintMasterAutoEqStage (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            const float x0 = area.getX();
+            const float y0 = area.getY();
+            const float w = area.getWidth();
+            const float h = area.getHeight();
+            const float botY = area.getBottom();
+            const float midY = area.getCentreY();
+
+            auto freqToX = [x0, w] (float hz) noexcept -> float
+            {
+                const float f = juce::jlimit (30.0f, 18000.0f, hz);
+                return x0 + (std::log2 (f / 30.0f) / std::log2 (18000.0f / 30.0f)) * w;
+            };
+
+            // 1. Subtle frequency grid & 0 dB EQ midline
+            g.setFont (j37panel::numericFont (9.0f, juce::Font::plain));
+            static constexpr float gridHz[5] { 60.0f, 250.0f, 1000.0f, 4000.0f, 12000.0f };
+            static constexpr const char* gridLbl[5] { "60", "250", "1k", "4k", "12k" };
+            for (int i = 0; i < 5; ++i)
+            {
+                const float gx = freqToX (gridHz[i]);
+                g.setColour (state.muted.withAlpha (state.darkTheme ? 0.16f : 0.22f));
+                g.drawVerticalLine (juce::roundToInt (gx), y0 + 2.0f, botY - 12.0f);
+                g.setColour (state.muted.withAlpha (0.55f));
+                g.drawText (gridLbl[i], juce::Rectangle<int> (juce::roundToInt (gx) - 14, juce::roundToInt (botY) - 12, 28, 11),
+                            juce::Justification::centred, false);
+            }
+            const float dash[2] { 4.0f, 4.0f };
+            g.setColour (state.muted.withAlpha (0.38f));
+            g.drawDashedLine (juce::Line<float> (x0, midY, area.getRight(), midY), dash, 2, 1.0f);
+
+            // Target color palette
+            static constexpr juce::uint32 targetCols[8] {
+                0xfffacc15u, // Reference (gold)
+                0xfff472b6u, // Pink
+                0xffd97706u, // Brown
+                0xffe2e8f0u, // White
+                0xff38bdf8u, // Blue
+                0xfffb923cu, // Orange
+                0xff4ade80u, // Green
+                0xff94a3b8u  // Gray
+            };
+            const int tgtIdx = juce::jlimit (0, 7, state.autoEqTarget);
+            const juce::Colour tgtCol (targetCols[tgtIdx]);
+
+            // 2. Smooth 32-band input spectrum fill (live when active, subtle preview when idle)
+            bool hasLive = false;
+            for (float v : state.autoEqInputDb)
+                if (v > -84.0f)
+                    hasLive = true;
+            const bool useLive = hasLive && (state.autoEqAmount01 > 0.001f || state.autoEqLearning);
+
+            auto makeSmoothPath = [] (const std::array<juce::Point<float>, 32>& pts, bool closed, float closeY)
+            {
+                juce::Path p;
+                if (closed)
                 {
-                    const float t = static_cast<float> (i) / 32.0f;
-                    env.lineTo (x0 + t * w, botY - h * 0.72f * state.vspaceReverbMix01 * std::exp (-t * 3.0f));
+                    p.startNewSubPath (pts[0].x, closeY);
+                    p.lineTo (pts[0]);
                 }
-                env.lineTo (x0 + w, botY);
-                env.closeSubPath();
-                g.setColour (state.accent.withAlpha (0.18f));
-                g.fillPath (env);
+                else
+                {
+                    p.startNewSubPath (pts[0]);
+                }
+                for (std::size_t i = 1; i < 31; ++i)
+                    p.quadraticTo (pts[i], (pts[i] + pts[i + 1]) * 0.5f);
+                p.lineTo (pts[31]);
+                if (closed)
+                {
+                    p.lineTo (pts[31].x, closeY);
+                    p.closeSubPath();
+                }
+                return p;
+            };
+
+            std::array<juce::Point<float>, 32> inPts {};
+            std::array<juce::Point<float>, 32> tgtPts {};
+            std::array<juce::Point<float>, 32> eqPts {};
+
+            const float plotBot = botY - 14.0f;
+            const float plotH = juce::jmax (16.0f, plotBot - y0 - 6.0f);
+            const float plotMid = y0 + 4.0f + plotH * 0.5f;
+            const float rangeSpan = juce::jmax (6.0f, state.autoEqMaxRangeDb * 1.35f);
+
+            // Compute displayed target curve directly from MasterAutoEq formula when idle/non-custom
+            float rawTgtMean = 0.0f;
+            std::array<float, 32> rawTgt {};
+            const bool useSnapTgt = useLive || (tgtIdx == 0 && state.autoEqHasCustomRef);
+            for (std::size_t b = 0; b < 32; ++b)
+            {
+                const float u = static_cast<float> (b) / 31.0f;
+                const float fc = 30.0f * std::pow (600.0f, u);
+                if (useSnapTgt)
+                {
+                    rawTgt[b] = state.autoEqTargetDb[b];
+                }
+                else
+                {
+                    const float modeDb = j37dsp::MasterAutoEq::computeNoiseTargetDb (
+                        static_cast<j37dsp::MasterAutoEq::TargetMode> (tgtIdx), fc);
+                    rawTgt[b] = modeDb + state.autoEqTiltDb * (std::log2 (fc / 1000.0f) / 3.0f);
+                }
+                rawTgtMean += rawTgt[b];
+            }
+            if (! useSnapTgt)
+                rawTgtMean /= 32.0f;
+            else
+                rawTgtMean = 0.0f;
+
+            for (std::size_t b = 0; b < 32; ++b)
+            {
+                const float u = static_cast<float> (b) / 31.0f;
+                const float px = x0 + u * w;
+
+                // Input spectrum contour
+                const float inNorm = useLive
+                                         ? juce::jlimit (0.02f, 0.96f, (state.autoEqInputDb[b] + 76.0f) / 70.0f)
+                                         : (0.18f + 0.24f * std::sin (u * juce::MathConstants<float>::pi)
+                                            * (0.82f + 0.18f * std::cos (u * 8.0f)));
+                inPts[b] = { px, plotBot - inNorm * plotH * 0.90f };
+
+                // Target curve (centered around plotMid, +/-14 dB full span)
+                const float tDb = juce::jlimit (-16.0f, 16.0f, rawTgt[b] - rawTgtMean);
+                tgtPts[b] = { px, plotMid - (tDb / 18.0f) * (plotH * 0.44f) };
+
+                // Live EQ correction curve (centered around plotMid)
+                const float eqDb = useLive ? juce::jlimit (-rangeSpan, rangeSpan, state.autoEqEqDb[b]) : 0.0f;
+                eqPts[b] = { px, plotMid - (eqDb / rangeSpan) * (plotH * 0.44f) };
             }
 
-            // Delay echo taps with ducking scaling
-            float amp = 0.85f * state.vspaceDuckGain * juce::jmax (0.15f, state.vspaceDelayMix01);
-            for (int tap = 0; tap < 6; ++tap)
+            // Paint input spectrum backdrop
+            const auto inPath = makeSmoothPath (inPts, true, plotBot);
+            juce::ColourGradient inGrad (state.accent.withAlpha (state.darkTheme ? 0.18f : 0.14f), x0, y0,
+                                         state.accent.withAlpha (0.01f), x0, plotBot, false);
+            g.setGradientFill (inGrad);
+            g.fillPath (inPath);
+
+            // Paint color-coded target curve (soft glow + crisp dashed stroke)
+            const auto tgtPath = makeSmoothPath (tgtPts, false, plotMid);
+            g.setColour (tgtCol.withAlpha (0.28f));
+            g.strokePath (tgtPath, juce::PathStrokeType (4.5f, juce::PathStrokeType::curved,
+                                                         juce::PathStrokeType::rounded));
+            g.setColour (tgtCol.withAlpha (0.92f));
+            g.strokePath (tgtPath, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved,
+                                                         juce::PathStrokeType::rounded));
+
+            // Paint live EQ correction curve with positive/negative translucent fill
+            if (useLive && ! state.autoEqLearning)
             {
-                const float tx = x0 + (static_cast<float> (tap) / 5.5f) * (w - 8.0f);
-                const float th = h * juce::jlimit (0.04f, 0.90f, amp);
-                g.setColour (tap % 2 == 0 ? state.accent : state.accent.brighter (0.25f));
-                g.fillRoundedRectangle (tx, botY - th, 6.0f, th, 2.0f);
-                amp *= juce::jlimit (0.15f, 0.92f, state.vspaceFeedback01 + 0.15f);
+                const auto eqFill = makeSmoothPath (eqPts, true, plotMid);
+                g.setColour (juce::Colour (0xff22d3ee).withAlpha (0.22f));
+                g.fillPath (eqFill);
+                const auto eqLine = makeSmoothPath (eqPts, false, plotMid);
+                g.setColour (juce::Colour (0xff67e8f9).withAlpha (0.95f));
+                g.strokePath (eqLine, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                            juce::PathStrokeType::rounded));
             }
-            g.setFont (j37panel::numericFont (10.0f, juce::Font::bold));
-            g.setColour (state.text.withAlpha (0.85f));
-            g.drawText (state.vspaceDuckGain < 0.95f ? "DUCKING ACTIVE" : "TAIL READY",
-                        area.reduced (10.0f, 6.0f).toNearestInt(), juce::Justification::topRight, false);
+
+            // Centered status pill only while actively learning a reference
+            if (state.autoEqLearning)
+            {
+                const auto pill = juce::Rectangle<float> (area.getCentreX() - 48.0f, y0 + 6.0f, 96.0f, 18.0f);
+                const juce::Colour learnCol (0xfffacc15u);
+                g.setColour (learnCol.withAlpha (0.26f));
+                g.fillRoundedRectangle (pill, 4.0f);
+                g.setColour (learnCol.withAlpha (0.85f));
+                g.drawRoundedRectangle (pill, 4.0f, 1.0f);
+                g.setColour (juce::Colour (0xfffef9c3u));
+                g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
+                g.drawText ("LEARNING REF", pill.toNearestInt(), juce::Justification::centred, false);
+            }
         }
 
         void paintHudCapsules (juce::Graphics& g, juce::Rectangle<float> frame) const

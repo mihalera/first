@@ -239,10 +239,11 @@ void FirstAudioProcessorEditor::applyTheme()
     styleInlineListValue (voicesDoublerVoicesBox);
     voicesHarmModeLabel.setColour (juce::Label::textColourId, palette.secondary);
     styleInlineListValue (voicesHarmModeBox);
-    vspaceSyncLabel.setColour (juce::Label::textColourId, palette.secondary);
-    vspaceSyncButton.setColour (juce::ToggleButton::textColourId, palette.text);
-    vspaceRateLabel.setColour (juce::Label::textColourId, palette.secondary);
-    styleInlineListValue (vspaceRateBox);
+    spectralFreezeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    spectralFreezeButton.setColour (juce::ToggleButton::textColourId, palette.text);
+    autoEqTargetLabel.setColour (juce::Label::textColourId, palette.secondary);
+    styleInlineListValue (autoEqTargetBox);
+    autoEqLearnButton.setColour (juce::ToggleButton::textColourId, palette.text);
     styleInlineListValue (assistProfileBox);
     refListenButton.setColour (juce::ToggleButton::textColourId, palette.text);
     refMatchButton.setColour (juce::ToggleButton::textColourId, palette.text);
@@ -308,13 +309,14 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     };
 
-    styleBtn (v4OsButton);
     styleBtn (v4EngineButton);
     styleBtn (v4AssistButton);
     styleBtn (v4SettingsButton);
     styleBtn (refLoadButton);
     styleBtn (refRewindButton);
     styleBtn (refClearButton);
+    styleBtn (autoEqLoadRefButton);
+    styleBtn (autoEqClearRefButton);
     styleBtn (assistAnalyzeButton);
     styleBtn (assistApplyButton);
     styleBtn (assistUndoButton);
@@ -345,14 +347,18 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     v4ThemeDrawerLabel.setColour (juce::Label::textColourId, palette.secondary);
     v4ModeDrawerLabel.setColour (juce::Label::textColourId, palette.secondary);
     v4GuideDrawerLabel.setColour (juce::Label::textColourId, palette.secondary);
-    v4InsertModeLabel.setColour (juce::Label::textColourId, palette.secondary);
+    for (auto& lbl : v4InsertChoiceLabels)
+        lbl.setColour (juce::Label::textColourId, palette.secondary);
     for (auto& lbl : v4EqControlLabels)
         lbl.setColour (juce::Label::textColourId, palette.secondary);
 
-    v4InsertModeBox.setColour (juce::ComboBox::backgroundColourId, palette.raised);
-    v4InsertModeBox.setColour (juce::ComboBox::textColourId, palette.text);
-    v4InsertModeBox.setColour (juce::ComboBox::outlineColourId, palette.knobEdge.withAlpha (0.55f));
-    v4InsertModeBox.setColour (juce::ComboBox::arrowColourId, palette.accent);
+    for (auto& box : v4InsertChoiceBoxes)
+    {
+        box.setColour (juce::ComboBox::backgroundColourId, palette.raised);
+        box.setColour (juce::ComboBox::textColourId, palette.text);
+        box.setColour (juce::ComboBox::outlineColourId, palette.knobEdge.withAlpha (0.55f));
+        box.setColour (juce::ComboBox::arrowColourId, palette.accent);
+    }
 
     v4InsertToggleButton.setColour (juce::ToggleButton::textColourId, palette.text);
 

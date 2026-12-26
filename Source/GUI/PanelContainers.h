@@ -12,7 +12,7 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 44;
+    inline constexpr std::size_t numContainers = 45;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
     inline constexpr std::size_t globalControlCount = 5;
@@ -88,18 +88,13 @@ namespace j37panel
             "space",
             "REVERB",
             "RVB",
-            "Dattorro plate room reverb plus tempo-synced vocal delay, diffused tail, and dry-vocal ducking.",
+            "Dattorro plate room reverb with pre-delay, damping, width, low cut, and dry-signal wet-tail ducking.",
             ContainerAccent::blue,
             33,
             9,
-            2,
-            {
-                { "reverb", "REVERB", 6, { 33, 34, 54, 55, 56, 60 } },
-                { "vocal_space", "VOCAL SPACE", 9, { 167, 168, 169, 170, 171, 172, 173, 174, 175 } },
-                {},
-                {}
-            },
-            15, { 33, 34, 54, 55, 56, 60, 167, 168, 169, 170, 171, 172, 173, 174, 175 }
+            0,
+            {},
+            8, { 33, 34, 54, 55, 56, 60, 167, 168 }
         },
         {
             "vinyl",
@@ -389,15 +384,15 @@ namespace j37panel
         },
         {
             "fx_spectral",
-            "SPECTRAL",
-            "FLT",
-            "Seven-band soft-knee spectral gate with smooth blur release.",
+            "SPECTRAL BLUR",
+            "BLUR",
+            "STFT spectral blur and infinite freeze cloud with tilt, stereo bloom, and band shaping.",
             ContainerAccent::blue,
             80,
             -1,
             0,
             {},
-            1, { 80 }
+            5, { 80, 169, 170, 171, 172 }
         },
         {
             "fx_crusher",
@@ -607,6 +602,18 @@ namespace j37panel
             0,
             {},
             8, { 159, 160, 161, 162, 163, 164, 165, 166 }
+        },
+        {
+            "master_autoeq",
+            "MASTER AUTOEQ",
+            "AUTOEQ",
+            "Linear-phase mastering auto-EQ matching audio to a Reference track/sidechain or Pink, Brown, White, Blue, Orange, Green, or Gray noise curves.",
+            ContainerAccent::amber,
+            173,
+            -1,
+            0,
+            {},
+            5, { 173, 174, 175, 176, 177 }
         }
     } };
 

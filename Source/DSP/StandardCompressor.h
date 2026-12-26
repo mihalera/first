@@ -118,6 +118,10 @@ public:
         float makeupDb = 0.0f;
         float lookaheadMs = 0.0f;
         float scHpfHz = 0.0f;
+        float inputDb = 0.0f;
+        float scEmphasis01 = 0.0f;
+        bool autoRelease = false;
+        bool allButtons = false;
         ChannelMode channelMode = ChannelMode::linked;
         Topology topology = Topology::clean;
     };
@@ -128,10 +132,14 @@ public:
         float releaseAlpha = 0.001f;
         float slowReleaseAlpha = 0.0002f;
         float progAlpha = 0.0002f;
+        float inputGainLin = 1.0f;
         float makeupGainLin = 1.0f;
         float effectiveKneeDb = 3.0f;
         float scHpfG = 0.0f;
         bool scHpfEnabled = false;
+        float scEmphG = 0.0f;
+        float scEmphGain = 0.0f;
+        bool scEmphEnabled = false;
         int lookaheadSamples = 0;
     };
 
@@ -178,6 +186,7 @@ public:
         progEnv = { 0.0f, 0.0f };
         fbPrevOut = { 0.0f, 0.0f };
         scHpfState = { 0.0f, 0.0f };
+        scEmphState = { 0.0f, 0.0f };
         lastGainLin = 1.0f;
     }
 
@@ -187,35 +196,38 @@ public:
         const double rate = std::max (8000.0, sr);
         const float rateF = static_cast<float> (rate);
 
-        float attMs = std::clamp (s.attackMs, 0.05f, 250.0f);
-        float relMs = std::clamp (s.releaseMs, 5.0f, 2000.0f);
+        float attMs = std::clamp (s.attackMs, 0.02f, 250.0f);
+        float relMs = std::clamp (s.releaseMs, 5.0f, 5000.0f);
         float kneeDb = std::clamp (s.kneeDb, 0.0f, 24.0f);
         float slowRelMs = relMs;
 
         switch (s.topology)
         {
             case Topology::clean:
+            case Topology::vca:
+                slowRelMs = std::max (relMs * 2.5f, 250.0f);
                 break;
             case Topology::opto:
                 attMs = std::max (attMs, 8.0f);
-                slowRelMs = std::max (relMs * 2.5f, 250.0f);
+                slowRelMs = std::max (relMs * 3.0f, 500.0f);
                 kneeDb += 4.0f;
                 break;
-            case Topology::vca:
-                break;
             case Topology::fet:
-                attMs = std::min (attMs * 0.25f, 2.0f);
-                relMs = std::max (5.0f, relMs * 0.70f);
+                if (s.allButtons)
+                {
+                    attMs = std::min (attMs, 0.05f);
+                    relMs = std::max (15.0f, relMs * 0.5f);
+                    kneeDb = 0.5f;
+                }
                 slowRelMs = relMs;
                 break;
             case Topology::bus:
-                slowRelMs = std::max (relMs * 2.0f, 200.0f);
+                slowRelMs = std::max (relMs * 2.5f, 240.0f);
                 kneeDb = std::max (kneeDb, 2.0f);
                 break;
             case Topology::tube:
                 // Vari-Mu / Fairchild-style soft progressive tube compression.
-                attMs = std::max (attMs, 4.0f);
-                slowRelMs = std::max (relMs * 1.8f, 180.0f);
+                slowRelMs = std::max (relMs * 2.2f, 250.0f);
                 kneeDb += 6.0f;
                 break;
         }
@@ -225,6 +237,7 @@ public:
         c.releaseAlpha = onePoleAlpha (rateF, relMs * 0.001f);
         c.slowReleaseAlpha = onePoleAlpha (rateF, slowRelMs * 0.001f);
         c.progAlpha = onePoleAlpha (rateF, 0.150f);
+        c.inputGainLin = std::pow (10.0f, std::clamp (s.inputDb, -24.0f, 24.0f) * 0.05f);
         c.makeupGainLin = std::pow (10.0f, std::clamp (s.makeupDb, -24.0f, 24.0f) * 0.05f);
         c.effectiveKneeDb = std::max (0.01f, kneeDb);
         c.lookaheadSamples = lookaheadSamplesFor (rate, s.lookaheadMs);
@@ -236,6 +249,13 @@ public:
             c.scHpfG = static_cast<float> (std::tan (pi * fc / rate));
             c.scHpfEnabled = true;
         }
+        if (s.scEmphasis01 > 1.0e-4f)
+        {
+            const double fc = std::min (2500.0, rate * 0.40);
+            c.scEmphG = static_cast<float> (std::tan (pi * fc / rate));
+            c.scEmphGain = std::clamp (s.scEmphasis01, 0.0f, 1.0f) * 2.5f;
+            c.scEmphEnabled = true;
+        }
         return c;
     }
 
@@ -244,8 +264,10 @@ public:
                        float extScL = 0.0f, float extScR = 0.0f,
                        bool useExternalSc = false) noexcept
     {
-        const float inL = std::isfinite (left) ? left : 0.0f;
-        const float inR = (numChannels >= 2) ? (std::isfinite (right) ? right : 0.0f) : inL;
+        const float inL = (std::isfinite (left) ? left : 0.0f) * c.inputGainLin;
+        const float inR = (numChannels >= 2)
+                              ? (std::isfinite (right) ? right : 0.0f) * c.inputGainLin
+                              : inL;
 
         const std::size_t cap = delayL.size();
         if (cap < 4u)
@@ -273,19 +295,27 @@ public:
                           ? processOnePoleHpf (sigDetR, c.scHpfG, scHpfState[1])
                           : sigDetL;
         }
+        if (c.scEmphEnabled)
+        {
+            // LA-2A R37 HF sidechain emphasis shelf.
+            sigDetL += c.scEmphGain * processOnePoleHpf (sigDetL, c.scEmphG, scEmphState[0]);
+            sigDetR = (numChannels >= 2)
+                          ? (sigDetR + c.scEmphGain * processOnePoleHpf (sigDetR, c.scEmphG, scEmphState[1]))
+                          : sigDetL;
+        }
 
         const bool isFet = (s.topology == Topology::fet);
         if (isFet && ! useExternalSc)
         {
             // Feedback-influenced peak detection characteristic of classic FET units.
-            sigDetL = 0.5f * sigDetL + 0.5f * fbPrevOut[0];
-            sigDetR = 0.5f * sigDetR + 0.5f * fbPrevOut[1];
+            const float fbWeight = s.allButtons ? 0.65f : 0.50f;
+            const float ffWeight = 1.0f - fbWeight;
+            sigDetL = ffWeight * sigDetL + fbWeight * fbPrevOut[0];
+            sigDetR = ffWeight * sigDetR + fbWeight * fbPrevOut[1];
         }
 
         const bool useRms = (s.topology == Topology::vca || s.topology == Topology::tube);
-        const bool dualStageRel = (s.topology == Topology::opto
-                                   || s.topology == Topology::bus
-                                   || s.topology == Topology::tube);
+        const bool dualStageRel = (s.topology == Topology::opto) || s.autoRelease;
 
         float outL = delL;
         float outR = delR;
@@ -324,6 +354,33 @@ public:
             outL = delL * g * c.makeupGainLin;
             outR = delR * g * c.makeupGainLin;
             appliedGainMin = g;
+        }
+
+        // Subtle, DC-free analog output coloration per hardware topology.
+        if (s.topology == Topology::fet)
+        {
+            if (s.allButtons)
+            {
+                outL = j37math::fastTanh (outL * 1.35f) / 1.35f;
+                outR = j37math::fastTanh (outR * 1.35f) / 1.35f;
+            }
+            else
+            {
+                outL = 0.90f * outL + 0.10f * j37math::fastTanh (outL * 1.15f);
+                outR = 0.90f * outR + 0.10f * j37math::fastTanh (outR * 1.15f);
+            }
+        }
+        else if (s.topology == Topology::tube)
+        {
+            constexpr float b = 0.08f;
+            const float tb = j37math::fastTanh (b);
+            outL = 0.86f * outL + 0.14f * (j37math::fastTanh (outL * 1.2f + b) - tb);
+            outR = 0.86f * outR + 0.14f * (j37math::fastTanh (outR * 1.2f + b) - tb);
+        }
+        else if (s.topology == Topology::opto)
+        {
+            outL = 0.93f * outL + 0.07f * j37math::fastTanh (outL * 1.1f);
+            outR = 0.93f * outR + 0.07f * j37math::fastTanh (outR * 1.1f);
         }
 
         fbPrevOut[0] = std::isfinite (outL) ? outL : 0.0f;
@@ -424,5 +481,6 @@ private:
     std::array<float, 2> progEnv { 0.0f, 0.0f };
     std::array<float, 2> fbPrevOut { 0.0f, 0.0f };
     std::array<float, 2> scHpfState { 0.0f, 0.0f };
+    std::array<float, 2> scEmphState { 0.0f, 0.0f };
     float lastGainLin = 1.0f;
 };

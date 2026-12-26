@@ -951,6 +951,14 @@ namespace
                                                                 juce::NormalisableRange<float> (20.0f, 1000.0f, 1.0f, 0.35f),
                                                                 120.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "reverb_duck", 1 }, "Reverb Duck",
+            percentageRange (0.50f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "reverb_duck_thresh", 1 }, "Reverb Duck Threshold",
+            juce::NormalisableRange<float> (-48.0f, 0.0f, 0.5f), -24.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
     }
 
     /** The delay's character, the hard-clipping stage in front of the machine and
@@ -1485,9 +1493,31 @@ namespace
                                                                 percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "fx_spectral", 1 },
-                                                                "Spectral Gate",
+                                                                "Spectral Blur",
                                                                 percentageRange (0.50f), 0.0f,
                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "spectral_tilt", 1 },
+                                                                "Spectral Tilt",
+                                                                juce::NormalisableRange<float> (-100.0f, 100.0f, 1.0f), 0.0f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
+        juce::NormalisableRange<float> spectralLowCutRange (20.0f, 1000.0f, 1.0f);
+        spectralLowCutRange.setSkewForCentre (160.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "spectral_lowcut", 1 },
+                                                                "Spectral Low Cut",
+                                                                spectralLowCutRange, 80.0f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        juce::NormalisableRange<float> spectralHighCutRange (1000.0f, 20000.0f, 10.0f);
+        spectralHighCutRange.setSkewForCentre (5000.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "spectral_highcut", 1 },
+                                                                "Spectral High Cut",
+                                                                spectralHighCutRange, 16000.0f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "spectral_width", 1 },
+                                                                "Spectral Width",
+                                                                percentageRange (0.50f), 0.75f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "spectral_freeze", 1 },
+                                                               "Spectral Freeze", false));
         // STUTTER: the transport catching and repeating the slice it just played.
         // It is a rate effect rather than a distortion, so it sits with SPEED and
         // GRAIN on the PITCH page; one knob, 0 is out of the path, higher is a
@@ -1624,6 +1654,33 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_exciter_mix", 1 }, "Core Exciter Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_unmask_mix", 1 }, "Core Unmask Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vocal_voices_mix", 1 }, "Core Voices Mix", mixRange, 100.0f, mixPct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_master_autoeq_mix", 1 }, "Core AutoEQ Mix", mixRange, 100.0f, mixPct));
+    }
+
+    void addMasterAutoEqControls (ParamLayout& layout)
+    {
+        const auto pct = juce::AudioParameterFloatAttributes().withLabel ("%");
+        const auto db = juce::AudioParameterFloatAttributes().withLabel ("dB");
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "autoeq_amount", 1 }, "AutoEQ Amount",
+            percentageRange (0.50f), 0.0f, pct));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "autoeq_target", 1 }, "AutoEQ Target",
+            juce::StringArray { "Reference", "Pink", "Brown", "White", "Blue", "Orange", "Green", "Gray" }, 1));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "autoeq_smooth", 1 }, "AutoEQ Smooth",
+            percentageRange (0.50f), 0.45f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "autoeq_range", 1 }, "AutoEQ Max Range",
+            juce::NormalisableRange<float> (1.0f, 12.0f, 0.1f), 6.0f, db));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "autoeq_speed", 1 }, "AutoEQ Speed",
+            percentageRange (0.50f), 0.35f, pct));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "autoeq_tilt", 1 }, "AutoEQ Tilt",
+            juce::NormalisableRange<float> (-6.0f, 6.0f, 0.1f), 0.0f, db));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "autoeq_learn", 1 }, "AutoEQ Learn Ref", false));
     }
 
     void addAntiResonantControls (ParamLayout& layout)
@@ -1955,57 +2012,6 @@ namespace
             juce::AudioParameterFloatAttributes().withLabel ("dB")));
     }
 
-    void addVocalSpaceControls (ParamLayout& layout)
-    {
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_delay_mix", 1 }, "Vocal Delay Mix",
-            percentageRange (0.50f), 0.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        juce::NormalisableRange<float> timeRange (10.0f, 1000.0f, 1.0f);
-        timeRange.setSkewForCentre (250.0f);
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_delay_ms", 1 }, "Vocal Delay Time",
-            timeRange, 250.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("ms")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_feedback", 1 }, "Vocal Delay Feedback",
-            juce::NormalisableRange<float> (0.0f, 90.0f, 0.5f), 35.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_pingpong", 1 }, "Vocal Ping-Pong",
-            percentageRange (0.50f), 0.50f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_reverb_mix", 1 }, "Vocal Reverb Mix",
-            percentageRange (0.50f), 0.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        juce::NormalisableRange<float> dampRange (400.0f, 18000.0f, 10.0f);
-        dampRange.setSkewForCentre (4000.0f);
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_damping", 1 }, "Vocal Space Damping",
-            dampRange, 5000.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-        juce::NormalisableRange<float> lcRange (20.0f, 1000.0f, 1.0f);
-        lcRange.setSkewForCentre (180.0f);
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_lowcut", 1 }, "Vocal Space Low Cut",
-            lcRange, 120.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_duck", 1 }, "Vocal Space Duck",
-            percentageRange (0.50f), 0.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { "vspace_duck_thresh", 1 }, "Vocal Duck Threshold",
-            juce::NormalisableRange<float> (-48.0f, 0.0f, 0.5f), -24.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("dB")));
-        layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "vspace_sync", 1 }, "Vocal Delay Sync", false));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { "vspace_rate", 1 }, "Vocal Delay Rate",
-            juce::StringArray { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" }, 2));
-    }
-
     void addInsertEffectControls (ParamLayout& layout)
     {
         layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -2047,6 +2053,77 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_knee", 1 }, "Insert Comp 1 Knee",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.5f), 3.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_sc_hpf", 1 }, "Insert Comp 1 SC HPF",
+            juce::NormalisableRange<float> (0.0f, 400.0f, 1.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_lookahead", 1 }, "Insert Comp 1 Lookahead",
+            juce::NormalisableRange<float> (0.0f, 5.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_input", 1 }, "Insert Comp 1 Input",
+            juce::NormalisableRange<float> (-12.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_peak_red", 1 }, "Insert Comp 1 Peak Red",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_emphasis", 1 }, "Insert Comp 1 Emphasis",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "ins_comp1_opto_limit", 1 }, "Insert Comp 1 Opto Limit", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_fet_ratio", 1 }, "Insert Comp 1 FET Ratio",
+            juce::StringArray { "4:1", "8:1", "12:1", "20:1", "ALL" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_tube_tc", 1 }, "Insert Comp 1 Tube TC",
+            juce::StringArray { "1 (0.2ms/0.3s)", "2 (0.2ms/0.8s)", "3 (0.4ms/2.0s)",
+                                "4 (0.8ms/5.0s)", "5 (Auto Fast)", "6 (Auto Slow)" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_bus_ratio", 1 }, "Insert Comp 1 Bus Ratio",
+            juce::StringArray { "2:1", "4:1", "10:1" }, 1));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_bus_attack", 1 }, "Insert Comp 1 Bus Attack",
+            juce::StringArray { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 4));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_bus_release", 1 }, "Insert Comp 1 Bus Release",
+            juce::StringArray { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "AUTO" }, 4));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp1_ch_mode", 1 }, "Insert Comp 1 Channel Mode",
+            juce::StringArray { "Linked", "Dual Mono", "Mid-Side" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "ins_comp1_auto_rel", 1 }, "Insert Comp 1 Auto Release", false));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_mb_range", 1 }, "Insert Comp 1 MB Range",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 24.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_ott_time", 1 }, "Insert Comp 1 OTT Time",
+            juce::NormalisableRange<float> (25.0f, 400.0f, 1.0f), 100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_ott_down", 1 }, "Insert Comp 1 OTT Down",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_ott_low", 1 }, "Insert Comp 1 OTT Low",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_ott_mid", 1 }, "Insert Comp 1 OTT Mid",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp1_ott_high", 1 }, "Insert Comp 1 OTT High",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_comp2_thresh", 1 }, "Insert Comp 2 Thresh",
             juce::NormalisableRange<float> (-60.0f, 0.0f, 0.1f),
             0.0f,
@@ -2084,6 +2161,77 @@ namespace
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f),
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_knee", 1 }, "Insert Comp 2 Knee",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.5f), 3.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_sc_hpf", 1 }, "Insert Comp 2 SC HPF",
+            juce::NormalisableRange<float> (0.0f, 400.0f, 1.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_lookahead", 1 }, "Insert Comp 2 Lookahead",
+            juce::NormalisableRange<float> (0.0f, 5.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_input", 1 }, "Insert Comp 2 Input",
+            juce::NormalisableRange<float> (-12.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_peak_red", 1 }, "Insert Comp 2 Peak Red",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_emphasis", 1 }, "Insert Comp 2 Emphasis",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "ins_comp2_opto_limit", 1 }, "Insert Comp 2 Opto Limit", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_fet_ratio", 1 }, "Insert Comp 2 FET Ratio",
+            juce::StringArray { "4:1", "8:1", "12:1", "20:1", "ALL" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_tube_tc", 1 }, "Insert Comp 2 Tube TC",
+            juce::StringArray { "1 (0.2ms/0.3s)", "2 (0.2ms/0.8s)", "3 (0.4ms/2.0s)",
+                                "4 (0.8ms/5.0s)", "5 (Auto Fast)", "6 (Auto Slow)" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_bus_ratio", 1 }, "Insert Comp 2 Bus Ratio",
+            juce::StringArray { "2:1", "4:1", "10:1" }, 1));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_bus_attack", 1 }, "Insert Comp 2 Bus Attack",
+            juce::StringArray { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 4));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_bus_release", 1 }, "Insert Comp 2 Bus Release",
+            juce::StringArray { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "AUTO" }, 4));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { "ins_comp2_ch_mode", 1 }, "Insert Comp 2 Channel Mode",
+            juce::StringArray { "Linked", "Dual Mono", "Mid-Side" }, 0));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { "ins_comp2_auto_rel", 1 }, "Insert Comp 2 Auto Release", false));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_mb_range", 1 }, "Insert Comp 2 MB Range",
+            juce::NormalisableRange<float> (0.0f, 24.0f, 0.1f), 24.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_ott_time", 1 }, "Insert Comp 2 OTT Time",
+            juce::NormalisableRange<float> (25.0f, 400.0f, 1.0f), 100.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_ott_down", 1 }, "Insert Comp 2 OTT Down",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_ott_low", 1 }, "Insert Comp 2 OTT Low",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_ott_mid", 1 }, "Insert Comp 2 OTT Mid",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { "ins_comp2_ott_high", 1 }, "Insert Comp 2 OTT High",
+            juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_filter1_cutoff", 1 }, "Insert Filter 1 Cutoff",
             juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f),
@@ -2863,7 +3011,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout FirstAudioProcessor::createP
     addExciterControls (layout);
     addUnmaskControls (layout);
     addVocalVoicesControls (layout);
-    addVocalSpaceControls (layout);
+    addMasterAutoEqControls (layout);
     addCoreMixControls (layout);
     addInsertEffectControls (layout);
     addInsertEqControls (layout);

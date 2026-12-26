@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 176;
+inline constexpr std::size_t controlCount = 178;
 
 namespace j37panel
 {
@@ -202,7 +202,7 @@ namespace j37panel
         { "fx_rotary",       "ROTARY",    0.0 },
         { "fx_vocoder",      "VOCODER",   0.0 },
         { "fx_granular",     "GRAIN",     0.0 },
-        { "fx_spectral",     "SPECTRL",   0.0 },
+        { "fx_spectral",     "BLUR",      0.0 },
         { "fx_speed",        "SPEED",     0.5 },
         // The stutter, appended for the same reason as every row above: the tab
         // table refers to controls by index, so a new stage takes the next one.
@@ -294,15 +294,17 @@ namespace j37panel
         { "voices_harm_spread", "SPREAD", 0.65 },
         { "voices_dim_amount", "DIMENS", 0.0 },
         { "voices_dim_air", "AIR", 2.0 },
-        { "vspace_delay_mix", "DLY MIX", 0.0 },
-        { "vspace_delay_ms", "TIME", 250.0 },
-        { "vspace_feedback", "FEEDBK", 35.0 },
-        { "vspace_pingpong", "PINGPONG", 0.50 },
-        { "vspace_reverb_mix", "REV MIX", 0.0 },
-        { "vspace_damping", "DAMP", 5000.0 },
-        { "vspace_lowcut", "LOW CUT", 120.0 },
-        { "vspace_duck", "DUCK", 0.0 },
-        { "vspace_duck_thresh", "THRESH", -24.0 }
+        { "reverb_duck", "DUCK", 0.0 },
+        { "reverb_duck_thresh", "DUCK THR", -24.0 },
+        { "spectral_tilt", "TILT", 0.0 },
+        { "spectral_lowcut", "LOW CUT", 80.0 },
+        { "spectral_highcut", "HIGH CUT", 16000.0 },
+        { "spectral_width", "WIDTH", 0.75 },
+        { "autoeq_amount", "AMOUNT", 0.0 },
+        { "autoeq_smooth", "SMOOTH", 0.45 },
+        { "autoeq_range", "MAX DB", 6.0 },
+        { "autoeq_speed", "SPEED", 0.35 },
+        { "autoeq_tilt", "TILT", 0.0 }
     } };
 
     // A tooltip for EVERY parameter - this is what shows when the user hovers.
@@ -326,7 +328,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 246> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 250> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -894,10 +896,12 @@ namespace j37panel
           "history, each windowed so it fades rather than clicks. The knob "
           "sets the grain rate: a sparse cloud at the bottom, a continuous "
           "texture at the top. 0 takes it out of the path." },
-        ParameterTooltip{ "fx_spectral", "SPECTRL - a spectral gate: seven log-spaced bands, "
-          "each removed when it sits under the programme's own reference. "
-          "The knob deepens the gate and lengthens its release, which is the "
-          "blur. 0 takes it out of the path." },
+        ParameterTooltip{ "fx_spectral", "BLUR - STFT spectral blur that smears frequencies across time into a smooth atmospheric cloud without metallic reverb ringing (0% = 0-latency bypass, 100% = infinite-feeling wash)." },
+        ParameterTooltip{ "spectral_tilt", "TILT - balances brightness of the blurred/frozen cloud around 1 kHz (-100% = dark sub fog, +100% = airy shimmer)." },
+        ParameterTooltip{ "spectral_lowcut", "LOW CUT - high-pass filter shaping the low end of the spectral cloud (20 to 1000 Hz)." },
+        ParameterTooltip{ "spectral_highcut", "HIGH CUT - low-pass filter taming harsh highs in the spectral cloud (1 to 20 kHz)." },
+        ParameterTooltip{ "spectral_width", "WIDTH - stereo phase-bloom width of the spectral cloud while keeping sub energy below 120 Hz mono-safe." },
+        ParameterTooltip{ "spectral_freeze", "FREEZE - latches the current spectrum into an infinite harmonic drone/pad." },
         ParameterTooltip{ "fx_speed", "SPEED - the tape's own three-position switch, spread "
           "across a continuous knob: below a quarter is half speed, the "
           "middle is 1x and above three quarters is double. Speed and pitch "
@@ -986,17 +990,16 @@ namespace j37panel
         ParameterTooltip{ "voices_harm_spread", "SPREAD - stereo pan width and secondary opposite harmony voice engagement." },
         ParameterTooltip{ "voices_dim_amount", "DIMENS - micro-pitch stereo shimmer with mono-safe LR4 low end." },
         ParameterTooltip{ "voices_dim_air", "AIR - subtle Side high-frequency air lift in the dimension stage (0 to +6 dB)." },
-        ParameterTooltip{ "vspace_delay_mix", "DLY MIX - level of stereo vocal delay taps added around the dry voice." },
-        ParameterTooltip{ "vspace_delay_ms", "TIME - free-running vocal delay time in milliseconds (10 to 1000 ms)." },
-        ParameterTooltip{ "vspace_feedback", "FEEDBK - delay regeneration amount (0 to 90%)." },
-        ParameterTooltip{ "vspace_pingpong", "PINGPONG - cross-feedback panning between left and right echoes (0 to 100%)." },
-        ParameterTooltip{ "vspace_reverb_mix", "REV MIX - level of diffused stereo vocal comb tail." },
-        ParameterTooltip{ "vspace_damping", "DAMP - high-frequency low-pass rolloff inside the delay feedback loop (400 Hz to 18 kHz)." },
-        ParameterTooltip{ "vspace_lowcut", "LOW CUT - high-pass filter inside the delay feedback loop to prevent mud (20 to 1000 Hz)." },
-        ParameterTooltip{ "vspace_duck", "DUCK - ducks wet delay/reverb tails under the dry vocal so words stay clear." },
-        ParameterTooltip{ "vspace_duck_thresh", "THRESH - dry vocal threshold that triggers wet-tail ducking (-48 to 0 dB)." },
-        ParameterTooltip{ "vspace_sync", "SYNC - locks vocal delay time to the host BPM using the selected note division." },
-        ParameterTooltip{ "vspace_rate", "RATE - musical note division for tempo-synced vocal delay (1/1 through 1/4D)." },
+        ParameterTooltip{ "reverb_duck", "DUCK - ducks the wet reverb tail under dry peaks so vocals and lead instruments stay clear (0 to 100%)." },
+        ParameterTooltip{ "reverb_duck_thresh", "DUCK THR - dry signal level threshold that triggers wet reverb tail ducking (-48 to 0 dB)." },
+        ParameterTooltip{ "autoeq_amount", "AMOUNT - strength of linear-phase spectral matching toward the target curve (0% = 0-latency bypass)." },
+        ParameterTooltip{ "autoeq_target", "TARGET - chooses Reference (loaded file, learned capture, or external sidechain) or a noise-color curve (Pink, Brown, White, Blue, Orange, Green, Gray)." },
+        ParameterTooltip{ "autoeq_smooth", "SMOOTH - frequency smoothing across the 32 matching bands (0% = surgical 1/3-octave, 100% = broad tonal balance)." },
+        ParameterTooltip{ "autoeq_range", "MAX DB - maximum per-band boost/cut cap for matching corrections (1 to 12 dB)." },
+        ParameterTooltip{ "autoeq_speed", "SPEED - tracking speed for the spectral analyzer and EQ response (0% = slow mastering average, 100% = fast dynamic tracking)." },
+        ParameterTooltip{ "autoeq_tilt", "TILT - shifts the active target curve warmer or brighter around 1 kHz (-6 to +6 dB)." },
+        ParameterTooltip{ "autoeq_learn", "LEARN REF - captures the incoming signal (or external sidechain) into the Reference curve while passing audio dry." },
+        ParameterTooltip{ "core_master_autoeq_mix", "MODULE MIX - dry/wet blend for MASTER AUTOEQ (0 to 100 percent)." },
     };
 
     inline juce::String parameterTooltipText (const juce::String& id)

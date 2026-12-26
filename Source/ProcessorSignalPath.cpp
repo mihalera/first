@@ -754,6 +754,11 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
                     reverbSettings.damping = reverbDampParam != nullptr ? reverbDampParam->load() : 0.45f;
                     reverbSettings.width = reverbWidthParam != nullptr ? reverbWidthParam->load() : 1.0f;
                     reverbSettings.lowCutHz = reverbLowCutParam != nullptr ? reverbLowCutParam->load() : 120.0f;
+                    reverbSettings.duckAmount01 = juce::jlimit (
+                        0.0f, 1.0f, reverbDuckParam != nullptr ? reverbDuckParam->load (std::memory_order_relaxed) : 0.0f);
+                    reverbSettings.duckThresholdDb = reverbDuckThreshParam != nullptr
+                                                         ? reverbDuckThreshParam->load (std::memory_order_relaxed)
+                                                         : -24.0f;
                     const auto frameWidth = juce::jmin (2, channels);
                     float frame[2] {};
                     float preFrame[2] {};
@@ -777,6 +782,7 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
                             block.getChannelPointer (static_cast<std::size_t> (c))[i] = outS;
                         }
                     }
+                    reverbDuckGainPublished.store (activeReverb().getDuckGain(), std::memory_order_relaxed);
                 }
             }
             else if (kind == mibox::ModuleKind::vinyl)
@@ -835,6 +841,7 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         coreSpaceMixSmoothed.skip (samples);
         reverbMixPostSmoothed.skip (samples);
         reverbSizePostSmoothed.skip (samples);
+        reverbDuckGainPublished.store (1.0f, std::memory_order_relaxed);
     }
     if (! ranVinyl)
     {
@@ -1001,6 +1008,57 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
                 samples, dns);
         }
         denoiseProfileLearnedPublished.store (spectralDenoiseProcessor.hasLearnedProfile(), std::memory_order_relaxed);
+    }
+
+    // STFT Spectral Blur & Infinite Freeze (SPECTRAL BLUR module, session rate, 2048-sample PDC only when active).
+    {
+        const bool spMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::fxSpectral))) != 0u;
+        const float spBlur01 = spMuted ? 0.0f
+                                       : juce::jlimit (0.0f, 1.0f, fxSpectralParam != nullptr ? fxSpectralParam->load (std::memory_order_relaxed) : 0.0f);
+        const bool spFreeze = ! spMuted && spectralFreezeParam != nullptr
+                              && spectralFreezeParam->load (std::memory_order_relaxed) >= 0.5f;
+        constexpr std::size_t kFxSpectralIdx = static_cast<std::size_t> (
+            static_cast<int> (mibox::ModuleKind::fxSpectral) - static_cast<int> (mibox::ModuleKind::fxChorus));
+        const auto* spMixPtr = coreFxMixParams[kFxSpectralIdx];
+        const float spMixPct = spMuted ? 0.0f
+                                       : (spMixPtr != nullptr ? spMixPtr->load (std::memory_order_relaxed) : 100.0f);
+        const float spMix01 = juce::jlimit (0.0f, 1.0f, spMixPct * 0.01f);
+        const bool spActive = (spBlur01 > 1.0e-4f || spFreeze) && spMix01 > 1.0e-4f;
+        const int newSpLat = spActive ? static_cast<int> (j37dsp::SpectralBlur::fftSize) : 0;
+        if (publishedSpectralLatencySamples.load (std::memory_order_relaxed) != newSpLat)
+        {
+            publishedSpectralLatencySamples.store (newSpLat, std::memory_order_release);
+            publishReportedLatency();
+        }
+        if (spActive)
+        {
+            anyStageRan = true;
+            spectralBlurWasActive = true;
+            j37dsp::SpectralBlur::Settings sbs {};
+            sbs.blur01 = spBlur01;
+            sbs.tilt = juce::jlimit (-1.0f, 1.0f,
+                                     (spectralTiltParam != nullptr ? spectralTiltParam->load (std::memory_order_relaxed) : 0.0f) * 0.01f);
+            sbs.lowCutHz = spectralLowCutParam != nullptr ? spectralLowCutParam->load (std::memory_order_relaxed) : 80.0f;
+            sbs.highCutHz = spectralHighCutParam != nullptr ? spectralHighCutParam->load (std::memory_order_relaxed) : 16000.0f;
+            sbs.width01 = juce::jlimit (0.0f, 1.0f,
+                                        spectralWidthParam != nullptr ? spectralWidthParam->load (std::memory_order_relaxed) : 0.75f);
+            sbs.freeze = spFreeze;
+            sbs.mix01 = spMix01;
+            spectralBlurProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, sbs);
+            const auto bands = spectralBlurProcessor.getVisualBandsDb();
+            for (std::size_t b = 0; b < bands.size(); ++b)
+                spectralCloudBandsDb[b].store (bands[b], std::memory_order_relaxed);
+        }
+        else if (spectralBlurWasActive)
+        {
+            spectralBlurProcessor.reset();
+            spectralBlurWasActive = false;
+            for (auto& v : spectralCloudBandsDb)
+                v.store (-90.0f, std::memory_order_relaxed);
+        }
     }
 
     // Band-limited harmonic exciter (EXCITER module, session rate, 0 latency when idle).
@@ -1200,69 +1258,59 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     }
 
-    // Tempo-synced vocal delay + reverb with dry-vocal ducking (VOCAL SPACE tab inside REVERB module, 0 latency).
+    // Master AutoEQ (session rate, linear-phase STFT, 2048-sample PDC only when active).
     {
-        const bool vsMuted = spaceMuted;
-        const float vsDlyMix01 = vsMuted ? 0.0f
-                                         : juce::jlimit (0.0f, 1.0f, vspaceDelayMixParam != nullptr ? vspaceDelayMixParam->load (std::memory_order_relaxed) : 0.0f);
-        const float vsRevMix01 = vsMuted ? 0.0f
-                                         : juce::jlimit (0.0f, 1.0f, vspaceReverbMixParam != nullptr ? vspaceReverbMixParam->load (std::memory_order_relaxed) : 0.0f);
-        const float vsCoreMixPct = vsMuted ? 0.0f
-                                           : (coreSpaceMixParam != nullptr ? coreSpaceMixParam->load (std::memory_order_relaxed) : 100.0f);
-        const float vsCoreMix01 = juce::jlimit (0.0f, 1.0f, vsCoreMixPct * 0.01f);
-        const bool vsActive = ! vsMuted && vsCoreMix01 > 1.0e-4f
-                              && (vsDlyMix01 > 1.0e-4f || vsRevMix01 > 1.0e-4f);
-        if (vsActive)
+        const bool aeMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::masterAutoEq))) != 0u;
+        const float aeAmount01 = aeMuted ? 0.0f
+                                         : juce::jlimit (0.0f, 1.0f, autoEqAmountParam != nullptr ? autoEqAmountParam->load (std::memory_order_relaxed) : 0.0f);
+        const bool aeLearn = ! aeMuted && autoEqLearnParam != nullptr
+                             && autoEqLearnParam->load (std::memory_order_relaxed) >= 0.5f;
+        const float aeMixPct = aeMuted ? 0.0f
+                                       : (coreMasterAutoEqMixParam != nullptr ? coreMasterAutoEqMixParam->load (std::memory_order_relaxed) : 100.0f);
+        const float aeMix01 = juce::jlimit (0.0f, 1.0f, aeMixPct * 0.01f);
+        const bool aeActive = (aeAmount01 > 1.0e-4f || aeLearn) && aeMix01 > 1.0e-4f;
+        const int newAeLat = aeActive ? static_cast<int> (j37dsp::MasterAutoEq::fftSize) : 0;
+        if (publishedAutoEqLatencySamples.load (std::memory_order_relaxed) != newAeLat)
+        {
+            publishedAutoEqLatencySamples.store (newAeLat, std::memory_order_release);
+            publishReportedLatency();
+        }
+        if (aeActive)
         {
             anyStageRan = true;
-            const int frameWidth = juce::jmin (2, channels);
-            const bool needBlend = vsCoreMix01 < 0.999999f && dehumDryScratch.getNumSamples() >= samples;
-            if (needBlend)
-                for (int c = 0; c < frameWidth; ++c)
-                    dehumDryScratch.copyFrom (c, 0, block.getChannelPointer (static_cast<std::size_t> (c)), samples);
+            masterAutoEqWasActive = true;
+            j37dsp::MasterAutoEq::Settings aes {};
+            aes.amount01 = aeAmount01;
+            aes.targetMode = autoEqTargetParam != nullptr
+                                 ? juce::jlimit (0, static_cast<int> (j37dsp::MasterAutoEq::TargetMode::count) - 1,
+                                                 static_cast<int> (std::lround (autoEqTargetParam->load (std::memory_order_relaxed))))
+                                 : 1;
+            aes.smooth01 = juce::jlimit (0.0f, 1.0f, autoEqSmoothParam != nullptr ? autoEqSmoothParam->load (std::memory_order_relaxed) : 0.45f);
+            aes.maxRangeDb = juce::jlimit (1.0f, 12.0f, autoEqRangeParam != nullptr ? autoEqRangeParam->load (std::memory_order_relaxed) : 6.0f);
+            aes.speed01 = juce::jlimit (0.0f, 1.0f, autoEqSpeedParam != nullptr ? autoEqSpeedParam->load (std::memory_order_relaxed) : 0.35f);
+            aes.tiltDb = juce::jlimit (-6.0f, 6.0f, autoEqTiltParam != nullptr ? autoEqTiltParam->load (std::memory_order_relaxed) : 0.0f);
+            aes.learnRef = aeLearn;
+            aes.mix01 = aeMix01;
 
-            j37dsp::VocalSpace::Settings vss {};
-            vss.delayMs = vspaceDelayMsParam != nullptr ? vspaceDelayMsParam->load (std::memory_order_relaxed) : 250.0f;
-            vss.syncOn = vspaceSyncParam != nullptr && vspaceSyncParam->load (std::memory_order_relaxed) >= 0.5f;
-            vss.delayRateIndex = juce::jlimit (0, 7, vspaceRateParam != nullptr ? static_cast<int> (std::lround (vspaceRateParam->load (std::memory_order_relaxed))) : 2);
-            vss.hostTempoBpm = hostTempoBpm.load (std::memory_order_relaxed);
-            vss.feedback = juce::jlimit (0.0f, 0.90f, (vspaceFeedbackParam != nullptr ? vspaceFeedbackParam->load (std::memory_order_relaxed) : 35.0f) * 0.01f);
-            vss.pingPong01 = vspacePingPongParam != nullptr ? vspacePingPongParam->load (std::memory_order_relaxed) : 0.50f;
-            vss.delayMix01 = vsDlyMix01;
-            vss.reverbMix01 = vsRevMix01;
-            vss.dampingHz = vspaceDampingParam != nullptr ? vspaceDampingParam->load (std::memory_order_relaxed) : 5000.0f;
-            vss.lowCutHz = vspaceLowCutParam != nullptr ? vspaceLowCutParam->load (std::memory_order_relaxed) : 120.0f;
-            vss.duckAmount01 = vspaceDuckParam != nullptr ? vspaceDuckParam->load (std::memory_order_relaxed) : 0.0f;
-            vss.duckThresholdDb = vspaceDuckThreshParam != nullptr ? vspaceDuckThreshParam->load (std::memory_order_relaxed) : -24.0f;
-            const auto coeffs = j37dsp::VocalSpace::computeBlockCoeffs (context.sampleRate, vss);
-
-            float* lPtr = block.getChannelPointer (0);
-            float* rPtr = frameWidth > 1 ? block.getChannelPointer (1) : nullptr;
-            for (int i = 0; i < samples; ++i)
+            const float* scL = nullptr;
+            const float* scR = nullptr;
+            if (activeSidechainBuffer != nullptr && activeSidechainBuffer->getNumChannels() > 0
+                && activeSidechainBuffer->getNumSamples() >= samples)
             {
-                float l = lPtr[i];
-                float r = rPtr != nullptr ? rPtr[i] : l;
-                vocalSpaceProcessor.processFrame (l, r, frameWidth, vss, coeffs);
-                lPtr[i] = l;
-                if (rPtr != nullptr)
-                    rPtr[i] = r;
+                scL = activeSidechainBuffer->getReadPointer (0);
+                scR = activeSidechainBuffer->getNumChannels() > 1
+                          ? activeSidechainBuffer->getReadPointer (1)
+                          : nullptr;
             }
-            if (needBlend)
-            {
-                const float dryGain = 1.0f - vsCoreMix01;
-                for (int c = 0; c < frameWidth; ++c)
-                {
-                    const auto* dry = dehumDryScratch.getReadPointer (c);
-                    auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
-                    for (int i = 0; i < samples; ++i)
-                        data[i] = dry[i] * dryGain + data[i] * vsCoreMix01;
-                }
-            }
-            vocalSpaceDuckGainPublished.store (vocalSpaceProcessor.getDuckGain(), std::memory_order_relaxed);
+            masterAutoEqProcessor.processBlock (
+                block.getChannelPointer (0),
+                channels > 1 ? block.getChannelPointer (1) : nullptr,
+                samples, scL, scR, aes);
         }
-        else
+        else if (masterAutoEqWasActive)
         {
-            vocalSpaceDuckGainPublished.store (1.0f, std::memory_order_relaxed);
+            masterAutoEqProcessor.reset();
+            masterAutoEqWasActive = false;
         }
     }
 
@@ -1387,6 +1435,11 @@ bool FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
     reverbSettings.damping = reverbDampParam != nullptr ? reverbDampParam->load() : 0.45f;
     reverbSettings.width = reverbWidthParam != nullptr ? reverbWidthParam->load() : 1.0f;
     reverbSettings.lowCutHz = reverbLowCutParam != nullptr ? reverbLowCutParam->load() : 120.0f;
+    reverbSettings.duckAmount01 = juce::jlimit (
+        0.0f, 1.0f, reverbDuckParam != nullptr ? reverbDuckParam->load (std::memory_order_relaxed) : 0.0f);
+    reverbSettings.duckThresholdDb = reverbDuckThreshParam != nullptr
+                                         ? reverbDuckThreshParam->load (std::memory_order_relaxed)
+                                         : -24.0f;
 
     const auto frameWidth = juce::jmin (2, channels);
     float frame[2] {};
@@ -1453,6 +1506,10 @@ bool FirstAudioProcessor::processReverbAndVinylStages (juce::dsp::AudioBlock<flo
             data[i] = value;
         }
     }
+    if (reverbActive)
+        reverbDuckGainPublished.store (activeReverb().getDuckGain(), std::memory_order_relaxed);
+    else
+        reverbDuckGainPublished.store (1.0f, std::memory_order_relaxed);
     return true;
 }
 
@@ -2275,6 +2332,12 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
 
     // Sync modular insert parameters ONCE per block (never per sample in MID zone).
     insertRackEngine.syncFromParameters();
+    const int insLat = insertRackEngine.activeLatencySamples();
+    if (insLat != lastInsertLatencySamples)
+    {
+        lastInsertLatencySamples = insLat;
+        publishReportedLatency();
+    }
 
     // Capture pre-machine dry input before PRE inserts for full-chain BYPASS/DELTA.
     if (bypassDryScratch.getNumSamples() >= numSamples && state.activeChannels > 0)
@@ -2685,7 +2748,7 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
         .flanger = fxFlangerParam,     .phaser = fxPhaserParam,
         .tremolo = fxTremoloParam,     .vibrato = fxVibratoParam,
         .rotary = fxRotaryParam,       .vocoder = fxVocoderParam,
-        .granular = fxGranularParam,   .spectral = fxSpectralParam,
+        .granular = fxGranularParam,   .spectral = nullptr,
         .speed = fxSpeedParam,         .stutter = fxStutterParam });
     activeFxRack().setTargets (fxTargets);
     publishCorrectorLatencyIfChanged (state.autoTuneStrength);
@@ -4371,7 +4434,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::fxWah:      rack.processWah      (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxComb:     rack.processComb     (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxFormant:  rack.processFormant  (outputSignal[0], outR, mix); break;
-            case mibox::ModuleKind::fxSpectral: rack.processSpectral (outputSignal[0], outR, mix); break;
+            case mibox::ModuleKind::fxSpectral: break; // handled by session-rate SpectralBlur STFT block stage
             case mibox::ModuleKind::fxCrusher:  rack.processCrusher  (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxRingMod:  rack.processRingMod  (outputSignal[0], outR, mix); break;
             case mibox::ModuleKind::fxPitch:    rack.processPitch    (outputSignal[0], outR, mix); break;
@@ -4389,6 +4452,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::exciter:
             case mibox::ModuleKind::unmask:
             case mibox::ModuleKind::vocalVoices:
+            case mibox::ModuleKind::masterAutoEq:
             case mibox::ModuleKind::tape:
             case mibox::ModuleKind::delay:
             case mibox::ModuleKind::space:
@@ -4648,6 +4712,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::exciter:
                 case mibox::ModuleKind::unmask:
                 case mibox::ModuleKind::vocalVoices:
+                case mibox::ModuleKind::masterAutoEq:
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:
                 case mibox::ModuleKind::space:

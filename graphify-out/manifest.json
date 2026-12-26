@@ -145,9 +145,9 @@
     "ast_empty": true
   },
   "Assets/asset_catalog.json": {
-    "mtime": 1798234116.292886,
-    "seen": 1798234942.588768,
-    "ast_hash": "c053b30c3b61684076316614b3a7506d",
+    "mtime": 1798287800.1818554,
+    "seen": 1798288351.9988399,
+    "ast_hash": "e56088bd92d25efc3287b73a3749a1e5",
     "semantic_hash": ""
   },
   "Assets/generate_asset_pack.py": {
@@ -157,9 +157,9 @@
     "semantic_hash": ""
   },
   "Assets/manifest.json": {
-    "mtime": 1798234103.6820652,
-    "seen": 1798234942.5887806,
-    "ast_hash": "53b5755462c34a96815ca01885b06cf1",
+    "mtime": 1798287800.1828613,
+    "seen": 1798288351.9988537,
+    "ast_hash": "1d739771c0dcd14614cc52348488964c",
     "semantic_hash": ""
   },
   "Source/DSP/AmpVoicing.h": {
@@ -198,9 +198,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/DattorroRoom.h": {
-    "mtime": 1798193902.7912714,
-    "seen": 1798194315.305394,
-    "ast_hash": "af29298b1cacaec4d169e5bd18bbecf9",
+    "mtime": 1798283374.4093459,
+    "seen": 1798283684.736805,
+    "ast_hash": "8d32e56f424dd3051cd50f6666f8e3f3",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -456,9 +456,9 @@
     "language": "language=.cpp"
   },
   "Source/DSP/StandardCompressor.h": {
-    "mtime": 1798209335.764225,
-    "seen": 1798211294.3486588,
-    "ast_hash": "42c26d9cf24922f2f594ce6449fd05d2",
+    "mtime": 1798284496.1257043,
+    "seen": 1798284896.4870346,
+    "ast_hash": "fb20a8b7260670cb7e850a90a1635461",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -667,15 +667,15 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorSetup.cpp": {
-    "mtime": 1798281290.7867062,
-    "seen": 1798281374.02204,
-    "ast_hash": "4e424e6307c5343fc569e6e5f91acbcc",
+    "mtime": 1798288041.1493268,
+    "seen": 1798288351.999645,
+    "ast_hash": "660e2c1f8dfaa49c835b1549424e58e8",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
-    "mtime": 1798279891.38117,
-    "seen": 1798280192.937185,
-    "ast_hash": "83d01241ad3592b39c37deaba5559973",
+    "mtime": 1798287829.2859037,
+    "seen": 1798288351.999651,
+    "ast_hash": "0183d4adbcc58f6f97b86cd3cb99eb4c",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTimer.cpp": {
@@ -797,9 +797,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelAssetSlots.h": {
-    "mtime": 1798234103.4739232,
-    "seen": 1798234942.5897,
-    "ast_hash": "33b9f0b3d31d3d6c01d2c29703c80d77",
+    "mtime": 1798287799.0962093,
+    "seen": 1798288351.9998126,
+    "ast_hash": "fb96d4ad5f6ca9e1ac0d112c9ddf4af8",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -818,9 +818,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelText.h": {
-    "mtime": 1798234050.7868476,
-    "seen": 1798234942.5897238,
-    "ast_hash": "16b38266808d8793b35211f77a3c00f8",
+    "mtime": 1798288041.3688595,
+    "seen": 1798288351.9998379,
+    "ast_hash": "7da3d9ba79c1e918a7c837c8bc9be1e5",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -981,245 +981,245 @@
     "language": "language=.cpp"
   },
   "Source/ParameterTable.cpp": {
-    "mtime": 1798281007.631957,
-    "seen": 1798281124.0269766,
-    "ast_hash": "14073d8d4d1f8aa16c428e431cf4bf80",
+    "mtime": 1798287751.460482,
+    "seen": 1798288352.0001028,
+    "ast_hash": "05c29b50399152158c5e371215472a19",
     "semantic_hash": ""
   },
   "Source/PluginEditor.cpp": {
-    "mtime": 1798281024.7559035,
-    "seen": 1798281124.0269825,
-    "ast_hash": "610eb89dbefdec1c7c233c903ab287eb",
+    "mtime": 1798287828.845546,
+    "seen": 1798288352.0001087,
+    "ast_hash": "fbb29096e879b6e3b484443e3d6c5d86",
     "semantic_hash": ""
   },
   "Source/PluginEditor.h": {
-    "mtime": 1798279890.9608781,
-    "seen": 1798280192.9376845,
-    "ast_hash": "83bbc4df76f6c7b8fb0a729eaaf07c03",
+    "mtime": 1798287828.628201,
+    "seen": 1798288352.0001159,
+    "ast_hash": "26397a7b9e4277c652ad424f33083699",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/PluginProcessor.cpp": {
-    "mtime": 1798281008.0859149,
-    "seen": 1798281124.0269957,
-    "ast_hash": "356faf1a5ce987e7464c07a7e1a2ba59",
+    "mtime": 1798287939.6577113,
+    "seen": 1798288352.000122,
+    "ast_hash": "f8e0d04923444d18f867fcb0b05e17ec",
     "semantic_hash": ""
   },
   "Source/PluginProcessor.h": {
-    "mtime": 1798281007.8551772,
-    "seen": 1798281124.0270023,
-    "ast_hash": "f16b6b58f5b87287f4305bc1d9f42c43",
+    "mtime": 1798287939.433189,
+    "seen": 1798288352.0001283,
+    "ast_hash": "e71aeef7d89c6bdf84e9d233257f47b0",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/Presets/Factory/bass_console.json": {
-    "mtime": 1798281048.4028335,
-    "seen": 1798281124.027011,
-    "ast_hash": "d82b83092dfa0a00d63063bd60343394",
+    "mtime": 1798287880.1523821,
+    "seen": 1798288352.0001352,
+    "ast_hash": "4b65f5de0f9a45fa464712b710c6130e",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/bass_weight.json": {
-    "mtime": 1798281048.403334,
-    "seen": 1798281124.0270185,
-    "ast_hash": "0b018987c64411c2a6f3df4fce1b9bb3",
+    "mtime": 1798287880.1533852,
+    "seen": 1798288352.0001414,
+    "ast_hash": "02cc319ccaf7d4ba4e3815fc6fa0dff5",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/bright_air_tape.json": {
-    "mtime": 1798281048.403834,
-    "seen": 1798281124.0270262,
-    "ast_hash": "8a703dfac4610b81d418a73f0402e281",
+    "mtime": 1798287880.1538854,
+    "seen": 1798288352.0001478,
+    "ast_hash": "5220d29eb9a4e279c44e19edb58ab24c",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/british_valve.json": {
-    "mtime": 1798281048.4043336,
-    "seen": 1798281124.027034,
-    "ast_hash": "7ccef40bf66283f10041424f05186402",
+    "mtime": 1798287880.154385,
+    "seen": 1798288352.0001538,
+    "ast_hash": "c9b9901cdb0de431ea7de465750ca986",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/broken_bits.json": {
-    "mtime": 1798281048.4048338,
-    "seen": 1798281124.0270498,
-    "ast_hash": "4ebc441a3d6115be0d19f1ab228c77a3",
+    "mtime": 1798287880.1553879,
+    "seen": 1798288352.0001602,
+    "ast_hash": "b1ea220d010f1b9f631b34da01f8754c",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/bus_glue_tape.json": {
-    "mtime": 1798281048.4053338,
-    "seen": 1798281124.027061,
-    "ast_hash": "5dbab37f3d3446a5ae95e375c914c11d",
+    "mtime": 1798287880.156919,
+    "seen": 1798288352.0001664,
+    "ast_hash": "9dd7bb26744a9ffa8b8be2ab4a0ef408",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/clean_glue.json": {
-    "mtime": 1798281048.4058337,
-    "seen": 1798281124.0270689,
-    "ast_hash": "123b38022b84f87dc7faf022c7964d0f",
+    "mtime": 1798287880.1574192,
+    "seen": 1798288352.0001724,
+    "ast_hash": "f70c3c35b6b409c7e46a767e4f340e27",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/default.json": {
-    "mtime": 1798281048.4063337,
-    "seen": 1798281124.027077,
-    "ast_hash": "585dd1fa1aaafdadefc0813dfe500cd5",
+    "mtime": 1798287880.1584241,
+    "seen": 1798288352.0001786,
+    "ast_hash": "58165df8fa1b19dda26df0ab2b4c0f9e",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/drum_room_warm.json": {
-    "mtime": 1798281048.4068336,
-    "seen": 1798281124.0270839,
-    "ast_hash": "250de7953ec4b0d5b6b6e026a3c619b9",
+    "mtime": 1798287880.15893,
+    "seen": 1798288352.0001848,
+    "ast_hash": "93b804ab6bf306b52fef1b3446d6f7a1",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/drum_slam.json": {
-    "mtime": 1798281048.4073339,
-    "seen": 1798281124.0270917,
-    "ast_hash": "582228ceee9cf01aabf71565d38726e4",
+    "mtime": 1798287880.1599293,
+    "seen": 1798288352.000191,
+    "ast_hash": "0cd7871bd74db5ba62cb5430af7f143a",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/dub_echo.json": {
-    "mtime": 1798281048.4078336,
-    "seen": 1798281124.027099,
-    "ast_hash": "e38ee81c2384529ed06898994c4c3b93",
+    "mtime": 1798287880.1604347,
+    "seen": 1798288352.0001972,
+    "ast_hash": "3a19b04d4b2ec4befbe9cb6ad2e5dd58",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/dubplate_dub.json": {
-    "mtime": 1798281048.4078336,
-    "seen": 1798281124.0271058,
-    "ast_hash": "71765ff174008fe8f7eef581de827172",
+    "mtime": 1798287880.1614327,
+    "seen": 1798288352.000203,
+    "ast_hash": "31088288c7955b6b0aee1eecd8c2f539",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/ferric_master.json": {
-    "mtime": 1798281048.4083335,
-    "seen": 1798281124.0271122,
-    "ast_hash": "4c2848d5ca026c1f8484966048033034",
+    "mtime": 1798287880.1619346,
+    "seen": 1798288352.0002089,
+    "ast_hash": "70ba98b2c6d752b02441ab0b865ff285",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/fuzz_stack.json": {
-    "mtime": 1798281048.4088333,
-    "seen": 1798281124.0271199,
-    "ast_hash": "9660e1a916da7ecbfa133572f6dc0e84",
+    "mtime": 1798287880.1629324,
+    "seen": 1798288352.0002148,
+    "ast_hash": "22a4ffb5df590914b8b2ad143bb3f14b",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/gentle_warmth.json": {
-    "mtime": 1798281048.4093337,
-    "seen": 1798281124.0271268,
-    "ast_hash": "f0aaaa322dfb999a30c0fac7a3fccea2",
+    "mtime": 1798287880.1634326,
+    "seen": 1798288352.000221,
+    "ast_hash": "977563b125f52ed8855e2dc7a5071848",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/iron_bloom.json": {
-    "mtime": 1798281048.4093337,
-    "seen": 1798281124.0271347,
-    "ast_hash": "c4c0521543b1148701b3439287e86bf2",
+    "mtime": 1798287880.1644328,
+    "seen": 1798288352.0002267,
+    "ast_hash": "7a1fd345c60db19acf3a1b6e50a1b301",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/lo_fi_radio.json": {
-    "mtime": 1798281048.410336,
-    "seen": 1798281124.0271418,
-    "ast_hash": "816b724108c6b5529332c11672230913",
+    "mtime": 1798287880.1654363,
+    "seen": 1798288352.0002332,
+    "ast_hash": "8922b146efda02a6641be13655cfc2d1",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/master_bounce.json": {
-    "mtime": 1798281048.4108393,
-    "seen": 1798281124.0271487,
-    "ast_hash": "7051edaf82fae6e734cbe536f9510837",
+    "mtime": 1798287880.1664398,
+    "seen": 1798288352.0002394,
+    "ast_hash": "290c8982e8898c325e4e13de45fb7c7d",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/master_safety.json": {
-    "mtime": 1798281048.411342,
-    "seen": 1798281124.0271552,
-    "ast_hash": "496c7d4093b696c1159f6afa8950b7fc",
+    "mtime": 1798287880.1669402,
+    "seen": 1798288352.0002456,
+    "ast_hash": "d59d3bb23f34c354779e1088b8e2756a",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/maximum.json": {
-    "mtime": 1798281048.4118419,
-    "seen": 1798281124.027162,
-    "ast_hash": "93a0e6776c819f221d142cc475873bd9",
+    "mtime": 1798287880.1674442,
+    "seen": 1798288352.0002513,
+    "ast_hash": "bd614be73b6c40848ab8bd3700c94909",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/minimum.json": {
-    "mtime": 1798281048.4123418,
-    "seen": 1798281124.0271692,
-    "ast_hash": "0f11184797308cefc73a0534595b5701",
+    "mtime": 1798287880.1689546,
+    "seen": 1798288352.0002577,
+    "ast_hash": "d816efc70a07cc52ef7afdf6d082f451",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/mix_saturation.json": {
-    "mtime": 1798281048.4123418,
-    "seen": 1798281124.0271764,
-    "ast_hash": "16a84de9485697ecc36c4b6889d1c7b1",
+    "mtime": 1798287880.1694558,
+    "seen": 1798288352.0002637,
+    "ast_hash": "65f7171f67f4c97bf43dbe74ecd9406a",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/plexi_bite.json": {
-    "mtime": 1798281048.4128416,
-    "seen": 1798281124.0271833,
-    "ast_hash": "aec0f57f39b9e91ca9eedb4945407c3e",
+    "mtime": 1798287880.1704626,
+    "seen": 1798288352.00027,
+    "ast_hash": "268af0856f0d04e03db3911d05f656e6",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/saturated_crunch.json": {
-    "mtime": 1798281048.413342,
-    "seen": 1798281124.0271902,
-    "ast_hash": "c58d318571d30e95ac72a639deb33d9f",
+    "mtime": 1798287880.171462,
+    "seen": 1798288352.0002763,
+    "ast_hash": "91dcfeb1fdf5f090e39af8c78de2ca3c",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/shellac_radio.json": {
-    "mtime": 1798281048.413842,
-    "seen": 1798281124.0271971,
-    "ast_hash": "1853771470a0159dc238d86604323d14",
+    "mtime": 1798287880.1719644,
+    "seen": 1798288352.0002828,
+    "ast_hash": "83c8511bfd472d78eb3b5e7a98b39c98",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/soft_touch.json": {
-    "mtime": 1798281048.414342,
-    "seen": 1798281124.0272038,
-    "ast_hash": "6b6f2cb337690aa8810010992fd69332",
+    "mtime": 1798287880.1729634,
+    "seen": 1798288352.0002892,
+    "ast_hash": "8fee9a12c7807923e2a8da888ef32578",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/tight_bus.json": {
-    "mtime": 1798281048.4163418,
-    "seen": 1798281124.0272331,
-    "ast_hash": "3517777f64fe53f52bb28df33259a1b1",
+    "mtime": 1798287880.1764996,
+    "seen": 1798288352.000315,
+    "ast_hash": "35ab2a6048a71fee3e20481ab5322ca1",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/transient_punch.json": {
-    "mtime": 1798281048.4168415,
-    "seen": 1798281124.0272408,
-    "ast_hash": "6a24a165fd0304901579abc804ef63c1",
+    "mtime": 1798287880.1770046,
+    "seen": 1798288352.0003223,
+    "ast_hash": "0c8a10dd3d73ca024beeec530ea9b1c7",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/twelve_bit_bounce.json": {
-    "mtime": 1798281048.4168415,
-    "seen": 1798281124.0272477,
-    "ast_hash": "bf27eafb2c4452b45b3dad8a0bbb1755",
+    "mtime": 1798287880.177503,
+    "seen": 1798288352.0003283,
+    "ast_hash": "fb62a869879a353d70fd367eb2428724",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/vintage_lo_fi.json": {
-    "mtime": 1798281048.417342,
-    "seen": 1798281124.0272546,
-    "ast_hash": "3971de02bd18f74a12decf3cefd3216e",
+    "mtime": 1798287880.1785057,
+    "seen": 1798288352.0003343,
+    "ast_hash": "cca8f5318def5ec0c0ff5aa786480c13",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/vocal_presence.json": {
-    "mtime": 1798281048.417842,
-    "seen": 1798281124.0272615,
-    "ast_hash": "eb28782c7794b8a5ff424ed3d7a67418",
+    "mtime": 1798287880.1795108,
+    "seen": 1798288352.0003405,
+    "ast_hash": "f9f7312094e03df37ca5b44eab49ed97",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/vocal_rail.json": {
-    "mtime": 1798281048.4183419,
-    "seen": 1798281124.0272682,
-    "ast_hash": "5672b977794c4514b95e69f8d600e803",
+    "mtime": 1798287880.1800146,
+    "seen": 1798288352.0003464,
+    "ast_hash": "8f224f16ac19f058abef3ad7fb198513",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/wide_chorus.json": {
-    "mtime": 1798281048.418842,
-    "seen": 1798281124.027275,
-    "ast_hash": "ce92d0d2b051270bb95f2383b3a320e1",
+    "mtime": 1798287880.180514,
+    "seen": 1798288352.0003526,
+    "ast_hash": "e67f92155561a3a36d942098db522973",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/wide_master.json": {
-    "mtime": 1798281048.419343,
-    "seen": 1798281124.0272818,
-    "ast_hash": "a3c800fafe2d4512a4238543753f267b",
+    "mtime": 1798287880.1820214,
+    "seen": 1798288352.0003748,
+    "ast_hash": "c790d1b5310c3ca79363bd14f4bc0281",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/wobbly_cassette.json": {
-    "mtime": 1798281048.419842,
-    "seen": 1798281124.0272887,
-    "ast_hash": "81fc3f0057a0655cacdc8b91c6430682",
+    "mtime": 1798287880.1825216,
+    "seen": 1798288352.000382,
+    "ast_hash": "b027f992accda448f54ace19cbbfaaa6",
     "semantic_hash": ""
   },
   "Source/ProcessorPresets.cpp": {
@@ -1236,9 +1236,9 @@
     "language": "language=.cpp"
   },
   "Source/ProcessorSignalPath.cpp": {
-    "mtime": 1798281045.575019,
-    "seen": 1798281124.0273128,
-    "ast_hash": "fb855ca22e25c7c1d32bc95e05e65e96",
+    "mtime": 1798287752.086645,
+    "seen": 1798288352.0004008,
+    "ast_hash": "dc553adb46a28aca2519965aebe5aa81",
     "semantic_hash": ""
   },
   "Source/ProcessorStateFormat.h": {
@@ -1748,9 +1748,9 @@
     "language": "language=.cpp"
   },
   "tests/presets/check_presets.py": {
-    "mtime": 1798281045.7831895,
-    "seen": 1798281124.028071,
-    "ast_hash": "049bf51a81a332db39e9e9e87407c261",
+    "mtime": 1798287880.3912497,
+    "seen": 1798288352.001115,
+    "ast_hash": "afefd52c1a16813a6c706e7ac2332741",
     "semantic_hash": ""
   },
   "tests/presets/check_ranges.py": {
@@ -1766,9 +1766,9 @@
     "semantic_hash": "64ee44bd646d736a8bee52c832151a10"
   },
   "tests/presets/range_dump.cpp": {
-    "mtime": 1798200596.0266702,
-    "seen": 1798211294.3505795,
-    "ast_hash": "b7b958a6222da84e9cb0256364af56a8",
+    "mtime": 1798287940.362178,
+    "seen": 1798288352.0011337,
+    "ast_hash": "82b3cb23728362fba95044e4a1b926e2",
     "semantic_hash": ""
   },
   "tests/render_backend/backend_choice_test.cpp": {
@@ -1902,9 +1902,9 @@
     "semantic_hash": "c5260fd538fde6fd4068fe29adf1a031"
   },
   "tests/state/state_test.cpp": {
-    "mtime": 1798198079.7239864,
-    "seen": 1798198525.2046835,
-    "ast_hash": "472c3771ed18edcac525e95d5c1dcfcf",
+    "mtime": 1798287940.6062684,
+    "seen": 1798288352.00134,
+    "ast_hash": "82c8dd3bd753d749dbb87ffb95703548",
     "semantic_hash": ""
   },
   "tests/stereo_offset/delay_feedback_test.cpp": {
@@ -2053,9 +2053,9 @@
     "semantic_hash": ""
   },
   "tests/parameters/sweep_test.cpp": {
-    "mtime": 1798147283.6152952,
-    "seen": 1798147727.1560035,
-    "ast_hash": "3e9572d1d6bef80c4afedb0d1bf124fc",
+    "mtime": 1798287939.9004636,
+    "seen": 1798288352.001058,
+    "ast_hash": "9152da022efcc511936676fd71391613",
     "semantic_hash": ""
   },
   "tests/processor_boundaries.cpp": {
@@ -2641,21 +2641,21 @@
     "semantic_hash": ""
   },
   "Source/Translations/en.txt": {
-    "mtime": 1798281315.6113236,
-    "seen": 1798281374.0311644,
-    "ast_hash": "ebff29ab06f7c2e2b3fc63d9e04c7b08",
+    "mtime": 1798287880.8485682,
+    "seen": 1798288352.0073035,
+    "ast_hash": "178d9b24ff1db290241f6263420d5258",
     "semantic_hash": ""
   },
   "Source/Translations/uk.txt": {
-    "mtime": 1798281290.9827824,
-    "seen": 1798281374.031172,
-    "ast_hash": "6d88623cdec86fe75bc5f48a40472cd1",
+    "mtime": 1798287880.618556,
+    "seen": 1798288352.0073097,
+    "ast_hash": "6508d0e8d5635d4533a74c8307d05fcd",
     "semantic_hash": ""
   },
   "docs/architecture.md": {
-    "mtime": 1798281047.3186762,
-    "seen": 1798281124.0346508,
-    "ast_hash": "71796142068417b336855bd56ea6a96d",
+    "mtime": 1798287881.96291,
+    "seen": 1798288352.0073304,
+    "ast_hash": "50f2032a1f6ab16469e015aff4320917",
     "semantic_hash": ""
   },
   "docs/diagnostics.md": {
@@ -2707,9 +2707,9 @@
     "semantic_hash": ""
   },
   "tests/README.md": {
-    "mtime": 1798281047.7627442,
-    "seen": 1798281124.0347888,
-    "ast_hash": "2cf680ecbc4a9d303ebd0b8be38b3a84",
+    "mtime": 1798287882.1800787,
+    "seen": 1798288352.0074856,
+    "ast_hash": "1aa6a48d8aad7ae9c19a856c0fc726aa",
     "semantic_hash": ""
   },
   "tests/shaders/VulkanSceneShaders/README.md": {
@@ -2773,9 +2773,9 @@
     "semantic_hash": ""
   },
   "Assets/parameter_glyphs.png": {
-    "mtime": 1798234116.290886,
-    "seen": 1798234942.5974033,
-    "ast_hash": "07170fce1e346e2c5b6d3d1363fe46bb",
+    "mtime": 1798287800.1763372,
+    "seen": 1798288352.0076792,
+    "ast_hash": "8b05836b25de07033453676baf766b6d",
     "semantic_hash": ""
   },
   "Assets/preset_categories.png": {
@@ -2839,15 +2839,15 @@
     "semantic_hash": ""
   },
   "tests/parameters/unique_test.cpp": {
-    "mtime": 1798281046.2321498,
-    "seen": 1798281124.028017,
-    "ast_hash": "c833ddcfe1f87a1e69aefb77e81c6375",
+    "mtime": 1798288048.4900854,
+    "seen": 1798288352.0010643,
+    "ast_hash": "260d4498020fe08886f54c32048e0003",
     "semantic_hash": ""
   },
   "tests/parameter_audio.cpp": {
-    "mtime": 1798281046.4593446,
-    "seen": 1798281124.0279694,
-    "ast_hash": "976fef20be8182451057c6f6d728bc17",
+    "mtime": 1798288307.7060509,
+    "seen": 1798288352.001018,
+    "ast_hash": "4b11a71039afd29fffe554d4f8cd3dfc",
     "semantic_hash": ""
   },
   "tests/parameters/check_mix_wiring.py": {
@@ -2918,9 +2918,9 @@
     "language": "language=.cpp"
   },
   "tests/header_render.cpp": {
-    "mtime": 1798281047.1019695,
-    "seen": 1798281124.0277574,
-    "ast_hash": "a0d87c78db99213a38109534844d3921",
+    "mtime": 1798287881.746705,
+    "seen": 1798288352.000818,
+    "ast_hash": "ae47a3e7878adff09b3a855e09aff6d1",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {
@@ -8541,9 +8541,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelContainers.h": {
-    "mtime": 1798281024.0812943,
-    "seen": 1798281124.0266337,
-    "ast_hash": "c6b889d6120e5372e7242ad30ac95e5d",
+    "mtime": 1798287798.8629208,
+    "seen": 1798288351.9998252,
+    "ast_hash": "778c022724f84a583c88a1d0de0cd644",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8562,16 +8562,16 @@
     "language": "language=.cpp"
   },
   "Source/GUI/RackStripComponent.h": {
-    "mtime": 1798281024.5267372,
-    "seen": 1798281124.026687,
-    "ast_hash": "eff6452792a9ae9fc1af64bb04297c40",
+    "mtime": 1798287799.343092,
+    "seen": 1798288351.9998703,
+    "ast_hash": "5d9f738ef06f1a13de1fe4f320366c45",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/Graph/ChainModel.h": {
-    "mtime": 1798281007.1829972,
-    "seen": 1798281124.026877,
-    "ast_hash": "5667668ba043b853763cdad5eca37b12",
+    "mtime": 1798287686.1097806,
+    "seen": 1798288352.0000186,
+    "ast_hash": "e107696afc87d8a14100dbf57b5d5fd3",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8597,9 +8597,9 @@
     "language": "language=.cpp"
   },
   "Source/Graph/InsertRackEngine.h": {
-    "mtime": 1798281007.397699,
-    "seen": 1798281124.0269122,
-    "ast_hash": "70a5c01c179f1a6f6824954a31a95f7d",
+    "mtime": 1798287686.3149176,
+    "seen": 1798288352.0000517,
+    "ast_hash": "5bc96def91875b326c90bffc45740316",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8616,9 +8616,9 @@
     "semantic_hash": ""
   },
   "tests/graph_node_tests.cpp": {
-    "mtime": 1798281054.656625,
-    "seen": 1798281124.027751,
-    "ast_hash": "b4dfd647a303f51a6fa93da3fa803e0c",
+    "mtime": 1798288307.9163063,
+    "seen": 1798288352.0008123,
+    "ast_hash": "f0485538b2d1b6751ccdb9c7bd4f7492",
     "semantic_hash": ""
   },
   "tests/parameters/check_containers.py": {
@@ -8628,9 +8628,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1798281025.191761,
-    "seen": 1798281124.0264637,
-    "ast_hash": "93ce841056617b181d452b8e9475ec06",
+    "mtime": 1798288307.50177,
+    "seen": 1798288351.9996636,
+    "ast_hash": "f0f80ff0134eb18e2fa61d9b5835d83b",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8647,9 +8647,9 @@
     "semantic_hash": ""
   },
   "tests/layout/v4_layout_test.cpp": {
-    "mtime": 1798281046.883228,
-    "seen": 1798281124.0278068,
-    "ast_hash": "8f502ed61d0f6306dc907a5e932e0530",
+    "mtime": 1798287881.0680285,
+    "seen": 1798288352.000864,
+    "ast_hash": "5a8ee0168aa178e1e46552f4af9a41c6",
     "semantic_hash": ""
   },
   "Assets/deck_studio_hero.png": {
@@ -8678,9 +8678,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/ModuleVisualStage.h": {
-    "mtime": 1798281024.2985234,
-    "seen": 1798281124.0264988,
-    "ast_hash": "981aae7c0d73f45c912c444cb0cc9b0b",
+    "mtime": 1798287842.3512177,
+    "seen": 1798288351.9996974,
+    "ast_hash": "bac284e6eb549b1e1626b8d202ad51f2",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -9058,9 +9058,9 @@
     "semantic_hash": ""
   },
   "docs/dsp-refresh-plan.md": {
-    "mtime": 1798281047.5310235,
-    "seen": 1798281124.0346706,
-    "ast_hash": "6282c135b97f323b0a7089e8ee7769c6",
+    "mtime": 1798283486.8654406,
+    "seen": 1798283684.7468915,
+    "ast_hash": "cebfbbec69e59bd949408856b0d88f95",
     "semantic_hash": ""
   },
   ".agents/skills/icon-design/examples/basic/file-16.svg": {
@@ -9263,21 +9263,21 @@
     "language": "language=.cpp"
   },
   "Source/Presets/Factory/template_empty.json": {
-    "mtime": 1798281048.414842,
-    "seen": 1798281124.027211,
-    "ast_hash": "8cb2a33df2956792d6a820160316c577",
+    "mtime": 1798287880.1734633,
+    "seen": 1798288352.0002956,
+    "ast_hash": "1b52c76c121b0ce5d5905618b64b9de7",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/template_mastering.json": {
-    "mtime": 1798281048.415342,
-    "seen": 1798281124.0272186,
-    "ast_hash": "0be66cadca22a469b1d7114a11e032c6",
+    "mtime": 1798287880.174462,
+    "seen": 1798288352.000302,
+    "ast_hash": "7b67c6115dad76351a6bcc379771af66",
     "semantic_hash": ""
   },
   "Source/Presets/Factory/template_mixing.json": {
-    "mtime": 1798281048.4158418,
-    "seen": 1798281124.0272255,
-    "ast_hash": "e7056b924f2f5a19877ac7a389cc9762",
+    "mtime": 1798287880.1754646,
+    "seen": 1798288352.0003085,
+    "ast_hash": "c4f50b9de6d0c4e080969d489a55dc23",
     "semantic_hash": ""
   },
   "tests/unit/parametric_eq_svf_test.cpp": {
@@ -9449,5 +9449,19 @@
     "seen": 1798214186.0858169,
     "ast_hash": "e1e4d4b8e7df9fb7f9460d5e410357e8",
     "semantic_hash": ""
+  },
+  "Source/DSP/SpectralBlur.h": {
+    "mtime": 1798286594.6715014,
+    "seen": 1798287250.846794,
+    "ast_hash": "1ee3232e9c5e40de048e1574563cd3a4",
+    "semantic_hash": "",
+    "language": "language=.cpp"
+  },
+  "Source/DSP/MasterAutoEq.h": {
+    "mtime": 1798287842.591709,
+    "seen": 1798288351.999155,
+    "ast_hash": "256ddb5ca26bba35ff4793fcce08dab4",
+    "semantic_hash": "",
+    "language": "language=.cpp"
   }
 }

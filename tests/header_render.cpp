@@ -142,12 +142,15 @@ struct MixBoxRenderProbe
         const auto s = editor.v4MasterSliders[4].getBounds();
         return editor.v4MasterSliders[4].isVisible() && s.getX() >= w.getRight();
     }
-    bool isTopBarOsButtonVisible() const { return editor.v4OsButton.isVisible(); }
-    juce::String topBarOsText() const { return editor.v4OsButton.getButtonText(); }
-    void clickTopBarOsButton()
+    void clickCompMode (int mode)
     {
-        if (editor.v4OsButton.onClick)
-            editor.v4OsButton.onClick();
+        const auto idx = static_cast<std::size_t> (juce::jlimit (0, 7, mode));
+        if (editor.v4CompModeButtons[idx].onClick)
+            editor.v4CompModeButtons[idx].onClick();
+    }
+    int activeInsertParamCount() const noexcept
+    {
+        return static_cast<int> (editor.v4ActiveInsertParamIds.size());
     }
     int selectedRackIndex() const noexcept { return editor.v4SelectedIndex; }
     bool sendRackKey (const juce::KeyPress& key)
@@ -382,17 +385,6 @@ int main()
     expect (probe.isTapeSceneVisible(), "01 · TAPE shows 3D TapeScene inside module canvas");
     expect (! probe.isEqViewVisible(), "01 · TAPE does NOT show Graph EQ");
     expect (probe.isMasterStLinkBesideWidth(), "ST LINK sits beside WIDTH on bottom Master Strip");
-    expect (probe.isTopBarOsButtonVisible(), "Top Bar OS cycle pill is visible on desktop");
-    {
-        const auto before = probe.topBarOsText();
-        probe.clickTopBarOsButton();
-        const auto after = probe.topBarOsText();
-        expect (after != before, "clicking Top Bar OS pill cycles oversampling rate");
-        // Cycle back to Off so remaining checks start from neutral state
-        for (int i = 0; i < 3; ++i)
-            probe.clickTopBarOsButton();
-        expect (probe.topBarOsText() == before, "Top Bar OS pill wraps cleanly back to initial state");
-    }
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-tape.png", renderComponent (*editor));
 
     // Default chain boots cleanly with the 6 base core modules (optional front-end/sat/amp+neural/fx added via '+').
@@ -492,6 +484,8 @@ int main()
                 || kind == mibox::ModuleKind::fxPitch
                 || kind == mibox::ModuleKind::fxGranular
                 || kind == mibox::ModuleKind::fxVocoder
+                || kind == mibox::ModuleKind::fxSpectral
+                || kind == mibox::ModuleKind::masterAutoEq
                 || kind == mibox::ModuleKind::rider
                 || kind == mibox::ModuleKind::cleanup
                 || kind == mibox::ModuleKind::limiter
@@ -579,7 +573,26 @@ int main()
     probe.removeSelectedInsert();
 
     probe.addInsert (mibox::ModuleKind::insertComp);
-    saveEvidence (evidenceDir, "v4-module-ins_comp.png", renderComponent (*editor));
+    {
+        static constexpr const char* modeFiles[8] {
+            "vca", "fet", "opto", "tube", "bus", "clean", "mb", "ott"
+        };
+        static constexpr int expectedKnobs[8] { 7, 5, 4, 4, 3, 8, 8, 8 };
+        for (int m = 0; m < 8; ++m)
+        {
+            probe.clickCompMode (m);
+            expect (probe.activeInsertParamCount() == expectedKnobs[m],
+                    juce::String ("COMP mode ") + modeFiles[m] + " shows expected analog knob count");
+            const auto rendered = renderComponent (*editor);
+            expect (imageHasContent (rendered),
+                    juce::String ("COMP mode ") + modeFiles[m] + " renders content");
+            saveEvidence (evidenceDir,
+                          juce::String ("v4-module-ins_comp-") + modeFiles[m] + ".png",
+                          rendered);
+            if (m == 0)
+                saveEvidence (evidenceDir, "v4-module-ins_comp.png", rendered);
+        }
+    }
     probe.removeSelectedInsert();
 
     // Capture pure DYNAMICS (Transient Shaper, 0 sub-tabs)

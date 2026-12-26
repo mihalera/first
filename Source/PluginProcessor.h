@@ -63,13 +63,14 @@ using namespace juce;
 #include "DSP/DitherProcessor.h"
 #include "DSP/DspAssistant.h"
 #include "DSP/ExciterProcessor.h"
+#include "DSP/MasterAutoEq.h"
 #include "DSP/MasteringMeter.h"
 #include "DSP/ReferenceAbBuffer.h"
+#include "DSP/SpectralBlur.h"
 #include "DSP/SpectralDenoise.h"
 #include "DSP/StereoControl.h"
 #include "DSP/UnmaskProcessor.h"
 #include "DSP/UtilityProcessor.h"
-#include "DSP/VocalSpace.h"
 #include "DSP/VocalVoices.h"
 
 // The OSC codec and its address map (Source/Net). They are JUCE-free headers, so
@@ -1016,10 +1017,34 @@ public:
         return unmaskSidechainActivePublished.load (std::memory_order_relaxed);
     }
 
-    /** Live wet-tail ducking gain (0..1) from VOCAL SPACE module. */
-    float getVocalSpaceDuckGain() const noexcept
+    /** Live 24-band spectral blur/freeze cloud energy (dB, [-90..0]) from SPECTRAL BLUR. */
+    std::array<float, j37dsp::SpectralBlur::numVisualBands> getSpectralCloudBandsDb() const noexcept
     {
-        return vocalSpaceDuckGainPublished.load (std::memory_order_relaxed);
+        std::array<float, j37dsp::SpectralBlur::numVisualBands> out {};
+        for (std::size_t b = 0; b < out.size(); ++b)
+            out[b] = spectralCloudBandsDb[b].load (std::memory_order_relaxed);
+        return out;
+    }
+
+    /** Live wet-tail ducking gain (0..1) from VOCAL SPACE module. */
+    float getReverbDuckGain() const noexcept
+    {
+        return reverbDuckGainPublished.load (std::memory_order_relaxed);
+    }
+
+    // ---- Master AutoEQ (Reference or 7 noise-color targets) ----------------
+    bool loadAutoEqReferenceFile (const juce::File& file);
+    bool loadAutoEqReferenceSamples (const float* left, const float* right,
+                                     std::size_t count, double srcRate,
+                                     const juce::String& displayName);
+    void clearAutoEqReference();
+    void attachAutoEqRefToTree (juce::ValueTree& state) const;
+    void restoreAutoEqRefFromTree (const juce::ValueTree& tree);
+    bool hasAutoEqReference() const noexcept { return masterAutoEqProcessor.hasCustomReference(); }
+    juce::String getAutoEqReferenceName() const;
+    j37dsp::MasterAutoEq::VisualSnapshot getAutoEqVisualSnapshot() const noexcept
+    {
+        return masterAutoEqProcessor.getVisualSnapshot();
     }
 
     // ---- Reference A/B (off-thread load, click-free RT monitoring) ---------
@@ -1787,6 +1812,8 @@ private:
     std::atomic<float>* reverbDampParam = nullptr;
     std::atomic<float>* reverbWidthParam = nullptr;
     std::atomic<float>* reverbLowCutParam = nullptr;
+    std::atomic<float>* reverbDuckParam = nullptr;
+    std::atomic<float>* reverbDuckThreshParam = nullptr;
     std::atomic<float>* delayTypeParam = nullptr;
     std::atomic<float>* distortionParam = nullptr;
     // These are the RAW parameter values, which JUCE stores as floats for every
@@ -1876,6 +1903,11 @@ private:
     std::atomic<float>* fxVocoderParam = nullptr;
     std::atomic<float>* fxGranularParam = nullptr;
     std::atomic<float>* fxSpectralParam = nullptr;
+    std::atomic<float>* spectralTiltParam = nullptr;
+    std::atomic<float>* spectralLowCutParam = nullptr;
+    std::atomic<float>* spectralHighCutParam = nullptr;
+    std::atomic<float>* spectralWidthParam = nullptr;
+    std::atomic<float>* spectralFreezeParam = nullptr;
     std::atomic<float>* fxStutterParam = nullptr;
     std::atomic<float>* fxSpeedParam = nullptr;
     std::atomic<float>* coreTapeMixParam = nullptr;
@@ -1959,6 +1991,14 @@ private:
     std::atomic<float>* unmaskScSourceParam = nullptr;
     std::atomic<float>* unmaskDeltaParam = nullptr;
     std::atomic<float>* coreVocalVoicesMixParam = nullptr;
+    std::atomic<float>* coreMasterAutoEqMixParam = nullptr;
+    std::atomic<float>* autoEqAmountParam = nullptr;
+    std::atomic<float>* autoEqTargetParam = nullptr;
+    std::atomic<float>* autoEqSmoothParam = nullptr;
+    std::atomic<float>* autoEqRangeParam = nullptr;
+    std::atomic<float>* autoEqSpeedParam = nullptr;
+    std::atomic<float>* autoEqTiltParam = nullptr;
+    std::atomic<float>* autoEqLearnParam = nullptr;
     std::atomic<float>* voicesDoublerMixParam = nullptr;
     std::atomic<float>* voicesDoublerDetuneParam = nullptr;
     std::atomic<float>* voicesDoublerDelayParam = nullptr;
@@ -1969,17 +2009,6 @@ private:
     std::atomic<float>* voicesHarmSpreadParam = nullptr;
     std::atomic<float>* voicesDimAmountParam = nullptr;
     std::atomic<float>* voicesDimAirParam = nullptr;
-    std::atomic<float>* vspaceDelayMixParam = nullptr;
-    std::atomic<float>* vspaceDelayMsParam = nullptr;
-    std::atomic<float>* vspaceFeedbackParam = nullptr;
-    std::atomic<float>* vspacePingPongParam = nullptr;
-    std::atomic<float>* vspaceReverbMixParam = nullptr;
-    std::atomic<float>* vspaceDampingParam = nullptr;
-    std::atomic<float>* vspaceLowCutParam = nullptr;
-    std::atomic<float>* vspaceDuckParam = nullptr;
-    std::atomic<float>* vspaceDuckThreshParam = nullptr;
-    std::atomic<float>* vspaceSyncParam = nullptr;
-    std::atomic<float>* vspaceRateParam = nullptr;
     std::atomic<float>* antiResDepthParam = nullptr;
     std::atomic<float>* antiResSharpnessParam = nullptr;
     std::atomic<float>* antiResSelectivityParam = nullptr;
@@ -2401,6 +2430,7 @@ private:
     // Mix Box modular insert engine (PRE / MID / POST zones). Empty by default
     // so existing sessions remain bit-exact pass-through at zero CPU cost.
     mibox::InsertRackEngine insertRackEngine;
+    int lastInsertLatencySamples = 0;
 
     struct MasterGraphRunState
     {
@@ -2501,6 +2531,10 @@ private:
     juce::AudioBuffer<float> dehumDryScratch;
     j37dsp::AdaptiveSpectralDenoise spectralDenoiseProcessor;
     std::atomic<int> publishedDenoiseLatencySamples { 0 };
+    j37dsp::SpectralBlur spectralBlurProcessor;
+    std::atomic<int> publishedSpectralLatencySamples { 0 };
+    std::array<std::atomic<float>, j37dsp::SpectralBlur::numVisualBands> spectralCloudBandsDb {};
+    bool spectralBlurWasActive = false;
     std::atomic<float> dehumTrackedHzPublished { 50.0f };
     std::atomic<bool> denoiseProfileLearnedPublished { false };
     j37dsp::ExciterProcessor exciterProcessor;
@@ -2511,8 +2545,12 @@ private:
     j37dsp::VocalDoubler vocalDoubler;
     j37dsp::VocalHarmony vocalHarmony;
     j37dsp::VocalDimension vocalDimension;
-    j37dsp::VocalSpace vocalSpaceProcessor;
-    std::atomic<float> vocalSpaceDuckGainPublished { 1.0f };
+    j37dsp::MasterAutoEq masterAutoEqProcessor;
+    std::atomic<int> publishedAutoEqLatencySamples { 0 };
+    bool masterAutoEqWasActive = false;
+    mutable juce::CriticalSection autoEqMetaLock;
+    juce::String autoEqRefName;
+    std::atomic<float> reverbDuckGainPublished { 1.0f };
     j37dsp::ReferenceAbBuffer referenceAb;
     std::atomic<bool> referenceListen { false };
     std::atomic<bool> referenceLoudnessMatch { true };

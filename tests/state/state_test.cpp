@@ -112,6 +112,9 @@ struct FirstAudioProcessor : public juce::AudioProcessor
         else
             lastChainTree = {};
     }
+
+    void attachAutoEqRefToTree (juce::ValueTree&) const {}
+    void restoreAutoEqRefFromTree (const juce::ValueTree&) {}
 };
 
 // The shipping definitions - createParameterLayout() and the four state

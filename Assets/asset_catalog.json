@@ -744,10 +744,10 @@
     {
       "file": "parameter_glyphs.png",
       "columns": 8,
-      "rows": 22,
+      "rows": 23,
       "tile_size": 64,
       "width": 512,
-      "height": 1408,
+      "height": 1472,
       "items": [
         {
           "key": "parameter.input",
@@ -1311,7 +1311,7 @@
         },
         {
           "key": "parameter.fx_spectral",
-          "label": "FX SPECTRAL",
+          "label": "SPECTRAL BLUR",
           "family": "parameter",
           "shape": "eq_high",
           "tile": 80
@@ -1919,67 +1919,81 @@
           "tile": 166
         },
         {
-          "key": "parameter.vspace_delay_mix",
-          "label": "VOCAL DLY MIX",
+          "key": "parameter.reverb_duck",
+          "label": "REVERB DUCK",
           "family": "parameter",
-          "shape": "echo",
+          "shape": "arrow_down",
           "tile": 167
         },
         {
-          "key": "parameter.vspace_delay_ms",
-          "label": "VOCAL DELAY TIME",
+          "key": "parameter.reverb_duck_thresh",
+          "label": "REVERB DUCK THRESH",
           "family": "parameter",
-          "shape": "clock",
+          "shape": "line",
           "tile": 168
         },
         {
-          "key": "parameter.vspace_feedback",
-          "label": "VOCAL FEEDBACK",
+          "key": "parameter.spectral_tilt",
+          "label": "SPECTRAL TILT",
           "family": "parameter",
-          "shape": "loop",
+          "shape": "eq",
           "tile": 169
         },
         {
-          "key": "parameter.vspace_pingpong",
-          "label": "VOCAL PINGPONG",
+          "key": "parameter.spectral_lowcut",
+          "label": "SPECTRAL LOW CUT",
           "family": "parameter",
-          "shape": "wide",
+          "shape": "filter",
           "tile": 170
         },
         {
-          "key": "parameter.vspace_reverb_mix",
-          "label": "VOCAL REV MIX",
+          "key": "parameter.spectral_highcut",
+          "label": "SPECTRAL HIGH CUT",
           "family": "parameter",
-          "shape": "decay",
+          "shape": "filter",
           "tile": 171
         },
         {
-          "key": "parameter.vspace_damping",
-          "label": "VOCAL DAMPING",
+          "key": "parameter.spectral_width",
+          "label": "SPECTRAL WIDTH",
           "family": "parameter",
-          "shape": "curve",
+          "shape": "stereo",
           "tile": 172
         },
         {
-          "key": "parameter.vspace_lowcut",
-          "label": "VOCAL LOW CUT",
+          "key": "parameter.autoeq_amount",
+          "label": "AUTOEQ AMOUNT",
           "family": "parameter",
-          "shape": "hpf",
+          "shape": "carve",
           "tile": 173
         },
         {
-          "key": "parameter.vspace_duck",
-          "label": "VOCAL DUCK",
+          "key": "parameter.autoeq_smooth",
+          "label": "AUTOEQ SMOOTH",
           "family": "parameter",
-          "shape": "arrow_down",
+          "shape": "curve",
           "tile": 174
         },
         {
-          "key": "parameter.vspace_duck_thresh",
-          "label": "VOCAL THRESH",
+          "key": "parameter.autoeq_range",
+          "label": "AUTOEQ MAX DB",
           "family": "parameter",
-          "shape": "line",
+          "shape": "envelope",
           "tile": 175
+        },
+        {
+          "key": "parameter.autoeq_speed",
+          "label": "AUTOEQ SPEED",
+          "family": "parameter",
+          "shape": "clock",
+          "tile": 176
+        },
+        {
+          "key": "parameter.autoeq_tilt",
+          "label": "AUTOEQ TILT",
+          "family": "parameter",
+          "shape": "eq",
+          "tile": 177
         }
       ],
       "tintable": true

@@ -83,7 +83,7 @@ void FirstAudioProcessorEditor::attachButtonSounds()
     for (auto* button : transportKeys)
         attachVoice (*button, UiSoundEngine::Voice::press);
 
-    const std::array<juce::Button*, 36> utilityButtons { {
+    const auto utilityButtons = std::to_array<juce::Button*> ({
         &uiSoundsButton, &antiPhaseGuardButton, &safetyGuardButton, &reducedMotionButton, &parameterSheetButton,
         &userThemeButton, &loadNeuralButton, &clearNeuralButton, &loadIrButton,
         &clearIrButton, &loadNoiseButton, &clearNoiseButton,
@@ -91,10 +91,11 @@ void FirstAudioProcessorEditor::attachButtonSounds()
         &antiResDeltaButton, &gateFlipButton, &v4EqDynToggleButton,
         &dehumAdaptiveButton, &dehumDeltaButton,
         &denoiseLearnButton, &denoiseAdaptiveButton, &denoiseDeltaButton,
-        &unmaskDeltaButton, &vspaceSyncButton,
+        &unmaskDeltaButton, &spectralFreezeButton,
+        &autoEqLearnButton, &autoEqLoadRefButton, &autoEqClearRefButton,
         &refLoadButton, &refListenButton, &refMatchButton, &refRewindButton, &refClearButton,
         &assistCaptureButton, &assistAnalyzeButton, &assistApplyButton, &assistUndoButton
-    } };
+    });
     for (auto* button : utilityButtons)
         attachVoice (*button, UiSoundEngine::Voice::click);
     for (auto& b : v4CompModeButtons)
@@ -127,8 +128,10 @@ void FirstAudioProcessorEditor::attachComboBoxSounds()
                        &vinylTypeBox, &vinylSpeedBox, &speedBox,
                        &oversamplingBox, &delayTypeBox, &antiResModeBox, &gateModeBox,
                        &exciterOsBox, &unmaskScSourceBox, &voicesDoublerVoicesBox,
-                       &voicesHarmModeBox, &vspaceRateBox, &assistProfileBox,
-                       &vinylGenerationBox, &vinylTurntableBox, &vinylCartridgeBox })
+                       &voicesHarmModeBox, &autoEqTargetBox, &assistProfileBox,
+                       &vinylGenerationBox, &vinylTurntableBox, &vinylCartridgeBox,
+                       &v4InsertChoiceBoxes[0], &v4InsertChoiceBoxes[1],
+                       &v4InsertChoiceBoxes[2] })
     {
         if (box != nullptr)
         {
@@ -210,8 +213,12 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     v4ThemeDrawerLabel.setText (xlat ("THEME"), juce::dontSendNotification);
     v4ModeDrawerLabel.setText (xlat ("MODE"), juce::dontSendNotification);
     v4GuideDrawerLabel.setText (xlat ("HELP"), juce::dontSendNotification);
-    v4InsertModeLabel.setText (xlat ("MODE"), juce::dontSendNotification);
-    v4InsertToggleButton.setButtonText (xlat ("MULTIBAND"));
+    if (v4SelectedIsInsert())
+    {
+        const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+        if (! v4SelectedIsEq())
+            configureV4InsertSliders (entry.kind, entry.instance);
+    }
     bypassButton.setButtonText (xlat ("BYPASS"));
     levelsButton.setButtonText (xlat ("LEVELS"));
     guideButton.setButtonText (xlat ("GUIDE"));
@@ -372,6 +379,51 @@ void FirstAudioProcessorEditor::loadIrFile (const juce::File& file)
     lastShownIrStatus = {};
     openStageMix ("ir_mix");
     refreshIrStatus();
+}
+
+void FirstAudioProcessorEditor::loadAutoEqRefFromFile()
+{
+    if (autoEqRefFileChooser.active)
+        return;
+
+    auto chooser = std::make_shared<juce::FileChooser> (
+        xlat ("Load a reference track"),
+        rememberedFolder ("lastAutoEqRefFolder"),
+        "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+    autoEqRefFileChooser.chooser = chooser;
+    autoEqRefFileChooser.active = true;
+
+    const auto browserFlags = juce::FileBrowserComponent::openMode
+                            | juce::FileBrowserComponent::canSelectFiles;
+
+    chooser->launchAsync (browserFlags,
+        [safeThis = juce::Component::SafePointer<FirstAudioProcessorEditor> (this), chooser]
+        (const juce::FileChooser& fc)
+    {
+        if (safeThis == nullptr)
+            return;
+        auto& editor = *safeThis;
+        if (editor.autoEqRefFileChooser.chooser != chooser)
+            return;
+        editor.autoEqRefFileChooser = {};
+        const auto file = fc.getResult();
+        if (! file.existsAsFile())
+            return;
+        editor.loadAutoEqRefFile (file);
+    });
+}
+
+void FirstAudioProcessorEditor::loadAutoEqRefFile (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        return;
+    rememberFolder ("lastAutoEqRefFolder", file);
+    if (audioProcessor.loadAutoEqReferenceFile (file))
+    {
+        if (auto* p = audioProcessor.parameters.getParameter ("autoeq_target"))
+            p->setValueNotifyingHost (0.0f); // Switch to Reference target
+        refreshV4ModuleVisualStage();
+    }
 }
 
 void FirstAudioProcessorEditor::loadNoisePrintFromFile()
@@ -556,7 +608,6 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     glueButton.setLookAndFeel (nullptr);
     levelsButton.setLookAndFeel (nullptr);
     oversamplingBox.setLookAndFeel (nullptr);
-    v4OsButton.setLookAndFeel (nullptr);
     pentodeTypeBox.setLookAndFeel (nullptr);
     triodeTypeBox.setLookAndFeel (nullptr);
     transistorTypeBox.setLookAndFeel (nullptr);
@@ -586,10 +637,13 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     exciterOsBox.setLookAndFeel (nullptr);
     unmaskScSourceBox.setLookAndFeel (nullptr);
     unmaskDeltaButton.setLookAndFeel (nullptr);
+    spectralFreezeButton.setLookAndFeel (nullptr);
+    autoEqTargetBox.setLookAndFeel (nullptr);
+    autoEqLearnButton.setLookAndFeel (nullptr);
+    autoEqLoadRefButton.setLookAndFeel (nullptr);
+    autoEqClearRefButton.setLookAndFeel (nullptr);
     voicesDoublerVoicesBox.setLookAndFeel (nullptr);
     voicesHarmModeBox.setLookAndFeel (nullptr);
-    vspaceSyncButton.setLookAndFeel (nullptr);
-    vspaceRateBox.setLookAndFeel (nullptr);
     transportStopButton.setLookAndFeel (nullptr);
     transportPlayButton.setLookAndFeel (nullptr);
     transportStartButton.setLookAndFeel (nullptr);
@@ -663,7 +717,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4EqOutSlider.setLookAndFeel (nullptr);
     v4PresetPrevButton.setLookAndFeel (nullptr);
     v4PresetNextButton.setLookAndFeel (nullptr);
-    v4InsertModeBox.setLookAndFeel (nullptr);
+    for (auto& box : v4InsertChoiceBoxes)
+        box.setLookAndFeel (nullptr);
     v4InsertToggleButton.setLookAndFeel (nullptr);
     for (auto& s : v4InsertSliders)
         s.setLookAndFeel (nullptr);
@@ -918,15 +973,16 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
 {
     auto& random = juce::Random::getSystemRandom();
 
-    const std::array<const char*, 35> alwaysProtected {
+    const auto alwaysProtected = std::to_array<const char*> ({
         "bypass", "delta", "polarity", "auto_gain", "osc_on", "glue_on",
         "transport", "spindown", "ui_sounds", "language", "lofi_mode",
         "modern_mode", "anti_phase_guard", "oversampling", "output", "st_link",
         "util_invert_l", "util_invert_r", "util_mono", "util_swap_lr",
         "util_ms_mode", "util_dc_block", "dither_on", "dither_bits", "dither_shaping",
         "dehum_adaptive", "dehum_delta", "denoise_learn", "denoise_adaptive", "denoise_delta",
-        "exciter_os", "unmask_sc_source", "unmask_delta", "voices_harm_mode", "vspace_sync"
-    };
+        "exciter_os", "unmask_sc_source", "unmask_delta", "voices_harm_mode", "spectral_freeze",
+        "autoeq_target", "autoeq_learn"
+    });
     const bool protectGlobalGain = (mode == DiceMode::subtle || mode == DiceMode::creative);
 
     const auto isProtectedId = [&] (const juce::String& id) -> bool
@@ -992,8 +1048,10 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             return static_cast<int> (mibox::ModuleKind::unmask);
         if (id.startsWith ("voices_"))
             return static_cast<int> (mibox::ModuleKind::vocalVoices);
-        if (id.startsWith ("vspace_"))
-            return static_cast<int> (mibox::ModuleKind::space);
+        if (id.startsWith ("spectral_"))
+            return static_cast<int> (mibox::ModuleKind::fxSpectral);
+        if (id.startsWith ("autoeq_") || id == "core_master_autoeq_mix")
+            return static_cast<int> (mibox::ModuleKind::masterAutoEq);
         if (id == "valve_type")       return static_cast<int> (mibox::ModuleKind::satValve);
         if (id == "pentode_type")     return static_cast<int> (mibox::ModuleKind::satPentode);
         if (id == "triode_type")      return static_cast<int> (mibox::ModuleKind::satTriode);

@@ -444,6 +444,26 @@ namespace mibox::ui
                     g.fillEllipse (cx + w * 0.28f - 1.6f, cy - 1.6f, 3.2f, 3.2f);
                     break;
                 }
+                case ModuleKind::masterAutoEq:
+                {
+                    // Vertical target bars crossed by a smooth matching EQ curve
+                    g.setColour (accentSoft.withAlpha (0.55f));
+                    for (int i = 0; i < 5; ++i)
+                    {
+                        const float x = cx - w * 0.30f + static_cast<float> (i) * (w * 0.15f);
+                        const float bh = h * (0.16f + 0.11f * static_cast<float> ((i * 3) % 4));
+                        g.drawLine (x, cy + h * 0.28f, x, cy + h * 0.28f - bh, 1.4f);
+                    }
+                    juce::Path matchCurve;
+                    matchCurve.startNewSubPath (cx - w * 0.36f, cy + h * 0.08f);
+                    matchCurve.cubicTo (cx - w * 0.16f, cy - h * 0.24f,
+                                        cx + w * 0.12f, cy + h * 0.22f,
+                                        cx + w * 0.36f, cy - h * 0.14f);
+                    g.setColour (col);
+                    g.strokePath (matchCurve, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved,
+                                                                    juce::PathStrokeType::rounded));
+                    break;
+                }
                 case ModuleKind::fxChorus:
                 {
                     // Dual offset sine waves representing quadrature chorus

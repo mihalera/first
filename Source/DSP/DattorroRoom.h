@@ -245,6 +245,8 @@ struct DattorroRoom
         return active ? static_cast<double> (lookahead) + 2.0 * spacing + 1.0 : 1.0;
     }
 
+    float getDuckGain() const noexcept { return duckGain; }
+
     /** One session frame through the room.
 
         `frame` is the whole frame - one sample per channel - and `channels` is how

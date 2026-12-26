@@ -539,7 +539,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     bool v4SelectedIsInsert() const noexcept;
     bool v4SelectedIsEq() const noexcept;
     void refreshV4PresetPillCaption();
-    void refreshV4OsButtonCaption();
 
     // File loaders
     void loadNeuralModelFromFile();
@@ -549,6 +548,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void loadIrFile (const juce::File& file);
     void refreshIrStatus();
     void loadNoisePrintFromFile();
+    void loadAutoEqRefFromFile();
+    void loadAutoEqRefFile (const juce::File& file);
     void loadNoisePrintFile (const juce::File& file);
     void refreshNoiseStatus();
     void openStageMix (const juce::String& parameterId);
@@ -584,7 +585,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     // V4 Shell widgets & state
     std::unique_ptr<V4DrawerBackdrop> v4DrawerBackdrop;
-    juce::TextButton v4OsButton{ "OS OFF" };
     juce::TextButton v4EngineButton{ "ENGINE" };
     juce::TextButton v4AssistButton{ "ASSIST" };
     juce::TextButton v4SettingsButton{ "SETTINGS" };
@@ -650,13 +650,15 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Slider v4EqDynSlider;
     juce::Slider v4EqThreshSlider;
     juce::Slider v4EqOutSlider;
-    std::array<juce::Label, 6> v4InsertLabels;
-    std::array<juce::Slider, 6> v4InsertSliders;
+    std::array<juce::Label, 8> v4InsertLabels;
+    std::array<juce::Slider, 8> v4InsertSliders;
     std::vector<juce::String> v4ActiveInsertParamIds;
-    juce::Label v4InsertModeLabel;
-    juce::ComboBox v4InsertModeBox;
-    juce::String v4InsertModeParamId;
-    juce::ToggleButton v4InsertToggleButton{ "MULTIBAND" };
+    std::array<juce::Label, 3> v4InsertChoiceLabels;
+    std::array<juce::ComboBox, 3> v4InsertChoiceBoxes;
+    std::array<juce::String, 3> v4InsertChoiceParamIds;
+    int v4ActiveInsertChoiceCount = 0;
+    int v4LastCompModeShown = -1;
+    juce::ToggleButton v4InsertToggleButton{ "LIMIT" };
     juce::String v4InsertToggleParamId;
     std::array<juce::TextButton, 8> v4CompModeButtons;
     std::array<juce::Label, 5> v4MasterLabels;
@@ -755,6 +757,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     AsyncFileChooser neuralFileChooser;
     AsyncFileChooser irFileChooser;
     AsyncFileChooser noiseFileChooser;
+    AsyncFileChooser autoEqRefFileChooser;
 
     FileDropButton loadNeuralButton{ "LOAD MODEL" };
     juce::TextButton clearNeuralButton{ "CLEAR" };
@@ -881,12 +884,17 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> voicesDoublerVoicesAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> voicesHarmModeAttachment;
 
-    juce::Label vspaceSyncLabel;
-    juce::ToggleButton vspaceSyncButton{ "SYNC" };
-    juce::Label vspaceRateLabel;
-    juce::ComboBox vspaceRateBox;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> vspaceSyncAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> vspaceRateAttachment;
+    juce::Label spectralFreezeLabel;
+    juce::ToggleButton spectralFreezeButton{ "FREEZE" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> spectralFreezeAttachment;
+
+    juce::Label autoEqTargetLabel;
+    juce::ComboBox autoEqTargetBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> autoEqTargetAttachment;
+    juce::ToggleButton autoEqLearnButton{ "LEARN REF" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoEqLearnAttachment;
+    juce::TextButton autoEqLoadRefButton{ "LOAD REF" };
+    juce::TextButton autoEqClearRefButton{ "CLEAR" };
 
 
     juce::TextButton transportStopButton{ "STOP" };

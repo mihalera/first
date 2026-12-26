@@ -100,6 +100,8 @@ struct FirstAudioProcessor : public juce::AudioProcessor
     void setStateInformation (const void* data, int sizeInBytes);
     void attachChainStateToTree (juce::ValueTree&) const {}
     void restoreChainStateFromTree (const juce::ValueTree&) {}
+    void attachAutoEqRefToTree (juce::ValueTree&) const {}
+    void restoreAutoEqRefFromTree (const juce::ValueTree&) {}
 };
 
 #include "extracted_members.inc"
@@ -132,6 +134,13 @@ const char* const riderModeOptions[] = { "RMS", "LUFS", "Peak", "VU" };
 const char* const limiterModeOptions[] = { "Transparent", "Punch", "True Peak" };
 const char* const clipperCurveOptions[] = { "Tanh", "Cubic", "Arctan", "Quintic" };
 const char* const insertCompModeOptions[] = { "VCA", "FET", "OPTO", "TUBE", "BUS", "CLEAN", "MULTIBAND", "OTT" };
+const char* const autoEqTargetOptions[] = { "Reference", "Pink", "Brown", "White", "Blue", "Orange", "Green", "Gray" };
+const char* const compFetRatioOptions[] = { "4:1", "8:1", "12:1", "20:1", "ALL" };
+const char* const compTubeTcOptions[] = { "1 (0.2ms/0.3s)", "2 (0.2ms/0.8s)", "3 (0.4ms/2.0s)", "4 (0.8ms/5.0s)", "5 (Auto Fast)", "6 (Auto Slow)" };
+const char* const compBusRatioOptions[] = { "2:1", "4:1", "10:1" };
+const char* const compBusAttackOptions[] = { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" };
+const char* const compBusReleaseOptions[] = { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "AUTO" };
+const char* const compChModeOptions[] = { "Linked", "Dual Mono", "Mid-Side" };
 const char* const antiResModeOptions[] = { "Soft", "Hard" };
 const char* const gateModeOptions[] = { "Gate", "Expander", "Duck" };
 const char* const utilMsModeOptions[] = { "Normal", "L/R -> M/S", "M/S -> L/R" };
@@ -161,7 +170,6 @@ const char* const exciterOsOptions[] = { "1x", "2x", "4x" };
 const char* const unmaskScOptions[] = { "Ext SC", "Self" };
 const char* const doublerVoicesOptions[] = { "2 Voices", "4 Voices" };
 const char* const harmModeOptions[] = { "Diatonic", "Manual", "MIDI" };
-const char* const vspaceRateOptions[] = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/4D" };
 
 /** One parameter's unique expectations, in the order the table builds them.
 
@@ -308,6 +316,8 @@ constexpr Expect uniqueExpectations[] =
     { "reverb_width", 'F', "Reverb Width", 1.0f, 0.0f, 2.0f, 0.001f, 0.0f, "x", 0, noOptions },
     { "reverb_lowcut", 'F', "Reverb Low Cut", 120.0f, 20.0f, 1000.0f, 1.0f, 0.0f, "Hz", 0,
       noOptions },
+    { "reverb_duck", 'F', "Reverb Duck", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "reverb_duck_thresh", 'F', "Reverb Duck Threshold", -24.0f, -48.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
 
     // -- addColourControls ------------------------------------------------------
     { "delay_type", 'C', "Delay Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, delayTypeOptions },
@@ -382,7 +392,12 @@ constexpr Expect uniqueExpectations[] =
     { "fx_rotary", 'F', "Rotary", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_vocoder", 'F', "Vocoder", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_granular", 'F', "Granular", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "fx_spectral", 'F', "Spectral Gate", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "fx_spectral", 'F', "Spectral Blur", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "spectral_tilt", 'F', "Spectral Tilt", 0.0f, -100.0f, 100.0f, 1.0f, 0.0f, "%", 0, noOptions },
+    { "spectral_lowcut", 'F', "Spectral Low Cut", 80.0f, 20.0f, 1000.0f, 1.0f, 160.0f, "Hz", 0, noOptions },
+    { "spectral_highcut", 'F', "Spectral High Cut", 16000.0f, 1000.0f, 20000.0f, 10.0f, 5000.0f, "Hz", 0, noOptions },
+    { "spectral_width", 'F', "Spectral Width", 0.75f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "spectral_freeze", 'B', "Spectral Freeze", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "fx_stutter", 'F', "Stutter", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "fx_speed", 'F', "Speed", 0.5f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     // -- addRiderControls -------------------------------------------------------
@@ -492,18 +507,14 @@ constexpr Expect uniqueExpectations[] =
     { "voices_harm_spread", 'F', "Harmony Spread", 0.65f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "voices_dim_amount", 'F', "Voices Dimension", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "voices_dim_air", 'F', "Dimension Air", 2.0f, 0.0f, 6.0f, 0.1f, 0.0f, "dB", 0, noOptions },
-    // -- addVocalSpaceControls -----------------------------------------------
-    { "vspace_delay_mix", 'F', "Vocal Delay Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "vspace_delay_ms", 'F', "Vocal Delay Time", 250.0f, 10.0f, 1000.0f, 1.0f, 250.0f, "ms", 0, noOptions },
-    { "vspace_feedback", 'F', "Vocal Delay Feedback", 35.0f, 0.0f, 90.0f, 0.5f, 0.0f, "%", 0, noOptions },
-    { "vspace_pingpong", 'F', "Vocal Ping-Pong", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "vspace_reverb_mix", 'F', "Vocal Reverb Mix", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "vspace_damping", 'F', "Vocal Space Damping", 5000.0f, 400.0f, 18000.0f, 10.0f, 4000.0f, "Hz", 0, noOptions },
-    { "vspace_lowcut", 'F', "Vocal Space Low Cut", 120.0f, 20.0f, 1000.0f, 1.0f, 180.0f, "Hz", 0, noOptions },
-    { "vspace_duck", 'F', "Vocal Space Duck", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
-    { "vspace_duck_thresh", 'F', "Vocal Duck Threshold", -24.0f, -48.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
-    { "vspace_sync", 'B', "Vocal Delay Sync", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "vspace_rate", 'C', "Vocal Delay Rate", 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, vspaceRateOptions },
+    // -- addMasterAutoEqControls -----------------------------------------------
+    { "autoeq_amount", 'F', "AutoEQ Amount", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "autoeq_target", 'C', "AutoEQ Target", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, autoEqTargetOptions },
+    { "autoeq_smooth", 'F', "AutoEQ Smooth", 0.45f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "autoeq_range", 'F', "AutoEQ Max Range", 6.0f, 1.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "autoeq_speed", 'F', "AutoEQ Speed", 0.35f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
+    { "autoeq_tilt", 'F', "AutoEQ Tilt", 0.0f, -6.0f, 6.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "autoeq_learn", 'B', "AutoEQ Learn Ref", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     // -- addCoreMixControls ----------------------------------------------------
     { "core_tape_mix", 'F', "Core Tape Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_delay_mix", 'F', "Core Delay Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
@@ -549,6 +560,7 @@ constexpr Expect uniqueExpectations[] =
     { "core_exciter_mix", 'F', "Core Exciter Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_unmask_mix", 'F', "Core Unmask Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_vocal_voices_mix", 'F', "Core Voices Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "core_master_autoeq_mix", 'F', "Core AutoEQ Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     // -- addInsertEffectControls -----------------------------------------------
     { "ins_comp1_thresh", 'F', "Insert Comp 1 Thresh", 0.0f, -60.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_ratio", 'F', "Insert Comp 1 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },
@@ -558,6 +570,26 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp1_upward", 'F', "Insert Comp 1 Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "ins_comp1_mode", 'C', "Insert Comp 1 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, insertCompModeOptions },
     { "ins_comp1_mix", 'F', "Insert Comp 1 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp1_knee", 'F', "Insert Comp 1 Knee", 3.0f, 0.0f, 24.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp1_sc_hpf", 'F', "Insert Comp 1 SC HPF", 0.0f, 0.0f, 400.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
+    { "ins_comp1_lookahead", 'F', "Insert Comp 1 Lookahead", 0.0f, 0.0f, 5.0f, 0.1f, 0.0f, "ms", 0, noOptions },
+    { "ins_comp1_input", 'F', "Insert Comp 1 Input", 0.0f, -12.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp1_peak_red", 'F', "Insert Comp 1 Peak Red", 0.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp1_emphasis", 'F', "Insert Comp 1 Emphasis", 0.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp1_opto_limit", 'B', "Insert Comp 1 Opto Limit", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp1_fet_ratio", 'C', "Insert Comp 1 FET Ratio", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, compFetRatioOptions },
+    { "ins_comp1_tube_tc", 'C', "Insert Comp 1 Tube TC", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, compTubeTcOptions },
+    { "ins_comp1_bus_ratio", 'C', "Insert Comp 1 Bus Ratio", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compBusRatioOptions },
+    { "ins_comp1_bus_attack", 'C', "Insert Comp 1 Bus Attack", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, compBusAttackOptions },
+    { "ins_comp1_bus_release", 'C', "Insert Comp 1 Bus Release", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, compBusReleaseOptions },
+    { "ins_comp1_ch_mode", 'C', "Insert Comp 1 Channel Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compChModeOptions },
+    { "ins_comp1_auto_rel", 'B', "Insert Comp 1 Auto Release", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp1_mb_range", 'F', "Insert Comp 1 MB Range", 24.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp1_ott_time", 'F', "Insert Comp 1 OTT Time", 100.0f, 25.0f, 400.0f, 1.0f, 0.0f, "%", 0, noOptions },
+    { "ins_comp1_ott_down", 'F', "Insert Comp 1 OTT Down", 50.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp1_ott_low", 'F', "Insert Comp 1 OTT Low", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp1_ott_mid", 'F', "Insert Comp 1 OTT Mid", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp1_ott_high", 'F', "Insert Comp 1 OTT High", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp2_thresh", 'F', "Insert Comp 2 Thresh", 0.0f, -60.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp2_ratio", 'F', "Insert Comp 2 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },
     { "ins_comp2_attack", 'F', "Insert Comp 2 Attack", 10.0f, 0.1f, 100.0f, 0.1f, 0.0f, "ms", 0, noOptions },
@@ -566,6 +598,26 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp2_upward", 'F', "Insert Comp 2 Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "ins_comp2_mode", 'C', "Insert Comp 2 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, insertCompModeOptions },
     { "ins_comp2_mix", 'F', "Insert Comp 2 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp2_knee", 'F', "Insert Comp 2 Knee", 3.0f, 0.0f, 24.0f, 0.5f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp2_sc_hpf", 'F', "Insert Comp 2 SC HPF", 0.0f, 0.0f, 400.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
+    { "ins_comp2_lookahead", 'F', "Insert Comp 2 Lookahead", 0.0f, 0.0f, 5.0f, 0.1f, 0.0f, "ms", 0, noOptions },
+    { "ins_comp2_input", 'F', "Insert Comp 2 Input", 0.0f, -12.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp2_peak_red", 'F', "Insert Comp 2 Peak Red", 0.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp2_emphasis", 'F', "Insert Comp 2 Emphasis", 0.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp2_opto_limit", 'B', "Insert Comp 2 Opto Limit", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp2_fet_ratio", 'C', "Insert Comp 2 FET Ratio", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, compFetRatioOptions },
+    { "ins_comp2_tube_tc", 'C', "Insert Comp 2 Tube TC", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, compTubeTcOptions },
+    { "ins_comp2_bus_ratio", 'C', "Insert Comp 2 Bus Ratio", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compBusRatioOptions },
+    { "ins_comp2_bus_attack", 'C', "Insert Comp 2 Bus Attack", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, compBusAttackOptions },
+    { "ins_comp2_bus_release", 'C', "Insert Comp 2 Bus Release", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, compBusReleaseOptions },
+    { "ins_comp2_ch_mode", 'C', "Insert Comp 2 Channel Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compChModeOptions },
+    { "ins_comp2_auto_rel", 'B', "Insert Comp 2 Auto Release", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp2_mb_range", 'F', "Insert Comp 2 MB Range", 24.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp2_ott_time", 'F', "Insert Comp 2 OTT Time", 100.0f, 25.0f, 400.0f, 1.0f, 0.0f, "%", 0, noOptions },
+    { "ins_comp2_ott_down", 'F', "Insert Comp 2 OTT Down", 50.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
+    { "ins_comp2_ott_low", 'F', "Insert Comp 2 OTT Low", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp2_ott_mid", 'F', "Insert Comp 2 OTT Mid", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
+    { "ins_comp2_ott_high", 'F', "Insert Comp 2 OTT High", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_filter1_cutoff", 'F', "Insert Filter 1 Cutoff", 18000.0f, 20.0f, 20000.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
     { "ins_filter1_resonance", 'F', "Insert Filter 1 Resonance", 0.71f, 0.5f, 10.0f, 0.01f, 0.0f, "Q", 0, noOptions },
     { "ins_filter1_mode", 'C', "Insert Filter 1 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, insertFilterModeOptions },

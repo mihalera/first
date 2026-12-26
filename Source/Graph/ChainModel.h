@@ -103,14 +103,17 @@ namespace mibox
         // Dedicated optional vocal doubler, 4-voice harmony & stereo dimension engine
         vocalVoices = 43,
 
+        // Dedicated optional mastering auto-EQ (Reference or 7 noise-color targets)
+        masterAutoEq = 44,
+
         // Three modular insert types (2 instances at launch, 4 designed)
-        insertEq = 44,
-        insertComp = 45,
-        insertFilter = 46
+        insertEq = 45,
+        insertComp = 46,
+        insertFilter = 47
     };
 
     inline constexpr std::size_t baseCoreKindCount = 6;
-    inline constexpr std::size_t coreKindCount = 44;
+    inline constexpr std::size_t coreKindCount = 45;
     inline constexpr std::size_t fxModuleCount = 15;
     inline constexpr std::size_t insertTypeCount = 3;
     inline constexpr int maxLaunchInsertInstances = 2;
@@ -273,6 +276,7 @@ namespace mibox
             case ModuleKind::exciter:        return "exciter";
             case ModuleKind::unmask:         return "unmask";
             case ModuleKind::vocalVoices:    return "vocal_voices";
+            case ModuleKind::masterAutoEq:   return "master_autoeq";
             case ModuleKind::insertEq:       return "ins_eq";
             case ModuleKind::insertComp:     return "ins_comp";
             case ModuleKind::insertFilter:   return "ins_filter";
@@ -302,7 +306,7 @@ namespace mibox
             return true;
         }
 
-        constexpr std::array<ModuleKind, 47> all {
+        constexpr std::array<ModuleKind, 48> all {
             ModuleKind::tape,           ModuleKind::delay,          ModuleKind::space,
             ModuleKind::vinyl,          ModuleKind::dynamics,       ModuleKind::autotune,
             ModuleKind::preamp,         ModuleKind::diBox,          ModuleKind::satValve,
@@ -318,6 +322,7 @@ namespace mibox
             ModuleKind::subfund,        ModuleKind::antiResonant,   ModuleKind::gate,
             ModuleKind::utility,        ModuleKind::stereoControl,
             ModuleKind::exciter,        ModuleKind::unmask,         ModuleKind::vocalVoices,
+            ModuleKind::masterAutoEq,
             ModuleKind::insertEq,       ModuleKind::insertComp,     ModuleKind::insertFilter
         };
 
@@ -335,7 +340,7 @@ namespace mibox
     inline constexpr std::array<int, coreKindCount> canonicalAudioOrder {
         39, 6, 7, 0, 8, 9, 10, 11, 12, 13, 14, 15, 41, 16, 36, 1, 4, 38, 33, 37, 42,
         17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
-        5, 43, 2, 3, 40, 35, 34
+        5, 43, 2, 3, 40, 44, 35, 34
     };
 
     inline bool isValidCoreOrder (const std::vector<ChainEntry>& order) noexcept

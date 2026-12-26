@@ -279,9 +279,10 @@ transparent = {
     "voices_doubler_detune": 11.0, "voices_doubler_delay": 15.0,
     "voices_harm_interval": 4.0, "voices_harm_spread": 0.65, "voices_dim_air": 2.0,
     "core_vocal_voices_mix": 100.0,
-    "vspace_delay_ms": 250.0, "vspace_feedback": 35.0, "vspace_pingpong": 0.5,
-    "vspace_damping": 5000.0, "vspace_lowcut": 120.0, "vspace_duck_thresh": -24.0,
-    "vspace_rate": 2,
+    "reverb_duck_thresh": -24.0,
+    "spectral_lowcut": 80.0, "spectral_highcut": 16000.0, "spectral_width": 0.75,
+    "autoeq_target": 1, "autoeq_smooth": 0.45, "autoeq_range": 6.0,
+    "autoeq_speed": 0.35, "core_master_autoeq_mix": 100.0,
 }
 
 floor = values.get("minimum", {})

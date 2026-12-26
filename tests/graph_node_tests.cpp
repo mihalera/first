@@ -540,7 +540,7 @@ namespace
             mibox::ModuleKind::gate,           mibox::ModuleKind::utility,
             mibox::ModuleKind::stereoControl,
             mibox::ModuleKind::exciter,        mibox::ModuleKind::unmask,
-            mibox::ModuleKind::vocalVoices
+            mibox::ModuleKind::vocalVoices,    mibox::ModuleKind::masterAutoEq
         };
 
         std::uint32_t rng = 0x51a7c0deu;
@@ -724,6 +724,46 @@ namespace
                             allModesFinite = false;
             }
             expect (allModesFinite, "all 8 Insert COMP modes (VCA..OTT) produce finite audio");
+
+            auto runCompBlock = [&] (const std::vector<std::pair<const char*, float>>& vals,
+                                     int n = 1024, float freqHz = 200.0f)
+            {
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_input")) p->store (0.0f);
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_peak_red")) p->store (0.0f);
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_emphasis")) p->store (0.0f);
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_opto_limit")) p->store (0.0f);
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_fet_ratio")) p->store (0.0f);
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_bus_ratio")) p->store (1.0f);
+                if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_ott_low")) p->store (0.0f);
+                for (const auto& [k, v] : vals)
+                    if (auto* p = proc.parameters.getRawParameterValue (k)) p->store (v);
+                proc.prepareToPlay (48000.0, 256);
+                juce::AudioBuffer<float> buf (2, n);
+                juce::MidiBuffer midi;
+                for (int i = 0; i < n; ++i)
+                {
+                    const float s = 0.5f * std::sin (6.2831853f * freqHz * static_cast<float> (i) / 48000.0f);
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s);
+                }
+                proc.processBlock (buf, midi);
+                double sum = 0.0;
+                for (int i = n / 2; i < n; ++i)
+                    sum += static_cast<double> (buf.getSample (0, i)) * buf.getSample (0, i);
+                return std::sqrt (sum / (n / 2));
+            };
+            const double fet4 = runCompBlock ({ { "ins_comp1_mode", 1.0f }, { "ins_comp1_input", 12.0f }, { "ins_comp1_fet_ratio", 0.0f } });
+            const double fetAll = runCompBlock ({ { "ins_comp1_mode", 1.0f }, { "ins_comp1_input", 12.0f }, { "ins_comp1_fet_ratio", 4.0f } });
+            expect (std::abs (fetAll - fet4) > 0.005, "FET 1176 ALL buttons differs from 4:1");
+            const double opto0 = runCompBlock ({ { "ins_comp1_mode", 2.0f }, { "ins_comp1_peak_red", 0.0f } });
+            const double opto80 = runCompBlock ({ { "ins_comp1_mode", 2.0f }, { "ins_comp1_peak_red", 80.0f } });
+            expect (opto80 < opto0 * 0.8, "OPTO LA-2A Peak Reduction compresses signal");
+            const double bus2 = runCompBlock ({ { "ins_comp1_mode", 4.0f }, { "ins_comp1_thresh", -24.0f }, { "ins_comp1_bus_ratio", 0.0f } });
+            const double bus10 = runCompBlock ({ { "ins_comp1_mode", 4.0f }, { "ins_comp1_thresh", -24.0f }, { "ins_comp1_bus_ratio", 2.0f } });
+            expect (bus10 < bus2, "BUS SSL-G 10:1 compresses more than 2:1");
+            const double ottLo0 = runCompBlock ({ { "ins_comp1_mode", 7.0f }, { "ins_comp1_ott_low", 0.0f } }, 4096, 55.0f);
+            const double ottLoUp = runCompBlock ({ { "ins_comp1_mode", 7.0f }, { "ins_comp1_ott_low", 9.0f } }, 4096, 55.0f);
+            expect (ottLoUp > ottLo0 * 1.4, "OTT Low band gain boosts low-end signal");
         }
 
         // Anti-Resonant module stays finite and reports latency when active vs 0 when depth == 0.
@@ -1076,11 +1116,12 @@ namespace
                         "UNMASK external SC carves > 2 dB at 1 kHz");
             }
 
-            // Active VOICES + VOCAL SPACE produce finite altered audio and ducking gain < 0.9.
+            // Active VOICES + unified REVERB ducking produce finite altered audio and ducking gain < 0.9.
             if (auto* p = proc.parameters.getRawParameterValue ("voices_doubler_mix")) p->store (1.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("voices_dim_amount")) p->store (0.8f);
-            if (auto* p = proc.parameters.getRawParameterValue ("vspace_reverb_mix")) p->store (1.0f);
-            if (auto* p = proc.parameters.getRawParameterValue ("vspace_duck")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("reverb")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("reverb_duck")) p->store (1.0f);
+            if (auto* p = proc.parameters.getRawParameterValue ("reverb_duck_thresh")) p->store (-36.0f);
             double vDiff = 0.0;
             for (int b = 0; b < 32; ++b)
             {
@@ -1090,9 +1131,9 @@ namespace
             for (int i = 0; i < block; ++i)
                 vDiff = std::max (vDiff, std::abs (static_cast<double> (work.getSample (0, i) - neutral.getSample (0, i))));
             expect (std::isfinite (work.getMagnitude (0, 0, block)) && vDiff > 0.05,
-                    "VOICES+VOCAL SPACE active output stays finite and alters audio");
-            expect (proc.getVocalSpaceDuckGain() < 0.9f,
-                    "VOCAL SPACE ducking engages under sustained vocal signal");
+                    "VOICES+REVERB active output stays finite and alters audio");
+            expect (proc.getReverbDuckGain() < 0.9f,
+                    "REVERB ducking engages under sustained vocal signal");
         }
 
         // Batch 4 non-rack studio tools: REFERENCE A/B and DSP ASSISTANT.
@@ -1462,6 +1503,225 @@ namespace
             expect (maxNullErr < 1.0e-5f, "ParallelBranchNode aligns asymmetric latencies to unity null (< -100 dB)");
         }
     }
+    void testSpectralBlurIdleAndFreeze()
+    {
+        mibox::ChainState st = mibox::makeEmptyChainState();
+        st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::fxSpectral),
+                              st.removedCore.end());
+
+        auto procPtr = std::make_unique<FirstAudioProcessor>();
+        auto& proc = *procPtr;
+        proc.setChainState (st);
+        proc.prepareToPlay (48000.0, 256);
+        const int baseLat = proc.getLatencySamples();
+
+        if (auto* p = proc.parameters.getRawParameterValue ("fx_spectral")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("spectral_freeze")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("core_fx_spectral_mix")) p->store (100.0f);
+
+        juce::AudioBuffer<float> buf (2, 256);
+        juce::MidiBuffer midi;
+        auto fillTone = [&buf] (int blockIdx)
+        {
+            for (int i = 0; i < 256; ++i)
+            {
+                const float t = static_cast<float> (blockIdx * 256 + i) / 48000.0f;
+                const float s = 0.35f * std::sin (6.2831853f * 440.0f * t);
+                buf.setSample (0, i, s);
+                buf.setSample (1, i, s);
+            }
+        };
+
+        // 1. Idle -> zero extra latency
+        fillTone (0);
+        proc.processBlock (buf, midi);
+        expect (proc.getRequestedLatencySamples() == baseLat,
+                "SpectralBlur idle (fx_spectral=0, spectral_freeze=0) adds 0 latency");
+
+        // 2. Active -> 2048-sample STFT PDC latency
+        if (auto* p = proc.parameters.getRawParameterValue ("fx_spectral")) p->store (0.7f);
+        for (int b = 0; b < 16; ++b)
+        {
+            fillTone (b + 1);
+            proc.processBlock (buf, midi);
+        }
+        expect (proc.getRequestedLatencySamples() == baseLat + static_cast<int> (j37dsp::SpectralBlur::fftSize),
+                "SpectralBlur active reports 2048-sample PDC latency");
+
+        // 3. Freeze -> sustains finite energy during long silence tail
+        if (auto* p = proc.parameters.getRawParameterValue ("spectral_freeze")) p->store (1.0f);
+        for (int b = 0; b < 12; ++b)
+        {
+            fillTone (b + 17);
+            proc.processBlock (buf, midi);
+        }
+
+        double tailEnergy = 0.0;
+        bool allFinite = true;
+        for (int b = 0; b < 32; ++b)
+        {
+            buf.clear();
+            proc.processBlock (buf, midi);
+            if (b >= 16)
+            {
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    const float* r = buf.getReadPointer (ch);
+                    for (int i = 0; i < 256; ++i)
+                    {
+                        if (! std::isfinite (r[i]))
+                            allFinite = false;
+                        tailEnergy += static_cast<double> (r[i]) * static_cast<double> (r[i]);
+                    }
+                }
+            }
+        }
+        expect (allFinite, "SpectralBlur freeze tail stays finite");
+        expect (tailEnergy > 1.0, "SpectralBlur freeze sustains energy across silence tail");
+
+        // 4. Returning to idle drops extra latency back to 0
+        if (auto* p = proc.parameters.getRawParameterValue ("fx_spectral")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("spectral_freeze")) p->store (0.0f);
+        fillTone (64);
+        proc.processBlock (buf, midi);
+        expect (proc.getRequestedLatencySamples() == baseLat,
+                "SpectralBlur returns to 0 extra latency when idle");
+    }
+
+    void testMasterAutoEqTargetsAndReference()
+    {
+        // 1. Acoustic ordering & finiteness of all 7 noise-color target curves
+        {
+            const float lowHz = 100.0f;
+            const float midHz = 500.0f;
+            const float earHz = 3400.0f;
+            const float highHz = 8000.0f;
+            using T = j37dsp::MasterAutoEq::TargetMode;
+            auto ratio = [&] (T mode)
+            {
+                return j37dsp::MasterAutoEq::computeNoiseTargetDb (mode, lowHz)
+                       - j37dsp::MasterAutoEq::computeNoiseTargetDb (mode, highHz);
+            };
+            expect (ratio (T::brown) > ratio (T::orange), "Brown low/high tilt > Orange");
+            expect (ratio (T::orange) > ratio (T::pink), "Orange low/high tilt > Pink");
+            expect (ratio (T::pink) > ratio (T::white), "Pink low/high tilt > White");
+            expect (ratio (T::white) > ratio (T::blue), "White low/high tilt > Blue");
+            expect (j37dsp::MasterAutoEq::computeNoiseTargetDb (T::green, midHz)
+                        > j37dsp::MasterAutoEq::computeNoiseTargetDb (T::green, lowHz),
+                    "Green peaks around 500 Hz above low end");
+            expect (j37dsp::MasterAutoEq::computeNoiseTargetDb (T::green, midHz)
+                        > j37dsp::MasterAutoEq::computeNoiseTargetDb (T::green, highHz),
+                    "Green peaks around 500 Hz above high end");
+            expect (j37dsp::MasterAutoEq::computeNoiseTargetDb (T::gray, earHz)
+                        < j37dsp::MasterAutoEq::computeNoiseTargetDb (T::gray, lowHz),
+                    "Gray dips 3.4 kHz relative to sub-bass");
+            expect (j37dsp::MasterAutoEq::computeNoiseTargetDb (T::gray, earHz)
+                        < j37dsp::MasterAutoEq::computeNoiseTargetDb (T::gray, highHz),
+                    "Gray dips 3.4 kHz relative to top air");
+        }
+
+        // 2. Live processor PDC, idle passthrough, reference matching, learn & state round-trip
+        mibox::ChainState st = mibox::makeEmptyChainState();
+        st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::masterAutoEq),
+                              st.removedCore.end());
+
+        auto procPtr = std::make_unique<FirstAudioProcessor>();
+        auto& proc = *procPtr;
+        proc.setChainState (st);
+        proc.prepareToPlay (48000.0, 256);
+        const int baseLat = proc.getLatencySamples();
+
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_amount")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_learn")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("core_master_autoeq_mix")) p->store (100.0f);
+
+        juce::AudioBuffer<float> buf (2, 256);
+        juce::MidiBuffer midi;
+        std::uint32_t rng = 0x12345678u;
+        auto fillNoise = [&] ()
+        {
+            for (int i = 0; i < 256; ++i)
+            {
+                rng = rng * 1664525u + 1013904223u;
+                const float s = (static_cast<float> (rng >> 8) / 16777216.0f - 0.5f) * 0.4f;
+                buf.setSample (0, i, s);
+                buf.setSample (1, i, s);
+            }
+        };
+
+        // Idle -> 0 extra latency & bit-exact passthrough (vs. core_master_autoeq_mix = 0% reference)
+        if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("auto_gain")) p->store (0.0f);
+        fillNoise();
+        juce::AudioBuffer<float> expectedIdle;
+        expectedIdle.makeCopyOf (buf);
+        {
+            auto refProc = std::make_unique<FirstAudioProcessor>();
+            refProc->setChainState (st);
+            if (auto* p = refProc->parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
+            if (auto* p = refProc->parameters.getRawParameterValue ("auto_gain")) p->store (0.0f);
+            if (auto* p = refProc->parameters.getRawParameterValue ("core_master_autoeq_mix")) p->store (0.0f);
+            refProc->prepareToPlay (48000.0, 256);
+            juce::MidiBuffer refMidi;
+            refProc->processBlock (expectedIdle, refMidi);
+        }
+        proc.processBlock (buf, midi);
+        expect (proc.getRequestedLatencySamples() == baseLat, "MasterAutoEq idle adds 0 latency");
+        expect (std::memcmp (buf.getReadPointer (0), expectedIdle.getReadPointer (0), sizeof (float) * 256) == 0
+                    && std::memcmp (buf.getReadPointer (1), expectedIdle.getReadPointer (1), sizeof (float) * 256) == 0,
+                "MasterAutoEq idle is bit-exact passthrough");
+
+        // Load bass-heavy reference buffer
+        std::vector<float> refBuf (8192, 0.0f);
+        for (std::size_t i = 0; i < refBuf.size(); ++i)
+            refBuf[i] = 0.5f * std::sin (6.2831853f * 100.0f * static_cast<float> (i) / 48000.0f);
+        expect (proc.loadAutoEqReferenceSamples (refBuf.data(), nullptr, refBuf.size(), 48000.0, "BassRef"),
+                "loadAutoEqReferenceSamples succeeds");
+        expect (proc.hasAutoEqReference(), "hasAutoEqReference reports true after load");
+
+        // Save/restore state preserves custom reference curve
+        juce::MemoryBlock stateBlob;
+        proc.getStateInformation (stateBlob);
+        proc.clearAutoEqReference();
+        expect (! proc.hasAutoEqReference(), "clearAutoEqReference clears reference");
+        proc.setStateInformation (stateBlob.getData(), static_cast<int> (stateBlob.getSize()));
+        expect (proc.hasAutoEqReference(), "setStateInformation restores custom reference curve");
+        expect (proc.getAutoEqReferenceName() == "BassRef", "setStateInformation restores reference name");
+
+        // Active matching -> 2048-sample PDC latency and finite output
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_target")) p->store (0.0f); // Reference
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_amount")) p->store (1.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_speed")) p->store (1.0f);
+        bool finite = true;
+        for (int b = 0; b < 24; ++b)
+        {
+            fillNoise();
+            proc.processBlock (buf, midi);
+            if (! std::isfinite (buf.getMagnitude (0, 0, 256)))
+                finite = false;
+        }
+        expect (finite, "MasterAutoEq active output stays finite");
+        expect (proc.getRequestedLatencySamples() == baseLat + static_cast<int> (j37dsp::MasterAutoEq::fftSize),
+                "MasterAutoEq active reports 2048-sample PDC latency");
+
+        // Live learn captures reference cleanly
+        proc.clearAutoEqReference();
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_learn")) p->store (1.0f);
+        for (int b = 0; b < 12; ++b)
+        {
+            fillNoise();
+            proc.processBlock (buf, midi);
+        }
+        expect (proc.hasAutoEqReference(), "MasterAutoEq LEARN REF captures live reference");
+
+        // Returning to idle drops extra latency back to 0
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_amount")) p->store (0.0f);
+        if (auto* p = proc.parameters.getRawParameterValue ("autoeq_learn")) p->store (0.0f);
+        fillNoise();
+        proc.processBlock (buf, midi);
+        expect (proc.getRequestedLatencySamples() == baseLat,
+                "MasterAutoEq returns to 0 extra latency when idle");
+    }
 }
 
 int main()
@@ -1481,6 +1741,8 @@ int main()
     testEmptyChainBitExactNullAndHonestCeilings();
     testCreativeChainNodesAndModulation();
     testStage5SidechainBusesAndParallelRouting();
+    testSpectralBlurIdleAndFreeze();
+    testMasterAutoEqTargetsAndReference();
 
     if (failures != 0)
     {
