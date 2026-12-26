@@ -136,7 +136,7 @@ def main():
 
         # Verify sub-views partition container controls when subViewCount > 0.
         sv_matches = re.findall(
-            r'\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 /&]+)",\s*(\d+),\s*\{([0-9,\s]*)\}\s*\}',
+            r'\{\s*"([a-z0-9_]+)",\s*"([A-Z0-9 /&\-]+)",\s*(\d+),\s*\{([0-9,\s]*)\}\s*\}',
             block,
             re.S,
         )

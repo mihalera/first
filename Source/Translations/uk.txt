@@ -653,7 +653,7 @@
 "Move selected module earlier in the chain." = "Перемістити вибраний модуль раніше в ланцюгу.";
 "Move selected module later in the chain." = "Перемістити вибраний модуль пізніше в ланцюгу.";
 "Open interface preferences (theme, custom colours, language, UI scale, parameters sheet, guide)." = "Відкрити налаштування інтерфейсу (тема, власні кольори, мова, масштаб UI, таблиця параметрів, посібник).";
-"Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, mode, guard, UI sounds)." = "Відкрити панель рушія (полярність, автопідсилення, OSC-кільце, клей-компресор, оверсемплінг, режим, захист фази, звуки інтерфейсу).";
+"Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, dither, mode, guard, UI sounds)." = "Відкрити панель рушія (полярність, автопідсилення, OSC-кільце, клей-компресор, оверсемплінг, дитеринг, режим, захист фази, звуки інтерфейсу).";
 "Reset the active module's controls to their default values." = "Скинути регулятори активного модуля до значень за замовчуванням.";
 "Restore the default 33-module core chain order." = "Відновити типовий порядок основного ланцюга з 33 модулів.";
 "Open the full stereo input, output, and gain-reduction meters sheet." = "Відкрити повну панель стерео-метрів входу, виходу та зменшення підсилення.";
@@ -916,7 +916,6 @@
 "Stereo Bass Mono" = "Моно басу";
 "Stereo Min Corr" = "Мін. кореляція";
 "Stereo Multiband" = "Мультисмугове стерео";
-"Core Dither Mix" = "Мікс ядра: Дитеринг";
 "Dither On" = "Увімк. дитеринг";
 "Dither Bit Depth" = "Розрядність";
 "Dither Shaping" = "Формування шуму";
@@ -940,7 +939,6 @@
 "DITHER ON - enables deterministic per-instance TPDF dithering and noise shaping (off = bit-exact bypass)." = "DITHER ON — вмикає детермінований TPDF-дитеринг і формування шуму (вимк. = побітово чистий обхід).";
 "BIT DEPTH - selects 16-bit (CD) or 24-bit (mastering) quantization grid." = "BIT DEPTH — вибір сітки квантування 16-біт (CD) або 24-біт (мастеринг).";
 "SHAPING - None, flat TPDF, high-pass TPDF, 3-tap Lipshitz, or 5-tap F-Weighted noise shaping." = "SHAPING — None, плоский TPDF, ВЧ TPDF, Lipshitz (3 відводи) або F-Weighted (5 відводів).";
-"Core De-Hum Mix" = "Мікс ядра: Де-хам";
 "De-Hum Frequency" = "Частота гулу";
 "De-Hum Harmonics" = "Гармоніки гулу";
 "De-Hum Amount" = "Рівень де-хаму";
@@ -948,7 +946,6 @@
 "De-Hum Q" = "Добротність Q де-хаму";
 "De-Hum Adaptive Tracking" = "Адаптивне стеження де-хаму";
 "De-Hum Delta" = "Дельта де-хаму";
-"Core Denoise Mix" = "Мікс ядра: Шумозаглушення";
 "Denoise Reduction" = "Придушення шуму";
 "Denoise Sensitivity" = "Чутливість шумозаглушення";
 "Denoise Smoothing" = "Згладжування шумозаглушення";
@@ -995,7 +992,6 @@
 "Harmony Spread" = "Ширина гармонії";
 "Voices Dimension" = "Об'єм голосів";
 "Dimension Air" = "Повітря об'єму";
-"Core Vocal Space Mix" = "Мікс ядра: Вокальний простір";
 "Vocal Delay Mix" = "Мікс вокального ділею";
 "Vocal Delay Time" = "Час вокального ділею";
 "Vocal Delay Feedback" = "Фідбек вокального ділею";
@@ -1050,3 +1046,12 @@
 "Capturing live audio..." = "Захоплення аудіо...";
 "Open the Reference A/B and DSP Assistant drawer (loudness-matched reference monitor, audio capture, analyze, apply, undo)." = "Відкрити панель Референс A/B і DSP-асистента (прослуховування референсу з вирівнюванням гучності, захоплення, аналіз, застосування, скасування).";
 "Target rule profile for the off-thread DSP Assistant analyzer." = "Цільовий профіль правил для фонового аналізатора DSP-асистента.";
+"RESTORE" = "ОЧИЩ.";
+"DE-NOISE" = "ДЕ-ШУМ";
+"OVERSAMPLING" = "ОВЕРСЕМПЛІНГ";
+"OS OFF" = "OS ВИМК";
+"OS 2x" = "OS 2x";
+"OS 4x" = "OS 4x";
+"OS 8x" = "OS 8x";
+"DITHER" = "ДИТЕРИНГ";
+"OVERSAMPLING - click to cycle the internal oversampling rate (Off, 2x, 4x, 8x). Higher rates cut aliasing with automatic PDC." = "ОВЕРСЕМПЛІНГ — натисніть для перемикання внутрішньої частоти (Off, 2x, 4x, 8x). Вищі режими зменшують аліасинг з автоматичною PDC.";

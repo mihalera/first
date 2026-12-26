@@ -556,6 +556,7 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     glueButton.setLookAndFeel (nullptr);
     levelsButton.setLookAndFeel (nullptr);
     oversamplingBox.setLookAndFeel (nullptr);
+    v4OsButton.setLookAndFeel (nullptr);
     pentodeTypeBox.setLookAndFeel (nullptr);
     triodeTypeBox.setLookAndFeel (nullptr);
     transistorTypeBox.setLookAndFeel (nullptr);
@@ -983,12 +984,8 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
             return static_cast<int> (mibox::ModuleKind::utility);
         if (id.startsWith ("stereo_"))
             return static_cast<int> (mibox::ModuleKind::stereoControl);
-        if (id.startsWith ("dither_"))
-            return static_cast<int> (mibox::ModuleKind::dither);
-        if (id.startsWith ("dehum_"))
-            return static_cast<int> (mibox::ModuleKind::dehum);
-        if (id.startsWith ("denoise_"))
-            return static_cast<int> (mibox::ModuleKind::denoise);
+        if (id.startsWith ("dehum_") || id.startsWith ("denoise_"))
+            return static_cast<int> (mibox::ModuleKind::cleanup);
         if (id.startsWith ("exciter_"))
             return static_cast<int> (mibox::ModuleKind::exciter);
         if (id.startsWith ("unmask_"))
@@ -996,7 +993,7 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
         if (id.startsWith ("voices_"))
             return static_cast<int> (mibox::ModuleKind::vocalVoices);
         if (id.startsWith ("vspace_"))
-            return static_cast<int> (mibox::ModuleKind::vocalSpace);
+            return static_cast<int> (mibox::ModuleKind::space);
         if (id == "valve_type")       return static_cast<int> (mibox::ModuleKind::satValve);
         if (id == "pentode_type")     return static_cast<int> (mibox::ModuleKind::satPentode);
         if (id == "triode_type")      return static_cast<int> (mibox::ModuleKind::satTriode);

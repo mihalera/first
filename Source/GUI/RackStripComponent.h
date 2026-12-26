@@ -406,68 +406,6 @@ namespace mibox::ui
                     g.fillEllipse (cx - 1.8f, cy - 1.8f, 3.6f, 3.6f);
                     break;
                 }
-                case ModuleKind::dither:
-                {
-                    // Quantization staircase + subtle high-frequency noise-shaping dots
-                    const float x0 = cx - w * 0.34f;
-                    const float yB = cy + h * 0.26f;
-                    const float stepW = w * 0.17f;
-                    const float stepH = h * 0.17f;
-                    juce::Path stair;
-                    stair.startNewSubPath (x0, yB);
-                    for (int s = 0; s < 3; ++s)
-                    {
-                        const float sx = x0 + static_cast<float> (s) * stepW;
-                        const float sy = yB - static_cast<float> (s) * stepH;
-                        stair.lineTo (sx + stepW, sy);
-                        stair.lineTo (sx + stepW, sy - stepH);
-                    }
-                    stair.lineTo (x0 + 4.0f * stepW, yB - 3.0f * stepH);
-                    g.setColour (col);
-                    g.strokePath (stair, juce::PathStrokeType (1.45f, juce::PathStrokeType::mitered,
-                                                               juce::PathStrokeType::rounded));
-                    g.setColour (accentSoft.withAlpha (0.85f));
-                    g.fillEllipse (cx - w * 0.22f, cy - h * 0.24f, 2.2f, 2.2f);
-                    g.fillEllipse (cx - w * 0.06f, cy - h * 0.30f, 2.0f, 2.0f);
-                    g.fillEllipse (cx + w * 0.18f, cy + h * 0.16f, 2.2f, 2.2f);
-                    break;
-                }
-                case ModuleKind::dehum:
-                {
-                    // Mains hum sine crossed by vertical harmonic notch ticks
-                    juce::Path wave;
-                    const float x0 = cx - w * 0.36f;
-                    const float ww = w * 0.72f;
-                    for (int i = 0; i <= 16; ++i)
-                    {
-                        const float t = static_cast<float> (i) / 16.0f;
-                        const float px = x0 + t * ww;
-                        const float py = cy - std::sin (t * 6.2831853f * 1.5f) * (h * 0.22f);
-                        if (i == 0) wave.startNewSubPath (px, py);
-                        else wave.lineTo (px, py);
-                    }
-                    g.setColour (col);
-                    g.strokePath (wave, juce::PathStrokeType (1.45f, juce::PathStrokeType::curved,
-                                                              juce::PathStrokeType::rounded));
-                    g.setColour (accentSoft);
-                    for (float dx : { -0.20f, 0.0f, 0.20f })
-                        g.drawLine (cx + w * dx, cy - h * 0.30f, cx + w * dx, cy + h * 0.30f, 1.2f);
-                    break;
-                }
-                case ModuleKind::denoise:
-                {
-                    // Noisy left dots transitioning to a smooth clean line on the right
-                    g.setColour (accentSoft.withAlpha (0.85f));
-                    g.fillEllipse (cx - w * 0.32f, cy - h * 0.18f, 2.4f, 2.4f);
-                    g.fillEllipse (cx - w * 0.20f, cy + h * 0.12f, 2.4f, 2.4f);
-                    g.fillEllipse (cx - w * 0.10f, cy - h * 0.24f, 2.4f, 2.4f);
-                    g.fillEllipse (cx - w * 0.26f, cy + h * 0.02f, 2.0f, 2.0f);
-                    g.setColour (col);
-                    g.drawLine (cx - w * 0.02f, cy, cx + w * 0.36f, cy, 1.8f);
-                    g.setColour (accentSoft);
-                    g.drawLine (cx + w * 0.12f, cy - h * 0.18f, cx + w * 0.34f, cy - h * 0.18f, 1.1f);
-                    break;
-                }
                 case ModuleKind::exciter:
                 {
                     // Rising harmonic air burst bars
@@ -504,18 +442,6 @@ namespace mibox::ui
                     g.drawEllipse (cx - w * 0.34f, cy - h * 0.28f, w * 0.68f, h * 0.56f, 1.2f);
                     g.fillEllipse (cx - w * 0.28f - 1.6f, cy - 1.6f, 3.2f, 3.2f);
                     g.fillEllipse (cx + w * 0.28f - 1.6f, cy - 1.6f, 3.2f, 3.2f);
-                    break;
-                }
-                case ModuleKind::vocalSpace:
-                {
-                    // Echoing receding delay dots over a soft reverb arc
-                    g.setColour (col);
-                    g.fillEllipse (cx - w * 0.30f, cy - h * 0.12f, 4.2f, 4.2f);
-                    g.setColour (col.withAlpha (0.72f));
-                    g.fillEllipse (cx - w * 0.04f, cy - h * 0.06f, 3.4f, 3.4f);
-                    g.setColour (accentSoft.withAlpha (0.65f));
-                    g.fillEllipse (cx + w * 0.20f, cy + h * 0.01f, 2.6f, 2.6f);
-                    g.drawLine (cx - w * 0.32f, cy + h * 0.24f, cx + w * 0.32f, cy + h * 0.24f, 1.2f);
                     break;
                 }
                 case ModuleKind::fxChorus:

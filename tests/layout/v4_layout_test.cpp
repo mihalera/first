@@ -116,9 +116,13 @@ namespace
     void checkContainers()
     {
         constexpr std::size_t expectedControls = 176; // matches PanelText.h controlCount
-        static_assert (j37panel::numContainers == 48, "Mix Box V4 has 48 core containers");
+        static_assert (j37panel::numContainers == 44, "Mix Box V4 has 44 core containers");
         static_assert (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
                        "All 176 core controls must belong to exactly one V4 container or globalControlIndices");
+        static_assert (j37panel::containerSpecs[2].subViewCount == 2,
+                       "REVERB (space) has 2 tabs: REVERB and VOCAL SPACE");
+        static_assert (j37panel::containerSpecs[33].subViewCount == 3,
+                       "CLEANUP has 3 tabs: RESTORE, DE-HUM, and DE-NOISE");
         check (j37panel::containersCoverAllControls<expectedControls> (j37panel::containerSpecs),
                "containersCoverAllControls()");
 

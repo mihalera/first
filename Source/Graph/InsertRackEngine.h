@@ -738,13 +738,9 @@ namespace mibox
                 case ModuleKind::gate:
                 case ModuleKind::utility:
                 case ModuleKind::stereoControl:
-                case ModuleKind::dither:
-                case ModuleKind::dehum:
-                case ModuleKind::denoise:
                 case ModuleKind::exciter:
                 case ModuleKind::unmask:
                 case ModuleKind::vocalVoices:
-                case ModuleKind::vocalSpace:
                     return nullptr;
             }
             return nullptr;

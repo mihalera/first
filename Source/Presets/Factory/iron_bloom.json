@@ -239,7 +239,6 @@
   "stereo_bass_mono": 0.0,
   "stereo_min_corr": -1.0,
   "stereo_multiband": 0,
-  "core_dither_mix": 100.0,
   "dither_on": 0,
   "dither_bits": 1,
   "dither_shaping": 1,
@@ -249,12 +248,10 @@
   "dehum_depth": 24.0,
   "dehum_q": 28.0,
   "dehum_adaptive": 1,
-  "core_dehum_mix": 100.0,
   "denoise_reduction": 0.0,
   "denoise_sensitivity": 1.0,
   "denoise_smooth": 85.0,
   "denoise_adaptive": 1,
-  "core_denoise_mix": 100.0,
   "exciter_freq": 3500.0,
   "exciter_drive": 0.0,
   "exciter_harmonics": 0.5,
@@ -291,6 +288,5 @@
   "vspace_duck": 0.0,
   "vspace_duck_thresh": -24.0,
   "vspace_sync": 0,
-  "vspace_rate": 2,
-  "core_vocal_space_mix": 100.0
+  "vspace_rate": 2
 }

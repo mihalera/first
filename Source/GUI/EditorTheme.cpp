@@ -308,6 +308,7 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     };
 
+    styleBtn (v4OsButton);
     styleBtn (v4EngineButton);
     styleBtn (v4AssistButton);
     styleBtn (v4SettingsButton);

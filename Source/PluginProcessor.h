@@ -578,7 +578,6 @@ public:
         float coreGateMix = 1.0f;
         float coreUtilityMix = 1.0f;
         float coreStereoControlMix = 1.0f;
-        float coreDitherMix = 1.0f;
     };
 
     /** Linked and per-channel input glue state for one sample frame. */
@@ -1927,11 +1926,9 @@ private:
     std::atomic<float>* stereoBassMonoParam = nullptr;
     std::atomic<float>* stereoMinCorrParam = nullptr;
     std::atomic<float>* stereoMultibandParam = nullptr;
-    std::atomic<float>* coreDitherMixParam = nullptr;
     std::atomic<float>* ditherOnParam = nullptr;
     std::atomic<float>* ditherBitsParam = nullptr;
     std::atomic<float>* ditherShapingParam = nullptr;
-    std::atomic<float>* coreDeHumMixParam = nullptr;
     std::atomic<float>* dehumFreqParam = nullptr;
     std::atomic<float>* dehumHarmonicsParam = nullptr;
     std::atomic<float>* dehumAmountParam = nullptr;
@@ -1939,7 +1936,6 @@ private:
     std::atomic<float>* dehumQParam = nullptr;
     std::atomic<float>* dehumAdaptiveParam = nullptr;
     std::atomic<float>* dehumDeltaParam = nullptr;
-    std::atomic<float>* coreDenoiseMixParam = nullptr;
     std::atomic<float>* denoiseReductionParam = nullptr;
     std::atomic<float>* denoiseSensitivityParam = nullptr;
     std::atomic<float>* denoiseSmoothParam = nullptr;
@@ -1973,7 +1969,6 @@ private:
     std::atomic<float>* voicesHarmSpreadParam = nullptr;
     std::atomic<float>* voicesDimAmountParam = nullptr;
     std::atomic<float>* voicesDimAirParam = nullptr;
-    std::atomic<float>* coreVocalSpaceMixParam = nullptr;
     std::atomic<float>* vspaceDelayMixParam = nullptr;
     std::atomic<float>* vspaceDelayMsParam = nullptr;
     std::atomic<float>* vspaceFeedbackParam = nullptr;
@@ -2500,7 +2495,6 @@ private:
     juce::LinearSmoothedValue<float> coreGateMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreUtilityMixSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> coreStereoControlMixSmoothed { 1.0f };
-    juce::LinearSmoothedValue<float> coreDitherMixSmoothed { 1.0f };
     j37dsp::AntiResonantProcessor antiResonantProcessor;
     std::atomic<int> publishedAntiResLatencySamples { 0 };
     j37dsp::DeHumProcessor dehumProcessor;
@@ -2625,7 +2619,6 @@ private:
         resetOne (coreGateMixSmoothed, coreGateMixParam, mibox::ModuleKind::gate);
         resetOne (coreUtilityMixSmoothed, coreUtilityMixParam, mibox::ModuleKind::utility);
         resetOne (coreStereoControlMixSmoothed, coreStereoControlMixParam, mibox::ModuleKind::stereoControl);
-        resetOne (coreDitherMixSmoothed, coreDitherMixParam, mibox::ModuleKind::dither);
     }
 
     // K-weighted loudness, run on the plugin output and on the reference point so the

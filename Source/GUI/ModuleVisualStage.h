@@ -137,11 +137,6 @@ namespace mibox::ui
         bool stereoMultiband = false;
         float stereoCorrelation = 1.0f;
 
-        // Dither
-        bool ditherEnabled = false;
-        int ditherBits = 1; // 0 = 16-bit, 1 = 24-bit
-        int ditherShaping = 1; // 0=None, 1=TPDF, 2=HP-TPDF, 3=Lipshitz, 4=F-Weighted
-
         // De-Hum
         float dehumBaseHz = 50.0f;
         float dehumTrackedHz = 50.0f;
@@ -446,7 +441,10 @@ namespace mibox::ui
                     paintDelayStage (g, plot);
                     break;
                 case mibox::ModuleKind::space:
-                    paintSpaceStage (g, plot);
+                    if (state.subView == 1)
+                        paintVocalSpaceStage (g, plot);
+                    else
+                        paintSpaceStage (g, plot);
                     break;
                 case mibox::ModuleKind::dynamics:
                 case mibox::ModuleKind::insertComp:
@@ -479,7 +477,12 @@ namespace mibox::ui
                     paintRiderStage (g, plot);
                     break;
                 case mibox::ModuleKind::cleanup:
-                    paintDynamicsStage (g, plot);
+                    if (state.subView == 1)
+                        paintDeHumStage (g, plot);
+                    else if (state.subView == 2)
+                        paintDenoiseStage (g, plot);
+                    else
+                        paintDynamicsStage (g, plot);
                     break;
                 case mibox::ModuleKind::limiter:
                     paintLimiterStage (g, plot);
@@ -502,15 +505,6 @@ namespace mibox::ui
                 case mibox::ModuleKind::stereoControl:
                     paintStereoControlStage (g, plot);
                     break;
-                case mibox::ModuleKind::dither:
-                    paintDitherStage (g, plot);
-                    break;
-                case mibox::ModuleKind::dehum:
-                    paintDeHumStage (g, plot);
-                    break;
-                case mibox::ModuleKind::denoise:
-                    paintDenoiseStage (g, plot);
-                    break;
                 case mibox::ModuleKind::exciter:
                     paintExciterStage (g, plot);
                     break;
@@ -519,9 +513,6 @@ namespace mibox::ui
                     break;
                 case mibox::ModuleKind::vocalVoices:
                     paintVocalVoicesStage (g, plot);
-                    break;
-                case mibox::ModuleKind::vocalSpace:
-                    paintVocalSpaceStage (g, plot);
                     break;
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::ampCab:
@@ -2136,50 +2127,6 @@ namespace mibox::ui
                         juce::Justification::centredRight, false);
             g.drawText ("+1", juce::Rectangle<float> (corrTrack.getRight() + 4.0f, corrY - 1.0f, 20.0f, 14.0f).toNearestInt(),
                         juce::Justification::centredLeft, false);
-        }
-
-        void paintDitherStage (juce::Graphics& g, juce::Rectangle<float> plot) const
-        {
-            const auto area = plot.withTrimmedBottom (24.0f).reduced (16.0f, 10.0f);
-            if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
-                return;
-
-            // Noise-shaping spectral profile across normalized frequency (0 .. Fs/2)
-            g.setColour (state.darkTheme ? juce::Colour (0x66070a10) : state.bg.darker (0.06f));
-            g.fillRoundedRectangle (area, 6.0f);
-            g.setColour (state.muted.withAlpha (0.22f));
-            g.drawRoundedRectangle (area, 6.0f, 1.0f);
-
-            const int mode = juce::jlimit (0, 4, state.ditherShaping);
-            juce::Path curve;
-            constexpr int steps = 48;
-            for (int i = 0; i <= steps; ++i)
-            {
-                const float f = static_cast<float> (i) / static_cast<float> (steps);
-                float mag = 0.50f;
-                switch (mode)
-                {
-                    case 0: mag = 0.20f; break;                                   // None (truncation)
-                    case 1: mag = 0.50f; break;                                   // Flat TPDF
-                    case 2: mag = 0.16f + 0.72f * std::sin (f * 1.5707963f); break; // HP-TPDF
-                    case 3: mag = 0.12f + 0.78f * std::pow (f, 1.65f); break;     // Lipshitz
-                    case 4: mag = 0.14f + 0.76f * std::sin (f * 2.15f) * std::sin (f * 2.15f) + 0.12f * f; break; // F-Weighted
-                    default: break;
-                }
-                mag = juce::jlimit (0.05f, 0.94f, mag);
-                const float px = area.getX() + 6.0f + f * (area.getWidth() - 12.0f);
-                const float py = area.getBottom() - 6.0f - mag * (area.getHeight() - 12.0f);
-                if (i == 0) curve.startNewSubPath (px, py);
-                else curve.lineTo (px, py);
-            }
-            g.setColour (state.ditherEnabled ? state.accent : state.muted.withAlpha (0.55f));
-            g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
-                                                       juce::PathStrokeType::rounded));
-
-            g.setFont (j37panel::numericFont (10.5f, juce::Font::bold));
-            g.setColour (state.ditherEnabled ? state.text : state.muted);
-            g.drawText (state.ditherEnabled ? (state.ditherBits == 0 ? "16-BIT ACTIVE" : "24-BIT ACTIVE") : "BYPASSED",
-                        area.reduced (10.0f, 8.0f).toNearestInt(), juce::Justification::topRight, false);
         }
 
         void paintDeHumStage (juce::Graphics& g, juce::Rectangle<float> area) const

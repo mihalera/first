@@ -12,13 +12,13 @@
 
 namespace j37panel
 {
-    inline constexpr std::size_t numContainers = 48;
+    inline constexpr std::size_t numContainers = 44;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
     inline constexpr std::size_t globalControlCount = 5;
 
     // Controls owned permanently by the bottom Master Strip (input, mix, output,
-    // stereo_width) and the ENGINE drawer (st_link).
+    // stereo_width, st_link).
     inline constexpr std::array<std::size_t, globalControlCount> globalControlIndices {
         0, 7, 8, 9, 39
     };
@@ -88,13 +88,18 @@ namespace j37panel
             "space",
             "REVERB",
             "RVB",
-            "Dattorro plate room reverb: level, size, pre-delay, damping, width, and low cut.",
+            "Dattorro plate room reverb plus tempo-synced vocal delay, diffused tail, and dry-vocal ducking.",
             ContainerAccent::blue,
             33,
             9,
-            0,
-            {},
-            6, { 33, 34, 54, 55, 56, 60 }
+            2,
+            {
+                { "reverb", "REVERB", 6, { 33, 34, 54, 55, 56, 60 } },
+                { "vocal_space", "VOCAL SPACE", 9, { 167, 168, 169, 170, 171, 172, 173, 174, 175 } },
+                {},
+                {}
+            },
+            15, { 33, 34, 54, 55, 56, 60, 167, 168, 169, 170, 171, 172, 173, 174, 175 }
         },
         {
             "vinyl",
@@ -470,13 +475,18 @@ namespace j37panel
             "cleanup",
             "CLEANUP",
             "CLN",
-            "Audio restoration toolkit: De-Esser, De-Harsh, De-Box, Mouth De-Click, and Anti-Spike.",
+            "Audio restoration toolkit: De-Esser, De-Harsh, De-Box, Mouth De-Click, Anti-Spike, mains De-Hum, and adaptive STFT De-Noise.",
             ContainerAccent::olive,
             71,
             -1,
-            0,
-            {},
-            5, { 71, 70, 104, 105, 106 }
+            3,
+            {
+                { "restore", "RESTORE", 5, { 71, 70, 104, 105, 106 } },
+                { "dehum", "DE-HUM", 5, { 140, 141, 142, 143, 144 } },
+                { "denoise", "DE-NOISE", 3, { 145, 146, 147 } },
+                {}
+            },
+            13, { 71, 70, 104, 105, 106, 140, 141, 142, 143, 144, 145, 146, 147 }
         },
         {
             "limiter",
@@ -563,42 +573,6 @@ namespace j37panel
             7, { 133, 134, 135, 136, 137, 138, 139 }
         },
         {
-            "dither",
-            "DITHER",
-            "OUT",
-            "16/24-bit TPDF dither with psychoacoustic noise shaping (None, TPDF, HP-TPDF, Lipshitz, F-Weighted) and deterministic PRNG.",
-            ContainerAccent::orange,
-            -1,
-            -1,
-            0,
-            {},
-            0, {}
-        },
-        {
-            "dehum",
-            "DE-HUM",
-            "HUM",
-            "Mains hum notch bank (50/60 Hz + harmonics 1-8) with depth cap, adaptive Goertzel pitch tracking, and DELTA audition.",
-            ContainerAccent::olive,
-            142,
-            -1,
-            0,
-            {},
-            5, { 140, 141, 142, 143, 144 }
-        },
-        {
-            "denoise",
-            "DENOISE",
-            "NR",
-            "Adaptive STFT spectral denoiser with learnable noise profile, floor tracking, temporal smoothing, and 1024-sample PDC.",
-            ContainerAccent::blue,
-            145,
-            -1,
-            0,
-            {},
-            3, { 145, 146, 147 }
-        },
-        {
             "exciter",
             "EXCITER",
             "EXC",
@@ -633,18 +607,6 @@ namespace j37panel
             0,
             {},
             8, { 159, 160, 161, 162, 163, 164, 165, 166 }
-        },
-        {
-            "vocal_space",
-            "VOCAL SPACE",
-            "VSP",
-            "Tempo-synced stereo vocal delay and diffused reverb tail with automatic dry-vocal ducking.",
-            ContainerAccent::blue,
-            167,
-            -1,
-            0,
-            {},
-            9, { 167, 168, 169, 170, 171, 172, 173, 174, 175 }
         }
     } };
 

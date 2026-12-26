@@ -1621,13 +1621,9 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_gate_mix", 1 }, "Core Gate Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_utility_mix", 1 }, "Core Utility Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_stereo_control_mix", 1 }, "Core Stereo Mix", mixRange, 100.0f, mixPct));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_dither_mix", 1 }, "Core Dither Mix", mixRange, 100.0f, mixPct));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_dehum_mix", 1 }, "Core De-Hum Mix", mixRange, 100.0f, mixPct));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_denoise_mix", 1 }, "Core Denoise Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_exciter_mix", 1 }, "Core Exciter Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_unmask_mix", 1 }, "Core Unmask Mix", mixRange, 100.0f, mixPct));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vocal_voices_mix", 1 }, "Core Voices Mix", mixRange, 100.0f, mixPct));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "core_vocal_space_mix", 1 }, "Core Vocal Space Mix", mixRange, 100.0f, mixPct));
     }
 
     void addAntiResonantControls (ParamLayout& layout)

@@ -546,13 +546,9 @@ constexpr Expect uniqueExpectations[] =
     { "core_gate_mix", 'F', "Core Gate Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_utility_mix", 'F', "Core Utility Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_stereo_control_mix", 'F', "Core Stereo Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_dither_mix", 'F', "Core Dither Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_dehum_mix", 'F', "Core De-Hum Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_denoise_mix", 'F', "Core Denoise Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_exciter_mix", 'F', "Core Exciter Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_unmask_mix", 'F', "Core Unmask Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_vocal_voices_mix", 'F', "Core Voices Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_vocal_space_mix", 'F', "Core Vocal Space Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     // -- addInsertEffectControls -----------------------------------------------
     { "ins_comp1_thresh", 'F', "Insert Comp 1 Thresh", 0.0f, -60.0f, 0.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_ratio", 'F', "Insert Comp 1 Ratio", 2.0f, 1.0f, 20.0f, 0.1f, 0.0f, ":1", 0, noOptions },

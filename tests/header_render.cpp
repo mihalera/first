@@ -118,6 +118,12 @@ struct MixBoxRenderProbe
     }
     bool isPolarityVisible() const { return editor.polarityButton.isVisible(); }
     bool isOscRingVisible() const { return editor.oscRing.isVisible(); }
+    bool isDitherControlsVisible() const
+    {
+        return editor.ditherOnButton.isVisible()
+               && editor.ditherBitsBox.isVisible()
+               && editor.ditherShapingBox.isVisible();
+    }
     bool isThemeButtonVisible() const { return editor.themeButton.isVisible(); }
     bool isLanguageBoxVisible() const { return editor.languageBox.isVisible(); }
     bool isReducedMotionVisible() const { return editor.reducedMotionButton.isVisible(); }
@@ -129,6 +135,19 @@ struct MixBoxRenderProbe
     juce::String masterWidthText() const
     {
         return editor.v4MasterSliders[3].getTextFromValue (editor.v4MasterSliders[3].getValue());
+    }
+    bool isMasterStLinkBesideWidth() const
+    {
+        const auto w = editor.v4MasterSliders[3].getBounds();
+        const auto s = editor.v4MasterSliders[4].getBounds();
+        return editor.v4MasterSliders[4].isVisible() && s.getX() >= w.getRight();
+    }
+    bool isTopBarOsButtonVisible() const { return editor.v4OsButton.isVisible(); }
+    juce::String topBarOsText() const { return editor.v4OsButton.getButtonText(); }
+    void clickTopBarOsButton()
+    {
+        if (editor.v4OsButton.onClick)
+            editor.v4OsButton.onClick();
     }
     int selectedRackIndex() const noexcept { return editor.v4SelectedIndex; }
     bool sendRackKey (const juce::KeyPress& key)
@@ -362,6 +381,18 @@ int main()
 
     expect (probe.isTapeSceneVisible(), "01 · TAPE shows 3D TapeScene inside module canvas");
     expect (! probe.isEqViewVisible(), "01 · TAPE does NOT show Graph EQ");
+    expect (probe.isMasterStLinkBesideWidth(), "ST LINK sits beside WIDTH on bottom Master Strip");
+    expect (probe.isTopBarOsButtonVisible(), "Top Bar OS cycle pill is visible on desktop");
+    {
+        const auto before = probe.topBarOsText();
+        probe.clickTopBarOsButton();
+        const auto after = probe.topBarOsText();
+        expect (after != before, "clicking Top Bar OS pill cycles oversampling rate");
+        // Cycle back to Off so remaining checks start from neutral state
+        for (int i = 0; i < 3; ++i)
+            probe.clickTopBarOsButton();
+        expect (probe.topBarOsText() == before, "Top Bar OS pill wraps cleanly back to initial state");
+    }
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-tape.png", renderComponent (*editor));
 
     // Default chain boots cleanly with the 6 base core modules (optional front-end/sat/amp+neural/fx added via '+').
@@ -612,6 +643,7 @@ int main()
     expect (probe.isDrawerBackdropVisible(), "ENGINE drawer shows opaque backdrop");
     expect (probe.isPolarityVisible(), "ENGINE drawer shows POLARITY pill toggle");
     expect (probe.isOscRingVisible(), "ENGINE drawer shows OscRing");
+    expect (probe.isDitherControlsVisible(), "ENGINE drawer shows DITHER controls");
     const auto engImg = renderComponent (*editor);
     expect (imageHasContent (engImg), "ENGINE drawer renders");
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-engine.png", engImg);

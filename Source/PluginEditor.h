@@ -539,6 +539,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     bool v4SelectedIsInsert() const noexcept;
     bool v4SelectedIsEq() const noexcept;
     void refreshV4PresetPillCaption();
+    void refreshV4OsButtonCaption();
 
     // File loaders
     void loadNeuralModelFromFile();
@@ -583,6 +584,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     // V4 Shell widgets & state
     std::unique_ptr<V4DrawerBackdrop> v4DrawerBackdrop;
+    juce::TextButton v4OsButton{ "OS OFF" };
     juce::TextButton v4EngineButton{ "ENGINE" };
     juce::TextButton v4AssistButton{ "ASSIST" };
     juce::TextButton v4SettingsButton{ "SETTINGS" };
@@ -657,9 +659,9 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::ToggleButton v4InsertToggleButton{ "MULTIBAND" };
     juce::String v4InsertToggleParamId;
     std::array<juce::TextButton, 8> v4CompModeButtons;
-    std::array<juce::Label, 4> v4MasterLabels;
-    std::array<juce::Slider, 4> v4MasterSliders;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
+    std::array<juce::Label, 5> v4MasterLabels;
+    std::array<juce::Slider, 5> v4MasterSliders;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 5>
         v4MasterAttachments;
     std::vector<V4RackItem> v4RackEntries;
     int v4SelectedIndex = 0; // 01 · TAPE on open

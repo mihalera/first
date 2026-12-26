@@ -907,16 +907,16 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     }
 
-    // Mains hum notch bank (DE-HUM module, session rate, 0 latency).
+    // Mains hum notch bank (DE-HUM tab inside CLEANUP module, session rate, 0 latency).
     {
-        const bool dehumMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::dehum))) != 0u;
+        const bool dehumMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::cleanup))) != 0u;
         const float dhBaseHz = dehumFreqParam != nullptr ? dehumFreqParam->load (std::memory_order_relaxed) : 50.0f;
         const float dhAmount01 = dehumMuted ? 0.0f
                                             : juce::jlimit (0.0f, 1.0f, dehumAmountParam != nullptr ? dehumAmountParam->load (std::memory_order_relaxed) : 0.0f);
         const bool dhDelta = ! dehumMuted && dehumDeltaParam != nullptr
                              && dehumDeltaParam->load (std::memory_order_relaxed) >= 0.5f;
         const float dhMixPct = dehumMuted ? 0.0f
-                                          : (coreDeHumMixParam != nullptr ? coreDeHumMixParam->load (std::memory_order_relaxed) : 100.0f);
+                                          : (coreCleanupMixParam != nullptr ? coreCleanupMixParam->load (std::memory_order_relaxed) : 100.0f);
         const float dhMix01 = juce::jlimit (0.0f, 1.0f, dhMixPct * 0.01f);
         const bool dhActive = (dhAmount01 > 1.0e-4f || dhDelta) && dhMix01 > 1.0e-4f;
         if (dhActive)
@@ -964,9 +964,9 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     }
 
-    // Adaptive STFT spectral denoiser (DENOISE module, session rate, 1024-sample PDC only when active).
+    // Adaptive STFT spectral denoiser (DE-NOISE tab inside CLEANUP module, session rate, 1024-sample PDC only when active).
     {
-        const bool denoiseMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::denoise))) != 0u;
+        const bool denoiseMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::cleanup))) != 0u;
         const float dnReductionDb = denoiseMuted ? 0.0f
                                                  : (denoiseReductionParam != nullptr ? denoiseReductionParam->load (std::memory_order_relaxed) : 0.0f);
         const bool dnLearn = ! denoiseMuted && denoiseLearnParam != nullptr
@@ -974,7 +974,7 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         const bool dnDelta = ! denoiseMuted && denoiseDeltaParam != nullptr
                              && denoiseDeltaParam->load (std::memory_order_relaxed) >= 0.5f;
         const float dnMixPct = denoiseMuted ? 0.0f
-                                            : (coreDenoiseMixParam != nullptr ? coreDenoiseMixParam->load (std::memory_order_relaxed) : 100.0f);
+                                            : (coreCleanupMixParam != nullptr ? coreCleanupMixParam->load (std::memory_order_relaxed) : 100.0f);
         const float dnMix01 = juce::jlimit (0.0f, 1.0f, dnMixPct * 0.01f);
         const bool dnActive = (dnReductionDb > 1.0e-4f || dnLearn || dnDelta) && dnMix01 > 1.0e-4f;
         const int newDnLat = dnActive ? static_cast<int> (j37dsp::AdaptiveSpectralDenoise::fftSize) : 0;
@@ -1200,15 +1200,15 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     }
 
-    // Tempo-synced vocal delay + reverb with dry-vocal ducking (VOCAL SPACE module, 0 latency).
+    // Tempo-synced vocal delay + reverb with dry-vocal ducking (VOCAL SPACE tab inside REVERB module, 0 latency).
     {
-        const bool vsMuted = (mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (mibox::ModuleKind::vocalSpace))) != 0u;
+        const bool vsMuted = spaceMuted;
         const float vsDlyMix01 = vsMuted ? 0.0f
                                          : juce::jlimit (0.0f, 1.0f, vspaceDelayMixParam != nullptr ? vspaceDelayMixParam->load (std::memory_order_relaxed) : 0.0f);
         const float vsRevMix01 = vsMuted ? 0.0f
                                          : juce::jlimit (0.0f, 1.0f, vspaceReverbMixParam != nullptr ? vspaceReverbMixParam->load (std::memory_order_relaxed) : 0.0f);
         const float vsCoreMixPct = vsMuted ? 0.0f
-                                           : (coreVocalSpaceMixParam != nullptr ? coreVocalSpaceMixParam->load (std::memory_order_relaxed) : 100.0f);
+                                           : (coreSpaceMixParam != nullptr ? coreSpaceMixParam->load (std::memory_order_relaxed) : 100.0f);
         const float vsCoreMix01 = juce::jlimit (0.0f, 1.0f, vsCoreMixPct * 0.01f);
         const bool vsActive = ! vsMuted && vsCoreMix01 > 1.0e-4f
                               && (vsDlyMix01 > 1.0e-4f || vsRevMix01 > 1.0e-4f);
@@ -2272,7 +2272,6 @@ void FirstAudioProcessor::processTapeSamples (juce::dsp::AudioBlock<float>& bloc
     coreGateMixSmoothed.setTargetValue (loadCoreMix (coreGateMixParam, mibox::ModuleKind::gate));
     coreUtilityMixSmoothed.setTargetValue (loadCoreMix (coreUtilityMixParam, mibox::ModuleKind::utility));
     coreStereoControlMixSmoothed.setTargetValue (loadCoreMix (coreStereoControlMixParam, mibox::ModuleKind::stereoControl));
-    coreDitherMixSmoothed.setTargetValue (loadCoreMix (coreDitherMixParam, mibox::ModuleKind::dither));
 
     // Sync modular insert parameters ONCE per block (never per sample in MID zone).
     insertRackEngine.syncFromParameters();
@@ -3555,7 +3554,6 @@ FirstAudioProcessor::SampleFrameControls FirstAudioProcessor::readSampleFrameCon
     frame.coreGateMix = coreGateMixSmoothed.getNextValue();
     frame.coreUtilityMix = coreUtilityMixSmoothed.getNextValue();
     frame.coreStereoControlMix = coreStereoControlMixSmoothed.getNextValue();
-    frame.coreDitherMix = coreDitherMixSmoothed.getNextValue();
     return frame;
 }
 
@@ -4388,13 +4386,9 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
             case mibox::ModuleKind::gate:
             case mibox::ModuleKind::utility:
             case mibox::ModuleKind::stereoControl:
-            case mibox::ModuleKind::dither:
-            case mibox::ModuleKind::dehum:
-            case mibox::ModuleKind::denoise:
             case mibox::ModuleKind::exciter:
             case mibox::ModuleKind::unmask:
             case mibox::ModuleKind::vocalVoices:
-            case mibox::ModuleKind::vocalSpace:
             case mibox::ModuleKind::tape:
             case mibox::ModuleKind::delay:
             case mibox::ModuleKind::space:
@@ -4515,25 +4509,14 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
 
     const auto runDither = [&]() noexcept
     {
-        if (! state.ditherSettings.enabled || frame.coreDitherMix <= 1.0e-5f)
+        if (! state.ditherSettings.enabled)
             return;
-        const float dryL = outputSignal[0];
-        const float dryR = state.activeChannels >= 2 ? outputSignal[1] : dryL;
-        float wetL = dryL;
-        float wetR = dryR;
+        float wetL = outputSignal[0];
+        float wetR = state.activeChannels >= 2 ? outputSignal[1] : wetL;
         activeDitherProcessor().processFrame (wetL, wetR, state.activeChannels, state.ditherSettings);
-        if (frame.coreDitherMix < 0.999999f)
-        {
-            outputSignal[0] = dryL + (wetL - dryL) * frame.coreDitherMix;
-            if (state.activeChannels >= 2)
-                outputSignal[1] = dryR + (wetR - dryR) * frame.coreDitherMix;
-        }
-        else
-        {
-            outputSignal[0] = wetL;
-            if (state.activeChannels >= 2)
-                outputSignal[1] = wetR;
-        }
+        outputSignal[0] = wetL;
+        if (state.activeChannels >= 2)
+            outputSignal[1] = wetR;
     };
 
     const auto runOutputTrimStage = [&]() noexcept
@@ -4660,17 +4643,11 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                 case mibox::ModuleKind::stereoControl:
                     runStereoControl();
                     break;
-                case mibox::ModuleKind::dither:
-                    runDither();
-                    break;
                 case mibox::ModuleKind::subfund:
                 case mibox::ModuleKind::antiResonant:
-                case mibox::ModuleKind::dehum:
-                case mibox::ModuleKind::denoise:
                 case mibox::ModuleKind::exciter:
                 case mibox::ModuleKind::unmask:
                 case mibox::ModuleKind::vocalVoices:
-                case mibox::ModuleKind::vocalSpace:
                 case mibox::ModuleKind::tape:
                 case mibox::ModuleKind::delay:
                 case mibox::ModuleKind::space:
@@ -4707,6 +4684,7 @@ void FirstAudioProcessor::processOutputEffectsAndProtection (
                     break;
             }
         }
+        runDither();
         runOutputTrimStage();
     }
 

@@ -269,11 +269,10 @@ transparent = {
     "digital_type": 5, "vinyl_type": 6, "speed": 1, "delay_type": 0,
     "transport": 1, "st_link": 1.0, "anti_phase_guard": 1, "auto_gain": 0, "limiter_release": 10.0,
     "core_tape_mix": 100.0, "core_delay_mix": 100.0, "core_dynamics_mix": 100.0, "core_autotune_mix": 100.0, "core_space_mix": 100.0, "core_vinyl_mix": 100.0,
-    "core_utility_mix": 100.0, "core_stereo_control_mix": 100.0, "core_dither_mix": 100.0,
+    "core_utility_mix": 100.0, "core_stereo_control_mix": 100.0,
     "dehum_freq": 50.0, "dehum_harmonics": 6.0, "dehum_depth": 24.0, "dehum_q": 28.0,
-    "dehum_adaptive": 1, "core_dehum_mix": 100.0,
+    "dehum_adaptive": 1,
     "denoise_sensitivity": 1.0, "denoise_smooth": 85.0, "denoise_adaptive": 1,
-    "core_denoise_mix": 100.0,
     "exciter_freq": 3500.0, "exciter_harmonics": 0.5, "exciter_os": 1, "core_exciter_mix": 100.0,
     "unmask_max_cut": 12.0, "unmask_sensitivity": -24.0, "unmask_attack": 5.0, "unmask_release": 120.0,
     "unmask_low_freq": 80.0, "unmask_high_freq": 12000.0, "core_unmask_mix": 100.0,
@@ -282,7 +281,7 @@ transparent = {
     "core_vocal_voices_mix": 100.0,
     "vspace_delay_ms": 250.0, "vspace_feedback": 35.0, "vspace_pingpong": 0.5,
     "vspace_damping": 5000.0, "vspace_lowcut": 120.0, "vspace_duck_thresh": -24.0,
-    "vspace_rate": 2, "core_vocal_space_mix": 100.0,
+    "vspace_rate": 2,
 }
 
 floor = values.get("minimum", {})

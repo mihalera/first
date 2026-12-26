@@ -1323,7 +1323,7 @@ void FirstAudioProcessorEditor::setUpOversamplingAndInstrument() {
     //  host-visible; without a control it could only be reached from the
     //  DAW's own parameter list, which is not how a premium plugin works.
     // ---------------------------------------------------------------
-    styleLabel(oversamplingLabel, "OVER", 9.0f, paletteFor(false).secondary, true,
+    styleLabel(oversamplingLabel, "OVERSAMPLING", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
     addAndMakeVisible(oversamplingLabel);
     oversamplingBox.addItemList(juce::StringArray{"Off", "2x", "4x", "8x"}, 1);
@@ -2422,6 +2422,7 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
     stereoMultibandAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         audioProcessor.parameters, "stereo_multiband", stereoMultibandButton);
 
+    ditherOnLabel.setText (xlat ("DITHER"), juce::dontSendNotification);
     ditherOnLabel.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
     ditherOnLabel.setColour (juce::Label::textColourId, paletteFor (false).secondary);
     ditherOnLabel.setJustificationType (juce::Justification::centredLeft);
@@ -2839,13 +2840,30 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4DrawerBackdrop->onDismiss = [this] { toggleV4Drawer (0); };
     addChildComponent (*v4DrawerBackdrop);
 
-    // 1. Floating drawer toggles in the Top Bar
+    // 1. Floating drawer toggles + quick OS cycle pill in the Top Bar
+    v4OsButton.setButtonText (xlat ("OS OFF"));
+    v4OsButton.setClickingTogglesState (false);
+    v4OsButton.setLookAndFeel (&inlineLookAndFeel);
+    v4OsButton.onClick = [this]
+    {
+        const int cur = juce::jlimit (
+            0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("oversampling", 0.0f))));
+        const int next = (cur + 1) % 4;
+        v4BeginGesture ("oversampling");
+        v4SetApvtsDenorm ("oversampling", static_cast<float> (next));
+        v4EndGesture ("oversampling");
+        refreshV4OsButtonCaption();
+    };
+    setTip (v4OsButton,
+            "OVERSAMPLING - click to cycle the internal oversampling rate (Off, 2x, 4x, 8x). Higher rates cut aliasing with automatic PDC.");
+    addAndMakeVisible (v4OsButton);
+
     v4EngineButton.setButtonText (xlat ("ENGINE"));
     v4EngineButton.setClickingTogglesState (true);
     v4EngineButton.setLookAndFeel (&inlineLookAndFeel);
     v4EngineButton.onClick = [this] { toggleV4Drawer (1); };
     setTip (v4EngineButton,
-            "Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, mode, guard, UI sounds).");
+            "Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, dither, mode, guard, UI sounds).");
     addAndMakeVisible (v4EngineButton);
 
     v4AssistButton.setButtonText (xlat ("ASSIST"));
@@ -3509,10 +3527,10 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         addChildComponent (btn);
     }
 
-    // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
-    constexpr const char* masterIds[4] { "input", "mix", "output", "stereo_width" };
-    constexpr const char* masterNames[4] { "INPUT", "MIX", "OUTPUT", "WIDTH" };
-    for (std::size_t i = 0; i < 4; ++i)
+    // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH, ST LINK) wired live to APVTS
+    constexpr const char* masterIds[5] { "input", "mix", "output", "stereo_width", "st_link" };
+    constexpr const char* masterNames[5] { "INPUT", "MIX", "OUTPUT", "WIDTH", "ST LINK" };
+    for (std::size_t i = 0; i < 5; ++i)
     {
         v4MasterLabels[i].setText (masterNames[i], juce::dontSendNotification);
         v4MasterLabels[i].setJustificationType (juce::Justification::centredLeft);
@@ -3569,4 +3587,5 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     syncV4RackFromProcessor();
     refreshV4PresetPillCaption();
+    refreshV4OsButtonCaption();
 }

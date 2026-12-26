@@ -538,10 +538,9 @@ namespace
             mibox::ModuleKind::limiter,        mibox::ModuleKind::clipper,
             mibox::ModuleKind::subfund,        mibox::ModuleKind::antiResonant,
             mibox::ModuleKind::gate,           mibox::ModuleKind::utility,
-            mibox::ModuleKind::stereoControl,  mibox::ModuleKind::dither,
-            mibox::ModuleKind::dehum,          mibox::ModuleKind::denoise,
+            mibox::ModuleKind::stereoControl,
             mibox::ModuleKind::exciter,        mibox::ModuleKind::unmask,
-            mibox::ModuleKind::vocalVoices,    mibox::ModuleKind::vocalSpace
+            mibox::ModuleKind::vocalVoices
         };
 
         std::uint32_t rng = 0x51a7c0deu;
@@ -803,10 +802,10 @@ namespace
                     "GATE stays finite and reports 5 ms (240-sample) lookahead latency");
         }
 
-        // Batch 1 standalone modules: UTILITY, STEREO, DITHER active + bit-exact neutral bypass.
+        // Batch 1: UTILITY, STEREO modules + global DITHER active + bit-exact neutral bypass.
         {
             mibox::ChainState st = mibox::makeEmptyChainState();
-            for (const auto k : { mibox::ModuleKind::utility, mibox::ModuleKind::stereoControl, mibox::ModuleKind::dither })
+            for (const auto k : { mibox::ModuleKind::utility, mibox::ModuleKind::stereoControl })
                 st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), k), st.removedCore.end());
 
             juce::AudioBuffer<float> in (2, 256), ref (2, 256), neutral (2, 256), active (2, 256);
@@ -823,7 +822,6 @@ namespace
                 refProc->setChainState (st);
                 if (auto* p = refProc->parameters.getRawParameterValue ("core_utility_mix")) p->store (0.0f);
                 if (auto* p = refProc->parameters.getRawParameterValue ("core_stereo_control_mix")) p->store (0.0f);
-                if (auto* p = refProc->parameters.getRawParameterValue ("core_dither_mix")) p->store (0.0f);
                 refProc->prepareToPlay (48000.0, 256);
                 ref.makeCopyOf (in);
                 refProc->processBlock (ref, midi);
@@ -861,11 +859,11 @@ namespace
             expect (finite && activeDiff > 0.05, "UTILITY+STEREO+DITHER active output stays finite and alters audio");
         }
 
-        // Batch 2 standalone modules: DE-HUM (0 latency) and DENOISE (1024-sample PDC only when active).
+        // DE-HUM (0 latency) and DENOISE (1024-sample PDC only when active) merged inside CLEANUP.
         {
             mibox::ChainState st = mibox::makeEmptyChainState();
-            for (const auto k : { mibox::ModuleKind::dehum, mibox::ModuleKind::denoise })
-                st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), k), st.removedCore.end());
+            st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::cleanup),
+                                  st.removedCore.end());
 
             constexpr int block = 256;
             juce::AudioBuffer<float> in (2, block), ref (2, block), neutral (2, block), humBuf (2, block);
@@ -880,8 +878,7 @@ namespace
             {
                 auto refProc = std::make_unique<FirstAudioProcessor>();
                 refProc->setChainState (st);
-                if (auto* p = refProc->parameters.getRawParameterValue ("core_dehum_mix")) p->store (0.0f);
-                if (auto* p = refProc->parameters.getRawParameterValue ("core_denoise_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_cleanup_mix")) p->store (0.0f);
                 refProc->prepareToPlay (48000.0, block);
                 ref.makeCopyOf (in);
                 refProc->processBlock (ref, midi);
@@ -974,11 +971,11 @@ namespace
                     "DENOISE returns to 0 extra latency when idle");
         }
 
-        // Batch 3 standalone modules: EXCITER, UNMASK, VOICES, VOCAL SPACE.
+        // Batch 3 modules: EXCITER, UNMASK, VOICES, and VOCAL SPACE (merged inside REVERB / ModuleKind::space).
         {
             mibox::ChainState st = mibox::makeEmptyChainState();
             for (const auto k : { mibox::ModuleKind::exciter, mibox::ModuleKind::unmask,
-                                  mibox::ModuleKind::vocalVoices, mibox::ModuleKind::vocalSpace })
+                                  mibox::ModuleKind::vocalVoices, mibox::ModuleKind::space })
                 st.removedCore.erase (std::remove (st.removedCore.begin(), st.removedCore.end(), k), st.removedCore.end());
 
             constexpr int block = 256;
@@ -997,7 +994,7 @@ namespace
                 if (auto* p = refProc->parameters.getRawParameterValue ("core_exciter_mix")) p->store (0.0f);
                 if (auto* p = refProc->parameters.getRawParameterValue ("core_unmask_mix")) p->store (0.0f);
                 if (auto* p = refProc->parameters.getRawParameterValue ("core_vocal_voices_mix")) p->store (0.0f);
-                if (auto* p = refProc->parameters.getRawParameterValue ("core_vocal_space_mix")) p->store (0.0f);
+                if (auto* p = refProc->parameters.getRawParameterValue ("core_space_mix")) p->store (0.0f);
                 refProc->prepareToPlay (48000.0, block);
                 ref.makeCopyOf (in);
                 refProc->processBlock (ref, midi);
