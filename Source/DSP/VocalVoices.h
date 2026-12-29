@@ -452,6 +452,8 @@ public:
             64u, static_cast<std::size_t> (std::ceil (sampleRate * 0.030)) + 4u);
         chorusL.assign (cap, 0.0f);
         chorusR.assign (cap, 0.0f);
+        airLpAlpha = static_cast<float> (1.0 - std::exp (-6.283185307179586 * 2200.0 / sampleRate));
+        cachedBassMonoHz = -1.0f;
         reset();
     }
 
@@ -515,9 +517,14 @@ public:
         double side = 0.5 * static_cast<double> (outL - outR);
 
         constexpr double pi = 3.14159265358979323846;
-        const double fc = std::min (static_cast<double> (std::clamp (s.bassMonoHz, 40.0f, 400.0f)),
-                                    sampleRate * 0.40);
-        const double g = std::tan (pi * fc / sampleRate);
+        const float clampedMonoHz = std::clamp (s.bassMonoHz, 40.0f, 400.0f);
+        if (std::abs (clampedMonoHz - cachedBassMonoHz) > 0.25f)
+        {
+            const double fc = std::min (static_cast<double> (clampedMonoHz), sampleRate * 0.40);
+            cachedBassMonoG = std::tan (pi * fc / sampleRate);
+            cachedBassMonoHz = clampedMonoHz;
+        }
+        const double g = cachedBassMonoG;
 
         double d1 = 0.0, sHpTmp = 0.0, sHp = 0.0;
         sHp1.process (side, g, d1, sHpTmp);
@@ -525,7 +532,7 @@ public:
         const double midAp = mAp.processAllpass (mid, g);
 
         float sideF = static_cast<float> (sHp);
-        airLpState += 0.25f * (sideF - airLpState);
+        airLpState += airLpAlpha * (sideF - airLpState);
         if (std::abs (airLpState) < 1.0e-18f) airLpState = 0.0f;
         const float sideAir = sideF - airLpState;
         const float airMul = j37math::fastDbToGain (std::clamp (s.airGainDb, 0.0f, 6.0f) * amount);
@@ -581,6 +588,9 @@ private:
     std::size_t writeIdx = 0u;
     float lfoPhase = 0.0f;
     float airLpState = 0.0f;
+    float airLpAlpha = 0.25f;
+    float cachedBassMonoHz = -1.0f;
+    double cachedBassMonoG = 0.01;
     Bw2Svf sLp1, sLp2, sHp1, sHp2, mAp;
 };
 

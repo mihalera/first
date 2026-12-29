@@ -235,6 +235,8 @@ namespace j37dsp
             std::array<double, numBands> accumPow {};
             std::array<float, fftSize> re {};
             std::array<float, fftSize> im {};
+            std::array<float, fftSize> reR {};
+            std::array<float, fftSize> imR {};
             const bool stereo = (right != nullptr);
 
             double totalEnergy = 0.0;
@@ -244,18 +246,25 @@ namespace j37dsp
                 for (std::size_t n = 0; n < fftSize; ++n)
                 {
                     const std::size_t idx = start + n;
-                    float s = 0.0f;
+                    float l = 0.0f;
+                    float r = 0.0f;
                     if (idx < numFrames)
                     {
-                        const float l = std::isfinite (left[idx]) ? left[idx] : 0.0f;
-                        const float r = stereo ? (std::isfinite (right[idx]) ? right[idx] : 0.0f) : l;
-                        s = 0.5f * (l + r);
+                        l = std::isfinite (left[idx]) ? left[idx] : 0.0f;
+                        r = stereo ? (std::isfinite (right[idx]) ? right[idx] : 0.0f) : l;
                     }
-                    re[n] = s * localWin[n];
+                    re[n] = l * localWin[n];
                     im[n] = 0.0f;
+                    if (stereo)
+                    {
+                        reR[n] = r * localWin[n];
+                        imR[n] = 0.0f;
+                    }
                 }
 
                 runFftStatic (re, im, localBitRev, localCos, localSin, false);
+                if (stereo)
+                    runFftStatic (reR, imR, localBitRev, localCos, localSin, false);
 
                 for (std::size_t b = 0; b < numBands; ++b)
                 {
@@ -264,8 +273,14 @@ namespace j37dsp
                     const std::size_t k1 = kEnd[b];
                     const std::size_t cnt = std::max<std::size_t> (1u, k1 - k0);
                     for (std::size_t k = k0; k < k1; ++k)
-                        sumPow += static_cast<double> (re[k]) * static_cast<double> (re[k])
-                                  + static_cast<double> (im[k]) * static_cast<double> (im[k]);
+                    {
+                        double p = static_cast<double> (re[k]) * static_cast<double> (re[k])
+                                   + static_cast<double> (im[k]) * static_cast<double> (im[k]);
+                        if (stereo)
+                            p = 0.5 * (p + static_cast<double> (reR[k]) * static_cast<double> (reR[k])
+                                       + static_cast<double> (imR[k]) * static_cast<double> (imR[k]));
+                        sumPow += p;
+                    }
                     const double bandPow = (sumPow / static_cast<double> (cnt)) * static_cast<double> (widthScale[b]);
                     accumPow[b] += bandPow;
                     totalEnergy += bandPow;

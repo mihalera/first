@@ -299,19 +299,6 @@ jobs:
       - name: Run the auto gain compensator harness
         run: bash tests/gain/run.sh
 
-      # The output safety limiter - the stage that keeps the soft clipper idle.
-      # Nothing drove it before: the only other mention of it in tests/ was a
-      # reduced replica inside the SUBFUND harness's signal path, which can only be
-      # wrong in the same way as the code it copies. This includes the shipping
-      # header and the block-rate coefficients that feed it, and asserts what the
-      # two-stage protection design depends on: a programme below the ceiling comes
-      # back bit for bit, a step 6 dB over it is caught within a few milliseconds
-      # and held at the ceiling, the catch is fast and the release slow enough not
-      # to pump between notes, and the shape is the same duration at every engine
-      # rate. Same shape as the harnesses above: no JUCE, no host, a few seconds.
-      - name: Run the safety limiter harness
-        run: bash tests/limiter/run.sh
-
       # The MIX crossfade - the last of the four stages item 4 named. It is the one
       # control that decides how much of the finished tape signal leaves the plugin,
       # and the only thing that read it was a text check in the transport harness,
@@ -1112,7 +1099,6 @@ jobs:
           J37_SANITIZE=address,undefined bash tests/pitch/run.sh
           J37_SANITIZE=address,undefined bash tests/phase/run.sh
           J37_SANITIZE=address,undefined bash tests/gain/run.sh
-          J37_SANITIZE=address,undefined bash tests/limiter/run.sh
           J37_SANITIZE=address,undefined bash tests/mix_crossfader/run.sh
           J37_SANITIZE=address,undefined bash tests/neural/run.sh
           J37_SANITIZE=address,undefined bash tests/spectrum/run.sh

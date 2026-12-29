@@ -566,8 +566,10 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
             static_cast<float> (x), static_cast<float> (y),
             static_cast<float> (width), static_cast<float> (height)).reduced (0.5f);
 
-        if (slider.getComponentID() == "mibox.slider.module_mix")
+        if (slider.getComponentID() == "mibox.slider.module_mix"
+            || slider.getComponentID() == "mibox.slider.module_stlink")
         {
+            const bool isStLink = (slider.getComponentID() == "mibox.slider.module_stlink");
             auto mixAccent = palette.accent;
             if (slider.getProperties().contains ("mibox_accent"))
             {
@@ -577,7 +579,7 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
                     mixAccent = juce::Colour (raw);
             }
 
-            // Unified recessed dark hardware wet/dry bar capsule matching header ComboBoxes
+            // Unified recessed dark hardware capsule matching header ComboBoxes
             const bool hovered = slider.isMouseOverOrDragging();
             g.setColour (isDarkTheme() ? juce::Colour (0xc4080b10) : palette.readout);
             g.fillRoundedRectangle (r, 6.0f);
@@ -598,7 +600,7 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
                 g.setGradientFill (barGrad);
                 g.fillRect (fillR);
 
-                // Crisp glowing vertical cursor edge marking exact wet/dry balance
+                // Crisp glowing vertical cursor edge marking exact wet/dry or link balance
                 g.setColour (mixAccent.withAlpha (0.95f));
                 g.fillRect (fillR.getRight() - 2.0f, fillR.getY() + 2.0f, 2.0f, fillR.getHeight() - 4.0f);
             }
@@ -611,12 +613,14 @@ void MixBoxLookAndFeel::drawLinearSlider (juce::Graphics& g,
                                                   : palette.border.withAlpha (0.45f)));
             g.drawRoundedRectangle (r, 6.0f, 1.0f);
 
-            // Tracked "MIX" on left, clean tabular percentage on right
+            // Tracked left caption + clean tabular percentage on right
             auto lblFont = j37panel::panelFont (10.0f, juce::Font::bold);
             lblFont.setExtraKerningFactor (0.08f);
             g.setColour (palette.secondary);
             g.setFont (lblFont);
-            g.drawText ("MIX", r.reduced (8.0f, 0.0f).withWidth (32.0f).toNearestInt(),
+            const char* caption = isStLink ? (r.getWidth() >= 104.0f ? "ST LINK" : "LINK") : "MIX";
+            const float captionW = isStLink ? (r.getWidth() >= 104.0f ? 52.0f : 36.0f) : 32.0f;
+            g.drawText (caption, r.reduced (8.0f, 0.0f).withWidth (captionW).toNearestInt(),
                         juce::Justification::centredLeft, false);
 
             const double val = slider.getValue();
@@ -1204,6 +1208,85 @@ void MixBoxInlineLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::But
             activeAccent = juce::Colour (raw);
     }
 
+    if (cid == "mibox.btn.module_autogain")
+    {
+        const bool dark = palette.panel.getPerceivedBrightness() < 0.5f;
+        const auto cap = button.getLocalBounds().toFloat().reduced (shouldDrawButtonAsDown ? 0.9f : 0.5f);
+
+        // Recessed hardware cavity matching MIX / ST LINK capsules
+        g.setColour (dark ? juce::Colour (0xc4080b10) : palette.readout);
+        g.fillRoundedRectangle (cap, 6.0f);
+
+        if (enabled && isOn)
+        {
+            juce::Graphics::ScopedSaveState clipState (g);
+            juce::Path clipP;
+            clipP.addRoundedRectangle (cap.reduced (1.0f), 5.0f);
+            g.reduceClipRegion (clipP);
+
+            juce::ColourGradient onGrad (
+                activeAccent.withAlpha (dark ? 0.24f : 0.18f), cap.getX(), 0.0f,
+                activeAccent.withAlpha (dark ? 0.10f : 0.07f), cap.getRight(), 0.0f, false);
+            g.setGradientFill (onGrad);
+            g.fillRect (cap.reduced (1.0f));
+
+            // Subtle accent left-edge highlight anchoring the lit LED
+            g.setColour (activeAccent.withAlpha (0.45f));
+            g.fillRect (cap.getX() + 1.0f, cap.getY() + 2.0f, 1.5f, cap.getHeight() - 4.0f);
+        }
+        else if (enabled && shouldDrawButtonAsHighlighted)
+        {
+            g.setColour (activeAccent.withAlpha (0.06f));
+            g.fillRoundedRectangle (cap.reduced (1.0f), 5.0f);
+        }
+
+        // Inner recessed top shadow matching MIX / ST LINK
+        g.setColour (juce::Colours::black.withAlpha (dark ? 0.35f : 0.08f));
+        g.drawHorizontalLine (juce::roundToInt (cap.getY() + 1.0f), cap.getX() + 5.0f, cap.getRight() - 5.0f);
+
+        // Hairline hardware border
+        const auto borderCol = ! enabled
+                                   ? (dark ? juce::Colours::white.withAlpha (0.07f) : palette.border.withAlpha (0.28f))
+                                   : (isOn
+                                          ? activeAccent.withAlpha (0.88f)
+                                          : (shouldDrawButtonAsHighlighted
+                                                 ? activeAccent.withAlpha (0.60f)
+                                                 : (dark ? juce::Colours::white.withAlpha (0.10f)
+                                                         : palette.border.withAlpha (0.45f))));
+        g.setColour (borderCol);
+        g.drawRoundedRectangle (cap, 6.0f, isOn ? 1.25f : 1.0f);
+
+        if (focused)
+        {
+            g.setColour (activeAccent);
+            g.drawRoundedRectangle (cap.expanded (0.5f), 6.5f, 2.0f);
+        }
+
+        // Hardware LED jewel on the left side of the capsule
+        const float cx = cap.getX() + 10.5f;
+        const float cy = cap.getCentreY();
+        constexpr float ledDia = 5.5f;
+        if (isOn && enabled)
+        {
+            g.setColour (activeAccent.withAlpha (dark ? 0.34f : 0.22f));
+            g.fillEllipse (cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
+
+            g.setColour (activeAccent);
+            g.fillEllipse (cx - ledDia * 0.5f, cy - ledDia * 0.5f, ledDia, ledDia);
+
+            g.setColour (juce::Colours::white.withAlpha (0.78f));
+            g.fillEllipse (cx - 0.8f - 0.9f, cy - 0.8f - 0.9f, 1.8f, 1.8f);
+        }
+        else
+        {
+            g.setColour (dark ? juce::Colour (0xff151a22) : palette.border.withAlpha (0.28f));
+            g.fillEllipse (cx - ledDia * 0.5f, cy - ledDia * 0.5f, ledDia, ledDia);
+            g.setColour (dark ? juce::Colours::white.withAlpha (0.16f) : palette.border.withAlpha (0.55f));
+            g.drawEllipse (cx - ledDia * 0.5f, cy - ledDia * 0.5f, ledDia, ledDia, 0.9f);
+        }
+        return;
+    }
+
     // Ghost secondary buttons stay quiet and borderless until hovered/active/focused
     const bool isGhost = (cid == "mibox.btn.settings" || cid == "mibox.btn.ghost");
     if (isGhost && ! isOn && ! shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown && ! focused)
@@ -1254,6 +1337,20 @@ void MixBoxInlineLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButto
         ink = dark ? ink.brighter (0.18f) : ink.darker (0.18f);
     else if (shouldDrawButtonAsHighlighted)
         ink = dark ? ink.brighter (0.12f) : ink.darker (0.12f);
+
+    if (button.getComponentID() == "mibox.btn.module_autogain")
+    {
+        const auto textBounds = button.getLocalBounds().toFloat()
+                                    .withTrimmedLeft (17.0f)
+                                    .withTrimmedRight (6.0f)
+                                    .translated (0.0f, shouldDrawButtonAsDown ? 0.5f : 0.0f);
+        auto agFont = shrinkingFont (text, 9.8f, juce::Font::bold, textBounds.getWidth());
+        agFont.setExtraKerningFactor (0.06f);
+        g.setColour (ink);
+        g.setFont (agFont);
+        g.drawText (text, textBounds, juce::Justification::centred, true);
+        return;
+    }
 
     if (! drawStudioButtonIcon (g, button, palette, ink))
     {

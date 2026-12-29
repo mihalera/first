@@ -22,7 +22,6 @@ TEST_CASE("TapeSmootherTargets: missing handles receive legacy-compatible defaul
     CHECK(targets.vinylRumble == 0.35f);
     CHECK(targets.noiseTrim == 1.0f);
     CHECK(targets.noiseLevel == 1.0f);
-    CHECK(targets.stLink == 1.0f);
 }
 
 TEST_CASE("TapeSmootherTargets: unipolar and bipolar controls clamp to their ranges") {
@@ -51,16 +50,6 @@ TEST_CASE("TapeSmootherTargets: unipolar and bipolar controls clamp to their ran
     CHECK(targets.transientReleaseTime == 500.0f);
     CHECK(targets.noiseTrim == 2.0f);
     CHECK(targets.noiseLevel == 0.0f);
-}
-
-TEST_CASE("TapeSmootherTargets: stereo link clamps cleanly") {
-    std::atomic<float> linkLow{-0.5f};
-
-    j37targets::Handles handles;
-    handles.stLink = &linkLow;
-
-    const auto targets = j37targets::readSmootherTargets(handles);
-    CHECK(targets.stLink == 0.0f);
 }
 
 TEST_CASE("TapeSmootherTargets: atomics are loaded from their current values") {

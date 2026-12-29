@@ -267,7 +267,7 @@ transparent = {
     "tape_type": 12, "valve_type": 6, "pentode_type": 4, "triode_type": 4,
     "transistor_type": 4, "transformer_type": 5,
     "digital_type": 5, "vinyl_type": 6, "speed": 1, "delay_type": 0,
-    "transport": 1, "st_link": 1.0, "anti_phase_guard": 1, "auto_gain": 0, "limiter_release": 10.0,
+    "transport": 1, "anti_phase_guard": 1, "limiter_release": 10.0,
     "core_tape_mix": 100.0, "core_delay_mix": 100.0, "core_dynamics_mix": 100.0, "core_autotune_mix": 100.0, "core_space_mix": 100.0, "core_vinyl_mix": 100.0,
     "core_utility_mix": 100.0, "core_stereo_control_mix": 100.0,
     "dehum_freq": 50.0, "dehum_harmonics": 6.0, "dehum_depth": 24.0, "dehum_q": 28.0,

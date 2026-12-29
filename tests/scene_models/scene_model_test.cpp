@@ -269,8 +269,8 @@ int main()
         assert(ceiling == 44u + 24u * 65536u + 4u * 262143u);
         assert(ceiling == 2621480u);
 
-        assert(scene::modelTriangleBudget() == 6500);
-        assert(scene::modelSlots.size() == 6);
+        assert(scene::modelTriangleBudget() == 25900);
+        assert(scene::modelSlots.size() == 14);
 
         for (std::size_t i = 0; i < scene::modelSlots.size(); ++i)
         {

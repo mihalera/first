@@ -83,14 +83,14 @@ namespace
     {
         static const auto ids = std::array
         {
-            "input", "output", "bypass", "polarity", "auto_gain",
+            "input", "output", "bypass", "polarity",
             "subfund",
             "stereo_width", "tape_type", "speed", "drive", "bias",
             "oversampling", "tone", "wow", "flutter", "mix", "tracks",
             "character", "delta", "delay_time", "delay_feedback",
             "delay_pingpong", "delay_tone", "delay_lowcut", "delay_damp",
             "st_offset", "noise", "noise_lvl", "transport", "spindown",
-            "ui_sounds", "language", "anti_phase_guard", "safety_guard", "osc_on",
+            "ui_sounds", "language", "anti_phase_guard", "osc_on",
             "sat_valve_drive", "sat_valve_bias", "sat_valve_tone",
             "sat_pentode_drive", "sat_pentode_bias", "sat_pentode_tone",
             "sat_triode_drive", "sat_triode_bias", "sat_triode_tone",
@@ -108,7 +108,6 @@ namespace
             "vinyl", "vinyl_crackle", "vinyl_rumble", "vinyl_speed",
             "vinyl_dust", "vinyl_scratch", "vinyl_warp", "vinyl_electrical",
             "vinyl_clicks", "vinyl_generation", "vinyl_turntable", "vinyl_cartridge",
-            "st_link",
             "valve_type", "pentode_type", "triode_type", "transistor_type",
             "transformer_type",
             "digital_type", "vinyl_type",
@@ -119,7 +118,6 @@ namespace
             "rider_gain", "rider_target", "rider_speed", "rider_range", "rider_auto", "rider_mode",
             "limiter_gain", "limiter_ceiling", "limiter_release", "limiter_lookahead", "limiter_mode",
             "clipper_drive", "clipper_ceiling", "clipper_knee", "clipper_out", "clipper_soft_mode", "clipper_curve",
-            "glue_on",
             "fx_wah", "fx_bitcrusher", "fx_rate_crusher", "fx_ring_mod", "fx_octaver",
             "fx_pitch", "fx_comb", "fx_formant", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike", "fx_de_esser",
             "fx_chorus", "fx_flanger", "fx_phaser", "fx_tremolo", "fx_vibrato",
@@ -163,6 +161,38 @@ namespace
             "core_subfund_mix", "core_anti_resonant_mix", "core_gate_mix",
             "core_utility_mix", "core_stereo_control_mix",
             "core_exciter_mix", "core_unmask_mix", "core_vocal_voices_mix", "core_master_autoeq_mix",
+            "core_tape_autogain", "core_delay_autogain", "core_dynamics_autogain", "core_autotune_autogain",
+            "core_space_autogain", "core_vinyl_autogain", "core_preamp_autogain", "core_di_box_autogain",
+            "core_sat_valve_autogain", "core_sat_pentode_autogain", "core_sat_triode_autogain",
+            "core_sat_transistor_autogain", "core_sat_transformer_autogain", "core_sat_fold_autogain",
+            "core_sat_glass_autogain", "core_sat_digital_autogain", "core_amp_cab_autogain",
+            "core_fx_chorus_autogain", "core_fx_flanger_autogain", "core_fx_phaser_autogain",
+            "core_fx_tremolo_autogain", "core_fx_vibrato_autogain", "core_fx_rotary_autogain",
+            "core_fx_wah_autogain", "core_fx_comb_autogain", "core_fx_formant_autogain",
+            "core_fx_spectral_autogain", "core_fx_crusher_autogain", "core_fx_ring_mod_autogain",
+            "core_fx_pitch_autogain", "core_fx_vocoder_autogain", "core_fx_granular_autogain",
+            "core_rider_autogain", "core_cleanup_autogain", "core_limiter_autogain", "core_clipper_autogain",
+            "core_subfund_autogain", "core_anti_resonant_autogain", "core_gate_autogain",
+            "core_utility_autogain", "core_stereo_control_autogain", "core_exciter_autogain",
+            "core_unmask_autogain", "core_vocal_voices_autogain", "core_master_autoeq_autogain",
+            "ins_comp1_autogain", "ins_comp2_autogain", "ins_filter1_autogain", "ins_filter2_autogain",
+            "ins_eq1_autogain", "ins_eq2_autogain",
+            "core_tape_st_link", "core_delay_st_link", "core_dynamics_st_link", "core_autotune_st_link",
+            "core_space_st_link", "core_vinyl_st_link", "core_preamp_st_link", "core_di_box_st_link",
+            "core_sat_valve_st_link", "core_sat_pentode_st_link", "core_sat_triode_st_link",
+            "core_sat_transistor_st_link", "core_sat_transformer_st_link", "core_sat_fold_st_link",
+            "core_sat_glass_st_link", "core_sat_digital_st_link", "core_amp_cab_st_link",
+            "core_fx_chorus_st_link", "core_fx_flanger_st_link", "core_fx_phaser_st_link",
+            "core_fx_tremolo_st_link", "core_fx_vibrato_st_link", "core_fx_rotary_st_link",
+            "core_fx_wah_st_link", "core_fx_comb_st_link", "core_fx_formant_st_link",
+            "core_fx_spectral_st_link", "core_fx_crusher_st_link", "core_fx_ring_mod_st_link",
+            "core_fx_pitch_st_link", "core_fx_vocoder_st_link", "core_fx_granular_st_link",
+            "core_rider_st_link", "core_cleanup_st_link", "core_limiter_st_link", "core_clipper_st_link",
+            "core_subfund_st_link", "core_anti_resonant_st_link", "core_gate_st_link",
+            "core_utility_st_link", "core_stereo_control_st_link", "core_exciter_st_link",
+            "core_unmask_st_link", "core_vocal_voices_st_link", "core_master_autoeq_st_link",
+            "ins_comp1_st_link", "ins_comp2_st_link", "ins_filter1_st_link", "ins_filter2_st_link",
+            "ins_eq1_st_link", "ins_eq2_st_link",
             "autoeq_amount", "autoeq_target", "autoeq_smooth", "autoeq_range",
             "autoeq_speed", "autoeq_tilt", "autoeq_learn",
             "ins_comp1_thresh", "ins_comp1_ratio", "ins_comp1_attack", "ins_comp1_release",
@@ -402,7 +432,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "output", &FirstAudioProcessor::outputDbParam },
         { "bypass", &FirstAudioProcessor::bypassParam },
         { "polarity", &FirstAudioProcessor::polarityParam },
-        { "auto_gain", &FirstAudioProcessor::autoGainParam },
         { "subfund", &FirstAudioProcessor::subFundamentalParam },
         { "stereo_width", &FirstAudioProcessor::widthParam },
         { "tape_type", &FirstAudioProcessor::tapeTypeParam },
@@ -431,7 +460,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "ui_sounds", &FirstAudioProcessor::uiSoundsParam },
         { "language", &FirstAudioProcessor::languageParam },
         { "anti_phase_guard", &FirstAudioProcessor::antiPhaseGuardParam },
-        { "safety_guard", &FirstAudioProcessor::safetyGuardParam },
         { "osc_on", &FirstAudioProcessor::oscOnParam },
         { "sag", &FirstAudioProcessor::sagParam },
         { "presence", &FirstAudioProcessor::presenceParam },
@@ -469,7 +497,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "vinyl_generation", &FirstAudioProcessor::vinylGenerationParam },
         { "vinyl_turntable", &FirstAudioProcessor::vinylTurntableParam },
         { "vinyl_cartridge", &FirstAudioProcessor::vinylCartridgeParam },
-        { "st_link", &FirstAudioProcessor::stLinkParam },
         { "valve_type", &FirstAudioProcessor::valveTypeParam },
         { "pentode_type", &FirstAudioProcessor::pentodeTypeParam },
         { "triode_type", &FirstAudioProcessor::triodeTypeParam },
@@ -499,7 +526,6 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         { "rider_range", &FirstAudioProcessor::riderRangeParam },
         { "rider_auto", &FirstAudioProcessor::riderAutoParam },
         { "rider_mode", &FirstAudioProcessor::riderModeParam },
-        { "glue_on", &FirstAudioProcessor::glueOnParam },
         { "fx_wah", &FirstAudioProcessor::fxWahParam },
         { "fx_bitcrusher", &FirstAudioProcessor::fxBitcrusherParam },
         { "fx_rate_crusher", &FirstAudioProcessor::fxRateCrusherParam },
@@ -688,6 +714,109 @@ void FirstAudioProcessor::cacheRawParameterPointers()
         coreFxMixParams[i] = parameters.getRawParameterValue (fxMixIds[i]);
         jassert (coreFxMixParams[i] != nullptr);
     }
+
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::tape)]           = parameters.getRawParameterValue ("core_tape_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::delay)]          = parameters.getRawParameterValue ("core_delay_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::dynamics)]       = parameters.getRawParameterValue ("core_dynamics_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::autotune)]       = parameters.getRawParameterValue ("core_autotune_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::space)]          = parameters.getRawParameterValue ("core_space_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::vinyl)]          = parameters.getRawParameterValue ("core_vinyl_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::preamp)]         = parameters.getRawParameterValue ("core_preamp_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::diBox)]          = parameters.getRawParameterValue ("core_di_box_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satValve)]       = parameters.getRawParameterValue ("core_sat_valve_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satPentode)]     = parameters.getRawParameterValue ("core_sat_pentode_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satTriode)]      = parameters.getRawParameterValue ("core_sat_triode_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satTransistor)]  = parameters.getRawParameterValue ("core_sat_transistor_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satTransformer)] = parameters.getRawParameterValue ("core_sat_transformer_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satFold)]        = parameters.getRawParameterValue ("core_sat_fold_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satGlass)]       = parameters.getRawParameterValue ("core_sat_glass_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::satDigital)]     = parameters.getRawParameterValue ("core_sat_digital_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::ampCab)]         = parameters.getRawParameterValue ("core_amp_cab_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxChorus)]       = parameters.getRawParameterValue ("core_fx_chorus_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxFlanger)]      = parameters.getRawParameterValue ("core_fx_flanger_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxPhaser)]       = parameters.getRawParameterValue ("core_fx_phaser_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxTremolo)]      = parameters.getRawParameterValue ("core_fx_tremolo_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxVibrato)]      = parameters.getRawParameterValue ("core_fx_vibrato_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxRotary)]       = parameters.getRawParameterValue ("core_fx_rotary_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxWah)]          = parameters.getRawParameterValue ("core_fx_wah_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxComb)]         = parameters.getRawParameterValue ("core_fx_comb_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxFormant)]      = parameters.getRawParameterValue ("core_fx_formant_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxSpectral)]     = parameters.getRawParameterValue ("core_fx_spectral_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxCrusher)]      = parameters.getRawParameterValue ("core_fx_crusher_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxRingMod)]      = parameters.getRawParameterValue ("core_fx_ring_mod_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxPitch)]        = parameters.getRawParameterValue ("core_fx_pitch_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxVocoder)]      = parameters.getRawParameterValue ("core_fx_vocoder_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::fxGranular)]     = parameters.getRawParameterValue ("core_fx_granular_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::rider)]          = parameters.getRawParameterValue ("core_rider_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::cleanup)]        = parameters.getRawParameterValue ("core_cleanup_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::limiter)]        = parameters.getRawParameterValue ("core_limiter_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::clipper)]        = parameters.getRawParameterValue ("core_clipper_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::subfund)]        = parameters.getRawParameterValue ("core_subfund_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::antiResonant)]   = parameters.getRawParameterValue ("core_anti_resonant_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::gate)]           = parameters.getRawParameterValue ("core_gate_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::utility)]        = parameters.getRawParameterValue ("core_utility_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::stereoControl)]  = parameters.getRawParameterValue ("core_stereo_control_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::exciter)]        = parameters.getRawParameterValue ("core_exciter_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::unmask)]         = parameters.getRawParameterValue ("core_unmask_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::vocalVoices)]    = parameters.getRawParameterValue ("core_vocal_voices_autogain");
+    coreAutoGainParams[static_cast<std::size_t> (mibox::ModuleKind::masterAutoEq)]   = parameters.getRawParameterValue ("core_master_autoeq_autogain");
+    for (auto* p : coreAutoGainParams)
+    {
+        jassert (p != nullptr);
+        juce::ignoreUnused (p);
+    }
+
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::tape)]           = parameters.getRawParameterValue ("core_tape_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::delay)]          = parameters.getRawParameterValue ("core_delay_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::dynamics)]       = parameters.getRawParameterValue ("core_dynamics_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::autotune)]       = parameters.getRawParameterValue ("core_autotune_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::space)]          = parameters.getRawParameterValue ("core_space_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::vinyl)]          = parameters.getRawParameterValue ("core_vinyl_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::preamp)]         = parameters.getRawParameterValue ("core_preamp_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::diBox)]          = parameters.getRawParameterValue ("core_di_box_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satValve)]       = parameters.getRawParameterValue ("core_sat_valve_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satPentode)]     = parameters.getRawParameterValue ("core_sat_pentode_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satTriode)]      = parameters.getRawParameterValue ("core_sat_triode_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satTransistor)]  = parameters.getRawParameterValue ("core_sat_transistor_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satTransformer)] = parameters.getRawParameterValue ("core_sat_transformer_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satFold)]        = parameters.getRawParameterValue ("core_sat_fold_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satGlass)]       = parameters.getRawParameterValue ("core_sat_glass_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::satDigital)]     = parameters.getRawParameterValue ("core_sat_digital_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::ampCab)]         = parameters.getRawParameterValue ("core_amp_cab_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxChorus)]       = parameters.getRawParameterValue ("core_fx_chorus_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxFlanger)]      = parameters.getRawParameterValue ("core_fx_flanger_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxPhaser)]       = parameters.getRawParameterValue ("core_fx_phaser_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxTremolo)]      = parameters.getRawParameterValue ("core_fx_tremolo_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxVibrato)]      = parameters.getRawParameterValue ("core_fx_vibrato_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxRotary)]       = parameters.getRawParameterValue ("core_fx_rotary_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxWah)]          = parameters.getRawParameterValue ("core_fx_wah_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxComb)]         = parameters.getRawParameterValue ("core_fx_comb_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxFormant)]      = parameters.getRawParameterValue ("core_fx_formant_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxSpectral)]     = parameters.getRawParameterValue ("core_fx_spectral_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxCrusher)]      = parameters.getRawParameterValue ("core_fx_crusher_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxRingMod)]      = parameters.getRawParameterValue ("core_fx_ring_mod_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxPitch)]        = parameters.getRawParameterValue ("core_fx_pitch_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxVocoder)]      = parameters.getRawParameterValue ("core_fx_vocoder_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::fxGranular)]     = parameters.getRawParameterValue ("core_fx_granular_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::rider)]          = parameters.getRawParameterValue ("core_rider_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::cleanup)]        = parameters.getRawParameterValue ("core_cleanup_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::limiter)]        = parameters.getRawParameterValue ("core_limiter_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::clipper)]        = parameters.getRawParameterValue ("core_clipper_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::subfund)]        = parameters.getRawParameterValue ("core_subfund_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::antiResonant)]   = parameters.getRawParameterValue ("core_anti_resonant_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::gate)]           = parameters.getRawParameterValue ("core_gate_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::utility)]        = parameters.getRawParameterValue ("core_utility_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::stereoControl)]  = parameters.getRawParameterValue ("core_stereo_control_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::exciter)]        = parameters.getRawParameterValue ("core_exciter_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::unmask)]         = parameters.getRawParameterValue ("core_unmask_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::vocalVoices)]    = parameters.getRawParameterValue ("core_vocal_voices_st_link");
+    coreStLinkParams[static_cast<std::size_t> (mibox::ModuleKind::masterAutoEq)]   = parameters.getRawParameterValue ("core_master_autoeq_st_link");
+    for (auto* p : coreStLinkParams)
+    {
+        jassert (p != nullptr);
+        juce::ignoreUnused (p);
+    }
+
     for (auto& v : spectralCloudBandsDb)
         v.store (-90.0f, std::memory_order_relaxed);
 }
@@ -820,7 +949,7 @@ void FirstAudioProcessor::auditFactoryPresets()
         // Anything else missing from every preset is a bug, and the jassert
         // says which id by name rather than just failing.
         const std::set<juce::String> intentionallyNotPresettable {
-            "bypass", "delta", "ui_sounds", "language", "anti_phase_guard", "safety_guard",
+            "bypass", "delta", "ui_sounds", "language", "anti_phase_guard",
             "transport", "spindown",
             "transient_attack", "transient_sustain", "transient_mix",
             "transient_attack_time", "transient_release_time", "neural_mix",
@@ -854,7 +983,38 @@ void FirstAudioProcessor::auditFactoryPresets()
             // and a preset that silently turned them back on would fight a session
             // deliberately running without them. A factory preset leaves the
             // switch where the user put it.
-            "glue_on",
+            "core_tape_autogain", "core_delay_autogain", "core_dynamics_autogain", "core_autotune_autogain",
+            "core_space_autogain", "core_vinyl_autogain", "core_preamp_autogain", "core_di_box_autogain",
+            "core_sat_valve_autogain", "core_sat_pentode_autogain", "core_sat_triode_autogain",
+            "core_sat_transistor_autogain", "core_sat_transformer_autogain", "core_sat_fold_autogain",
+            "core_sat_glass_autogain", "core_sat_digital_autogain", "core_amp_cab_autogain",
+            "core_fx_chorus_autogain", "core_fx_flanger_autogain", "core_fx_phaser_autogain",
+            "core_fx_tremolo_autogain", "core_fx_vibrato_autogain", "core_fx_rotary_autogain",
+            "core_fx_wah_autogain", "core_fx_comb_autogain", "core_fx_formant_autogain",
+            "core_fx_spectral_autogain", "core_fx_crusher_autogain", "core_fx_ring_mod_autogain",
+            "core_fx_pitch_autogain", "core_fx_vocoder_autogain", "core_fx_granular_autogain",
+            "core_rider_autogain", "core_cleanup_autogain", "core_limiter_autogain", "core_clipper_autogain",
+            "core_subfund_autogain", "core_anti_resonant_autogain", "core_gate_autogain",
+            "core_utility_autogain", "core_stereo_control_autogain", "core_exciter_autogain",
+            "core_unmask_autogain", "core_vocal_voices_autogain", "core_master_autoeq_autogain",
+            "ins_comp1_autogain", "ins_comp2_autogain", "ins_filter1_autogain", "ins_filter2_autogain",
+            "ins_eq1_autogain", "ins_eq2_autogain",
+            "core_tape_st_link", "core_delay_st_link", "core_dynamics_st_link", "core_autotune_st_link",
+            "core_space_st_link", "core_vinyl_st_link", "core_preamp_st_link", "core_di_box_st_link",
+            "core_sat_valve_st_link", "core_sat_pentode_st_link", "core_sat_triode_st_link",
+            "core_sat_transistor_st_link", "core_sat_transformer_st_link", "core_sat_fold_st_link",
+            "core_sat_glass_st_link", "core_sat_digital_st_link", "core_amp_cab_st_link",
+            "core_fx_chorus_st_link", "core_fx_flanger_st_link", "core_fx_phaser_st_link",
+            "core_fx_tremolo_st_link", "core_fx_vibrato_st_link", "core_fx_rotary_st_link",
+            "core_fx_wah_st_link", "core_fx_comb_st_link", "core_fx_formant_st_link",
+            "core_fx_spectral_st_link", "core_fx_crusher_st_link", "core_fx_ring_mod_st_link",
+            "core_fx_pitch_st_link", "core_fx_vocoder_st_link", "core_fx_granular_st_link",
+            "core_rider_st_link", "core_cleanup_st_link", "core_limiter_st_link", "core_clipper_st_link",
+            "core_subfund_st_link", "core_anti_resonant_st_link", "core_gate_st_link",
+            "core_utility_st_link", "core_stereo_control_st_link", "core_exciter_st_link",
+            "core_unmask_st_link", "core_vocal_voices_st_link", "core_master_autoeq_st_link",
+            "ins_comp1_st_link", "ins_comp2_st_link", "ins_filter1_st_link", "ins_filter2_st_link",
+            "ins_eq1_st_link", "ins_eq2_st_link",
             "anti_res_delta",
             "gate_flip",
             "dehum_delta",
@@ -1205,9 +1365,19 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     antiResonantProcessor.prepare (sampleRateToUse);
     dehumProcessor.prepare (sampleRateToUse);
     dehumDryScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
+    autoGainPreScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
+    autoGainPreScratch.clear();
+    prepareModuleAutoGains (sampleRateToUse,
+                            static_cast<double> (sampleRateToUse * oversamplingRateFactor));
     spectralDenoiseProcessor.prepare (sampleRateToUse);
     spectralBlurProcessor.prepare (sampleRateToUse);
     spectralBlurWasActive = false;
+    antiResWasActive = false;
+    dehumWasActive = false;
+    spectralDenoiseWasActive = false;
+    exciterWasActive = false;
+    unmaskWasActive = false;
+    vocalVoicesWasActive = false;
     publishedSpectralLatencySamples.store (0, std::memory_order_release);
     for (auto& v : spectralCloudBandsDb)
         v.store (-90.0f, std::memory_order_relaxed);
@@ -1322,10 +1492,6 @@ void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
     // gives dark repeats without a second control to keep in sync.
     delayDampCoefficient = juce::jlimit (0.02f, 0.9f, toneLpAc + 0.08f);
 
-    // Compressor-coupled saturation state restarts neutral, so the first block
-    // after a rate switch is not coloured by a stale squeeze from the old rate.
-    squeezeSaturationDrive = 0.0f;
-
     // The new stages' state. Everything that carries signal history has to start
     // clean on a rate change or the first block carries a stale tail - which for a
     // reverb means an audible burst of the previous session's room.
@@ -1367,12 +1533,6 @@ void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
     // stream whose content would depend on how many instances happen to exist.
     noiseState = 0x1b873593u;
 
-    // The safety limiter must start open, otherwise a stale gain from the previous
-    // session would duck the first block audibly. It owns that state now -
-    // Source/DSP/SafetyLimiter.h - so this is its own reset.
-    limiter.reset();
-    postEffectsLimiter.reset();
-
     // The anti-phase guard starts neutral: no correction, and an energy floor that
     // keeps a silent opening passage from dividing by nothing.
     antiPhaseProduct = 0.0f;
@@ -1401,14 +1561,54 @@ void FirstAudioProcessor::resetPreparedSignalStages (double sampleRateToUse)
     vuAverage = 0.0f;
     inputVuAverage = 0.0f;
 
-    inputCompressor.reset();
-    outputCompressor.reset();
+    resetModuleAutoGains();
+}
 
-    // The final compensation starts from unity so the first block is not nudged by a
-    // stale correction from a previous session or sample rate. The compensator owns
-    // that correction now - Source/DSP/AutoGainCompensator.h - so this is its own
-    // reset rather than a float written from here.
-    autoGainCompensator.reset();
+void FirstAudioProcessor::prepareModuleAutoGains (double hostSampleRate, double engineRate) noexcept
+{
+    const auto isSessionRateKind = [] (mibox::ModuleKind kind) noexcept -> bool
+    {
+        return kind == mibox::ModuleKind::autotune
+               || kind == mibox::ModuleKind::space
+               || kind == mibox::ModuleKind::vinyl
+               || kind == mibox::ModuleKind::antiResonant
+               || kind == mibox::ModuleKind::fxSpectral
+               || kind == mibox::ModuleKind::exciter
+               || kind == mibox::ModuleKind::unmask
+               || kind == mibox::ModuleKind::vocalVoices
+               || kind == mibox::ModuleKind::masterAutoEq;
+    };
+
+    for (std::size_t i = 0; i < mibox::coreKindCount; ++i)
+    {
+        const auto kind = static_cast<mibox::ModuleKind> (i);
+        coreAutoGain[i].prepare (isSessionRateKind (kind) ? hostSampleRate : engineRate);
+        coreStereoLink[i].prepare (isSessionRateKind (kind) ? hostSampleRate : engineRate);
+    }
+    tapePlaybackAutoGain.prepare (engineRate);
+    ampCabNeuralAutoGain.prepare (engineRate);
+    ampCabIrAutoGain.prepare (hostSampleRate);
+    cleanupSessionAutoGain.prepare (hostSampleRate);
+    tapePlaybackStereoLink.prepare (engineRate);
+    ampCabNeuralStereoLink.prepare (engineRate);
+    ampCabIrStereoLink.prepare (hostSampleRate);
+    cleanupSessionStereoLink.prepare (hostSampleRate);
+}
+
+void FirstAudioProcessor::resetModuleAutoGains() noexcept
+{
+    for (auto& ag : coreAutoGain)
+        ag.reset();
+    for (auto& sl : coreStereoLink)
+        sl.reset();
+    tapePlaybackAutoGain.reset();
+    ampCabNeuralAutoGain.reset();
+    ampCabIrAutoGain.reset();
+    cleanupSessionAutoGain.reset();
+    tapePlaybackStereoLink.reset();
+    ampCabNeuralStereoLink.reset();
+    ampCabIrStereoLink.reset();
+    cleanupSessionStereoLink.reset();
 }
 
 void FirstAudioProcessor::resetPreparedMachineState()
@@ -1556,7 +1756,6 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &inputGainSmoothed, controlRampSeconds },
         { &outputGainSmoothed, controlRampSeconds },
         { &mixSmoothed, controlRampSeconds },
-        { &glueShareSmoothed, controlRampSeconds },
         { &widthSmoothed, controlRampSeconds },
         { &bypassSmoothed, bypassRampSeconds },
         { &deltaListenSmoothed, controlRampSeconds },
@@ -1578,7 +1777,6 @@ void FirstAudioProcessor::resetControlSmoothers (double engineRate, bool preserv
         { &pingPongSmoothed, controlRampSeconds },
         { &stOffsetSamplesSmoothed, controlRampSeconds },
         { &noiseTrimSmoothed, controlRampSeconds },
-        { &stLinkSmoothed, controlRampSeconds },
         { &sagSmoothed, controlRampSeconds },
         { &presenceSmoothed, controlRampSeconds },
         { &cabinetSmoothed, controlRampSeconds },
@@ -1627,7 +1825,6 @@ void FirstAudioProcessor::seedControlSmoothers()
         ? juce::jlimit (0.0f, 2.0f, widthParam->load() * 2.0f) : 1.0f);
     bypassSmoothed.setCurrentAndTargetValue (bypassParam != nullptr && bypassParam->load() >= 0.5f ? 0.0f : 1.0f);
     deltaListenSmoothed.setCurrentAndTargetValue (deltaParam != nullptr && deltaParam->load() >= 0.5f ? 1.0f : 0.0f);
-    glueShareSmoothed.setCurrentAndTargetValue (glueOnParam == nullptr || glueOnParam->load() >= 0.5f ? 1.0f : 0.0f);
 
     toneShelfGainSmoothed.setCurrentAndTargetValue (toneShelfGain);
     toneShelfBoostSmoothed.setCurrentAndTargetValue (toneShelfBoost);
@@ -1764,6 +1961,12 @@ void FirstAudioProcessor::resetSampleRateDependentState()
     spectralDenoiseProcessor.reset();
     spectralBlurProcessor.reset();
     spectralBlurWasActive = false;
+    antiResWasActive = false;
+    dehumWasActive = false;
+    spectralDenoiseWasActive = false;
+    exciterWasActive = false;
+    unmaskWasActive = false;
+    vocalVoicesWasActive = false;
     for (auto& v : spectralCloudBandsDb)
         v.store (-90.0f, std::memory_order_relaxed);
     exciterProcessor.reset();
@@ -1867,6 +2070,28 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     resetControlSmoothers (engineRate, true);
     resetCoreMixSmoothers (engineRate, true);
     insertRackEngine.setSampleRate (engineRate);
+    for (std::size_t i = 0; i < mibox::coreKindCount; ++i)
+    {
+        const auto kind = static_cast<mibox::ModuleKind> (i);
+        const bool sessionRateKind = (kind == mibox::ModuleKind::autotune
+                                      || kind == mibox::ModuleKind::space
+                                      || kind == mibox::ModuleKind::vinyl
+                                      || kind == mibox::ModuleKind::antiResonant
+                                      || kind == mibox::ModuleKind::fxSpectral
+                                      || kind == mibox::ModuleKind::exciter
+                                      || kind == mibox::ModuleKind::unmask
+                                      || kind == mibox::ModuleKind::vocalVoices
+                                      || kind == mibox::ModuleKind::masterAutoEq);
+        if (! sessionRateKind)
+        {
+            coreAutoGain[i].setSampleRate (engineRate);
+            coreStereoLink[i].setSampleRate (engineRate);
+        }
+    }
+    tapePlaybackAutoGain.setSampleRate (engineRate);
+    ampCabNeuralAutoGain.setSampleRate (engineRate);
+    tapePlaybackStereoLink.setSampleRate (engineRate);
+    ampCabNeuralStereoLink.setSampleRate (engineRate);
     for (auto& s : satStages)
         s.prepare (static_cast<float> (engineRate));
 

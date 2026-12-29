@@ -531,6 +531,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void configureV4InsertSliders (mibox::ModuleKind kind, int instance);
     void refreshV4ModuleVisualStage();
     juce::String v4SelectedMixParamId() const;
+    juce::String v4SelectedAutoGainParamId() const;
+    juce::String v4SelectedStLinkParamId() const;
     float v4ReadApvtsDenorm (const juce::String& id, float fallback) const;
     void v4SetApvtsDenorm (const juce::String& id, float value);
     void v4BeginGesture (const juce::String& id);
@@ -630,6 +632,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::array<juce::TextButton, j37panel::maxContainerSubViews> v4SubViewButtons;
     juce::Slider v4ModuleMixSlider;
     juce::Label v4ModuleMixLabel{ {}, "MIX" };
+    juce::Slider v4ModuleStLinkSlider;
+    juce::TextButton v4ModuleAutoGainButton{ "AUTO GAIN" };
     juce::TextButton v4MoveLeftButton{ "<" };
     juce::TextButton v4MoveRightButton{ ">" };
     juce::TextButton v4BypassInsertButton{ "BYPASS" };
@@ -661,9 +665,9 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::ToggleButton v4InsertToggleButton{ "LIMIT" };
     juce::String v4InsertToggleParamId;
     std::array<juce::TextButton, 8> v4CompModeButtons;
-    std::array<juce::Label, 5> v4MasterLabels;
-    std::array<juce::Slider, 5> v4MasterSliders;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 5>
+    std::array<juce::Label, 4> v4MasterLabels;
+    std::array<juce::Slider, 4> v4MasterSliders;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
         v4MasterAttachments;
     std::vector<V4RackItem> v4RackEntries;
     int v4SelectedIndex = 0; // 01 · TAPE on open
@@ -738,9 +742,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::Label antiPhaseGuardLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> antiPhaseGuardAttachment;
 
-    juce::ToggleButton safetyGuardButton;
-    juce::Label safetyGuardLabel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> safetyGuardAttachment;
 
     juce::ToggleButton reducedMotionButton;
     juce::Label reducedMotionLabel;
@@ -918,11 +919,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton undoButton{ "UNDO" };
     juce::TextButton redoButton{ "REDO" };
     juce::ToggleButton polarityButton{ "POLARITY" };
-    juce::ToggleButton autoGainButton{ "AUTO GAIN" };
     juce::ToggleButton oscButton{ "OSCRing" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> oscAttachment;
-    juce::ToggleButton glueButton{ "GLUE COMP" };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> glueAttachment;
     juce::ToggleButton levelsButton{ "LEVELS" };
     bool levelsVisible = true;
     juce::TextButton randomButton{ "RND" };
@@ -998,7 +996,6 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> deltaAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> polarityAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoGainAttachment;
 
     juce::Label rendererLabel;
     juce::Label titleLabel;
@@ -1026,8 +1023,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     LevelMeter inputMeter{ "INPUT", "" };
     LevelMeter outputMeter{ "OUTPUT", "" };
-    CompressorMeter compressorMeterIn{ "COMP IN", "after input trim" };
-    CompressorMeter compressorMeterOut{ "COMP OUT", "before output trim" };
+    CompressorMeter compressorMeterIn{ "COMP GR", "insert compressors" };
+    CompressorMeter compressorMeterOut{ "TOTAL GR", "dynamics & limiter" };
 
     float glowAmount = 0.0f;
     float driftAmount = 0.5f;

@@ -265,50 +265,16 @@ struct ChainReplica
         outputGain = juce::Decibels::decibelsToGain (settings.outputDb);
         finalOutputGain = 0.78f * (1.0f - driveCurve * 0.16f) * (0.94f + speedScale * 0.08f);
 
-        const auto inputDegree = juce::jlimit (0.0f, 1.0f, (settings.inputDb + 16.0f) / 32.0f);
-        const auto outputDegree = juce::jlimit (0.0f, 1.0f, (settings.outputDb + 16.0f) / 32.0f);
-        inputMakeupFraction = 0.30f + inputDegree * 0.35f;
-        outputMakeupFraction = 0.35f + outputDegree * 0.35f;
-
-        const auto inputLoad = juce::jlimit (0.0f, 1.0f, (settings.inputDb + 24.0f) / 48.0f);
-        const auto outputLoad = juce::jlimit (0.0f, 1.0f, (settings.outputDb + 24.0f) / 48.0f);
-        inputThresholdDb = -17.0f + inputLoad * 14.0f;
-        inputKneeDb = 10.0f - inputLoad * 3.0f;
-        inputCompressorRatio = 1.15f + inputLoad * 0.25f;
-        inputReductionLimitDb = -(2.0f + inputLoad * 5.0f);
-        inputDriveLoad = inputLoad;
-        inputAttackSeconds = 0.16f;
-        inputReleaseSeconds = 0.85f;
-
-        outputThresholdDb = -18.0f + outputLoad * 15.0f;
-        outputKneeDb = 7.0f - outputLoad * 2.0f;
-        outputCompressorRatio = 1.16f + outputLoad * 0.18f;
-        outputReductionLimitDb = -(2.5f + outputLoad * 5.0f);
-        outputDriveLoad = outputLoad;
-        outputAttackSeconds = 0.20f;
-        outputReleaseSeconds = 1.00f;
-
-        // The block-rate coefficients the new detector API takes: everything
-        // they depend on is fixed for the whole replica, so they are built
-        // here exactly as processTapeEngine builds them once per block.
-        inputCompressorCoefficients = GlueCompressor::makeCoefficients (
-            sr, inputAttackSeconds, inputReleaseSeconds, inputDriveLoad);
-        outputCompressorCoefficients = GlueCompressor::makeCoefficients (
-            sr, outputAttackSeconds, outputReleaseSeconds, outputDriveLoad);
+        // Glue compressors removed; pass-through stage gain matches finalOutputGain.
+        juce::ignoreUnused (sr);
     }
 
     float processSample (float rawInput)
     {
         const float sr = static_cast<float> (sampleRate);
-
         // ---- input stage ---------------------------------------------------
         const float inputTrimmed = rawInput * inputGain;
-        const auto inputEnvelopeDb = inputCompressor.processDetection (
-            inputTrimmed * inputTrimmed, sr, inputCompressorCoefficients);
-        const auto inputReductionDb = juce::jmax (
-            inputReductionLimitDb,
-            softKneeReductionDb (inputEnvelopeDb, inputThresholdDb, inputKneeDb, inputCompressorRatio));
-        const float x = inputTrimmed * juce::Decibels::decibelsToGain (inputReductionDb);
+        const float x = inputTrimmed;
 
         // ---- record head and magnetic shaper --------------------------------
         //
@@ -380,16 +346,7 @@ struct ChainReplica
         const float wetGain = std::sin (mixAngle);
         const float tapeOutput = dcBlocked * wetGain + x * dryGain;
 
-        // ---- output stage glue compressor -----------------------------------
-        const auto envelopeDb = outputCompressor.processDetection (
-            tapeOutput * tapeOutput, sr, outputCompressorCoefficients);
-        const auto reductionDb = juce::jmax (
-            outputReductionLimitDb,
-            softKneeReductionDb (envelopeDb, outputThresholdDb, outputKneeDb, outputCompressorRatio));
-        const float compressionGain = juce::Decibels::decibelsToGain (reductionDb);
-        const float inputMakeup = juce::Decibels::decibelsToGain (-inputReductionDb * inputMakeupFraction);
-        const float outputMakeup = juce::Decibels::decibelsToGain (-reductionDb * outputMakeupFraction);
-        const float stageGain = compressionGain * outputMakeup * finalOutputGain * inputMakeup;
+        const float stageGain = finalOutputGain;
 
         float outputSignal = tapeOutput * stageGain;
 
@@ -422,10 +379,6 @@ struct ChainReplica
     double sampleRate = kSampleRate;
 
     SubharmonicGenerator generator;
-    GlueCompressor inputCompressor;
-    GlueCompressor outputCompressor;
-    GlueCompressor::Coefficients inputCompressorCoefficients;
-    GlueCompressor::Coefficients outputCompressorCoefficients;
 
     float hysteresisMemory = 0.0f;
     float tapeHighFreq = 0.0f;
@@ -442,13 +395,6 @@ struct ChainReplica
     float headGapCoefficient = 0.0f, headDampingCoefficient = 0.0f, dcBlockR = 0.9f;
     float shaperDrive = 0.0f, shaperAsymmetry = 0.0f, transportGate = 0.0f;
     float inputGain = 1.0f, outputGain = 1.0f, finalOutputGain = 1.0f;
-    float inputMakeupFraction = 0.3f, outputMakeupFraction = 0.35f;
-    float inputThresholdDb = -17.0f, inputKneeDb = 10.0f, inputCompressorRatio = 1.15f;
-    float inputReductionLimitDb = -2.0f, inputDriveLoad = 0.0f;
-    float inputAttackSeconds = 0.16f, inputReleaseSeconds = 0.85f;
-    float outputThresholdDb = -18.0f, outputKneeDb = 7.0f, outputCompressorRatio = 1.16f;
-    float outputReductionLimitDb = -2.5f, outputDriveLoad = 0.0f;
-    float outputAttackSeconds = 0.20f, outputReleaseSeconds = 1.00f;
 };
 
 // -----------------------------------------------------------------------------
@@ -1096,23 +1042,8 @@ void testBlockRateCoefficients()
     check (blockRate.sagRelease < blockRate.sagAttack,
            "the SAG envelope releases more slowly than it attacks, which is what makes it give rather than pump");
 
-    check (blockRate.limiterCatch > blockRate.limiterRecovery
-           && blockRate.limiterDetectorAttack > blockRate.limiterDetectorRelease,
-           "the limiter catches a peak faster than it recovers from it, detector and gain alike");
-
-    check (blockRate.antiPhase < blockRate.sagRelease
-           && blockRate.antiPhase < blockRate.limiterRecovery
-           && blockRate.antiPhase < blockRate.limiterDetectorRelease,
-           "the anti-phase guard is the slowest pole in the machine, so a moment of real stereo cannot trip it");
-
-    // The one number here that is a level rather than a time constant, and the one
-    // relationship that ties this stage to the stage after it: the limiter hands the
-    // signal off exactly where softClip's knee begins, so the clipper is transparent
-    // for everything the limiter lets through and does its work only above it. Both
-    // numbers are 0.70f, and this is what would catch either of them being moved
-    // without the other - which the comments beside them say must not happen.
-    check (std::fabs (softClip (blockRate.limiterCeiling) - blockRate.limiterCeiling) < 1.0e-6f,
-           "the limiter's ceiling sits exactly on softClip's knee, so the clipper is transparent below it");
+    check (blockRate.antiPhase < blockRate.sagRelease,
+           "the anti-phase guard is slower than the SAG envelope, so a moment of real stereo cannot trip it");
 
     // The builder is a function of the rate and of CABINET alone, and it has to be
     // rebuilt per block rather than per sample (that is the reason the stage exists).
@@ -1393,53 +1324,6 @@ void testTapeVoicing()
 // 12. The glue compressors' operating points
 // -----------------------------------------------------------------------------
 
-void testGlueOperatingPoints()
-{
-    std::printf ("\n12. The glue compressors' operating points\n");
-
-    constexpr float kRate = static_cast<float> (kSampleRate);
-
-    const auto neutral = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 0, 1.0f, kRate);
-    check (std::fabs (neutral.inputThresholdDb - (-10.0f)) < 1.0e-4f
-           && std::fabs (neutral.outputThresholdDb - (-10.5f)) < 1.0e-4f,
-           "a 0 dB trim puts each stage's threshold at the middle of its travel");
-
-    const auto hotInput = j37glueop::makeGlueOperatingPoints (24.0f, 0.0f, 0, 1.0f, kRate);
-    const auto softInput = j37glueop::makeGlueOperatingPoints (-24.0f, 0.0f, 0, 1.0f, kRate);
-    check (hotInput.inputThresholdDb > neutral.inputThresholdDb
-           && neutral.inputThresholdDb > softInput.inputThresholdDb
-           && hotInput.inputCompressorRatio > softInput.inputCompressorRatio,
-           "turning INPUT up raises the input stage's threshold and ratio, and turning it down lowers both");
-    check (softInput.inputThresholdDb == -17.0f && hotInput.inputThresholdDb == -3.0f,
-           "the input threshold's end stops are the -17 .. -3 dB its own comment names");
-
-    check (hotInput.inputMakeupFraction > neutral.inputMakeupFraction,
-           "a boosted trim pays more of its reduction back, so makeup grows with the control that feeds it");
-
-    // A hotter formula tightens the glue: the attack TIME shortens (the coefficient
-    // is a base in seconds, so a smaller number is the faster stage).
-    const auto j37Glue = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 0, 1.0f, kRate);
-    const auto hotStockGlue = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 7, 1.0f, kRate);
-    check (hotStockGlue.inputCoefficients.attack < j37Glue.inputCoefficients.attack,
-           "a hotter stock (RTM SM911) has a shorter attack time than J37, which is what 'tighter glue' means");
-
-    // A faster transport shortens it too - the SPEED scale rides one meaning across
-    // the whole machine.
-    const auto slowDeck = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 0, 0.76f, kRate);
-    const auto fastDeck = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 0, 1.34f, kRate);
-    check (fastDeck.inputCoefficients.attack < slowDeck.inputCoefficients.attack,
-           "a faster SPEED shortens the glue's attack as well: the tighter constant rides the scale");
-
-    // The follower is a function of the rate, so a lower rate moves it - the same
-    // unit-error guard the block-rate stage carries. It is exp(-1/(rate*tau)), so at
-    // half the rate it is exactly the full-rate value squared.
-    const auto halfRateGlue = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 0, 1.0f, kRate * 0.5f);
-    check (halfRateGlue.inputCoefficients.slow < j37Glue.inputCoefficients.slow
-           && std::fabs (halfRateGlue.inputCoefficients.slow
-                         - j37Glue.inputCoefficients.slow * j37Glue.inputCoefficients.slow) < 1.0e-5f,
-           "the detector's slow follower is a function of the rate: at half the rate it is the full-rate value squared");
-}
-
 // -----------------------------------------------------------------------------
 // 13. The delay head's time, free-running or tempo-locked
 // -----------------------------------------------------------------------------
@@ -1699,7 +1583,7 @@ void testSmootherTargets()
     // default its own comment names.
     const auto defaults = j37targets::readSmootherTargets ({});
     check (defaults.tapeSource == 1.0f && defaults.presence == 0.5f && defaults.reverbSize == 0.4f
-           && defaults.vinylRumble == 0.35f && defaults.noiseTrim == 1.0f && defaults.stLink == 1.0f,
+           && defaults.vinylRumble == 0.35f && defaults.noiseTrim == 1.0f,
            "a missing parameter falls back to its documented default: the stock's own starting point");
 
     std::atomic<float> shaperAmount { -3.0f };
@@ -1869,8 +1753,8 @@ void testParameterSnapshot()
            "a missing control falls back to its documented default rather than to zero");
     check (defaults.inputGain == 1.0f && defaults.outputGain == 1.0f,
            "0 dB of trim converts to exactly 1.0, so a neutral INPUT and OUTPUT are transparent");
-    check (defaults.antiPhaseGuardOn && defaults.autoGainEnabled && defaults.glueShare == 1.0f,
-           "a session that predates the three switches gets them ON, which is the machine it was made with");
+    check (defaults.antiPhaseGuardOn,
+           "a session that predates antiPhaseGuard gets it ON, which is the machine it was made with");
     check (! defaults.bypassRequested && ! defaults.deltaRequested && ! defaults.delaySyncOn,
            "and the three switches whose safe reading is OFF stay off");
 
@@ -1914,18 +1798,14 @@ void testParameterSnapshot()
     // The switch predicate every control in the engine uses: exactly half is
     // engaged, and a missing handle takes the fallback its caller asked for.
     std::atomic<float> half { 0.5f };
-    std::atomic<float> justBelow { 0.49f };
 
     j37params::Handles switched;
     switched.bypass = &half;
-    switched.glueOn = &justBelow;
 
     const auto switches = j37params::read (switched);
     check (switches.bypassRequested,
            "BYPASS at exactly half reads as engaged, the test every switch in the engine uses");
-    check (switches.glueShare == 0.0f,
-           "the glue switch below half is out of the path, and the ramp takes 0 rather than 0.5");
-    check (switches.antiPhaseGuardOn && switches.autoGainEnabled,
+    check (switches.antiPhaseGuardOn,
            "the switches this struct did not receive keep the missing-parameter reading");
 }
 
@@ -2241,7 +2121,6 @@ int main()
     testTapeVoicing();
     testGlassSecondHarmonicOnly();
     testTapeCouplings();
-    testGlueOperatingPoints();
     testDelayTime();
     testTapeOutputStage();
     testSmootherTargets();

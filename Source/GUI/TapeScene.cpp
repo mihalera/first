@@ -12,11 +12,14 @@
 #include "Diagnostics/DiagCore.h"
 
 #include "RenderBackend.h"
+#include "GUI/Hardware3DLayout.h"
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelPaint.h"
 #include "SceneLayout.h"
 #include "SceneModelFormat.h"
+#include "SceneModelLoader.h"
 #include "SceneModelSlots.h"
+#include "SceneSoftwareRenderer.h"
 #include "TapeSceneShaders.h"
 #include "SceneFrame.h"
 #include "NativeRenderer_Sokol.h"
@@ -148,17 +151,11 @@ std::uint32_t slotTriangleBudget(const char* slotSymbol) noexcept {
 
 template <typename FallbackFn>
 SceneGeometry loadSlotModelOrFallback(const char* slotSymbol, FallbackFn&& fallback) {
-    int size = 0;
-    const auto resourceName = std::string(slotSymbol) + "_j37mesh";
-    const auto* bytes = BinaryData::getNamedResource(resourceName.c_str(), size);
     const auto budget = slotTriangleBudget(slotSymbol);
-
-    if (bytes != nullptr && size > 0 && budget > 0) {
-        SceneGeometry decoded;
-        if (j37::render::decodeSceneModel(bytes, static_cast<std::size_t>(size), decoded) ==
-                j37::render::SceneModelError::ok &&
-            decoded.indices.size() / 3u <= budget)
-            return decoded;
+    if (budget > 0) {
+        if (const auto loaded = j37::render::loadEmbeddedModel(slotSymbol))
+            if (loaded->indices.size() / 3u <= budget)
+                return *loaded;
     }
 
     return fallback();
@@ -426,6 +423,25 @@ TapeScene::~TapeScene() {
     openGLContext.detach();
 }
 
+void TapeScene::setTapeHardwareState (const TapeHardwareState& next) noexcept
+{
+    const bool changed = (hwState.themeChoice != next.themeChoice)
+                         || (hwState.tapeType != next.tapeType)
+                         || (hwState.speedIndex != next.speedIndex)
+                         || (hwState.tracksIndex != next.tracksIndex)
+                         || std::abs (hwState.drive - next.drive) > 0.004f
+                         || std::abs (hwState.bias - next.bias) > 0.004f
+                         || std::abs (hwState.flux - next.flux) > 0.004f
+                         || std::abs (hwState.wear - next.wear) > 0.004f
+                         || std::abs (hwState.mechanics - next.mechanics) > 0.004f
+                         || std::abs (hwState.mixPct - next.mixPct) > 0.5f
+                         || (hwState.transportMode != next.transportMode)
+                         || (hwState.spindown != next.spindown);
+    hwState = next;
+    if (changed)
+        repaint();
+}
+
 void TapeScene::setAudioState(float newOutputLevel,
                               float newDrive,
                               float newGainReduction,
@@ -460,9 +476,13 @@ void TapeScene::setAudioState(float newOutputLevel,
                          : (1.0f / 60.0f);
     lastCpuTickSeconds = nowSeconds;
 
-    const bool reelsMoving = ! reduced && nextSpeed > 0.001f;
+    const float speedMul = (hwState.speedIndex == 0) ? 0.55f
+                           : (hwState.speedIndex == 2 ? 1.95f
+                                                      : (hwState.speedIndex == 3 ? 0.0f : 1.0f));
+    const float wobbleMul = 1.0f + nextFlutter * (0.04f + 0.12f * hwState.mechanics);
+    const bool reelsMoving = ! reduced && nextSpeed > 0.001f && speedMul > 0.0f && hwState.tapeType != 12;
     if (reelsMoving) {
-        cpuReelAngle = std::fmod(cpuReelAngle + dt * 2.2f * nextSpeed,
+        cpuReelAngle = std::fmod(cpuReelAngle + dt * 2.15f * nextSpeed * speedMul * wobbleMul,
                                  juce::MathConstants<float>::twoPi);
     }
 
@@ -560,35 +580,263 @@ void TapeScene::paint(juce::Graphics &g) {
     const float hudReserve = showHud ? 28.0f : 4.0f;
     const float stageH = height - hudReserve;
 
-    // Photorealistic brushed-aluminum twin-reel hero render (falls back to 144-wedge procedural deck if absent)
-    const auto& heroArt = j37panel::assets::cachedImage(
-        isLightBg ? "deck_studio_hero_light_png" : "deck_studio_hero_png");
-    const bool drewHeroArt = heroArt.isValid() && heroArt.getWidth() >= 256 && heroArt.getHeight() >= 128;
-    if (drewHeroArt) {
-        if (! isLightBg) {
-            // Soft grounded elliptical floor shadow directly beneath the twin reels & headblock
-            juce::ColourGradient floorShadow(
-                juce::Colours::black.withAlpha(0.36f),
-                width * 0.5f, stageH * 0.56f,
-                juce::Colours::transparentBlack,
-                width * 0.5f, stageH * 1.05f, true);
-            g.setGradientFill(floorShadow);
-            g.fillEllipse(width * 0.10f, stageH * 0.06f, width * 0.80f, stageH * 0.92f);
+    // 2. Pure Blender Cycles OptiX 3/4 mastering tape deck (6 themes + true 3D rotating reel filmstrips + wrapped ribbon)
+    const auto themesAtlas = j37panel::assets::cachedImage ("tape_3d_themes_png");
+    const auto ribbonAtlas = j37panel::assets::cachedImage ("tape_3d_ribbon_png");
+    const auto studerReels = j37panel::assets::cachedImage ("tape_3d_reels_studer_png");
+    const auto ampexReels = j37panel::assets::cachedImage ("tape_3d_reels_ampex_png");
+    bool drewHeroArt = false;
+
+    if (themesAtlas.isValid() && studerReels.isValid() && ampexReels.isValid()) {
+        namespace hw = j37::hw3d;
+        const int themeIdx = juce::jlimit (0, 5, static_cast<int> (hwState.themeChoice));
+        const int tCol = themeIdx % 3;
+        const int tRow = themeIdx / 3;
+
+        const auto stageBox = juce::Rectangle<float> (2.0f, 0.0f, width - 4.0f, juce::jmax (44.0f, stageH + 10.0f));
+        const float tileAspect = static_cast<float> (hw::kTapeTileW) / static_cast<float> (hw::kTapeTileH);
+        float dw = stageBox.getWidth();
+        float dh = dw / tileAspect;
+        if (dh > stageBox.getHeight()) {
+            dh = stageBox.getHeight();
+            dw = dh * tileAspect;
+        }
+        const auto dst = juce::Rectangle<float> (stageBox.getCentreX() - dw * 0.5f,
+                                                 stageBox.getCentreY() - dh * 0.5f,
+                                                 dw, dh);
+        const int dstX = juce::roundToInt (dst.getX());
+        const int dstY = juce::roundToInt (dst.getY());
+        const int dstW = juce::roundToInt (dst.getWidth());
+        const int dstH = juce::roundToInt (dst.getHeight());
+
+        if (! isLightBg && level > 0.03f) {
+            juce::ColourGradient liveGlow (highlight.withAlpha (0.06f * level),
+                                           dst.getCentreX(), dst.getCentreY(),
+                                           juce::Colours::transparentBlack,
+                                           dst.getCentreX(), dst.getBottom() + 14.0f, true);
+            g.setGradientFill (liveGlow);
+            g.fillRoundedRectangle (deckBounds, 8.0f);
         }
 
-        const auto artBox = juce::Rectangle<float>(2.0f, 0.0f, width - 4.0f, juce::jmax(32.0f, stageH + 6.0f));
-        j37panel::drawSmoothImage(g, heroArt, artBox, juce::RectanglePlacement::centred);
+        // Layer 1: Full Cycles 3/4 mastering deck (headblock, rollers, capstan, pinch roller, keys, empty motor bays)
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (themesAtlas, dstX, dstY, dstW, dstH,
+                     tCol * hw::kTapeTileW, tRow * hw::kTapeTileH,
+                     hw::kTapeTileW, hw::kTapeTileH, false);
 
-        // Subtle live drive light pool over the metallic deck
-        if (level > 0.03f) {
-            juce::ColourGradient liveGlow(highlight.withAlpha(0.05f * level),
-                                          width * 0.5f, stageH * 0.45f,
-                                          juce::Colours::transparentBlack,
-                                          width * 0.5f, stageH * 1.05f, true);
-            g.setGradientFill(liveGlow);
-            g.fillRoundedRectangle(deckBounds, 8.0f);
+        const bool tapeOn = (hwState.tapeType >= 0 && hwState.tapeType < 12);
+        const int stockIdx = juce::jlimit (0, 11, hwState.tapeType);
+        const bool useAmpex = (stockIdx == 1 || stockIdx == 3 || stockIdx == 4
+                               || stockIdx == 8 || stockIdx == 10);
+
+        if (tapeOn) {
+            // Layer 2: Real 3D Cycles holdout magnetic tape ribbon wrapped around rollers & 3 heads
+            if (ribbonAtlas.isValid()) {
+                const int ribIdx = useAmpex ? 1 : 0; // 0 = ferric rust, 1 = chrome slate
+                g.drawImage (ribbonAtlas, dstX, dstY, dstW, dstH,
+                             ribIdx * hw::kTapeTileW, 0,
+                             hw::kTapeTileW, hw::kTapeTileH, false);
+            }
+
+            // Layer 3: True 3D perspective Cycles 8-frame rotating NAB reel filmstrip (zero 2D affine distortion!)
+            const float symRad = useAmpex ? (juce::MathConstants<float>::twoPi / 3.0f)
+                                          : (juce::MathConstants<float>::twoPi / 6.0f);
+            const float phase = std::fmod (std::fmod (angle, symRad) + symRad, symRad) / symRad;
+            const int frameIdx = juce::jlimit (0, hw::kTapeReelFrames - 1,
+                                               static_cast<int> (std::floor (phase * static_cast<float> (hw::kTapeReelFrames))));
+            const int rCol = frameIdx % hw::kTapeReelCols;
+            const int rRow = frameIdx / hw::kTapeReelCols;
+            const auto& reelsAtlas = useAmpex ? ampexReels : studerReels;
+            const auto reelDst = juce::Rectangle<float> (
+                dst.getX() + hw::kTapeReelCrop.u0 * dw,
+                dst.getY() + hw::kTapeReelCrop.v0 * dh,
+                (hw::kTapeReelCrop.u1 - hw::kTapeReelCrop.u0) * dw,
+                (hw::kTapeReelCrop.v1 - hw::kTapeReelCrop.v0) * dh);
+            g.drawImage (reelsAtlas,
+                         juce::roundToInt (reelDst.getX()), juce::roundToInt (reelDst.getY()),
+                         juce::roundToInt (reelDst.getWidth()), juce::roundToInt (reelDst.getHeight()),
+                         rCol * hw::kTapeReelTileW, rRow * hw::kTapeReelTileH,
+                         hw::kTapeReelTileW, hw::kTapeReelTileH, false);
         }
-    } else {
+
+        // Layer 4: Tiny restrained optical LED bar strictly inside the active sculpted transport button slot
+        const int activeKey = hwState.spindown ? 4
+                              : (hwState.transportMode == 2 ? 3
+                                 : (hwState.transportMode == 1 ? 2 : 0));
+        const auto kp = hw::kTapeKeyLeds[static_cast<std::size_t> (activeKey)];
+        const float lx = dst.getX() + kp.x * dw;
+        const float ly = dst.getY() + kp.y * dh;
+        const juce::Colour keyLed = hwState.spindown ? juce::Colour (0xffff9f0a)
+                                    : (hwState.transportMode == 1 ? juce::Colour (0xff34d399)
+                                       : (hwState.transportMode == 2 ? juce::Colour (0xff38bdf8)
+                                          : juce::Colour (0xffef4444)));
+        const float barW = juce::jmax (5.0f, dw * 0.015f);
+        const float barH = juce::jmax (1.8f, dh * 0.007f);
+        g.setColour (keyLed.withAlpha (0.42f));
+        g.fillRoundedRectangle (lx - barW * 0.65f, ly - barH * 1.15f, barW * 1.3f, barH * 2.3f, barH);
+        g.setColour (keyLed.brighter (0.18f));
+        g.fillRoundedRectangle (lx - barW * 0.45f, ly - barH * 0.5f, barW * 0.9f, barH, barH * 0.5f);
+
+        if (hwState.mixPct < 99.5f) {
+            const auto mp = hw::kTapeKeyLeds[1];
+            const float mx = dst.getX() + mp.x * dw;
+            const float my = dst.getY() + mp.y * dh;
+            g.setColour (juce::Colour (0xfffbbf24).withAlpha (0.90f));
+            g.fillRoundedRectangle (mx - barW * 0.4f, my - barH * 0.45f, barW * 0.8f, barH * 0.9f, barH * 0.45f);
+        }
+
+        drewHeroArt = true;
+    }
+
+    // Legacy 3D mesh fallback if Cycles assets are absent
+    if (! drewHeroArt) {
+    namespace sw = j37::render::sw3d;
+    const auto reelMesh = j37::render::loadEmbeddedModel("model_reel_flange");
+    const auto headMesh = j37::render::loadEmbeddedModel("model_head_block");
+    const auto rollerMesh = j37::render::loadEmbeddedModel("model_guide_roller");
+    const bool has3dDeck = (reelMesh != nullptr && headMesh != nullptr && rollerMesh != nullptr);
+
+    const int renderW = juce::jlimit(64, 620, juce::roundToInt(width - 4.0f));
+    const int renderH = juce::jlimit(48, 250, juce::roundToInt(stageH + 6.0f));
+    if (has3dDeck) {
+        const float transfer = juce::jlimit(0.0f, 1.0f, tapeTransfer);
+        const float displayAngle = angle + 0.28f;
+        juce::uint64 key = 1469598103934665603ULL;
+        auto mixKey = [&](juce::uint64 v) noexcept {
+            key ^= v;
+            key *= 1099511628211ULL;
+        };
+        mixKey(static_cast<juce::uint64>(renderW));
+        mixKey(static_cast<juce::uint64>(renderH));
+        mixKey(isLightBg ? 1ULL : 0ULL);
+        mixKey(static_cast<juce::uint64>(juce::roundToInt(displayAngle * 90.0f) + 100000));
+        mixKey(static_cast<juce::uint64>(juce::roundToInt(transfer * 100.0f)));
+        mixKey(static_cast<juce::uint64>(juce::roundToInt(level * 40.0f)));
+        mixKey(static_cast<juce::uint64>(tape.getARGB()));
+        mixKey(static_cast<juce::uint64>(highlight.getARGB()));
+
+        if (! swCachedImage.isValid() || swCacheKey != key) {
+            static const j37::render::SceneMesh plateMesh = sw::makeBoxMesh(2.04f, 1.02f, 0.068f);
+            static const j37::render::SceneMesh packUnitMesh = sw::makeCylinderMesh(1.0f, 0.038f, 36);
+            static const j37::render::SceneMesh ribbonSegMesh = sw::makeBoxMesh(1.0f, 0.011f, 0.034f);
+
+            const sw::Vec3 tapeOxide {
+                tape.getFloatRed() * 0.48f + 0.14f,
+                tape.getFloatGreen() * 0.34f + 0.06f,
+                tape.getFloatBlue() * 0.24f + 0.03f
+            };
+            const sw::Vec3 accentLin {
+                highlight.getFloatRed(),
+                highlight.getFloatGreen(),
+                highlight.getFloatBlue()
+            };
+
+            const sw::Material aluReelMat { sw::MaterialKind::brushedMetal, { 0.84f, 0.86f, 0.90f }, accentLin, 0.90f, 0.22f, 0.0f, 1.0f, 1.0f };
+            const sw::Material chromeMat { sw::MaterialKind::standard, { 0.88f, 0.90f, 0.94f }, accentLin, 0.95f, 0.16f, 0.0f, 1.0f, 1.0f };
+            const sw::Material headMat { sw::MaterialKind::standard, { 0.72f, 0.76f, 0.82f }, accentLin, 0.88f, 0.24f, 0.0f, 1.0f, 1.0f };
+            const sw::Material packMat { sw::MaterialKind::brushedMetal, tapeOxide, accentLin, 0.14f, 0.40f, 0.0f, 1.0f, 1.0f };
+            const sw::Material plateMat { sw::MaterialKind::standard,
+                                          isLightBg ? sw::Vec3 { 0.22f, 0.24f, 0.28f } : sw::Vec3 { 0.13f, 0.145f, 0.18f },
+                                          accentLin,
+                                          isLightBg ? 0.65f : 0.74f,
+                                          isLightBg ? 0.28f : 0.26f,
+                                          0.0f, 1.0f, 1.0f };
+            const sw::Material ribbonMat { sw::MaterialKind::standard, tapeOxide * 0.92f, accentLin, 0.16f, 0.34f, 0.0f, 1.0f, 1.0f };
+
+            std::vector<sw::DrawItem> draws;
+            draws.reserve(14);
+
+            // Subtle machined transport plate supporting the reels, rollers & headblock
+            draws.push_back({ &plateMesh, sw::Mat4::translate(0.0f, 0.02f, -0.072f), plateMat });
+
+            // Twin NAB reels + live radial tape packs visible through the 3 open cutouts
+            const float packLeftR = 0.145f + 0.155f * (1.0f - transfer);
+            const float packRightR = 0.145f + 0.155f * transfer;
+            const auto leftReelM = sw::Mat4::multiply(
+                sw::Mat4::translate(-0.49f, 0.14f, 0.044f),
+                sw::Mat4::multiply(sw::Mat4::rotateZ(-displayAngle),
+                                   sw::Mat4::scale(0.365f, 0.365f, 0.365f)));
+            const auto rightReelM = sw::Mat4::multiply(
+                sw::Mat4::translate(0.49f, 0.14f, 0.044f),
+                sw::Mat4::multiply(sw::Mat4::rotateZ(-displayAngle * 1.03f + 0.18f),
+                                   sw::Mat4::scale(0.365f, 0.365f, 0.365f)));
+            const auto leftPackM = sw::Mat4::multiply(
+                sw::Mat4::translate(-0.49f, 0.14f, 0.008f),
+                sw::Mat4::scale(packLeftR, packLeftR, 1.0f));
+            const auto rightPackM = sw::Mat4::multiply(
+                sw::Mat4::translate(0.49f, 0.14f, 0.008f),
+                sw::Mat4::scale(packRightR, packRightR, 1.0f));
+
+            draws.push_back({ &packUnitMesh, leftPackM, packMat });
+            draws.push_back({ &packUnitMesh, rightPackM, packMat });
+            draws.push_back({ reelMesh.get(), leftReelM, aluReelMat });
+            draws.push_back({ reelMesh.get(), rightReelM, aluReelMat });
+
+            // Sculpted brushed-steel central headblock bridge
+            draws.push_back({ headMesh.get(),
+                              sw::Mat4::multiply(sw::Mat4::translate(0.0f, -0.34f, 0.018f),
+                                                 sw::Mat4::scale(1.22f, 1.18f, 1.15f)),
+                              headMat });
+
+            // Four precision flanged chrome tape guide rollers with clean clearance from reels
+            const sw::Vec3 rollerPos[4] = {
+                { -0.74f, -0.25f, 0.008f },
+                { -0.25f, -0.34f, 0.008f },
+                {  0.25f, -0.34f, 0.008f },
+                {  0.74f, -0.25f, 0.008f }
+            };
+            for (const auto& rp : rollerPos)
+                draws.push_back({ rollerMesh.get(),
+                                  sw::Mat4::multiply(sw::Mat4::translate(rp.x, rp.y, rp.z),
+                                                     sw::Mat4::scale(1.12f, 1.12f, 1.12f)),
+                                  chromeMat });
+
+            // 3D magnetic oxide tape ribbon path bridging reels -> rollers -> headblock
+            auto addRibbon = [&](float x0, float y0, float x1, float y1) {
+                const float dx = x1 - x0;
+                const float dy = y1 - y0;
+                const float len = std::sqrt(dx * dx + dy * dy);
+                if (len < 1.0e-3f) return;
+                const float ang = std::atan2(dy, dx);
+                draws.push_back({ &ribbonSegMesh,
+                                  sw::Mat4::multiply(sw::Mat4::translate((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, 0.009f),
+                                                     sw::Mat4::multiply(sw::Mat4::rotateZ(ang),
+                                                                        sw::Mat4::scale(len, 1.0f, 1.0f))),
+                                  ribbonMat });
+            };
+            addRibbon(-0.49f - packLeftR * 0.92f, 0.14f - packLeftR * 0.25f, -0.74f, -0.25f);
+            addRibbon(-0.74f, -0.25f, -0.25f, -0.34f);
+            addRibbon(-0.25f, -0.34f,  0.25f, -0.34f);
+            addRibbon( 0.25f, -0.34f,  0.74f, -0.25f);
+            addRibbon( 0.74f, -0.25f,  0.49f + packRightR * 0.92f, 0.14f - packRightR * 0.25f);
+
+            sw::SceneConfig cfg;
+            cfg.eye = { 0.0f, -1.86f, 1.34f };
+            cfg.target = { 0.0f, -0.04f, 0.01f };
+            cfg.up = { 0.0f, 0.0f, 1.0f };
+            cfg.fovDeg = 27.0f;
+            cfg.darkTheme = ! isLightBg;
+            cfg.enableShadow = true;
+            cfg.yUp = false;
+            cfg.shadowCenter = { 0.0f, -0.02f, -0.105f };
+            cfg.shadowRadiusU = 1.18f;
+            cfg.shadowRadiusV = 0.66f;
+            cfg.shadowAlpha = isLightBg ? 0.26f : 0.48f;
+
+            sw::render(renderW, renderH, draws, cfg, swSsBuffer, swOutBuffer, true);
+            sw::blitToJuceImage(swOutBuffer, swCachedImage);
+            swCacheKey = key;
+        }
+
+        if (swCachedImage.isValid()) {
+            const auto artBox = juce::Rectangle<float>(2.0f, 0.0f, width - 4.0f, juce::jmax(32.0f, stageH + 6.0f));
+            j37panel::drawSmoothImage(g, swCachedImage, artBox, juce::RectanglePlacement::centred);
+            drewHeroArt = true;
+        }
+    }
+    }
+
+    if (! drewHeroArt) {
         g.setColour(deckBed.withAlpha(isLightBg ? 0.92f : 0.84f));
         g.fillRoundedRectangle(deckBounds, 8.0f);
         // Subtle metallic desk horizon sheen below the headblock

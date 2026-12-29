@@ -44,13 +44,13 @@ using namespace juce;
 //
 // It is included at exactly this point because Source/DSP/J37Math.h below reads the
 // first of them and Source/DSP/NeuralStage.h reads the third.
-#include "DSP/AutoGainCompensator.h"
+#include "DSP/ModuleAutoGain.h"
+#include "DSP/ModuleStereoLink.h"
 #include "DSP/GateProcessor.h"
 #include "DSP/LoFiHoldClock.h"
 #include "DSP/MultibandPhaseGuard.h"
 #include "DSP/ModelTypeList.h"
 #include "DSP/StereoDelayFeedback.h"
-#include "DSP/SafetyLimiter.h"
 #include "DSP/StereoOffsetBuffer.h"
 #include "DSP/OptionalLibraries.h"
 #include "DSP/Oversampler.h"
@@ -261,10 +261,6 @@ inline juce::StringArray tapeStockNameList() { return j37model::toStringArray (t
 // Moved out of this file, prose and all.
 #include "DSP/SampleSmoother.h"
 
-// The glue compressor. Moved out of this file; measured on signal by
-// tests/dsp/subfund_test.cpp, which includes the header directly.
-#include "DSP/GlueCompressor.h"
-#include "DSP/GlueOperatingPoints.h"
 #include "DSP/MixCrossfader.h"
 #include "DSP/TapeOutputStage.h"
 #include "DSP/TapeTransportFrame.h"
@@ -501,20 +497,17 @@ public:
 
         // Key top-level controls and block invariants.
         bool antiPhaseGuardOn = false;
-        bool safetyGuardOn = false;
-        bool autoGainEnabled = false;
         float autoTuneStrength = 0.0f;
         bool offsetRightChannel = false;
         float polaritySign = 1.0f;
         float platterGateExponent = 0.0f;
-        float compensationCoefficient = 0.0f;
-        float referenceBlockPower = 0.0f;
+        std::array<bool, mibox::coreKindCount> coreAutoGainOn {};
+        std::array<float, mibox::coreKindCount> coreStLink {};
 
         // Domain-grouped per-block parameters and coefficients.
         TrackGeometry trackGeometry {};
         DelayConfig delay {};
         MachineConfig machine {};
-        j37glueop::GlueOperatingPoints gluePoints {};
         j37dsp::RiderProcessor::Settings riderSettings {};
         float riderAutoAlpha = 0.0f;
         j37dsp::LimiterProcessor::Settings limiterSettings {};
@@ -558,8 +551,6 @@ public:
         float distortionNow = 0.0f;
         float preampNow = 0.0f;
         j37dsp::TapeTransportFrame transport {};
-        float glueShare = 1.0f;
-        float linkNow = 1.0f;
         float coreTapeMix = 1.0f;
         float corePreampMix = 1.0f;
         float coreDiBoxMix = 1.0f;
@@ -581,15 +572,6 @@ public:
         float coreStereoControlMix = 1.0f;
     };
 
-    /** Linked and per-channel input glue state for one sample frame. */
-    struct InputGlueFrame
-    {
-        SampleInputContext inputContext {};
-        float linkedCompressionGain = 1.0f;
-        float inputReductionDb = 0.0f;
-        std::array<float, 2> perChannelReductionDb {};
-    };
-
     /** Prepare the block frame, clear output-only channels, and honor the fast bypass path. */
     bool prepareTapeBlock (juce::dsp::AudioBlock<float>& block, EngineBlockContext& state,
                            int& numSamples, BlockContext& context);
@@ -598,36 +580,25 @@ public:
     /** Run the per-sample machine, then the post-machine stages in their original order. */
     void processTapeSamples (juce::dsp::AudioBlock<float>& block, EngineBlockContext& state,
                              int numSamples, const BlockContext& context);
-    /** Fold block measurements into the slow saturation state and publish telemetry. */
+    /** Publish block telemetry after the sample loop. */
     void finishTapeEngineBlock (EngineBlockContext& state, const BlockContext& context,
-                                int numSamples, float squeezeDriveSmoothing);
+                                int numSamples);
 
     /** The machine: orchestrates one sample frame through the per-sample DSP stages. */
     void processOneSample (EngineBlockContext& state, int sample) noexcept;
     SampleFrameControls readSampleFrameControls (EngineBlockContext& state) noexcept;
-    InputGlueFrame computeInputGlueFrame (EngineBlockContext& state, int sample,
-                                          const SampleFrameControls& frame) noexcept;
-    float processChannelFrontEnd (EngineBlockContext& state, int channel, int sample,
-                                  const SampleFrameControls& frame,
-                                  const InputGlueFrame& inputGlue,
-                                  float& outMachineDryInput) noexcept;
-    float processChannelModulationAndSaturation (EngineBlockContext& state, int channel, float input,
-                                                 const SampleFrameControls& frame,
-                                                 float& outUndertone,
-                                                 float& outAfterSatAndAmp) noexcept;
     float processChannelTapeLossesAndPlayback (EngineBlockContext& state, int channel,
                                                float voicedCore) noexcept;
     float processChannelDelayAndCrossfade (EngineBlockContext& state, int channel, float dcBlocked,
                                            float machineDry, const SampleFrameControls& frame,
                                            std::array<float, 2>& delayFeedbackWriteFrame,
                                            std::array<float, 2>& delayWriteFrame) noexcept;
-    void processPostTapeSyncAndAutoGain (EngineBlockContext& state, const SampleFrameControls& frame,
-                                         const InputGlueFrame& inputGlue,
-                                         std::array<float, 2>& tapeOutput,
-                                         const std::array<float, 2>& machineDryInput,
-                                         const std::array<float, 2>& undertoneOutput,
-                                         std::array<float, 2>& outSignal,
-                                         std::array<float, 2>& outMachineDry) noexcept;
+    void processPostTapeSyncAndSubfund (EngineBlockContext& state, const SampleFrameControls& frame,
+                                        std::array<float, 2>& tapeOutput,
+                                        const std::array<float, 2>& machineDryInput,
+                                        const std::array<float, 2>& undertoneOutput,
+                                        std::array<float, 2>& outSignal,
+                                        std::array<float, 2>& outMachineDry) noexcept;
     void processOutputEffectsAndProtection (EngineBlockContext& state, int sample,
                                             const SampleFrameControls& frame,
                                             std::array<float, 2>& outputSignal,
@@ -642,7 +613,7 @@ public:
     bool processIrStage (juce::dsp::AudioBlock<float>&, int channels, int samples, float irMix);
     bool processReverbAndVinylStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
                                       float irMix, bool irActive);
-    void processPostEffectsSafetyLimiter (juce::dsp::AudioBlock<float>&, int channels, int samples);
+    void sanitizePostEffectsBlock (juce::dsp::AudioBlock<float>&, int channels, int samples);
     void processAutoTuneSample (float* stereoSamples, int channels, float rate) noexcept;
     void updateAutoTuneChannel (float* samples, int channel, PitchTracker& tracker,
                                 int tonic, int mode, float amount, float tolerance,
@@ -1147,17 +1118,6 @@ public:
         pitch falling away during a hold even while the transport itself is Play. */
     float getSpindownRamp() const noexcept { return spindownRampPublished.load (std::memory_order_relaxed); }
 
-    /** The AUTO GAIN compensator's current correction, in dB of
-        compensationGain (autoGainCompensator.getGain(), published once per
-        block by the audio thread). Lets the panel say WHY the output is
-        quieter or louder than the input when AUTO GAIN is restoring level:
-        a positive number means the compensator is boosting, a negative one
-        means it is cutting. */
-    float getAutoGainDb() const noexcept
-    {
-        return autoGainDbPublished.load (std::memory_order_relaxed);
-    }
-
     float getRiderMeasuredDb() const noexcept
     {
         return riderMeasuredDbPublished.load (std::memory_order_relaxed);
@@ -1219,13 +1179,13 @@ public:
         return masteringMeter.getSnapshot();
     }
 
-    /** The output safety limiter's current gain, 0..1 (1 = not limiting).
-        Published once per block by the audio thread beside the gain it
-        applied. Lets the panel say why the output is quieter: anything
-        below 1.0 is the limiter catching a peak. Item 12. */
+    /** The visible LIMITER module's current gain, 0..1 (1 = not limiting).
+        Published once per block by the audio thread. Lets the panel say why
+        the output is quieter: anything below 1.0 is the limiter catching a peak. */
     float getLimiterGain() const noexcept
     {
-        return limiterGainPublished.load (std::memory_order_relaxed);
+        return juce::Decibels::decibelsToGain (
+            std::min (0.0f, limiterModuleGrDbPublished.load (std::memory_order_relaxed)));
     }
 
     /** Which reason the header status line should name: why the output is
@@ -1249,8 +1209,6 @@ public:
             return "machine stopped";
         if (getLimiterGain() < 0.999f)
             return "limiter working";
-        if (std::abs (getAutoGainDb()) >= 0.1f)
-            return "auto gain restoring";
         return "";
     }
 
@@ -1683,14 +1641,12 @@ private:
     // protects, never per sample: the guard's own pole is what makes it slow, so
     // the switch has no need to be instantaneous.
     std::atomic<float>* antiPhaseGuardParam = nullptr;
-    std::atomic<float>* safetyGuardParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
     std::atomic<float>* deltaParam = nullptr;
     std::atomic<float>* oversamplingParam = nullptr;
     std::atomic<float>* tapeTypeParam = nullptr;
     std::atomic<float>* speedParam = nullptr;
     std::atomic<float>* polarityParam = nullptr;
-    std::atomic<float>* autoGainParam = nullptr;
 
     // -----------------------------------------------------------------------
     //  OSC, the note generator on the deck.
@@ -1853,7 +1809,6 @@ private:
     std::atomic<float>* transformerTypeParam = nullptr;
     std::atomic<float>* digitalTypeParam = nullptr;
     std::atomic<float>* vinylTypeParam = nullptr;
-    std::atomic<float>* stLinkParam = nullptr;
     std::atomic<float>* delaySyncParam = nullptr;
 
     // The transient shaper's five controls and the neural stage's wet/dry. Read
@@ -2029,10 +1984,41 @@ private:
     std::atomic<float>* clipperOutParam = nullptr;
     std::atomic<float>* clipperSoftModeParam = nullptr;
     std::atomic<float>* clipperCurveParam = nullptr;
-    // The two glue compressors' own switch, read once per block and turned into
-    // a smoothed SHARE so switching them out is a fade of the squeeze rather
-    // than a step in the level. See the note on addMonitorControls.
-    std::atomic<float>* glueOnParam = nullptr;
+
+    std::array<std::atomic<float>*, mibox::coreKindCount> coreAutoGainParams {};
+    std::array<j37dsp::ModuleAutoGain, mibox::coreKindCount> coreAutoGain {};
+    j37dsp::ModuleAutoGain tapePlaybackAutoGain {};
+    j37dsp::ModuleAutoGain ampCabNeuralAutoGain {};
+    j37dsp::ModuleAutoGain ampCabIrAutoGain {};
+    j37dsp::ModuleAutoGain cleanupSessionAutoGain {};
+    std::array<std::atomic<float>*, mibox::coreKindCount> coreStLinkParams {};
+    std::array<j37dsp::ModuleStereoLink, mibox::coreKindCount> coreStereoLink {};
+    j37dsp::ModuleStereoLink tapePlaybackStereoLink {};
+    j37dsp::ModuleStereoLink ampCabNeuralStereoLink {};
+    j37dsp::ModuleStereoLink ampCabIrStereoLink {};
+    j37dsp::ModuleStereoLink cleanupSessionStereoLink {};
+    juce::AudioBuffer<float> autoGainPreScratch;
+
+    bool isCoreAutoGainOn (mibox::ModuleKind kind) const noexcept
+    {
+        const auto idx = static_cast<std::size_t> (kind);
+        if (idx >= mibox::coreKindCount)
+            return false;
+        const auto* p = coreAutoGainParams[idx];
+        return p != nullptr && p->load (std::memory_order_relaxed) >= 0.5f;
+    }
+
+    float loadCoreStLink (mibox::ModuleKind kind) const noexcept
+    {
+        const auto idx = static_cast<std::size_t> (kind);
+        if (idx >= mibox::coreKindCount)
+            return 1.0f;
+        const auto* p = coreStLinkParams[idx];
+        return p != nullptr ? juce::jlimit (0.0f, 1.0f, p->load (std::memory_order_relaxed) * 0.01f) : 1.0f;
+    }
+
+    void prepareModuleAutoGains (double hostSampleRate, double engineRate) noexcept;
+    void resetModuleAutoGains() noexcept;
 
     float sampleRate = 44100.0f;
     // Every smoother below is advanced exactly once at the top of each sample frame.
@@ -2057,10 +2043,6 @@ private:
     // flag were a pair that had to move together with nothing tying them together.
     // The formula is right on its own now, so there is no flag left to keep.
     SampleSmoother mixSmoothed { sampleClock, false, false, 0.5f };
-    // 1 = both glue stages in the path, 0 = neither. Advanced once per frame like
-    // every other smoother here, and read in both the input and the output stage's
-    // gain expressions (the two stages share the switch).
-    SampleSmoother glueShareSmoothed { sampleClock, false, false, 1.0f };
     SampleSmoother widthSmoothed { sampleClock };
     SampleSmoother bypassSmoothed { sampleClock };
     // DELTA listen is a monitor position rather than a level control, but it is
@@ -2323,35 +2305,6 @@ private:
     // clips asymmetrically and reads as harsh garbage instead of a warm signal.
     std::array<float, 2> dcBlockXState {};
     std::array<float, 2> dcBlockYState {};
-
-    // Compressor-coupled saturation. The smoothed (0..1) amount the two glue stages
-    // are currently squeezing drives extra drive into the magnetic shaper, so the
-    // harder the compressors work, the harder the tape saturates - the way pushing
-    // a hot, compressed signal into a real record head does. Audio-thread only.
-    float squeezeSaturationDrive = 0.0f;
-
-    // Two independent glue stages, each with its own detector envelope. The input
-    // stage runs straight after the input trim, the output stage straight before
-    // the output trim; neither reads the other's state.
-    //
-    // Each stage ALSO has a second, per-channel detector pair. ST LINK decides
-    // which pair is used: at 100 % the shared detector above supplies one gain for
-    // both sides (a stereo-linked bus compressor, and what every earlier build
-    // did); below that the two per-channel detectors take over, crossfaded in, so
-    // a loud left channel ducks only the left.
-    //
-    // The second pair is a separate object rather than two more fields on
-    // GlueCompressor because the linked path must keep running even while the
-    // unlinked one is in use - otherwise moving ST LINK would resume the shared
-    // detector from a stale envelope and step the gain.
-    GlueCompressor inputCompressor;
-    GlueCompressor outputCompressor;
-    std::array<GlueCompressor, 2> inputCompressorChannels;
-    std::array<GlueCompressor, 2> outputCompressorChannels;
-    // The single-band compressor that used to live here has moved into the
-    // multiband stage: j37dsp::fx::MultibandCompressor is now what the COMP page
-    // drives, and Source/DSP/StandardCompressor.h remains the single-band reference
-    // its unit test (tests/unit) holds to.
     // The corrector's audio path. Two engines live behind it - see
     // Source/DSP/CorrectorStage.h - and which one this build has is decided by
     // OptionalLibraries.h, not here. It is prepared at the ENGINE's rate, since
@@ -2410,22 +2363,6 @@ private:
     // switch, and fed one sample at a time from the channel-0 tap the harmonic
     // analyser is fed from - the transform only runs once per 512 frames.
     SpectrumAnalyser spectrumAnalyser;
-
-    // Output safety limiter, the stage that keeps the signal below the soft clipper so it
-    // almost never has to act. It is Source/DSP/SafetyLimiter.h - one peak detector, one
-    // smoothed gain and one ceiling - and tests/limiter measures it on generated signal.
-    // Keeping the detector and the gain separate is what gives the classic brick-wall
-    // shape: instant catch, musical release.
-    j37dsp::SafetyLimiter limiter;
-    j37dsp::SafetyLimiter postEffectsLimiter;
-
-    // Final gain compensation. The compensator holds the slow, programme-level
-    // correction applied after the last compressor, driven by comparing the
-    // reference power taken straight after the input trim (before the first
-    // compressor) against the power the chain actually produced. It lives in
-    // Source/DSP/AutoGainCompensator.h so tests/gain can measure it on signal;
-    // its state is one float, so this costs the block state nothing.
-    j37dsp::AutoGainCompensator autoGainCompensator;
 
     // Mix Box modular insert engine (PRE / MID / POST zones). Empty by default
     // so existing sessions remain bit-exact pass-through at zero CPU cost.
@@ -2535,6 +2472,12 @@ private:
     std::atomic<int> publishedSpectralLatencySamples { 0 };
     std::array<std::atomic<float>, j37dsp::SpectralBlur::numVisualBands> spectralCloudBandsDb {};
     bool spectralBlurWasActive = false;
+    bool antiResWasActive = false;
+    bool dehumWasActive = false;
+    bool spectralDenoiseWasActive = false;
+    bool exciterWasActive = false;
+    bool unmaskWasActive = false;
+    bool vocalVoicesWasActive = false;
     std::atomic<float> dehumTrackedHzPublished { 50.0f };
     std::atomic<bool> denoiseProfileLearnedPublished { false };
     j37dsp::ExciterProcessor exciterProcessor;
@@ -2875,9 +2818,6 @@ private:
 
     // Item 12: the two gains the panel needs to explain a quiet output.
     // Written once per block by the audio thread (compensationGain in
-    // processOneSample, limiterGain beside it), read relaxed by the editor.
-    std::atomic<float> autoGainDbPublished { 0.0f };
-    std::atomic<float> limiterGainPublished { 1.0f };
     std::atomic<float> riderMeasuredDbPublished { -70.0f };
     std::atomic<float> riderGainDbPublished { 0.0f };
     std::atomic<float> limiterModuleGrDbPublished { 0.0f };
@@ -2925,10 +2865,7 @@ private:
         mibox::SaturationModuleStage (mibox::SaturationFlavor::digital)
     };
 
-    // ST LINK, ramped like every other control-derived coefficient: it scales the
-    // gain difference between the linked and unlinked paths, and a step there is a
-    // step in the waveform.
-    SampleSmoother stLinkSmoothed { sampleClock, false, false, 1.0f };
+    // ST LINK is consumed per block by the visible LIMITER module.
 
     // -----------------------------------------------------------------------
     //  Tempo sync.

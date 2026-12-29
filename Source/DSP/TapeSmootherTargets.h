@@ -69,7 +69,6 @@ struct Handles
 
     std::atomic<float>* noise = nullptr;
     std::atomic<float>* noiseLevel = nullptr;
-    std::atomic<float>* stLink = nullptr;
 };
 
 /** The block's targets, in the shape the smoothers take them. */
@@ -124,11 +123,9 @@ struct Targets
 
     // NOISE trims the floor on top of the formula's own figure: 0.5 is unity, so the
     // knob starts neutral and the stock's own character is unchanged unless the user
-    // asks for a different floor. ST LINK: 1.0 is fully linked (one shared detector
-    // per stage), 0.0 is fully unlinked (two independent detectors).
+    // asks for a different floor.
     float noiseTrim = 0.0f;
     float noiseLevel = 0.0f;
-    float stLink = 1.0f;
 };
 
 /** Reads one block's controls and returns their clamped, defaulted targets. */
@@ -183,7 +180,6 @@ inline Targets readSmootherTargets (const Handles& handles) noexcept
     // starts at the stock's own floor rather than at silence; NOISE LVL's is 1.0.
     targets.noiseTrim = juce::jlimit (0.0f, 2.0f, load (handles.noise, 0.5f) * 2.0f);
     targets.noiseLevel = juce::jlimit (0.0f, 1.0f, load (handles.noiseLevel, 1.0f));
-    targets.stLink = juce::jlimit (0.0f, 1.0f, load (handles.stLink, 1.0f));
 
     return targets;
 }

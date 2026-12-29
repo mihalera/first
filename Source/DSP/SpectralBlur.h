@@ -233,7 +233,8 @@ namespace j37dsp
             const bool hcOn = (hcHz < 19950.0f);
             const float width = std::clamp (s.width01, 0.0f, 1.0f);
             const float phaseBlend = s.freeze ? 1.0f : std::clamp (blur * 3.0f, 0.0f, 1.0f);
-            const float invPhaseBlend = 1.0f - phaseBlend;
+            const float dryPhaseGain = std::cos (phaseBlend * (0.5f * kPi));
+            const float wetPhaseGain = std::sin (phaseBlend * (0.5f * kPi));
 
             const bool latchCapture = s.freeze && (! wasFrozen || frozenPeak < 1.0e-5f);
             if (! s.freeze)
@@ -301,9 +302,9 @@ namespace j37dsp
                     float outIm = 0.0f;
                     if (k == 0 || k == fftSize / 2)
                     {
-                        outRe = (s.freeze || invPhaseBlend <= 1.0e-4f)
+                        outRe = (s.freeze || dryPhaseGain <= 1.0e-4f)
                                     ? shapedMag
-                                    : (invPhaseBlend * rawRe * shapeGain + phaseBlend * shapedMag);
+                                    : (dryPhaseGain * rawRe * shapeGain + wetPhaseGain * shapedMag);
                         outIm = 0.0f;
                     }
                     else
@@ -311,8 +312,8 @@ namespace j37dsp
                         const float p = synthPhase[ch][k];
                         const float synRe = shapedMag * std::cos (p);
                         const float synIm = shapedMag * std::sin (p);
-                        outRe = invPhaseBlend * (rawRe * shapeGain) + phaseBlend * synRe;
-                        outIm = invPhaseBlend * (rawIm * shapeGain) + phaseBlend * synIm;
+                        outRe = dryPhaseGain * (rawRe * shapeGain) + wetPhaseGain * synRe;
+                        outIm = dryPhaseGain * (rawIm * shapeGain) + wetPhaseGain * synIm;
                     }
 
                     specRe[ch][k] = std::isfinite (outRe) ? outRe : 0.0f;

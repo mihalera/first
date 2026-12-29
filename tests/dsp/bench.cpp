@@ -99,17 +99,6 @@ std::vector<float> makeSignal (std::size_t count)
     return signal;
 }
 
-// The detector's block coefficients, built exactly the way processTapeEngine
-// builds them. Rebuilding them inside the timed loop would measure the wrong
-// thing - the whole point of the refactor is that they are built once per block.
-GlueCompressor::Coefficients makeDetectorCoefficients()
-{
-    return GlueCompressor::makeCoefficients (kSampleRate,
-                                             0.16f,   // inputAttackSeconds
-                                             0.85f,   // inputReleaseSeconds
-                                             0.5f);   // inputDriveLoad
-}
-
 void reportBudget (double nanosecondsPerFrame)
 {
     const auto framesPerSecond = 1.0e9 / nanosecondsPerFrame;
@@ -162,38 +151,13 @@ int main()
     });
 
     // -------------------------------------------------------------------------
-    //  2. One glue detector, in isolation.
-    //
-    //  Same block coefficients the engine builds. The detector is stateful, so
-    //  consecutive calls are genuinely dependent.
     // -------------------------------------------------------------------------
-    bench.run ("GlueCompressor::processDetection", [&]
-    {
-        GlueCompressor detector;
-        const auto coefficients = makeDetectorCoefficients();
-        float sink = 0.0f;
-        for (const auto sample : signal)
-        {
-            const auto power = sample * sample;
-            sink += detector.processDetection (power, kSampleRate, coefficients);
-        }
-        ankerl::nanobench::doNotOptimizeAway (sink);
-    });
-
+    //  2. One full frame of the engine's nonlinear core.
     // -------------------------------------------------------------------------
-    //  3. One full frame of the engine's nonlinear core.
-    //
-    //  Shaper + detector + K-weighted meter, which is the per-sample work that is
-    //  not already a one-pole. This is the number to read against the budget: if
-    //  a frame here is a small fraction of 1/48000 s, the engine has headroom and
-    //  the approximations are not needed.
-    // -------------------------------------------------------------------------
-    bench.run ("full frame (shaper + detector + LUFS meter)", [&]
+    bench.run ("full frame (shaper + LUFS meter)", [&]
     {
         SaturationCore core;
-        GlueCompressor detector;
         LoudnessMeter meter;
-        const auto coefficients = makeDetectorCoefficients();
         const auto windowCoefficient = LoudnessMeter::makeWindowCoefficient (kSampleRate);
         float sink = 0.0f;
 
@@ -201,7 +165,6 @@ int main()
         {
             const auto shaped = core.process (sample, 0.30f, 0.42f);
 
-            sink += detector.processDetection (shaped * shaped, kSampleRate, coefficients);
             sink += meter.processFrame (shaped, shaped, windowCoefficient);
         }
         ankerl::nanobench::doNotOptimizeAway (sink);
@@ -285,9 +248,7 @@ int main()
     // printed headroom figure is a plain number rather than a parsed result.
     {
         SaturationCore core;
-        GlueCompressor detector;
         LoudnessMeter meter;
-        const auto coefficients = makeDetectorCoefficients();
         const auto windowCoefficient = LoudnessMeter::makeWindowCoefficient (kSampleRate);
         float sink = 0.0f;
 
@@ -298,7 +259,6 @@ int main()
             for (const auto sample : signal)
             {
                 const auto shaped = core.process (sample, 0.30f, 0.42f);
-                sink += detector.processDetection (shaped * shaped, kSampleRate, coefficients);
                 sink += meter.processFrame (shaped, shaped, windowCoefficient);
             }
         }

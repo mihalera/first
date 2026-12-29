@@ -1,29 +1,17 @@
-// The AUTO GAIN compensator, measured on signal.
+// Per-module bidirectional AUTO GAIN matcher, measured on signal.
 //
-// Source/DSP/AutoGainCompensator.h is the stage that compares the finished
-// signal against the reference taken after the input trim and pays back what the
-// chain lost. It is a gain applied to every sample and, until this harness, the
-// one gain stage in the chain that nothing measured. The claims its banner makes
-// are all numbers on rendered audio:
-//
-//   * a programme that lost 6 dB comes back at the level it arrived at, and the
-//     correction converges in the 450 ms its coefficient describes;
-//   * it only ever restores - a programme that arrives louder is left exactly
-//     alone, and a loss deeper than 12 dB is only restored by 12;
-//   * silence is not a measurement: a silent frame returns unity and holds the
-//     correction instead of driving it to its limit;
-//   * a short dip is an average's business, not a transient's - the correction
-//     must not chase it.
-//
-// The signals are generated, so a failure is reproducible.
+// Source/DSP/ModuleAutoGain.h compares pre-module and post-module stereo RMS
+// power with a 200 ms one-pole detector, clamps the correction to +-18 dB, and
+// smooths the applied gain over 80 ms.
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
+#include <vector>
 
-#include "DSP/AutoGainCompensator.h"
+#include "DSP/ModuleAutoGain.h"
 
 namespace
 {
@@ -32,376 +20,205 @@ int gFailures = 0;
 void check (bool condition, const std::string& what)
 {
     std::printf ("%s %s\n", condition ? "  ok  " : "FAILED", what.c_str());
-
     if (! condition)
         ++gFailures;
 }
 
 constexpr double kTwoPi = 6.283185307179586;
 
-// The coefficient the engine builds for the compensator: 450 ms, stated as a
-// duration at the engine's rate (Source/ProcessorSignalPath.cpp, onePoleCoefficient).
-float compensationCoefficient (double rate, double milliseconds = 450.0)
-{
-    const auto seconds = milliseconds * 0.001;
-    return static_cast<float> (1.0 - std::exp (-1.0 / (seconds * rate)));
-}
-
-double decibels (double gain)
+double dbOf (double gain)
 {
     return 20.0 * std::log10 (std::max (1.0e-12, gain));
 }
 
-/** A two-channel sine, so the frame power the compensator reads is a real
-    programme power rather than a constant. */
-struct StereoProgramme
+struct StereoTone
 {
     double rate = 48000.0;
-    double frequency = 1000.0;
-    double amplitude = 0.25;
+    double freq = 1000.0;
+    double amp = 0.25;
     double phase = 0.0;
 
     std::array<float, 2> next() noexcept
     {
-        const auto value = static_cast<float> (amplitude * std::sin (phase));
-        phase += kTwoPi * frequency / rate;
-
+        const float l = static_cast<float> (amp * std::sin (phase));
+        const float r = static_cast<float> (amp * std::sin (phase - 0.35));
+        phase += kTwoPi * freq / rate;
         if (phase > kTwoPi)
             phase -= kTwoPi;
-
-        // The two sides are deliberately not identical: a phase offset gives the
-        // frame a mid and a side, which is what the power sum sees in the plugin.
-        const auto other = static_cast<float> (amplitude * std::sin (phase - 0.4));
-        return { value, other };
+        return { l, r };
     }
 };
 
-float framePower (const std::array<float, 2>& frame) noexcept
+void testIdleOffIsBitExact()
 {
-    return frame[0] * frame[0] + frame[1] * frame[1];
-}
-
-// =============================================================================
-//  Idle: nothing lost, nothing done - and exactly.
-// =============================================================================
-void testIdleIsTransparent()
-{
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-
-    StereoProgramme programme;
-    float worstGainError = 0.0f;
-    int frames = 0;
-
-    for (; frames < 96000; ++frames)  // 2 s
+    j37dsp::ModuleAutoGain ag;
+    ag.prepare (48000.0);
+    StereoTone tone;
+    float worstErr = 0.0f;
+    for (int i = 0; i < 48000; ++i)
     {
-        const auto frame = programme.next();
-        const auto power = framePower (frame);
-        const auto gain = compensator.process (power, power, coefficient);
-
-        worstGainError = std::max (worstGainError, std::abs (gain - 1.0f));
+        const auto in = tone.next();
+        float outL = in[0] * 0.25f;
+        float outR = in[1] * 0.25f;
+        ag.processSample (in[0], in[1], outL, outR, 2, false);
+        worstErr = std::max (worstErr, std::abs (outL - in[0] * 0.25f));
+        worstErr = std::max (worstErr, std::abs (outR - in[1] * 0.25f));
     }
-
-    check (worstGainError == 0.0f,
-           "a programme that lost nothing is multiplied by exactly 1.0f, for 2 s");
-    check (compensator.getSmoothedDb() == 0.0f,
-           "the correction stays at exactly 0 dB rather than near it");
-    check (frames == 96000, "the harness ran the frames it claims");
+    check (worstErr == 0.0f && ! ag.isActive() && ag.getGain() == 1.0f,
+           "disabled module auto gain is bit-exact unity");
 }
 
-// =============================================================================
-//  The point of the stage: a loss is paid back, in the time the pole describes.
-// =============================================================================
-void testRestoresALossOnSignal()
+void testBidirectionalMatch()
 {
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-
-    StereoProgramme programme;
-    constexpr double kMachineLoss = 0.5;   // -6 dB
-
-    double inputSquares = 0.0;
-    double outputSquares = 0.0;
-    int measured = 0;
-    float worstGain = 0.0f;
-
-    for (int i = 0; i < 144000; ++i)   // 3 s: more than six time constants
+    const auto runGainTest = [] (double stageDb, double sr, const char* label)
     {
-        const auto frame = programme.next();
-        const auto referencePower = framePower (frame);
-
-        const std::array<float, 2> machine {
-            static_cast<float> (frame[0] * kMachineLoss),
-            static_cast<float> (frame[1] * kMachineLoss)
-        };
-
-        const auto gain = compensator.process (referencePower, framePower (machine), coefficient);
-        worstGain = std::max (worstGain, gain);
-
-        // The last second is the settled reading: the first two are the ramp.
-        if (i >= 96000)
+        j37dsp::ModuleAutoGain ag;
+        ag.prepare (sr);
+        StereoTone tone;
+        tone.rate = sr;
+        const float stageLin = static_cast<float> (std::pow (10.0, stageDb / 20.0));
+        const int total = static_cast<int> (sr * 3.0);
+        const int startMeasure = static_cast<int> (sr * 2.0);
+        double inSq = 0.0;
+        double outSq = 0.0;
+        int n = 0;
+        for (int i = 0; i < total; ++i)
         {
-            for (int channel = 0; channel < 2; ++channel)
+            const auto in = tone.next();
+            float outL = in[0] * stageLin;
+            float outR = in[1] * stageLin;
+            ag.processSample (in[0], in[1], outL, outR, 2, true);
+            if (i >= startMeasure)
             {
-                const auto out = machine[static_cast<std::size_t> (channel)] * gain;
-                inputSquares += static_cast<double> (frame[static_cast<std::size_t> (channel)])
-                              * frame[static_cast<std::size_t> (channel)];
-                outputSquares += static_cast<double> (out) * out;
+                inSq += static_cast<double> (in[0]) * in[0] + static_cast<double> (in[1]) * in[1];
+                outSq += static_cast<double> (outL) * outL + static_cast<double> (outR) * outR;
+                ++n;
             }
-
-            ++measured;
         }
-    }
-
-    const auto outputLevel = decibels (std::sqrt (outputSquares / (2.0 * measured)));
-    const auto inputLevel = decibels (std::sqrt (inputSquares / (2.0 * measured)));
-
-    check (std::abs (outputLevel - inputLevel) < 0.05,
-           "a -6 dB programme returns to its input level (input " + std::to_string (inputLevel)
-           + " dBFS, output " + std::to_string (outputLevel) + " dBFS)");
-    check (std::abs (compensator.getSmoothedDb() - 6.0f) < 0.05f,
-           "the settled correction is 6 dB, not more (" + std::to_string (compensator.getSmoothedDb())
-           + " dB)");
-    check (worstGain <= 2.0f + 1.0e-5f,
-           "the correction never overshoots the loss it is restoring");
-}
-
-// =============================================================================
-//  It is a compensator, not a boost stage: a louder programme is left alone.
-// =============================================================================
-void testNeverBoosts()
-{
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-
-    StereoProgramme programme;
-    float worstGain = 0.0f;
-
-    for (int i = 0; i < 96000; ++i)
-    {
-        const auto frame = programme.next();
-        const auto referencePower = framePower (frame);
-
-        const std::array<float, 2> machine {
-            static_cast<float> (frame[0] * 2.0),
-            static_cast<float> (frame[1] * 2.0)
-        };
-
-        worstGain = std::max (worstGain,
-                              compensator.process (referencePower, framePower (machine), coefficient));
-    }
-
-    check (worstGain == 1.0f && compensator.getSmoothedDb() == 0.0f,
-           "a programme 6 dB above the reference is left exactly where it was");
-}
-
-// =============================================================================
-//  The ceiling is a limit, not a target.
-// =============================================================================
-void testRestorationCeiling()
-{
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-
-    const auto machineLoss = std::pow (10.0, -30.0 / 20.0);   // -30 dB
-    const auto ceilingGain = static_cast<float> (
-        std::pow (10.0, j37dsp::AutoGainCompensator::maximumRestorationDb / 20.0));
-
-    float worstGain = 0.0f;
-
-    for (int i = 0; i < 192000; ++i)   // 4 s
-    {
-        const auto referencePower = 0.125f;                        // two 0.25 channels
-        const auto outputPower = static_cast<float> (referencePower * machineLoss * machineLoss);
-        worstGain = std::max (worstGain, compensator.process (referencePower, outputPower, coefficient));
-    }
-
-    check (worstGain <= ceilingGain + 1.0e-5f,
-           "a -30 dB programme is never lifted by more than the 12 dB ceiling (peak "
-           + std::to_string (decibels (worstGain)) + " dB)");
-    check (compensator.getSmoothedDb() > 11.9f,
-           "the correction settles at the ceiling rather than stopping short ("
-           + std::to_string (compensator.getSmoothedDb()) + " dB)");
-}
-
-// =============================================================================
-//  The pole: 450 ms is 450 ms, at any rate.
-// =============================================================================
-void testTimeConstantAndRate()
-{
-    const auto atRate = [] (double rate)
-    {
-        j37dsp::AutoGainCompensator compensator;
-        const auto coefficient = compensationCoefficient (rate);
-        const auto frames = static_cast<int> (rate * 0.45);   // exactly one time constant
-
-        for (int i = 0; i < frames; ++i)
-            compensator.process (0.125f, 0.03125f, coefficient);   // -6 dB
-
-        return compensator.getSmoothedDb();
+        const double errDb = std::abs (dbOf (std::sqrt (outSq / n)) - dbOf (std::sqrt (inSq / n)));
+        check (errDb < 0.15, std::string (label) + " matched within 0.15 dB (err=" + std::to_string (errDb) + " dB)");
     };
 
-    const auto at48k = atRate (48000.0);
-    const auto at96k = atRate (96000.0);
-
-    // One time constant is 1 - 1/e of the target: 6 * 0.6321 = 3.793 dB.
-    const auto expected = static_cast<float> (6.0 * (1.0 - std::exp (-1.0)));
-
-    check (std::abs (at48k - expected) < 0.02f,
-           "after 450 ms at 48 kHz the correction is " + std::to_string (at48k)
-           + " of 6 dB (one time constant is " + std::to_string (expected) + ")");
-    check (std::abs (at96k - at48k) < 0.01f,
-           "the same 450 ms at 96 kHz lands in the same place (" + std::to_string (at96k)
-           + " dB)");
+    runGainTest (-6.0, 48000.0, "-6 dB cut @ 48 kHz");
+    runGainTest (+9.0, 48000.0, "+9 dB boost @ 48 kHz");
+    runGainTest (-6.0, 96000.0, "-6 dB cut @ 96 kHz");
+    runGainTest (+9.0, 96000.0, "+9 dB boost @ 96 kHz");
 }
 
-// =============================================================================
-//  Silence holds the state; it does not become a measurement.
-// =============================================================================
-void testSilenceHoldsTheCorrection()
+void testClampCeiling()
 {
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-
-    StereoProgramme programme;
-
-    for (int i = 0; i < 144000; ++i)   // settle a -6 dB correction
+    j37dsp::ModuleAutoGain agCut;
+    agCut.prepare (48000.0);
+    j37dsp::ModuleAutoGain agBoost;
+    agBoost.prepare (48000.0);
+    for (int i = 0; i < 192000; ++i)
     {
-        const auto frame = programme.next();
-        compensator.process (framePower (frame), framePower (frame) * 0.25f, coefficient);
+        float oL1 = 0.01f, oR1 = 0.01f;
+        agCut.processSample (0.5f, 0.5f, oL1, oR1, 2, true); // -34 dB loss
+        float oL2 = 4.0f, oR2 = 4.0f;
+        agBoost.processSample (0.05f, 0.05f, oL2, oR2, 2, true); // +38 dB boost
     }
-
-    const auto held = compensator.getSmoothedDb();
-    float worstDuringSilence = 0.0f;
-
-    for (int i = 0; i < 48000; ++i)   // 1 s of silence
-        worstDuringSilence = std::max (worstDuringSilence,
-                                       std::abs (compensator.process (0.125f, 0.0f, coefficient) - 1.0f));
-
-    check (worstDuringSilence == 0.0f,
-           "a silent frame returns exactly unity for as long as it lasts");
-    check (compensator.getSmoothedDb() == held,
-           "silence does not move the held correction (" + std::to_string (held)
-           + " dB before and after)");
-
-    const auto resumed = compensator.process (0.125f, 0.03125f, coefficient);
-
-    check (resumed >= static_cast<float> (std::pow (10.0, held / 20.0)) - 1.0e-6f,
-           "the programme resumes from the held correction rather than from unity ("
-           + std::to_string (decibels (resumed)) + " dB)");
-    check (resumed < 2.0f, "and resumes toward the loss, not past it");
+    check (std::abs (agCut.getGainDb() - 18.0f) < 0.15f,
+           "large cut clamps restoration at +18 dB (" + std::to_string (agCut.getGainDb()) + " dB)");
+    check (std::abs (agBoost.getGainDb() + 18.0f) < 0.15f,
+           "large boost clamps attenuation at -18 dB (" + std::to_string (agBoost.getGainDb()) + " dB)");
 }
 
-// =============================================================================
-//  A short dip is not a level error: the pole is 450 ms on purpose.
-// =============================================================================
-void testDoesNotChaseAShortDip()
+void testSilenceAndNonFiniteHold()
 {
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-
-    for (int i = 0; i < 48000; ++i)   // 1 s of a healthy programme
-        (void) compensator.process (0.125f, 0.125f, coefficient);
-
-    for (int i = 0; i < 480; ++i)     // a 10 ms dip of 6 dB
-        (void) compensator.process (0.125f, 0.03125f, coefficient);
-
-    const auto afterDip = compensator.getSmoothedDb();
-
-    check (afterDip < 0.35f,
-           "a 10 ms dip moves the correction by " + std::to_string (afterDip)
-           + " dB rather than the 3.8 dB a 450 ms window would take");
-
-    // And it comes back down when the dip ends, rather than staying engaged.
-    for (int i = 0; i < 96000; ++i)   // 2 s
-        (void) compensator.process (0.125f, 0.125f, coefficient);
-
-    check (compensator.getSmoothedDb() < 0.005f,
-           "and the correction releases when the programme is healthy again ("
-           + std::to_string (compensator.getSmoothedDb()) + " dB)");
+    j37dsp::ModuleAutoGain ag;
+    ag.prepare (48000.0);
+    for (int i = 0; i < 96000; ++i)
+    {
+        float oL = 0.125f, oR = 0.125f;
+        ag.processSample (0.25f, 0.25f, oL, oR, 2, true);
+    }
+    const float held = ag.getGain();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    for (int i = 0; i < 48000; ++i)
+    {
+        float oL = 0.0f, oR = 0.0f;
+        ag.processSample (0.0f, 0.0f, oL, oR, 2, true);
+    }
+    check (std::abs (ag.getGain() - held) < 1.0e-4f,
+           "silence holds converged gain instead of ramping");
+    for (int i = 0; i < 4096; ++i)
+    {
+        float oL = nan, oR = inf;
+        ag.processSample (nan, inf, oL, oR, 2, true);
+    }
+    check (std::isfinite (ag.getGain()) && std::abs (ag.getGain() - held) < 1.0e-4f,
+           "non-finite powers hold converged gain");
 }
 
-// =============================================================================
-//  A frame that is not a number is not a measurement either.
-// =============================================================================
-void testNonFinitePowersAreNotMeasurements()
+void testDisengageRampsBackToUnity()
 {
-    j37dsp::AutoGainCompensator compensator;
-    const auto coefficient = compensationCoefficient (48000.0);
-    const auto nan = std::numeric_limits<float>::quiet_NaN();
-    const auto infinity = std::numeric_limits<float>::infinity();
-
-    // A NaN power compares false against both the gate and the clamp, so an
-    // unguarded stage reads it as the deepest loss the format can express and
-    // ramps toward +12 dB - which the audio after it would be boosted by.
-    float worstGainError = 0.0f;
-
-    for (int i = 0; i < 48000; ++i)   // 1 s
-        worstGainError = std::max (worstGainError,
-                                   std::abs (compensator.process (nan, 0.125f, coefficient) - 1.0f));
-
-    check (worstGainError == 0.0f,
-           "a non-finite reference returns unity rather than a boost");
-    check (compensator.getSmoothedDb() == 0.0f,
-           "and leaves the correction at exactly 0 dB");
-
-    for (int i = 0; i < 48000; ++i)
-        worstGainError = std::max (worstGainError,
-                                   std::abs (compensator.process (0.125f, nan, coefficient) - 1.0f));
-
-    check (worstGainError == 0.0f && compensator.getSmoothedDb() == 0.0f,
-           "a non-finite output power is refused the same way");
-
-    // Infinity is a value a host can send; it is not a level either.
-    for (int i = 0; i < 4800; ++i)
-        worstGainError = std::max (worstGainError,
-                                   std::abs (compensator.process (infinity, 0.125f, coefficient) - 1.0f));
-
-    check (worstGainError == 0.0f && compensator.getSmoothedDb() == 0.0f,
-           "an infinite power is refused too, rather than read as a 120 dB loss");
-
-    // With a correction settled, a non-finite frame must not move it either, and
-    // the valid audio after it resumes from the held value rather than a boost.
-    for (int i = 0; i < 144000; ++i)   // settle -6 dB
-        (void) compensator.process (0.125f, 0.03125f, coefficient);
-
-    const auto held = compensator.getSmoothedDb();
-    check (held > 5.9f, "a -6 dB loss is settled before the bad frames");
-
-    for (int i = 0; i < 48000; ++i)
-        (void) compensator.process (nan, 0.03125f, coefficient);
-
-    check (compensator.getSmoothedDb() == held,
-           "one second of NaN frames does not move the settled correction ("
-           + std::to_string (held) + " dB before and after)");
-
-    const auto resumed = compensator.process (0.125f, 0.03125f, coefficient);
-
-    check (resumed >= static_cast<float> (std::pow (10.0, held / 20.0)) - 1.0e-6f,
-           "and the next valid frame resumes from that correction");
+    j37dsp::ModuleAutoGain ag;
+    ag.prepare (48000.0);
+    for (int i = 0; i < 96000; ++i)
+    {
+        float oL = 0.125f, oR = 0.125f;
+        ag.processSample (0.25f, 0.25f, oL, oR, 2, true);
+    }
+    const float startGain = ag.getGain();
+    float oL = 0.25f, oR = 0.25f;
+    ag.processSample (0.25f, 0.25f, oL, oR, 2, false);
+    check (ag.getGain() < startGain && ag.getGain() > 1.0f,
+           "disengage ramps smoothly rather than snapping to 1.0");
+    for (int i = 0; i < 96000; ++i)
+    {
+        float l = 0.25f, r = 0.25f;
+        ag.processSample (0.25f, 0.25f, l, r, 2, false);
+    }
+    check (! ag.isActive() && ag.getGain() == 1.0f,
+           "disengage settles at exact unity 1.0f and goes idle");
 }
 
+void testBlockMatchesSample()
+{
+    j37dsp::ModuleAutoGain agSample;
+    j37dsp::ModuleAutoGain agBlock;
+    agSample.prepare (48000.0);
+    agBlock.prepare (48000.0);
+    constexpr int N = 2048;
+    std::vector<float> preL (N), preR (N), outLS (N), outRS (N), outLB (N), outRB (N);
+    StereoTone tone;
+    for (int i = 0; i < N; ++i)
+    {
+        const auto in = tone.next();
+        preL[static_cast<std::size_t> (i)] = in[0];
+        preR[static_cast<std::size_t> (i)] = in[1];
+        outLS[static_cast<std::size_t> (i)] = outLB[static_cast<std::size_t> (i)] = in[0] * 0.5f;
+        outRS[static_cast<std::size_t> (i)] = outRB[static_cast<std::size_t> (i)] = in[1] * 0.5f;
+        agSample.processSample (in[0], in[1], outLS[static_cast<std::size_t> (i)],
+                                outRS[static_cast<std::size_t> (i)], 2, true);
+    }
+    agBlock.processBlock (preL.data(), preR.data(), outLB.data(), outRB.data(), N, 2, true);
+    float maxErr = 0.0f;
+    for (int i = 0; i < N; ++i)
+        maxErr = std::max ({ maxErr,
+                             std::abs (outLS[static_cast<std::size_t> (i)] - outLB[static_cast<std::size_t> (i)]),
+                             std::abs (outRS[static_cast<std::size_t> (i)] - outRB[static_cast<std::size_t> (i)]) });
+    check (maxErr == 0.0f, "processBlock matches processSample bit-for-bit");
+}
 } // namespace
 
 int main()
 {
-    std::printf ("auto gain compensator\n");
-
-    testIdleIsTransparent();
-    testRestoresALossOnSignal();
-    testNeverBoosts();
-    testRestorationCeiling();
-    testTimeConstantAndRate();
-    testSilenceHoldsTheCorrection();
-    testNonFinitePowersAreNotMeasurements();
-    testDoesNotChaseAShortDip();
+    std::printf ("module auto gain\n");
+    testIdleOffIsBitExact();
+    testBidirectionalMatch();
+    testClampCeiling();
+    testSilenceAndNonFiniteHold();
+    testDisengageRampsBackToUnity();
+    testBlockMatchesSample();
 
     if (gFailures != 0)
     {
         std::printf ("\n%d check(s) failed\n", gFailures);
         return 1;
     }
-
     std::printf ("\nall checks passed\n");
     return 0;
 }

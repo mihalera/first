@@ -8,6 +8,8 @@
 
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
+#include "SceneModelLoader.h"
+#include "SceneSoftwareRenderer.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_graphics/juce_graphics.h>
 #include <juce_opengl/juce_opengl.h>
@@ -18,6 +20,7 @@
 #if ! DONT_SET_USING_JUCE_NAMESPACE
 using namespace juce;
 #endif
+#include "GUI/PanelPaint.h"
 #include "SceneFrame.h"
 #include "SceneLayout.h"
 
@@ -97,6 +100,26 @@ public:
                         float wowFlutter,
                         float transportSpeed,
                         float outputPeak) noexcept;
+
+    /** Parameter-driven Cycles 3D hardware state for the reel-to-reel deck. */
+    struct TapeHardwareState
+    {
+        j37panel::ThemeChoice themeChoice = j37panel::ThemeChoice::darkMetal;
+        int tapeType = 0;        // 0..12 (tapeStockNames, 12 = Off)
+        int speedIndex = 1;      // 0=7.5 ips, 1=15 ips, 2=30 ips, 3=Off
+        int tracksIndex = 0;     // 0=2, 1=2+3, 2=3, 3=Off
+        float drive = 0.30f;     // 0..1
+        float bias = 0.42f;      // 0..1
+        float flux = 0.50f;      // 0..1
+        float wear = 0.0f;       // 0..1
+        float mechanics = 0.0f;  // 0..1
+        float mixPct = 100.0f;   // 0..100
+        int transportMode = 1;   // 0=Stop, 1=Play, 2=Start
+        bool spindown = false;
+    };
+
+    /** Updates the Cycles 3D deck hardware appearance (message thread only). */
+    void setTapeHardwareState (const TapeHardwareState& next) noexcept;
 
     /** Message-thread HUD telemetry rendered cleanly along the bottom of the deck. */
     void setHudTelemetry (juce::String transportSummaryIn,
@@ -358,9 +381,14 @@ private:
     int attachAttemptsLeft = 0;
     double lastCpuTickSeconds = 0.0;
     float cpuReelAngle = 0.0f;
+    TapeHardwareState hwState {};
     juce::String hudTransportSummary { juce::String::fromUTF8 ("READY  \xc2\xb7  15 IPS  \xc2\xb7  J37  \xc2\xb7  120 BPM") };
     float hudEvenPercent = 0.0f;
     float hudOddPercent = 0.0f;
+    mutable j37::render::sw3d::Framebuffer swSsBuffer;
+    mutable j37::render::sw3d::Framebuffer swOutBuffer;
+    mutable juce::Image swCachedImage;
+    mutable juce::uint64 swCacheKey = 0;
 
     //==========================================================================
     //  GL thread only. Nothing else may touch these.

@@ -69,10 +69,11 @@ void FirstAudioProcessorEditor::attachButtonSounds()
         };
     };
 
-    const std::array<juce::Button*, 15> stateButtons { {
-        &bypassButton, &deltaButton, &polarityButton, &autoGainButton, &oscButton, &glueButton,
+    const std::array<juce::Button*, 14> stateButtons { {
+        &bypassButton, &deltaButton, &polarityButton, &oscButton,
         &levelsButton, &modeCycleButton, &delaySyncButton, &themeButton, &copyBButton,
-        &compareButton, &undoButton, &redoButton, &presetBrowserButton
+        &compareButton, &undoButton, &redoButton, &presetBrowserButton,
+        &v4ModuleAutoGainButton
     } };
     for (auto* button : stateButtons)
         attachVoice (*button, UiSoundEngine::Voice::click);
@@ -84,7 +85,7 @@ void FirstAudioProcessorEditor::attachButtonSounds()
         attachVoice (*button, UiSoundEngine::Voice::press);
 
     const auto utilityButtons = std::to_array<juce::Button*> ({
-        &uiSoundsButton, &antiPhaseGuardButton, &safetyGuardButton, &reducedMotionButton, &parameterSheetButton,
+        &uiSoundsButton, &antiPhaseGuardButton, &reducedMotionButton, &parameterSheetButton,
         &userThemeButton, &loadNeuralButton, &clearNeuralButton, &loadIrButton,
         &clearIrButton, &loadNoiseButton, &clearNoiseButton,
         &v4EngineButton, &v4AssistButton, &v4SettingsButton, &v4IoSheetButton, &v4DrawerCloseButton,
@@ -206,6 +207,7 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     v4DrawerCloseButton.setButtonText (xlat ("CLOSE"));
     v4BackButton.setButtonText (xlat ("< CHAIN"));
     v4BypassInsertButton.setButtonText (xlat ("BYPASS"));
+    v4ModuleAutoGainButton.setButtonText (xlat ("AUTO GAIN"));
     v4RemoveInsertButton.setButtonText (xlat ("REMOVE"));
     v4ResetModuleButton.setButtonText (xlat ("RESET"));
     v4ResetOrderButton.setButtonText (xlat ("RESET ORDER"));
@@ -603,9 +605,7 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     undoButton.setLookAndFeel (nullptr);
     redoButton.setLookAndFeel (nullptr);
     polarityButton.setLookAndFeel (nullptr);
-    autoGainButton.setLookAndFeel (nullptr);
     oscButton.setLookAndFeel (nullptr);
-    glueButton.setLookAndFeel (nullptr);
     levelsButton.setLookAndFeel (nullptr);
     oversamplingBox.setLookAndFeel (nullptr);
     pentodeTypeBox.setLookAndFeel (nullptr);
@@ -616,7 +616,6 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     vinylCartridgeBox.setLookAndFeel (nullptr);
     uiSoundsButton.setLookAndFeel (nullptr);
     antiPhaseGuardButton.setLookAndFeel (nullptr);
-    safetyGuardButton.setLookAndFeel (nullptr);
     reducedMotionButton.setLookAndFeel (nullptr);
     diPadBox.setLookAndFeel (nullptr);
     tracksBox.setLookAndFeel (nullptr);
@@ -709,6 +708,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     for (auto& b : v4SubViewButtons)
         b.setLookAndFeel (nullptr);
     v4ModuleMixSlider.setLookAndFeel (nullptr);
+    v4ModuleStLinkSlider.setLookAndFeel (nullptr);
+    v4ModuleAutoGainButton.setLookAndFeel (nullptr);
     v4EqFreqSlider.setLookAndFeel (nullptr);
     v4EqGainSlider.setLookAndFeel (nullptr);
     v4EqQSlider.setLookAndFeel (nullptr);
@@ -974,9 +975,9 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
     auto& random = juce::Random::getSystemRandom();
 
     const auto alwaysProtected = std::to_array<const char*> ({
-        "bypass", "delta", "polarity", "auto_gain", "osc_on", "glue_on",
+        "bypass", "delta", "polarity", "osc_on",
         "transport", "spindown", "ui_sounds", "language", "lofi_mode",
-        "modern_mode", "anti_phase_guard", "oversampling", "output", "st_link",
+        "modern_mode", "anti_phase_guard", "oversampling", "output",
         "util_invert_l", "util_invert_r", "util_mono", "util_swap_lr",
         "util_ms_mode", "util_dc_block", "dither_on", "dither_bits", "dither_shaping",
         "dehum_adaptive", "dehum_delta", "denoise_learn", "denoise_adaptive", "denoise_delta",
@@ -987,6 +988,8 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
 
     const auto isProtectedId = [&] (const juce::String& id) -> bool
     {
+        if (id.endsWith ("_autogain") || id.endsWith ("_st_link"))
+            return true;
         for (const char* p : alwaysProtected)
             if (id == p)
                 return true;

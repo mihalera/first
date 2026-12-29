@@ -24,10 +24,10 @@ host block (session rate)
   |
   +-- oversampler up (x2 / x4 / x8, or OFF)
   |     |
-  |     +-- processTapeEngine()  (neutral defaults: glue_on=false, drive=wow=flutter=noise=0, mix=100%)
+  |     +-- processTapeEngine()  (neutral defaults: drive=wow=flutter=noise=0, mix=100%, per-module AUTO GAIN off)
   |           PRE zone:    InsertRackEngine::processPre()   <- before stage 1
   |           per sample:  processOneSample()               <- stages 1..21 + MID zone + stages 22..35 (with P6c Core MIX & P11 free order)
-  |           per block:   processPostMachineStages()       <- AUTOTUNE / IR / SPACE / VINYL + POST zone (hidden 0.70 limiters retired behind opt-in safety_guard, default OFF)
+  |           per block:   processPostMachineStages()       <- AUTOTUNE / IR / SPACE / VINYL + POST zone (NaN/Inf sanitizer only)
   |     |
   |     +-- oversampler down
   |
@@ -40,7 +40,7 @@ Consequences worth knowing before reading the table:
 
 - **Everything from the input trim to the limiter runs at the ENGINE rate**, which
   is the session rate multiplied by the OVERSAMPLING factor (48 kHz at x4 is
-  192 kHz). The two glue compressors, the EQs, the compressor and the limiter all
+  192 kHz). The oversampled stages, EQs, compressor and limiter all
   recompute their coefficients from that rate, so their times and corner
   frequencies do not move when the switch does.
 - **The corrector's audio path left the per-frame loop and sits with the block stages.**
@@ -134,7 +134,7 @@ Numbers are the order; "per" is the rate domain.
 | # | Stage | per | What it does | Panel controls |
 | --- | --- | --- | --- | --- |
 | 1 | Input trim | sample | The gain the host signal enters the machine at. Also owns the shared sample clock every smoother below reads. | INPUT |
-| 2 | Input glue compressor | frame (detector), sample (gain) | Always on. The detector runs once per frame - linked (channel average) or per channel - so both sides of a stereo pair cannot fight over the same gain. Its makeup is driven by INPUT, so a boosted trim pays its own reduction back. | INPUT, ST LINK |
+| 2 | Input glue compressor | frame (detector), sample (gain) | Always on. The detector runs once per frame - linked (channel average) or per channel - so both sides of a stereo pair cannot fight over the same gain. Its makeup is driven by INPUT, so a boosted trim pays its own reduction back. | INPUT, per-module ST LINK |
 | 3 | Preamp and distortion | sample | Two level-matched gain stages in front of the machine, so the tape sees the level the user dialled in rather than a pre-boosted version of it. | PREAMP, DIST |
 | 4 | DI box | sample | Loading, transformer and pad of a DI in front of the machine; the impedance interaction is what a DI actually contributes. | DI, DI LOAD, DI TRAFO, DI PAD |
 | 5 | IN EQ | sample | Three-band split plus optional high-pass and low-pass, with order and Q. Placed after the input stages and before the record head, which is where an input equaliser belongs. | IN LOW/MID/HIGH, IN HP/LP, ORDER, Q |
@@ -151,7 +151,7 @@ Numbers are the order; "per" is the rate domain.
 | 16 | Platter gate and MIX crossfade | sample | The dry and wet legs are crossfaded by MIX, and BOTH legs carry the platter gate: a stopped machine passes nothing, whatever MIX says. The gain law, the legs and the MIX-position threshold below which the gated stages are skipped are all `Source/DSP/MixCrossfader.h`. The gate, the machine's speed error and the run-down are one small function over the platter's speed (`Source/DSP/TapeTransportFrame.h`), so the shape of a coast is checked directly rather than inferred from audio. | MIX, transport |
 | 17 | Repitch | sample | The finished frame is read back at the platter's speed, which is what turns the transport into a pitch bend. It sits after the crossfade and before every gain that follows. | transport, SPEED |
 | 18 | Sub-fund anti-phase guard | frame | Pulls the 1/2 and 1/4 undertone stages back into phase when their energy would otherwise cancel or reinforce the programme. | - |
-| 19 | Output glue compressor | frame (detector), sample (gain) | The second always-on compressor, immediately before the output trim; its makeup is driven by OUTPUT. | OUTPUT, ST LINK |
+| 19 | Output glue compressor | frame (detector), sample (gain) | The second always-on compressor, immediately before the output trim; its makeup is driven by OUTPUT. | OUTPUT, per-module ST LINK |
 | 20 | AUTO GAIN compensation | sample | Measures the machine's output against its input and restores the level the machine's own drive and glue changed, with a slow one-pole so it tracks programme rather than notes. | AUTO GAIN |
 | 21 | Sub-fund joins | sample | The undertones generated at stage 9 are added back here - the one point in the chain where they meet a signal that is linear or gain-only. | SUB FUND |
 | 22 | OUT EQ | sample | The output equaliser, at the other end of the machine and deliberately before the limiter: a boost here is caught by protection further down. | OUT LOW/MID/HIGH, OUT HP/LP, ORDER, Q |

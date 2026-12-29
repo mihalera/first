@@ -34,6 +34,22 @@ void FirstAudioProcessorEditor::applyTheme()
 
     tapeScene.setPalette(j37panel::panelFaceTop(palette), palette.raised, palette.accent,
                          palette.knobFace.brighter(0.28f).withSaturation(0.55f));
+    {
+        TapeScene::TapeHardwareState hw;
+        hw.themeChoice = themeChoice;
+        hw.tapeType = juce::jlimit (0, 12, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
+        hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
+        hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
+        hw.wear = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("wear", 0.0f));
+        hw.mechanics = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("mechanics", 0.0f));
+        hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
+        hw.transportMode = currentTransportState();
+        hw.spindown = audioProcessor.isSpindownHeld();
+        tapeScene.setTapeHardwareState (hw);
+    }
 
     rendererLabel.setColour (juce::Label::textColourId, palette.secondary);
     titleLabel.setColour (juce::Label::textColourId, palette.text);
@@ -76,7 +92,6 @@ void FirstAudioProcessorEditor::applyTheme()
     vinylCartridgeLabel.setColour (juce::Label::textColourId, palette.secondary);
     delaySyncLabel.setColour (juce::Label::textColourId, palette.secondary);
     antiPhaseGuardLabel.setColour (juce::Label::textColourId, palette.secondary);
-    safetyGuardLabel.setColour (juce::Label::textColourId, palette.secondary);
     reducedMotionLabel.setColour (juce::Label::textColourId, palette.secondary);
     uiSoundsLabel.setColour (juce::Label::textColourId, palette.secondary);
     parameterSheetLabel.setColour (juce::Label::textColourId, palette.secondary);
@@ -331,6 +346,7 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     styleBtn (v4MoveLeftButton);
     styleBtn (v4MoveRightButton);
     styleBtn (v4BypassInsertButton);
+    styleBtn (v4ModuleAutoGainButton);
     styleBtn (v4RemoveInsertButton);
     styleBtn (v4ResetModuleButton);
     styleBtn (v4ResetOrderButton);
@@ -379,6 +395,7 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
 
     v4ModuleMixLabel.setColour (juce::Label::textColourId, palette.secondary);
     styleLinear (v4ModuleMixSlider);
+    styleLinear (v4ModuleStLinkSlider);
 
     v4EqTypeBox.setColour (juce::ComboBox::backgroundColourId, palette.raised);
     v4EqTypeBox.setColour (juce::ComboBox::textColourId, palette.text);

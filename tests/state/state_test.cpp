@@ -676,10 +676,15 @@ void checkTheModelLists()
     check (stutter != nullptr && stutter->getDefaultValue() == 0.0f,
            "the stutter defaults to out of the path");
 
-    const auto* glue = processor.parameters.getParameter ("glue_on");
-    check (glue != nullptr, "the glue compressor switch is in the table");
-    check (glue != nullptr && glue->getDefaultValue() == 0.0f,
-           "the glue compressors default to off in the neutral Stage 1B chain");
+    const auto* tapeAg = processor.parameters.getParameter ("core_tape_autogain");
+    check (tapeAg != nullptr, "per-module core_tape_autogain is in the table");
+    check (tapeAg != nullptr && tapeAg->getDefaultValue() == 0.0f,
+           "core_tape_autogain defaults to off");
+
+    const auto* eq1Ag = processor.parameters.getParameter ("ins_eq1_autogain");
+    check (eq1Ag != nullptr, "per-module ins_eq1_autogain is in the table");
+    check (eq1Ag != nullptr && eq1Ag->getDefaultValue() == 0.0f,
+           "ins_eq1_autogain defaults to off");
 }
 
 } // namespace

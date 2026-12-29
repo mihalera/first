@@ -78,6 +78,17 @@ namespace j37dsp
 
         void reset() noexcept
         {
+            flushAudioBuffers();
+            noisePsd.fill (0.0f);
+            learnFrames = 0;
+            profileLearned = false;
+            wasLearning = false;
+        }
+
+        /** Flushes STFT audio/gain rings on active->inactive transition while
+            preserving the learned noise profile. */
+        void flushAudioBuffers() noexcept
+        {
             for (std::size_t ch = 0; ch < 2; ++ch)
             {
                 inRing[ch].fill (0.0f);
@@ -86,14 +97,11 @@ namespace j37dsp
                 specRe[ch].fill (0.0f);
                 specIm[ch].fill (0.0f);
             }
-            noisePsd.fill (0.0f);
             prevGain.fill (1.0f);
             rawGain.fill (1.0f);
             ringPos = 0;
             dryPos = 0;
             hopCounter = 0;
-            learnFrames = 0;
-            profileLearned = false;
         }
 
         void clearNoiseProfile() noexcept
@@ -188,6 +196,8 @@ namespace j37dsp
             const float sens = std::clamp (s.sensitivity, 0.25f, 3.0f);
             const float smooth = std::clamp (s.smoothing01, 0.0f, 0.98f);
             const bool bypassGains = (redDb <= 1.0e-4f || s.learnNoiseProfile);
+            if (s.learnNoiseProfile && ! wasLearning)
+                learnFrames = 0;
 
             for (std::size_t k = 0; k < numBins; ++k)
             {
@@ -229,6 +239,7 @@ namespace j37dsp
                 ++learnFrames;
                 profileLearned = true;
             }
+            wasLearning = s.learnNoiseProfile;
 
             // 3-bin frequency smoothing reduces musical noise artifacts.
             for (std::size_t k = 0; k < numBins; ++k)
@@ -341,5 +352,6 @@ namespace j37dsp
         std::size_t hopCounter = 0;
         int learnFrames = 0;
         bool profileLearned = false;
+        bool wasLearning = false;
     };
 } // namespace j37dsp

@@ -111,11 +111,12 @@ TU="${BUILD}/header_check.cpp"
     x = shaper.process (x, 0.5f, -0.25f, 0.01f, 0.001f, 0.01f);
     shaper.reset();
 
-    GlueCompressor glue;
-    const auto coefficients = GlueCompressor::makeCoefficients (48000.0f, 0.01f, 0.2f, 0.0f);
-    x = glue.processDetection (x * x, 48000.0f, coefficients);
-    x += glue.getEnvelopeActivity() + glue.getTransientAmount();
-    glue.reset();
+    j37dsp::ModuleAutoGain moduleAg;
+    moduleAg.prepare (48000.0);
+    float agL = x * 0.5f, agR = x * 0.5f;
+    moduleAg.processSample (x, x, agL, agR, 2, true);
+    x += agL + moduleAg.getGainDb();
+    moduleAg.reset();
 
     RateBridge bridge;
     bridge.prepare (44100.0, 192000.0);
@@ -253,16 +254,6 @@ TU="${BUILD}/header_check.cpp"
     x = guard.process (guarded[0], guarded[1], 1.0f) ? guarded[0] + guarded[1] : 0.0f;
     guard.reset();
 
-    // The AUTO GAIN compensator, which tests/gain measures on generated signal
-    // with no JUCE at all. This is its other shape: the header compiled in the
-    // plugin's own translation unit, where J37_HAS_CHOWDSP_MATH is decided by the
-    // build rather than by the harness, and its public surface has to instantiate
-    // against whatever that decision was.
-    j37dsp::AutoGainCompensator compensator;
-    compensator.process (x * x, x * x * 0.25f, 0.001f);
-    x += compensator.getSmoothedDb() + compensator.getGain();
-    compensator.reset();
-
     PitchTracker tracker;
     tracker.prepare (48000.0);
 
@@ -323,27 +314,7 @@ TU="${BUILD}/header_check.cpp"
     // a directory whose convention is that a stage never pulls JUCE in.
     const auto blockRate = j37rate::makeBlockRateCoefficients (48000.0f, 0.5f);
     x += blockRate.cabinetLow + blockRate.cabinetPeak + blockRate.presence
-       + blockRate.sagAttack + blockRate.sagRelease
-       + blockRate.limiterDetectorAttack + blockRate.limiterDetectorRelease
-       + blockRate.limiterCatch + blockRate.limiterRecovery
-       + blockRate.limiterCeiling + blockRate.antiPhase;
-
-    // The safety limiter, which tests/limiter drives on generated signal against
-    // the DSP harness's shim. Its own header names nothing of JUCE; what this adds
-    // is the plugin's shape of it - prepared from the block-rate coefficients above
-    // and driven with the frame's loudest channel.
-    j37dsp::SafetyLimiter::Coefficients limiterCoefficients;
-    limiterCoefficients.detectorAttack = blockRate.limiterDetectorAttack;
-    limiterCoefficients.detectorRelease = blockRate.limiterDetectorRelease;
-    limiterCoefficients.catchCoefficient = blockRate.limiterCatch;
-    limiterCoefficients.recoveryCoefficient = blockRate.limiterRecovery;
-    limiterCoefficients.ceiling = blockRate.limiterCeiling;
-
-    j37dsp::SafetyLimiter limiter;
-    limiter.prepare (limiterCoefficients);
-    x = std::abs (x) * limiter.process (std::abs (x));
-    x += limiter.getGain() + limiter.getDetector() + limiter.getCeiling();
-    limiter.reset();
+       + blockRate.sagAttack + blockRate.sagRelease + blockRate.antiPhase;
 
     // The MIX crossfade, which tests/mix_crossfader drives with no JUCE at all. What
     // this probe adds is the one number in it that has to agree with JUCE EXACTLY:
@@ -382,13 +353,6 @@ TU="${BUILD}/header_check.cpp"
        + couplings.platterPitchExponent + couplings.platterGateExponent
        + couplings.loadInducedSpeedError + couplings.transportActivityGate;
 
-    const auto gluePoints = j37glueop::makeGlueOperatingPoints (0.0f, 0.0f, 0, 1.0f, 48000.0f);
-    x += gluePoints.inputThresholdDb + gluePoints.inputKneeDb + gluePoints.inputCompressorRatio
-       + gluePoints.inputReductionLimitDb + gluePoints.outputThresholdDb + gluePoints.outputKneeDb
-       + gluePoints.outputCompressorRatio + gluePoints.outputReductionLimitDb
-       + gluePoints.inputMakeupFraction + gluePoints.outputMakeupFraction
-       + gluePoints.inputCoefficients.slow + gluePoints.outputCoefficients.release;
-
     x += j37delay::effectiveDelayMs (100.0f, true, 2, 120.0);
 
     // The machine's output side, the fifth group out of processTapeEngine(): the hiss
@@ -412,7 +376,7 @@ TU="${BUILD}/header_check.cpp"
 
     const auto smootherTargets = j37targets::readSmootherTargets ({});
     x += smootherTargets.tapeSource + smootherTargets.presence + smootherTargets.noiseTrim
-       + smootherTargets.stLink + smootherTargets.vinylRumble;
+       + smootherTargets.vinylRumble;
 
     const auto eqSetup = j37eq::Params { 40.0f, 16000.0f, 1, 0.7f, true, true, true, true };
     x += j37eq::applyEqSetup (tone, 48000.0f, eqSetup);
@@ -433,7 +397,7 @@ TU="${BUILD}/header_check.cpp"
 
     const auto snapshot = j37params::read (snapshotHandles);
     x += snapshot.inputGain + snapshot.outputGain + snapshot.mix + snapshot.stereoWidth
-       + snapshot.delayMs + snapshot.delayLowCut + snapshot.delayDamp + snapshot.glueShare
+       + snapshot.delayMs + snapshot.delayLowCut + snapshot.delayDamp
        + snapshot.vinylDust + snapshot.subFundamental + snapshot.cabinetAmount
        + j37params::diPadDb (snapshot)
        + static_cast<float> (snapshot.tracksIndex) + static_cast<float> (snapshot.vinylSpeed);

@@ -61,8 +61,6 @@ struct Handles
     std::atomic<float>* antiPhaseGuard = nullptr;
     std::atomic<float>* tracks = nullptr;
     std::atomic<float>* polarity = nullptr;
-    std::atomic<float>* autoGain = nullptr;
-    std::atomic<float>* glueOn = nullptr;
     std::atomic<float>* bypass = nullptr;
     std::atomic<float>* delta = nullptr;
 
@@ -142,14 +140,6 @@ struct Values
 
     /** The output polarity, as the sign the final multiply uses. */
     float polaritySign = 1.0f;
-
-    /** AUTO GAIN gates the slow programme-level compensator. A missing parameter
-        means ON, which is the machine those sessions were made with. */
-    bool autoGainEnabled = true;
-
-    /** The two glue compressors, as one switch: 1.0 engaged, 0.0 out of the path.
-        A missing parameter means ON, the machine those sessions were made with. */
-    float glueShare = 1.0f;
 
     /** BYPASS and DELTA, read here as plain flags for the smoother targets;
         processBypassedBlock reads them again for its own early-out. */
@@ -254,8 +244,6 @@ inline Values read (const Handles& handles) noexcept
     values.antiPhaseGuardOn = switched (handles.antiPhaseGuard, true);
     values.tracksIndex = clampedIndex (handles.tracks, 3, 0);
     values.polaritySign = switched (handles.polarity, false) ? -1.0f : 1.0f;
-    values.autoGainEnabled = switched (handles.autoGain, true);
-    values.glueShare = switched (handles.glueOn, true) ? 1.0f : 0.0f;
     values.bypassRequested = switched (handles.bypass, false);
     values.deltaRequested = switched (handles.delta, false);
 

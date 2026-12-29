@@ -113,7 +113,6 @@ SOURCE_HEADERS = [
     # The device couplings: the pure function of the two slow sources, the drive, TONE
     # and the two wander curves that makes one control change what another one MEANS.
     "DSP/TapeCouplings.h",
-    "DSP/GlueOperatingPoints.h",
     "DSP/DelayTime.h",
     "DSP/TapeOutputStage.h",
     # The four stages of step F that followed the output side: the head's two poles
@@ -154,7 +153,7 @@ SOURCE_HEADERS = [
     "DSP/LoudnessMeter.h",
     "DSP/HarmonicAnalyser.h",
     "DSP/TransientShaper.h",
-    "DSP/GlueCompressor.h",
+    "DSP/ModuleAutoGain.h",
     "DSP/RateBridge.h",
     "DSP/NeuralStage.h",
 ]
@@ -369,25 +368,18 @@ def check_neural_rate_wiring(header: str, impl: str, stage: str) -> list[str]:
 # floor moved inside the stage; the `state.` is optional in the pattern on purpose -
 # the check is about the gate's SHAPE, and a gate that lost a term is the fault
 # whether or not the split is undone.
-COMPENSATOR_HEADER = REPO / "Source" / "DSP" / "AutoGainCompensator.h"
-COMPENSATION_GATE = re.compile(r"if \((?:state\.)?autoGainEnabled && transport\.atSpeed\(\)\)")
-COMPENSATION_CALL = re.compile(r"compensationGain = autoGainCompensator\.process "
-                               r"\(state\.referenceBlockPower,\s*postCompressorPower,\s*"
-                               r"state\.compensationCoefficient\)")
-COMPENSATION_CLAMP = "std::clamp (levelRatioDb, 0.0f, maximumRestorationDb)"
-COMPENSATION_SMOOTHING = "smoothedDb += (targetDb - smoothedDb) * coefficient;"
-# A non-finite power is not a measurement either, and NaN compares false against
-# every bound: the guard has to name it, or a bad frame reads as a maximum loss.
-# The pattern is the whole floor - the finite check, the silence check and the
-# unity return - because a guard that lost one of those is the fault.
-COMPENSATION_FLOOR = re.compile(
-    r"if \(! std::isfinite \(referencePower\) \|\| ! std::isfinite \(outputPower\)\s*"
-    r"\|\| referencePower <= 0\.0f \|\| outputPower <= minimumOutputPower\)\s*"
-    r"return 1\.0f;"
-)
-# ... and the coefficient it rides is the block's own 450 ms pole, read through the state
-# since the split.
-COMPENSATION_TIME_MS = re.compile(r"onePoleCoefficient \(450\.0f, (?:state\.)?engineSampleRate\)")
+MODULE_AUTOGAIN_HEADER = REPO / "Source" / "DSP" / "ModuleAutoGain.h"
+
+
+def check_module_auto_gain(module_ag: str) -> list[str]:
+    problems: list[str] = []
+    if "std::isfinite (prePow) && std::isfinite (postPow)" not in module_ag:
+        problems.append("ModuleAutoGain.h lost its non-finite power guard")
+    if "inPower >= minSignalPower && outPower >= minSignalPower" not in module_ag:
+        problems.append("ModuleAutoGain.h lost its minSignalPower silence floor")
+    if "std::clamp (ratio, minGainLin, maxGainLin)" not in module_ag:
+        problems.append("ModuleAutoGain.h lost its +-18 dB ratio clamp")
+    return problems
 
 
 def matching_brace(text: str, start: int) -> int:
@@ -593,10 +585,10 @@ def main() -> int:
     header = HEADER.read_text()
     impl = processor_impl()
     stage = STAGE_HEADER.read_text()
-    compensator = COMPENSATOR_HEADER.read_text()
+    module_ag = MODULE_AUTOGAIN_HEADER.read_text()
 
     problems = check_neural_rate_wiring(header, impl, stage)
-    problems += check_auto_gain_compensation(impl, compensator)
+    problems += check_module_auto_gain(module_ag)
     problems += check_mono_delay_feedback(impl)
     if problems:
         for problem in problems:
@@ -605,8 +597,7 @@ def main() -> int:
 
     print("neural rates: the .nam file's own rate reaches both stages, beside the engine's "
           "session rate times its oversampling factor")
-    print("auto gain: the compensator measures before it corrects, is gated on the platter, only "
-          "ever restores, starts neutral and rides both legs of the MIX crossfade")
+    print("module auto gain: keeps finite guard, minSignalPower silence floor, and +-18 dB clamp")
     print("tape delay: mono keeps feedback in its only channel; stereo alone writes ping-pong "
           "feedback to the other channel, and zero delay disengages the playback head")
 

@@ -67,7 +67,7 @@ BYPASS, DELTA and POLARITY alone - a switch is not an amount.
 | Preset | Purpose | Starting point |
 | --- | --- | --- |
 | **Template: Empty** | Bit-exact neutral starting chain with zero hidden coloration. | All neutral defaults, 100 % dry/wet neutral pass-through. |
-| **Template: Mixing** | Clean mixing starting template with auto-gain ready. | Neutral core defaults, `auto_gain` enabled. |
+| **Template: Mixing** | Clean mixing starting template. | Neutral core defaults; enable per-module Auto Gain as needed. |
 | **Template: Mastering** | Mastering template configured with True Peak limiter and soft clipper defaults. | Limiter ceiling -1.0 dBTP (`True Peak` mode), Clipper ceiling -0.3 dB (`Soft Mode`). |
 
 ## Guitar: valves, amps and transformers

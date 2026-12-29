@@ -17,10 +17,6 @@ TEST_CASE("BlockRateCoefficients: all generated poles are finite and in the unit
                         coefficients.presence,
                         coefficients.sagAttack,
                         coefficients.sagRelease,
-                        coefficients.limiterDetectorAttack,
-                        coefficients.limiterDetectorRelease,
-                        coefficients.limiterCatch,
-                        coefficients.limiterRecovery,
                         coefficients.antiPhase};
 
     for (const auto pole : poles) {
@@ -39,21 +35,14 @@ TEST_CASE("BlockRateCoefficients: cabinet control only moves its low-pass pole")
     CHECK(open.presence == closed.presence);
     CHECK(open.sagAttack == closed.sagAttack);
     CHECK(open.sagRelease == closed.sagRelease);
-    CHECK(open.limiterDetectorAttack == closed.limiterDetectorAttack);
-    CHECK(open.limiterDetectorRelease == closed.limiterDetectorRelease);
-    CHECK(open.limiterCatch == closed.limiterCatch);
-    CHECK(open.limiterRecovery == closed.limiterRecovery);
     CHECK(open.antiPhase == closed.antiPhase);
 }
 
-TEST_CASE("BlockRateCoefficients: attack catches faster than release and guard is slowest") {
+TEST_CASE("BlockRateCoefficients: sag attacks faster than it releases and anti-phase guard is slowest") {
     const auto coefficients = j37rate::makeBlockRateCoefficients(48000.0f, 0.5f);
 
     CHECK(coefficients.sagAttack > coefficients.sagRelease);
-    CHECK(coefficients.limiterDetectorAttack > coefficients.limiterDetectorRelease);
-    CHECK(coefficients.limiterCatch > coefficients.limiterRecovery);
-    CHECK(coefficients.antiPhase < coefficients.limiterRecovery);
-    CHECK(coefficients.limiterCeiling == j37dsp::SafetyLimiter::ceiling);
+    CHECK(coefficients.antiPhase < coefficients.sagRelease);
 }
 
 TEST_CASE("BlockRateCoefficients: time-based poles retain their time constants across rates") {
@@ -62,15 +51,7 @@ TEST_CASE("BlockRateCoefficients: time-based poles retain their time constants a
 
     CHECK(at96k.sagAttack < at48k.sagAttack);
     CHECK(at96k.sagRelease < at48k.sagRelease);
-    CHECK(at96k.limiterCatch < at48k.limiterCatch);
     CHECK(at96k.antiPhase < at48k.antiPhase);
     CHECK((1.0f - at96k.sagAttack) * (1.0f - at96k.sagAttack) ==
           Catch::Approx(1.0f - at48k.sagAttack).margin(1.0e-6f));
-}
-
-TEST_CASE("BlockRateCoefficients: cabinet ceiling matches the limiter handoff ceiling") {
-    const auto coefficients = j37rate::makeBlockRateCoefficients(48000.0f, 0.5f);
-
-    CHECK(coefficients.limiterCeiling == 0.70f);
-    CHECK(coefficients.limiterCeiling == j37dsp::SafetyLimiter::ceiling);
 }

@@ -52,6 +52,7 @@ public:
         float scHpfHz = 20.0f;        // 20 .. 2000 Hz (<= 20.5 = off)
         float scLpfHz = 20000.0f;     // 500 .. 20000 Hz (>= 19950 = off)
         float lookaheadMs = 0.0f;     // 0 .. 10 ms (0 = zero latency)
+        float stereoLink01 = 1.0f;    // 0 = dual-mono L/R, 1 = stereo-linked
         Mode mode = Mode::gate;
         bool flipListen = false;      // true = audition removed signal (dry - wet)
     };
@@ -114,6 +115,10 @@ public:
         gain = 1.0f;
         holdRemaining = 0;
         gateOpen = true;
+        envCh = { 0.0f, 0.0f };
+        gainCh = { 1.0f, 1.0f };
+        holdRemainingCh = { 0, 0 };
+        gateOpenCh = { true, true };
         scHpfState = { 0.0f, 0.0f };
         scLpfState = { 0.0f, 0.0f };
         blockPeakEnv = 0.0f;
@@ -331,8 +336,66 @@ public:
         if (gain < blockMinGain)
             blockMinGain = gain;
 
-        const float wetL = dryL * gain;
-        const float wetR = dryR * gain;
+        float gL = gain;
+        float gR = gain;
+        if (stereo && s.stereoLink01 < 0.999f)
+        {
+            const float link = std::clamp (s.stereoLink01, 0.0f, 1.0f);
+            const float keyCh[2] { std::abs (keyL), std::abs (keyR) };
+            for (std::size_t ch = 0; ch < 2; ++ch)
+            {
+                const float pk = keyCh[ch];
+                const float dAlpha = (pk > envCh[ch]) ? c.detAttackAlpha : c.detReleaseAlpha;
+                envCh[ch] += (pk - envCh[ch]) * dAlpha;
+                if (! std::isfinite (envCh[ch]) || envCh[ch] < 1.0e-12f)
+                    envCh[ch] = 0.0f;
+
+                float tgtCh = 1.0f;
+                switch (s.mode)
+                {
+                    case Mode::gate:
+                        if (envCh[ch] > c.threshLin) { gateOpenCh[ch] = true; holdRemainingCh[ch] = c.holdSamples; }
+                        else if (gateOpenCh[ch])
+                        {
+                            if (holdRemainingCh[ch] > 0) --holdRemainingCh[ch];
+                            else if (envCh[ch] <= c.closeThreshLin) gateOpenCh[ch] = false;
+                        }
+                        tgtCh = gateOpenCh[ch] ? 1.0f : c.floorGain;
+                        break;
+                    case Mode::expander:
+                        if (envCh[ch] > c.threshLin) { gateOpenCh[ch] = true; holdRemainingCh[ch] = c.holdSamples; tgtCh = 1.0f; }
+                        else if (gateOpenCh[ch] && holdRemainingCh[ch] > 0) { --holdRemainingCh[ch]; tgtCh = 1.0f; }
+                        else
+                        {
+                            gateOpenCh[ch] = false;
+                            const float envDb = j37math::fastGainToDb (std::max (envCh[ch], 1.0e-6f), -120.0f);
+                            const float threshDb = std::clamp (s.thresholdDb, -80.0f, 0.0f);
+                            const float underDb = std::max (0.0f, threshDb - envDb);
+                            tgtCh = std::max (c.floorGain, j37math::fastDbToGain (-underDb * 2.5f));
+                        }
+                        break;
+                    case Mode::duck:
+                        if (envCh[ch] > c.threshLin) { gateOpenCh[ch] = false; holdRemainingCh[ch] = c.holdSamples; }
+                        else if (! gateOpenCh[ch])
+                        {
+                            if (holdRemainingCh[ch] > 0) --holdRemainingCh[ch];
+                            else if (envCh[ch] <= c.closeThreshLin) gateOpenCh[ch] = true;
+                        }
+                        tgtCh = gateOpenCh[ch] ? 1.0f : c.floorGain;
+                        break;
+                }
+                const float smAlpha = (tgtCh > gainCh[ch]) ? c.openAlpha : c.closeAlpha;
+                gainCh[ch] += (tgtCh - gainCh[ch]) * smAlpha;
+                if (! std::isfinite (gainCh[ch]) || std::abs (gainCh[ch]) < 1.0e-12f)
+                    gainCh[ch] = 0.0f;
+                gainCh[ch] = std::clamp (gainCh[ch], 0.0f, 1.0f);
+            }
+            gL = gainCh[0] + link * (gain - gainCh[0]);
+            gR = gainCh[1] + link * (gain - gainCh[1]);
+        }
+
+        const float wetL = dryL * gL;
+        const float wetR = dryR * gR;
         if (s.flipListen)
         {
             left = (dryL - wetL) * mix;
@@ -390,6 +453,10 @@ private:
     float gain = 1.0f;
     int holdRemaining = 0;
     bool gateOpen = true;
+    std::array<float, 2> envCh { 0.0f, 0.0f };
+    std::array<float, 2> gainCh { 1.0f, 1.0f };
+    std::array<int, 2> holdRemainingCh { 0, 0 };
+    std::array<bool, 2> gateOpenCh { true, true };
     std::array<float, 2> scHpfState { 0.0f, 0.0f };
     std::array<float, 2> scLpfState { 0.0f, 0.0f };
 

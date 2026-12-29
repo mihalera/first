@@ -16,6 +16,7 @@
 #include "DSP/ClipperProcessor.h"
 #include "DSP/MasterAutoEq.h"
 #include "Graph/ChainModel.h"
+#include "GUI/Hardware3DLayout.h"
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelPaint.h"
 #include "ScaleDegrees.h"
@@ -33,6 +34,7 @@ namespace mibox::ui
         mibox::ModuleKind kind = mibox::ModuleKind::tape;
         int subView = 0;
         bool darkTheme = true;
+        j37panel::ThemeChoice themeChoice = j37panel::ThemeChoice::darkMetal;
         juce::Colour accent { 0xff34d399 };
         juce::Colour bg { 0xff10141b };
         juce::Colour text { 0xffe6edf5 };
@@ -50,10 +52,12 @@ namespace mibox::ui
             -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f
         };
 
-        // Saturation / Drive
+        // Saturation / Drive / Tube models
         float drive = 0.35f;
         float bias = 0.0f;
         float tone = 0.5f;
+        int tubeModelIndex = 0; // 0..5 Valve, 0..3 Pentode/Triode, last index = Off
+        juce::String tubeModelName;
 
         // Input / Output 3-band + HP/LP EQ
         float eqLowDb = 0.0f;
@@ -94,6 +98,16 @@ namespace mibox::ui
         float vinylWear = 0.2f;
         float vinylCrackle = 0.15f;
         float vinylWarp = 0.1f;
+        int vinylType = 0;        // 0=LP, 1=Single 45, 2=Shellac 78, 3=Worn, 4=Dubplate, 5=Half-Speed, 6=Off
+        int vinylSpeed = 0;       // 0=33, 1=45, 2=78, 3=Off
+        int vinylGeneration = 0;  // 0=Lacquer, 1=Direct, 2=Printed, 3=Off
+        int vinylTurntable = 0;   // 0=Belt, 1=Direct, 2=Idler, 3=Off
+        int vinylCartridge = 0;   // 0=MM, 1=MC, 2=DJ, 3=Off
+        float vinylDust = 0.0f;
+        float vinylScratch = 0.0f;
+        float vinylElectrical = 0.0f;
+        float vinylClicks = 0.0f;
+        float vinylRumble = 0.0f;
         juce::String vinylSpeedText { "33 RPM" };
 
         // Dynamics / Compressor / Transient
@@ -276,11 +290,48 @@ namespace mibox::ui
             state.spectrumDb.fill (-90.0f);
         }
 
+        void tickAnimation (float dtSec, bool reducedMotion)
+        {
+            if (reducedMotion || dtSec <= 0.0f || dtSec > 0.25f)
+                return;
+
+            if (state.kind == mibox::ModuleKind::vinyl)
+            {
+                if (state.vinylSpeed == 3 || state.vinylType == 6)
+                    return;
+                const float rpm = (state.vinylSpeed == 2) ? 78.0f
+                                  : (state.vinylSpeed == 1 ? 45.0f : 33.333f);
+                const float omega = (rpm / 60.0f) * 6.2831853f;
+                vinylAngleRad = std::fmod (vinylAngleRad - omega * dtSec, 6.2831853f);
+                repaint();
+            }
+            else if (state.kind == mibox::ModuleKind::satValve
+                     || state.kind == mibox::ModuleKind::satPentode
+                     || state.kind == mibox::ModuleKind::satTriode)
+            {
+                animPhaseSec = std::fmod (animPhaseSec + dtSec, 628.31853f);
+                repaint();
+            }
+        }
+
         void setState (const ModuleStageState& next)
         {
             bool changed = (state.kind != next.kind)
                            || (state.subView != next.subView)
                            || (state.darkTheme != next.darkTheme)
+                           || (state.themeChoice != next.themeChoice)
+                           || (state.tubeModelIndex != next.tubeModelIndex)
+                           || (state.tubeModelName != next.tubeModelName)
+                           || (state.vinylType != next.vinylType)
+                           || (state.vinylSpeed != next.vinylSpeed)
+                           || (state.vinylGeneration != next.vinylGeneration)
+                           || (state.vinylTurntable != next.vinylTurntable)
+                           || (state.vinylCartridge != next.vinylCartridge)
+                           || std::abs (state.vinylDust - next.vinylDust) > 0.004f
+                           || std::abs (state.vinylScratch - next.vinylScratch) > 0.004f
+                           || std::abs (state.vinylElectrical - next.vinylElectrical) > 0.004f
+                           || std::abs (state.vinylClicks - next.vinylClicks) > 0.004f
+                           || std::abs (state.vinylRumble - next.vinylRumble) > 0.004f
                            || (state.accent != next.accent)
                            || (state.bg != next.bg)
                            || (state.hudLeft != next.hudLeft)
@@ -708,45 +759,142 @@ namespace mibox::ui
         void paintSaturationStage (juce::Graphics& g, juce::Rectangle<float> frame,
                                    juce::Rectangle<float>) const
         {
-            // Symmetrically centered studio pair: 3D vacuum tubes + live nonlinear transfer curve
-            const auto& tubesArt = j37panel::assets::cachedImage (
-                state.darkTheme ? "saturation_tubes_hero_png" : "saturation_tubes_hero_light_png");
+            namespace hw = j37::hw3d;
             const bool tubeKind = state.kind == mibox::ModuleKind::satValve
                                   || state.kind == mibox::ModuleKind::satPentode
                                   || state.kind == mibox::ModuleKind::satTriode;
-            const bool hasArt = tubeKind && tubesArt.isValid() && tubesArt.getWidth() >= 256;
-            const auto stageRow = frame.withTrimmedBottom (22.0f).reduced (16.0f, 6.0f);
-            const float curveW = hasArt ? juce::jlimit (96.0f, 148.0f, stageRow.getWidth() * 0.22f)
+            const auto chassisAtlas = tubeKind ? j37panel::assets::cachedImage ("valves_3d_chassis_png") : juce::Image {};
+            const auto valvesAtlas = tubeKind ? j37panel::assets::cachedImage ("valves_3d_models_png") : juce::Image {};
+            const auto glowAtlas = tubeKind ? j37panel::assets::cachedImage ("valves_3d_glow_png") : juce::Image {};
+            const bool hasArt = tubeKind && chassisAtlas.isValid() && valvesAtlas.isValid();
+
+            const auto stageRow = frame.withTrimmedBottom (18.0f).reduced (12.0f, 2.0f);
+            const float curveW = hasArt ? juce::jlimit (100.0f, 152.0f, stageRow.getWidth() * 0.22f)
                                         : juce::jlimit (120.0f, 230.0f, stageRow.getWidth() * 0.5f);
-            const float curveH = juce::jlimit (64.0f, 112.0f, stageRow.getHeight() - 8.0f);
-            const float artW = hasArt
-                                   ? juce::jmin (stageRow.getWidth() - curveW - 18.0f,
-                                                 stageRow.getHeight() * 2.95f)
-                                   : 0.0f;
-            const float pairW = (hasArt ? (artW + 18.0f) : 0.0f) + curveW;
+            const float curveH = juce::jlimit (64.0f, 118.0f, stageRow.getHeight() - 10.0f);
+            const float tileAspect = static_cast<float> (hw::kValveTileW) / static_cast<float> (hw::kValveTileH);
+            const float maxArtW = stageRow.getWidth() - curveW - 14.0f;
+            float artH = stageRow.getHeight();
+            float artW = hasArt ? (artH * tileAspect) : 0.0f;
+            if (hasArt && artW > maxArtW)
+            {
+                artW = maxArtW;
+                artH = artW / tileAspect;
+            }
+            const float pairW = (hasArt ? (artW + 14.0f) : 0.0f) + curveW;
             const float startX = stageRow.getCentreX() - pairW * 0.5f;
 
             if (hasArt)
             {
-                const auto artBox = juce::Rectangle<float> (
-                    startX, stageRow.getY(), artW, stageRow.getHeight());
-                if (state.darkTheme)
+                const auto artDst = juce::Rectangle<float> (
+                    startX, stageRow.getCentreY() - artH * 0.5f, artW, artH);
+                const int themeIdx = juce::jlimit (0, 5, static_cast<int> (state.themeChoice));
+                const int tCol = themeIdx % 3;
+                const int tRow = themeIdx / 3;
+
+                // Map all 14 MiBoX models onto the 10 full 3-tube Cycles perspective renders (-1 = Off)
+                int atlasIdx = -1;
+                if (state.kind == mibox::ModuleKind::satValve)
                 {
-                    const float warmAmt = 0.08f + juce::jlimit (0.0f, 1.0f, state.drive) * 0.14f;
-                    juce::ColourGradient warmGlow (
-                        juce::Colour (0xffff7b1c).withAlpha (warmAmt),
-                        artBox.getCentreX(), artBox.getCentreY(),
-                        juce::Colours::transparentBlack,
-                        artBox.getCentreX(), artBox.getBottom() * 1.1f, true);
-                    g.setGradientFill (warmGlow);
-                    g.fillEllipse (artBox.reduced (artBox.getWidth() * 0.14f, 4.0f));
+                    if (state.tubeModelIndex >= 0 && state.tubeModelIndex < 6)
+                        atlasIdx = state.tubeModelIndex; // 12AX7, ECC82, EL34, 6L6, 300B, KT88
+                }
+                else if (state.kind == mibox::ModuleKind::satPentode)
+                {
+                    switch (state.tubeModelIndex)
+                    {
+                        case 0: atlasIdx = 6; break; // EF86 (mesh shield)
+                        case 1: atlasIdx = 7; break; // 6SJ7 (metal envelope)
+                        case 2: atlasIdx = 6; break; // 12BY7
+                        case 3: atlasIdx = 6; break; // 6AU6
+                        default: atlasIdx = -1; break;
+                    }
+                }
+                else if (state.kind == mibox::ModuleKind::satTriode)
+                {
+                    switch (state.tubeModelIndex)
+                    {
+                        case 0: atlasIdx = 0; break; // 12AT7
+                        case 1: atlasIdx = 1; break; // 12AU7
+                        case 2: atlasIdx = 8; break; // 6SN7
+                        case 3: atlasIdx = 9; break; // 2A3
+                        default: atlasIdx = -1; break;
+                    }
                 }
 
-                j37panel::drawSmoothImage (g, tubesArt, artBox, juce::RectanglePlacement::centred);
+                const int dstX = juce::roundToInt (artDst.getX());
+                const int dstY = juce::roundToInt (artDst.getY());
+                const int dstW = juce::roundToInt (artDst.getWidth());
+                const int dstH = juce::roundToInt (artDst.getHeight());
+
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+
+                // Layer 1: Pure Cycles 3/4 boutique 3-socket porcelain amp chassis deck
+                g.drawImage (chassisAtlas, dstX, dstY, dstW, dstH,
+                             tCol * hw::kValveTileW, tRow * hw::kValveTileH,
+                             hw::kValveTileW, hw::kValveTileH, false);
+
+                if (atlasIdx < 0)
+                {
+                    g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+                    g.setColour (juce::Colour (state.darkTheme ? 0x99cbd5e1 : 0x99334155));
+                    g.drawText ("TUBE STAGE OFF",
+                                artDst.withTrimmedBottom (artH * 0.50f).toNearestInt(),
+                                juce::Justification::centredBottom, false);
+                }
+                else
+                {
+                    const int col = atlasIdx % hw::kValveCols;
+                    const int row = atlasIdx / hw::kValveCols;
+
+                    // Layer 2: Full 3-tube 3/4-perspective Cycles render (true parallax, glass & socket holdout!)
+                    g.drawImage (valvesAtlas, dstX, dstY, dstW, dstH,
+                                 col * hw::kValveTileW, row * hw::kValveTileH,
+                                 hw::kValveTileW, hw::kValveTileH, false);
+
+                    // Layer 3: Live Cycles emissive filament pass (exact 3D filament silhouettes, zero flat ellipses!)
+                    if (glowAtlas.isValid())
+                    {
+                        if (! cachedGlowImg.isValid() || cachedGlowIdx != atlasIdx)
+                        {
+                            const auto srcG = glowAtlas.getClippedImage ({ col * hw::kValveGlowW, row * hw::kValveGlowH,
+                                                                           hw::kValveGlowW, hw::kValveGlowH });
+                            cachedGlowImg = juce::Image (juce::Image::ARGB, hw::kValveGlowW, hw::kValveGlowH, true);
+                            juce::Image::BitmapData sg (srcG, juce::Image::BitmapData::readOnly);
+                            juce::Image::BitmapData dg (cachedGlowImg, juce::Image::BitmapData::writeOnly);
+                            for (int y = 0; y < hw::kValveGlowH; ++y)
+                            {
+                                for (int x = 0; x < hw::kValveGlowW; ++x)
+                                {
+                                    const auto px = sg.getPixelColour (x, y);
+                                    const float lum = juce::jmax (px.getFloatRed(),
+                                                                  juce::jmax (px.getFloatGreen(), px.getFloatBlue()));
+                                    if (lum < 0.03f) continue;
+                                    dg.setPixelColour (x, y, juce::Colour::fromFloatRGBA (
+                                        juce::jlimit (0.0f, 1.0f, px.getFloatRed() / lum),
+                                        juce::jlimit (0.0f, 1.0f, px.getFloatGreen() / lum),
+                                        juce::jlimit (0.0f, 1.0f, px.getFloatBlue() / lum),
+                                        juce::jlimit (0.0f, 1.0f, lum)));
+                                }
+                            }
+                            cachedGlowIdx = atlasIdx;
+                        }
+
+                        const float level01 = juce::jlimit (0.0f, 1.0f, (state.outputDb + 42.0f) / 42.0f);
+                        const float breath = 0.03f * std::sin (animPhaseSec * 2.1f);
+                        const float glowAlpha = juce::jlimit (0.08f, 0.85f,
+                                                              0.14f + state.drive * 0.52f + level01 * 0.18f + breath)
+                                                * (state.darkTheme ? 1.0f : 0.72f);
+                        g.setOpacity (glowAlpha);
+                        g.drawImage (cachedGlowImg, dstX, dstY, dstW, dstH,
+                                     0, 0, hw::kValveGlowW, hw::kValveGlowH, false);
+                        g.setOpacity (1.0f);
+                    }
+                }
             }
 
             const auto curveBox = juce::Rectangle<float> (
-                startX + (hasArt ? (artW + 18.0f) : 0.0f),
+                startX + (hasArt ? (artW + 14.0f) : 0.0f),
                 stageRow.getCentreY() - curveH * 0.5f,
                 curveW, curveH);
             drawTransferCurveBox (g, curveBox, state.drive, state.bias);
@@ -755,20 +903,108 @@ namespace mibox::ui
         void paintVinylStage (juce::Graphics& g, juce::Rectangle<float> frame,
                               juce::Rectangle<float> plot) const
         {
-            const auto& vinylArt = j37panel::assets::cachedImage (
-                state.darkTheme ? "vinyl_deck_hero_png" : "vinyl_deck_hero_light_png");
-            if (vinylArt.isValid() && vinylArt.getWidth() >= 256)
+            namespace hw = j37::hw3d;
+            const auto themesAtlas = j37panel::assets::cachedImage ("vinyl_3d_themes_png");
+            const auto discsAtlas = j37panel::assets::cachedImage ("vinyl_3d_discs_png");
+            const auto partsAtlas = j37panel::assets::cachedImage ("vinyl_3d_parts_png");
+
+            if (themesAtlas.isValid() && discsAtlas.isValid() && partsAtlas.isValid())
             {
-                const auto artBox = frame.withTrimmedBottom (20.0f).reduced (6.0f, 2.0f);
-                j37panel::drawSmoothImage (g, vinylArt, artBox, juce::RectanglePlacement::centred);
+                const int themeIdx = juce::jlimit (0, 5, static_cast<int> (state.themeChoice));
+                const int tCol = themeIdx % 3;
+                const int tRow = themeIdx / 3;
+
+                const auto artBox = frame.withTrimmedBottom (16.0f).reduced (4.0f, 0.0f);
+                const float tileAspect = static_cast<float> (hw::kVinylTileW) / static_cast<float> (hw::kVinylTileH);
+                float dw = artBox.getWidth();
+                float dh = dw / tileAspect;
+                if (dh > artBox.getHeight())
+                {
+                    dh = artBox.getHeight();
+                    dw = dh * tileAspect;
+                }
+                const auto dst = juce::Rectangle<float> (artBox.getCentreX() - dw * 0.5f,
+                                                         artBox.getCentreY() - dh * 0.5f,
+                                                         dw, dh);
+                const int dstX = juce::roundToInt (dst.getX());
+                const int dstY = juce::roundToInt (dst.getY());
+                const int dstW = juce::roundToInt (dst.getWidth());
+                const int dstH = juce::roundToInt (dst.getHeight());
+
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+
+                // Layer 1: Pure Cycles 3/4 turntable plinth + 3D strobe dots + pitch fader + bare slipmat
+                g.drawImage (themesAtlas, dstX, dstY, dstW, dstH,
+                             tCol * hw::kVinylTileW, tRow * hw::kVinylTileH,
+                             hw::kVinylTileW, hw::kVinylTileH, false);
+
+                // Layer 2: Real 3D Cycles holdout pressing (LP/45+spider/78/Worn/Dubplate/HalfSpeed/Off)
+                const int vType = juce::jlimit (0, hw::kVinylDiscCount - 1, state.vinylType);
+                if (vType != 6)
+                {
+                    const auto discDst = juce::Rectangle<float> (
+                        dst.getX() + hw::kVinylDiscRect.u0 * dw,
+                        dst.getY() + hw::kVinylDiscRect.v0 * dh,
+                        (hw::kVinylDiscRect.u1 - hw::kVinylDiscRect.u0) * dw,
+                        (hw::kVinylDiscRect.v1 - hw::kVinylDiscRect.v0) * dh);
+                    const float warpShiftY = std::sin (vinylAngleRad) * state.vinylWarp * dh * 0.008f;
+                    g.drawImage (discsAtlas,
+                                 juce::roundToInt (discDst.getX()),
+                                 juce::roundToInt (discDst.getY() + warpShiftY),
+                                 juce::roundToInt (discDst.getWidth()),
+                                 juce::roundToInt (discDst.getHeight()),
+                                 vType * hw::kVinylDiscW, 0,
+                                 hw::kVinylDiscW, hw::kVinylDiscH, false);
+                }
+
+                // Layer 3: Pure Cycles holdout tonearm + SME headshell + cartridge + turned steel center spindle ON TOP!
+                const auto armDst = juce::Rectangle<float> (
+                    dst.getX() + hw::kVinylArmRect.u0 * dw,
+                    dst.getY() + hw::kVinylArmRect.v0 * dh,
+                    (hw::kVinylArmRect.u1 - hw::kVinylArmRect.u0) * dw,
+                    (hw::kVinylArmRect.v1 - hw::kVinylArmRect.v0) * dh);
+                g.drawImage (partsAtlas,
+                             juce::roundToInt (armDst.getX()), juce::roundToInt (armDst.getY()),
+                             juce::roundToInt (armDst.getWidth()), juce::roundToInt (armDst.getHeight()),
+                             tCol * hw::kVinylArmW, tRow * hw::kVinylArmH,
+                             hw::kVinylArmW, hw::kVinylArmH, false);
+
+                // Tiny restrained optical lens glow strictly on the active speed button (33/45/78)
+                if (state.vinylSpeed >= 0 && state.vinylSpeed < 3)
+                {
+                    const auto lp = hw::kVinylSpeedLeds[static_cast<std::size_t> (state.vinylSpeed)];
+                    const float lx = dst.getX() + lp.x * dw;
+                    const float ly = dst.getY() + lp.y * dh;
+                    const juce::Colour ledCol = (state.vinylSpeed == 2) ? juce::Colour (0xffff3b30)
+                                                : (state.vinylSpeed == 1 ? juce::Colour (0xff38bdf8)
+                                                                         : juce::Colour (0xffff9f0a));
+                    const float bw = juce::jmax (4.0f, dw * 0.011f);
+                    const float bh = juce::jmax (1.6f, dh * 0.0055f);
+                    g.setColour (ledCol.withAlpha (0.48f));
+                    g.fillRoundedRectangle (lx - bw * 0.7f, ly - bh * 1.2f, bw * 1.4f, bh * 2.4f, bh);
+                    g.setColour (ledCol.brighter (0.18f));
+                    g.fillRoundedRectangle (lx - bw * 0.45f, ly - bh * 0.5f, bw * 0.9f, bh, bh * 0.5f);
+                }
+
+                // Subtle warm strobe tower lamp pulse when Direct-Drive turntable is selected
+                if (state.vinylTurntable == 1 && state.vinylSpeed != 3)
+                {
+                    const float sx = dst.getX() + hw::kVinylStrobePt.x * dw;
+                    const float sy = dst.getY() + hw::kVinylStrobePt.y * dh;
+                    const float r = juce::jmax (3.5f, dw * 0.011f);
+                    juce::ColourGradient sg (juce::Colour (0xffff8a18).withAlpha (0.45f),
+                                             sx, sy, juce::Colours::transparentBlack,
+                                             sx + r, sy, true);
+                    g.setGradientFill (sg);
+                    g.fillEllipse (sx - r, sy - r, r * 2.0f, r * 2.0f);
+                }
+                return;
             }
-            else
-            {
-                // Clean geometric fallback disc
-                const float r = juce::jmin (plot.getWidth(), plot.getHeight()) * 0.42f;
-                g.setColour (state.accent.withAlpha (0.45f));
-                g.drawEllipse (plot.getCentreX() - r, plot.getCentreY() - r, r * 2.0f, r * 2.0f, 1.5f);
-            }
+
+            // Clean geometric fallback disc
+            const float r = juce::jmin (plot.getWidth(), plot.getHeight()) * 0.42f;
+            g.setColour (state.accent.withAlpha (0.45f));
+            g.drawEllipse (plot.getCentreX() - r, plot.getCentreY() - r, r * 2.0f, r * 2.0f, 1.5f);
         }
 
         void paintToneEqStage (juce::Graphics& g, juce::Rectangle<float> plot) const
@@ -2570,7 +2806,6 @@ namespace mibox::ui
             const float x0 = area.getX();
             const float y0 = area.getY();
             const float w = area.getWidth();
-            const float h = area.getHeight();
             const float botY = area.getBottom();
             const float midY = area.getCentreY();
 
@@ -2783,5 +3018,9 @@ namespace mibox::ui
         }
 
         ModuleStageState state;
+        float vinylAngleRad = 0.22f;
+        float animPhaseSec = 0.0f;
+        mutable juce::Image cachedGlowImg;
+        mutable int cachedGlowIdx = -1;
     };
 }

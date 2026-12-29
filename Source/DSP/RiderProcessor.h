@@ -40,6 +40,7 @@ public:
         float maxBoostDb = -1.0f;    // < 0 uses rangeDb
         float maxCutDb = -1.0f;      // < 0 uses rangeDb
         float returnSpeed01 = -1.0f; // < 0 uses speed01
+        float stereoLink01 = 1.0f;   // 0 = dual-mono L/R, 1 = stereo-linked
     };
 
     struct BlockCoeffs
@@ -73,9 +74,11 @@ public:
     {
         lufsMeter.reset();
         rmsMeanSq = 0.0f;
+        rmsMeanSqCh = { 0.0f, 0.0f };
         vuEnv = 0.0f;
         peakEnv = 0.0f;
         appliedAutoGainDb = 0.0f;
+        appliedAutoGainDbCh = { 0.0f, 0.0f };
         smoothedManualGainDb = 0.0f;
         manualPrimed = false;
         lastMeasuredDb = -70.0f;
@@ -206,12 +209,45 @@ public:
         const float linGain = j37math::fastDbToGain (totalDb);
 
         const float clampedMix = juce::jlimit (0.0f, 1.0f, mix01);
-        const float wetL = dryL * linGain;
-        left = dryL + (wetL - dryL) * clampedMix;
-        if (numChannels >= 2)
+        if (numChannels >= 2 && s.stereoLink01 < 0.999f)
         {
-            const float wetR = dryR * linGain;
+            const float link = juce::jlimit (0.0f, 1.0f, s.stereoLink01);
+            const float detCh[2] { detL, detR };
+            float gainLinCh[2] { linGain, linGain };
+            for (std::size_t ch = 0; ch < 2; ++ch)
+            {
+                rmsMeanSqCh[ch] = rmsCoeff * rmsMeanSqCh[ch] + (1.0f - rmsCoeff) * (detCh[ch] * detCh[ch]);
+                if (! std::isfinite (rmsMeanSqCh[ch]) || rmsMeanSqCh[ch] < 1.0e-20f)
+                    rmsMeanSqCh[ch] = 0.0f;
+                const float chDb = j37math::fastPowerToDb (rmsMeanSqCh[ch], -70.0f);
+                const bool chGated = (! s.autoEnabled) || (chDb <= gateDb);
+                float desCh = 0.0f;
+                if (! chGated)
+                {
+                    const float errCh = duckMode ? std::min (0.0f, s.targetDb - chDb) : (s.targetDb - chDb);
+                    desCh = juce::jlimit (-effMaxCut, effMaxBoost, errCh);
+                }
+                const float aCh = juce::jlimit (0.0f, 1.0f, chGated ? c.returnAlpha : c.autoAlpha);
+                appliedAutoGainDbCh[ch] += aCh * (desCh - appliedAutoGainDbCh[ch]);
+                if (! std::isfinite (appliedAutoGainDbCh[ch]) || (chGated && std::abs (appliedAutoGainDbCh[ch]) < 1.0e-5f))
+                    appliedAutoGainDbCh[ch] = 0.0f;
+                const float autoDb = appliedAutoGainDbCh[ch] + link * (appliedAutoGainDb - appliedAutoGainDbCh[ch]);
+                gainLinCh[ch] = j37math::fastDbToGain (juce::jlimit (-48.0f, 48.0f, smoothedManualGainDb + autoDb));
+            }
+            const float wetL = dryL * gainLinCh[0];
+            const float wetR = dryR * gainLinCh[1];
+            left = dryL + (wetL - dryL) * clampedMix;
             right = dryR + (wetR - dryR) * clampedMix;
+        }
+        else
+        {
+            const float wetL = dryL * linGain;
+            left = dryL + (wetL - dryL) * clampedMix;
+            if (numChannels >= 2)
+            {
+                const float wetR = dryR * linGain;
+                right = dryR + (wetR - dryR) * clampedMix;
+            }
         }
 
         lastMeasuredDb = measuredDb;
@@ -232,9 +268,11 @@ private:
     float manualGainAlpha = 0.001f;
 
     float rmsMeanSq = 0.0f;
+    std::array<float, 2> rmsMeanSqCh { 0.0f, 0.0f };
     float vuEnv = 0.0f;
     float peakEnv = 0.0f;
     float appliedAutoGainDb = 0.0f;
+    std::array<float, 2> appliedAutoGainDbCh { 0.0f, 0.0f };
     float smoothedManualGainDb = 0.0f;
     bool manualPrimed = false;
     float lastMeasuredDb = -70.0f;

@@ -44,7 +44,7 @@ using namespace juce;
 // error (C2078) instead of a silent out-of-bounds read at run time, and the tab
 // table is checked against this count by a static_assert in setCurrentTab, so a
 // knob that no tab lists is a build error too.
-inline constexpr std::size_t controlCount = 178;
+inline constexpr std::size_t controlCount = 177;
 
 namespace j37panel
 {
@@ -144,7 +144,6 @@ namespace j37panel
         { "vinyl_crackle",   "CRACKLE",    0.50 },
         { "vinyl_rumble",    "RUMBLE",     0.35 },
         { "noise_lvl",       "NOISE LVL",  1.0 },
-        { "st_link",         "ST LINK",    1.0 },
         { "vinyl_dust",      "DUST",       0.0 },
         { "vinyl_scratch",   "SCRATCH",    0.0 },
         { "vinyl_warp",      "WARP",       0.0 },
@@ -328,7 +327,7 @@ namespace j37panel
         const char* text;
     };
 
-    inline constexpr std::array<ParameterTooltip, 250> parameterTooltips
+    inline constexpr std::array<ParameterTooltip, 247> parameterTooltips
     {
         ParameterTooltip{ "input", "INPUT - output-stages the signal into the machine before "
           "the tape. Positive pushes the tape harder for more saturation, "
@@ -647,10 +646,6 @@ namespace j37panel
           "(0 dB, -10 dB, -20 dB, or -30 dB), for a hot instrument or a loud "
           "pickup that would otherwise clip the input before the machine ever "
           "sees it. Default 0 dB - no pad." },
-        ParameterTooltip{ "st_link", "ST LINK - gangs the stereo pair's shared controls so "
-          "one knob sets both channels. Off splits the machine into two "
-          "independent sides for separate left/right settings. Default "
-          "linked." },
         ParameterTooltip{ "delay_pingpong", "PING-PONG - bounces the second head's repeats "
           "between the left and right output instead of doubling them in "
           "both channels. Off, every repeat lands centred. Default 0 percent "
@@ -680,9 +675,6 @@ namespace j37panel
           "phase flip), after the protection chain and the meters' magnitude "
           "path. Use it to correct an inverted source or to align two "
           "machines feeding one bus." },
-        ParameterTooltip{ "auto_gain", "AUTO GAIN - lets the slow programme compensator "
-          "restore the level the INPUT trim dialled in. Off keeps the output "
-          "exactly at the level the chain produced." },
         ParameterTooltip{ "anti_phase_guard", "ANTI-PHASE GUARD - watches the stereo pair for "
           "content that will cancel when the host folds the mix to mono, and "
           "corrects it before the output. Off, the panel only reports the "
@@ -910,8 +902,6 @@ namespace j37panel
         ParameterTooltip{ "fx_stutter", "STUTTER - captures a short audio slice (100 to 240 ms) "
           "and repeats it with raised-cosine crossfades. Higher values shorten "
           "the slice and add more repeats. 0 takes it out of the path." },
-        ParameterTooltip{ "glue_on", "GLUE COMP - enables the input and output tape glue "
-          "compressors around the machine. Off bypasses both glue stages." },
         ParameterTooltip{ "osc_on", "OSC - enables the built-in test oscillator summed into "
           "the plugin input for auditioning the chain without external audio." },
         ParameterTooltip{ "anti_res_depth", "DEPTH - maximum dynamic resonance suppression (up to 24 dB). At 0 percent the module is bit-exact bypassed." },

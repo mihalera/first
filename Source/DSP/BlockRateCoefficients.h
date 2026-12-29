@@ -1,15 +1,13 @@
 // =============================================================================
 //  The machine's block-rate coefficients: the cabinet's two poles, the SAG
-//  envelope's pair, the safety limiter's four and its ceiling, and the anti-phase
-//  guard's own pole.
+//  envelope's pair, and the anti-phase guard's own pole.
 //
 //  This is the first stage taken out of processTapeEngine() - a function that
 //  once ran to 3,367 lines - and it is the stage that function's own comments
-//  point at twice: rebuilding the SAG pair inside the loop was
-//  "two std::exp per sample per channel" and rebuilding the limiter's four was "four
-//  std::exp per sample per channel". Every number here is a function of the sample
-//  rate and of CABINET alone, so it is rebuilt once per BLOCK, and the header exists
-//  to make that a property of the code rather than a fact about where the lines
+//  point at: rebuilding the SAG pair inside the loop was "two std::exp per
+//  sample per channel". Every number here is a function of the sample rate and
+//  of CABINET alone, so it is rebuilt once per BLOCK, and the header exists to
+//  make that a property of the code rather than a fact about where the lines
 //  happened to sit in a loop's preamble.
 //
 //  The conventions of the directory apply, and they are stated in J37Math.h: one
@@ -17,9 +15,8 @@
 //  in. What this names is the two coefficient builders in HotPathMath.h, so tests/dsp
 //  compiles the shipping stage against its shim rather than a copy of it - and, since
 //  the relationships between these numbers ARE the behaviour (a supply that droops
-//  faster than it recovers, a limiter that catches faster than it releases, a guard
-//  slower than either), the harness checks them here instead of leaving them to the
-//  comments below to promise.
+//  faster than it recovers, a guard slower than either), the harness checks them
+//  here instead of leaving them to the comments below to promise.
 //
 //  The prose came with the code, out of PluginProcessor.cpp and then out of
 //  Source/ProcessorSignalPath.cpp by matching its exact text: what changed is the name
@@ -29,7 +26,6 @@
 #pragma once
 
 #include "DSP/HotPathMath.h"
-#include "DSP/SafetyLimiter.h"
 
 namespace j37rate
 {
@@ -57,24 +53,6 @@ struct BlockRateCoefficients
     // rather than as a slow compressor.
     float sagAttack = 0.0f;
     float sagRelease = 0.0f;
-
-    // The safety limiter's four coefficients and its ceiling. All functions of the
-    // rate alone - see the per-sample loop, where rebuilding them was four std::exp
-    // per sample per channel - and the four durations they are built from are named
-    // in Source/DSP/SafetyLimiter.h, which is the stage that reads them.
-    float limiterDetectorAttack = 0.0f;
-    float limiterDetectorRelease = 0.0f;
-    float limiterCatch = 0.0f;
-    float limiterRecovery = 0.0f;
-
-    // The ceiling is a level, not a time constant, so it does not belong with the
-    // four one-pole coefficients above - but it is set here so the hand-off point
-    // and the coefficients that act on it are read from one place. It mirrors
-    // softClip's knee, which is the only value that makes this stage's own comment
-    // true, so that knee and this number have to move together: softClip declares
-    // its knee as a function-local constexpr, so a shared constant would have to
-    // be lifted out of a function the DSP harness cuts up on its own.
-    float limiterCeiling = 0.70f;
 
     // -------------------------------------------------------------------------
     //  Anti-phase guard coefficients.
@@ -113,16 +91,6 @@ inline BlockRateCoefficients makeBlockRateCoefficients (float engineSampleRate,
 
     coefficients.sagAttack = onePoleCoefficient (60.0f, engineSampleRate);
     coefficients.sagRelease = onePoleCoefficient (240.0f, engineSampleRate);
-
-    // From the stage's own names, so the four durations have one definition and
-    // tests/limiter can describe the shape from the same numbers.
-    using Limiter = j37dsp::SafetyLimiter;
-    coefficients.limiterDetectorAttack = onePoleCoefficient (Limiter::detectorAttackMs,
-                                                            engineSampleRate);
-    coefficients.limiterDetectorRelease = onePoleCoefficient (Limiter::detectorReleaseMs,
-                                                             engineSampleRate);
-    coefficients.limiterCatch = onePoleCoefficient (Limiter::catchMs, engineSampleRate);
-    coefficients.limiterRecovery = onePoleCoefficient (Limiter::recoveryMs, engineSampleRate);
 
     coefficients.antiPhase = onePoleCoefficient (400.0f, engineSampleRate);
 

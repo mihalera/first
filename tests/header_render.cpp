@@ -136,11 +136,37 @@ struct MixBoxRenderProbe
     {
         return editor.v4MasterSliders[3].getTextFromValue (editor.v4MasterSliders[3].getValue());
     }
-    bool isMasterStLinkBesideWidth() const
+    bool isMasterStripFourControls() const
     {
-        const auto w = editor.v4MasterSliders[3].getBounds();
-        const auto s = editor.v4MasterSliders[4].getBounds();
-        return editor.v4MasterSliders[4].isVisible() && s.getX() >= w.getRight();
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            if (! editor.v4MasterSliders[i].isVisible())
+                return false;
+            if (i > 0 && editor.v4MasterSliders[i].getX() < editor.v4MasterSliders[i - 1].getRight())
+                return false;
+        }
+        return true;
+    }
+    bool areModuleHeaderCapsulesClean() const
+    {
+        const auto ag = editor.v4ModuleAutoGainButton.getBounds();
+        const auto sl = editor.v4ModuleStLinkSlider.getBounds();
+        const auto mx = editor.v4ModuleMixSlider.getBounds();
+        return editor.v4ModuleAutoGainButton.isVisible()
+               && editor.v4ModuleStLinkSlider.isVisible()
+               && editor.v4ModuleMixSlider.isVisible()
+               && ! ag.isEmpty() && ! sl.isEmpty() && ! mx.isEmpty()
+               && ! ag.intersects (sl) && ! sl.intersects (mx) && ! ag.intersects (mx);
+    }
+    void setModuleAutoGain (bool on)
+    {
+        editor.v4ModuleAutoGainButton.setToggleState (on, juce::sendNotificationSync);
+        editor.repaint();
+    }
+    void setModuleStLink (double pct)
+    {
+        editor.v4ModuleStLinkSlider.setValue (pct, juce::sendNotificationSync);
+        editor.repaint();
     }
     void clickCompMode (int mode)
     {
@@ -384,8 +410,14 @@ int main()
 
     expect (probe.isTapeSceneVisible(), "01 · TAPE shows 3D TapeScene inside module canvas");
     expect (! probe.isEqViewVisible(), "01 · TAPE does NOT show Graph EQ");
-    expect (probe.isMasterStLinkBesideWidth(), "ST LINK sits beside WIDTH on bottom Master Strip");
+    expect (probe.isMasterStripFourControls(), "Master Strip shows 4 ordered controls (INPUT, MIX, OUTPUT, WIDTH)");
+    expect (probe.areModuleHeaderCapsulesClean(), "AUTO GAIN, ST LINK, and MIX capsules are visible without overlap");
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-tape.png", renderComponent (*editor));
+    probe.setModuleAutoGain (true);
+    probe.setModuleStLink (65.0);
+    saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-tape-ag-on.png", renderComponent (*editor));
+    probe.setModuleAutoGain (false);
+    probe.setModuleStLink (100.0);
 
     // Default chain boots cleanly with the 6 base core modules (optional front-end/sat/amp+neural/fx added via '+').
     expect (probe.rackEntryCount() == static_cast<int> (mibox::baseCoreKindCount),
@@ -423,7 +455,14 @@ int main()
                               "v4-module-" + juce::String (spec.id) + ".png", rendered);
             }
             if (c == 3 && s == 1)
-                saveEvidence (evidenceDir, "v4-module-vinyl-deck.png", rendered);
+            {
+                if (auto* vp = processor.parameters.getParameter ("vinyl"))
+                    vp->setValueNotifyingHost (vp->convertTo0to1 (0.65f));
+                probe.selectEntry (3);
+                saveEvidence (evidenceDir, "v4-module-vinyl-deck.png", renderComponent (*editor));
+                if (auto* vp = processor.parameters.getParameter ("vinyl"))
+                    vp->setValueNotifyingHost (vp->convertTo0to1 (0.0f));
+            }
         }
     }
 
@@ -680,19 +719,117 @@ int main()
     saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-assist.png", astImg);
     probe.toggleDrawer (0);
 
-    // 6b. Light-theme sunlit studio backdrop & daylight 3D hero verification captures
-    probe.useTheme (j37panel::ThemeChoice::whiteMonster);
-    probe.selectEntry (0);
-    saveEvidence (evidenceDir, "v4-light-whiteMonster-tape.png", renderComponent (*editor));
+    // 6b. Cycles 3D hardware theme & parameter variation verification captures
+    auto setParamRaw = [&] (const char* id, float denorm) {
+        if (auto* p = processor.parameters.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (denorm));
+    };
+
+    // Valves / Pentode / Triode across themes & models
+    probe.useTheme (j37panel::ThemeChoice::darkMetal);
     probe.restoreCoreModule (mibox::ModuleKind::satValve);
     probe.selectEntry (probe.rackEntryCount() - 1);
-    saveEvidence (evidenceDir, "v4-light-whiteMonster-valve.png", renderComponent (*editor));
-    probe.removeModuleAt (probe.rackEntryCount() - 1);
+    setParamRaw ("valve_type", 4.0f); // 300B
+    setParamRaw ("sat_valve_drive", 0.88f);
+    setParamRaw ("sat_valve_tone", 0.72f);
+    setParamRaw ("sat_valve_bias", 0.70f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-valve-300B.png", renderComponent (*editor));
 
     probe.useTheme (j37panel::ThemeChoice::ivory);
+    setParamRaw ("valve_type", 0.0f); // 12AX7
+    setParamRaw ("sat_valve_drive", 0.25f);
+    setParamRaw ("sat_valve_tone", 0.35f);
+    setParamRaw ("sat_valve_bias", 0.25f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-light-ivory-valve-12AX7.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::charcoal);
+    setParamRaw ("valve_type", 6.0f); // Off (empty sockets)
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-charcoal-valve-off.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::whiteMonster);
+    setParamRaw ("valve_type", 5.0f); // KT88
+    setParamRaw ("sat_valve_drive", 0.72f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-light-whiteMonster-valve.png", renderComponent (*editor));
+    setParamRaw ("valve_type", 0.0f);
+    setParamRaw ("sat_valve_drive", 0.35f);
+    setParamRaw ("sat_valve_tone", 0.50f);
+    setParamRaw ("sat_valve_bias", 0.50f);
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
+
+    // Tape across themes, stocks, tracks, wear & Off
+    probe.selectEntry (0);
+    setParamRaw ("tape_type", 0.0f);
+    setParamRaw ("drive", 0.30f);
+    setParamRaw ("wear", 0.0f);
+    setParamRaw ("tracks", 0.0f);
+    probe.useTheme (j37panel::ThemeChoice::whiteMonster);
+    saveEvidence (evidenceDir, "v4-light-whiteMonster-tape.png", renderComponent (*editor));
+
+    setParamRaw ("tape_type", 1.0f); // Ampex 456
+    setParamRaw ("drive", 0.78f);
+    setParamRaw ("wear", 0.75f);
+    probe.useTheme (j37panel::ThemeChoice::ivory);
+    probe.selectEntry (0);
+    saveEvidence (evidenceDir, "v4-light-ivory-tape-ampex.png", renderComponent (*editor));
+
+    setParamRaw ("tape_type", 3.0f); // Chrome
+    setParamRaw ("tracks", 2.0f); // 3 tracks
+    probe.useTheme (j37panel::ThemeChoice::metal);
+    probe.selectEntry (0);
+    saveEvidence (evidenceDir, "v4-metal-tape-chrome.png", renderComponent (*editor));
+
+    setParamRaw ("tape_type", 12.0f); // Off bare reels
+    probe.useTheme (j37panel::ThemeChoice::user);
+    probe.selectEntry (0);
+    saveEvidence (evidenceDir, "v4-user-tape-off.png", renderComponent (*editor));
+    setParamRaw ("tape_type", 0.0f);
+    setParamRaw ("drive", 0.30f);
+    setParamRaw ("wear", 0.0f);
+    setParamRaw ("tracks", 0.0f);
+
+    // Vinyl across themes, disc models, faults & Off
+    setParamRaw ("vinyl", 0.65f);
+    probe.useTheme (j37panel::ThemeChoice::ivory);
+    setParamRaw ("vinyl_type", 1.0f); // Single 45 + yellow adapter
+    setParamRaw ("vinyl_speed", 1.0f); // 45 RPM
+    setParamRaw ("vinyl_turntable", 1.0f); // Direct
     probe.selectEntry (3);
     probe.setSubView (3, 1);
-    saveEvidence (evidenceDir, "v4-light-ivory-vinyl.png", renderComponent (*editor));
+    saveEvidence (evidenceDir, "v4-light-ivory-vinyl-45.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::user);
+    setParamRaw ("vinyl_type", 2.0f); // Shellac 78
+    setParamRaw ("vinyl_speed", 2.0f); // 78 RPM
+    setParamRaw ("vinyl_dust", 0.85f);
+    setParamRaw ("vinyl_scratch", 0.85f);
+    probe.selectEntry (3);
+    probe.setSubView (3, 1);
+    saveEvidence (evidenceDir, "v4-user-vinyl-shellac78.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::whiteMonster);
+    setParamRaw ("vinyl_type", 4.0f); // Dubplate
+    setParamRaw ("vinyl_cartridge", 2.0f); // DJ
+    setParamRaw ("vinyl_dust", 0.0f);
+    setParamRaw ("vinyl_scratch", 0.0f);
+    probe.selectEntry (3);
+    probe.setSubView (3, 1);
+    saveEvidence (evidenceDir, "v4-whiteMonster-vinyl-dubplate.png", renderComponent (*editor));
+
+    probe.useTheme (j37panel::ThemeChoice::metal);
+    setParamRaw ("vinyl_type", 6.0f); // Off bare slipmat
+    probe.selectEntry (3);
+    probe.setSubView (3, 1);
+    saveEvidence (evidenceDir, "v4-metal-vinyl-off.png", renderComponent (*editor));
+
+    setParamRaw ("vinyl", 0.0f);
+    setParamRaw ("vinyl_type", 0.0f);
+    setParamRaw ("vinyl_speed", 0.0f);
+    setParamRaw ("vinyl_turntable", 0.0f);
+    setParamRaw ("vinyl_cartridge", 0.0f);
 
     probe.useTheme (j37panel::ThemeChoice::darkMetal);
     probe.useLanguage (1); // Ukrainian

@@ -13,6 +13,8 @@
 #pragma once
 
 #include "ChainModel.h"
+#include "DSP/ModuleAutoGain.h"
+#include "DSP/ModuleStereoLink.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -93,6 +95,31 @@ namespace mibox
             return mixTarget.load (std::memory_order_relaxed);
         }
 
+        void setAutoGain (bool enabled) noexcept
+        {
+            autoGainEnabled.store (enabled, std::memory_order_relaxed);
+        }
+
+        bool getAutoGain() const noexcept
+        {
+            return autoGainEnabled.load (std::memory_order_relaxed);
+        }
+
+        void setStLink (float stLink01) noexcept
+        {
+            stLinkTarget.store (juce::jlimit (0.0f, 1.0f, stLink01), std::memory_order_relaxed);
+        }
+
+        float getStLink() const noexcept
+        {
+            return stLinkTarget.load (std::memory_order_relaxed);
+        }
+
+        void setSkipPostStereoLink (bool skip) noexcept
+        {
+            skipPostStereoLink = skip;
+        }
+
         void prepare (double sampleRate, int maxBlockSize, int numChannels) override
         {
             if (inner != nullptr)
@@ -116,6 +143,9 @@ namespace mibox
             dryDelayWritePos = 0;
             mixSmoothed.reset (sampleRate > 0.0 ? sampleRate : 48000.0, 0.02);
             mixSmoothed.setCurrentAndTargetValue (mixTarget.load (std::memory_order_relaxed));
+            autoGainSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
+            autoGain.prepare (autoGainSampleRate);
+            stereoLink.prepare (autoGainSampleRate);
         }
 
         void reset() noexcept override
@@ -126,6 +156,8 @@ namespace mibox
             dryDelayRing.clear();
             dryDelayWritePos = 0;
             mixSmoothed.setCurrentAndTargetValue (mixTarget.load (std::memory_order_relaxed));
+            autoGain.reset();
+            stereoLink.reset();
         }
 
         void processBypassed (ProcessContext& ctx) noexcept override
@@ -213,12 +245,22 @@ namespace mibox
 
             const int lat = juce::jlimit (0, maxLatency, inner->latencySamples());
             const float target = mixTarget.load (std::memory_order_relaxed);
+            const bool agOn = autoGainEnabled.load (std::memory_order_relaxed);
+            const float stLink = stLinkTarget.load (std::memory_order_relaxed);
+            const bool needAg = agOn || autoGain.isActive();
+            const bool needLink = ! skipPostStereoLink && numChannels >= 2 && stLink < 0.999f;
+            if (ctx.engineSampleRate > 0.0 && std::abs (ctx.engineSampleRate - autoGainSampleRate) > 1.0)
+            {
+                autoGainSampleRate = ctx.engineSampleRate;
+                autoGain.setSampleRate (autoGainSampleRate);
+                stereoLink.setSampleRate (autoGainSampleRate);
+            }
             mixSmoothed.setTargetValue (target);
 
             // Bit-exact zero-latency passthrough when settled at 100 % wet.
             // When lat > 0, keep pumping dryDelayRing so automating MIX downward
             // never reads unprimed zeros from the alignment ring.
-            if (lat == 0 && target >= 1.0f && ! mixSmoothed.isSmoothing())
+            if (lat == 0 && target >= 1.0f && ! mixSmoothed.isSmoothing() && ! needAg && ! needLink)
             {
                 inner->process (ctx);
                 return;
@@ -256,25 +298,62 @@ namespace mibox
                 inner->process (ctx);
                 for (int ch = 0; ch < numChannels; ++ch)
                     ctx.audio.copyFrom (ch, 0, dry, ch, 0, numSamples);
+                if (needAg)
+                    autoGain.processBlock (dry.getReadPointer (0),
+                                           numChannels > 1 ? dry.getReadPointer (1) : nullptr,
+                                           ctx.audio.getWritePointer (0),
+                                           numChannels > 1 ? ctx.audio.getWritePointer (1) : nullptr,
+                                           numSamples, numChannels, false, stLink);
                 return;
             }
 
             inner->process (ctx);
 
-            for (int i = 0; i < numSamples; ++i)
+            if (target >= 1.0f && ! mixSmoothed.isSmoothing())
             {
-                const float m = mixSmoothed.getNextValue();
-                const float invM = 1.0f - m;
-                for (int ch = 0; ch < numChannels; ++ch)
+                // 100% wet with auto-gain active/fading: skip wet/dry blend.
+            }
+            else
+            {
+                for (int i = 0; i < numSamples; ++i)
                 {
-                    auto* wet = ctx.audio.getWritePointer (ch);
-                    wet[i] = dry.getSample (ch, i) * invM + wet[i] * m;
+                    const float m = mixSmoothed.getNextValue();
+                    const float invM = 1.0f - m;
+                    for (int ch = 0; ch < numChannels; ++ch)
+                    {
+                        auto* wet = ctx.audio.getWritePointer (ch);
+                        wet[i] = dry.getSample (ch, i) * invM + wet[i] * m;
+                    }
                 }
+            }
+
+            if (needLink)
+            {
+                stereoLink.processBlock (dry.getReadPointer (0),
+                                         dry.getReadPointer (1),
+                                         ctx.audio.getWritePointer (0),
+                                         ctx.audio.getWritePointer (1),
+                                         numSamples, numChannels, stLink);
+            }
+
+            if (needAg)
+            {
+                autoGain.processBlock (dry.getReadPointer (0),
+                                       numChannels > 1 ? dry.getReadPointer (1) : nullptr,
+                                       ctx.audio.getWritePointer (0),
+                                       numChannels > 1 ? ctx.audio.getWritePointer (1) : nullptr,
+                                       numSamples, numChannels, agOn, stLink);
             }
         }
 
         std::unique_ptr<ChainNode> inner;
         std::atomic<float> mixTarget { 1.0f };
+        std::atomic<bool> autoGainEnabled { false };
+        std::atomic<float> stLinkTarget { 1.0f };
+        bool skipPostStereoLink = false;
+        j37dsp::ModuleAutoGain autoGain;
+        j37dsp::ModuleStereoLink stereoLink;
+        double autoGainSampleRate = 48000.0;
         juce::LinearSmoothedValue<float> mixSmoothed;
         juce::AudioBuffer<float> dry;
         juce::AudioBuffer<float> dryDelayRing;

@@ -93,6 +93,7 @@ void FirstAudioProcessor::replaceParameterState (const juce::ValueTree& newState
 
     if (newState.getChildWithName (mibox::chainRootId).isValid())
         restoreChainStateFromTree (newState);
+    restoreAutoEqRefFromTree (newState);
 
     // replaceState pushes every parameter change to the host and the editor, so the
     // UI, the DAW automation display and the engine all agree after a swap.
@@ -117,6 +118,7 @@ void FirstAudioProcessor::applyStateWithUndo (const juce::ValueTree& targetState
 
     auto stateBefore = parameters.copyState().createCopy();
     attachChainStateToTree (stateBefore);
+    attachAutoEqRefToTree (stateBefore);
     auto stateAfter = juce::ValueTree (targetState).createCopy();
     if (! stateAfter.getChildWithName (mibox::chainRootId).isValid())
         attachChainStateToTree (stateAfter);
@@ -526,6 +528,7 @@ void FirstAudioProcessor::copyToCompareSlot (int slot)
     const auto slotIndex = juce::jlimit (0, 1, slot);
     auto tree = parameters.copyState().createCopy();
     attachChainStateToTree (tree);
+    attachAutoEqRefToTree (tree);
     compareSlots[static_cast<std::size_t> (slotIndex)] = tree;
     updateCompareDirty();
 }
@@ -536,6 +539,7 @@ void FirstAudioProcessor::toggleCompare()
     const auto nextSlot = 1 - prevSlot;
     auto stateBefore = parameters.copyState().createCopy();
     attachChainStateToTree (stateBefore);
+    attachAutoEqRefToTree (stateBefore);
     auto stateAfter = compareSlots[static_cast<std::size_t> (nextSlot)].createCopy();
     if (! stateAfter.getChildWithName (mibox::chainRootId).isValid())
         attachChainStateToTree (stateAfter);
@@ -558,6 +562,7 @@ void FirstAudioProcessor::updateActiveCompareSlot()
 
     auto liveState = parameters.copyState().createCopy();
     attachChainStateToTree (liveState);
+    attachAutoEqRefToTree (liveState);
     if (compareSlots[slotIndex].isEquivalentTo (liveState))
         return;
 
@@ -687,6 +692,7 @@ bool FirstAudioProcessor::saveUserPreset (const juce::String& name)
     // writes never has to be migrated again.
     auto state = captureState (parameters);
     attachChainStateToTree (state);
+    attachAutoEqRefToTree (state);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     if (xml == nullptr)
         return false;

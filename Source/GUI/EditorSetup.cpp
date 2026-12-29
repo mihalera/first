@@ -57,7 +57,6 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
     } else if (id == "delay_time") {
         slider.setRange(0.0, 1000.0, 0.1);
         slider.setNumDecimalPlacesToDisplay(1);
-        slider.setTextValueSuffix(" ms");
     } else if (id == "delay_lowcut" || id == "reverb_lowcut") {
         slider.setRange(20.0, 1000.0, 1.0);
         slider.setSkewFactorFromMidPoint(id == "delay_lowcut" ? 80.0 : 120.0);
@@ -1205,17 +1204,8 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
         audioProcessor.parameters, "polarity", polarityButton);
     addAndMakeVisible(polarityButton);
 
-    autoGainButton.setClickingTogglesState(true);
-    setTip(autoGainButton, "Auto gain lets the slow programme compensator restore "
-                           "the level the INPUT trim dialled in. Switch it off to "
-                           "keep the output exactly at the level the chain produced.");
-    autoGainButton.setLookAndFeel(&customLookAndFeel);
-    autoGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, "auto_gain", autoGainButton);
-    addAndMakeVisible(autoGainButton);
-
     // ---------------------------------------------------------------------
-    //  OSC - the fifth cell of the header's switch row, and the module's switch.
+    //  OSC - the note generator on the deck.
     //
     //  It sits with BYPASS / DELTA / POLARITY / AUTO GAIN because it is the same
     //  KIND of thing: a switch that changes what the whole machine is doing
@@ -1246,28 +1236,6 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
         audioProcessor.parameters, "osc_on", oscButton);
     addAndMakeVisible(oscButton);
 
-    // ---------------------------------------------------------------------
-    //  GLUE COMP - the machine's two glue compressors, as one switch.
-    //
-    //  It is in the header with the other whole-machine switches because that
-    //  is what it is: the input stage's squeeze and the output stage's are part
-    //  of the machine, not an insert on one of its pages. OFF leaves both
-    //  detectors running but scales their gain reduction (and both makeups)
-    //  to nothing, so the switch is a fade of the squeeze rather than a jump.
-    // ---------------------------------------------------------------------
-    glueButton.setClickingTogglesState(true);
-    glueButton.setLookAndFeel(&customLookAndFeel);
-    setTip(glueButton, "GLUE COMP - the machine's two glue compressors. ON the "
-                       "input stage keeps the record head inside its headroom "
-                       "and the output stage sits the mix together; OFF both "
-                       "are switched out and the machine runs without their "
-                       "squeeze. The switch is ramped, so turning it off fades "
-                       "the reduction out instead of stepping the level. Both "
-                       "COMP meters read 0 dB with it off.");
-    glueAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, "glue_on", glueButton);
-    addAndMakeVisible(glueButton);
-
     levelsButton.setComponentID ("mibox.btn.levels");
     levelsButton.setClickingTogglesState (true);
     levelsButton.setToggleState (levelsVisible, juce::dontSendNotification);
@@ -1282,14 +1250,13 @@ void FirstAudioProcessorEditor::setUpTopSwitches() {
     addAndMakeVisible (levelsButton);
 
     // Drawer toggles keep a crisp recessed capsule in OFF state so they never read as bare labels
-    for (auto* drawerToggle : { &polarityButton, &autoGainButton, &oscButton, &glueButton })
+    for (auto* drawerToggle : { &polarityButton, &oscButton })
         drawerToggle->getProperties().set ("mibox_capsule_toggle", true);
 
     randomButton.setTitle ("Randomize parameters");
     delaySyncButton.setTitle ("Delay tempo sync");
     uiSoundsButton.setTitle ("UI sounds");
     antiPhaseGuardButton.setTitle ("Anti-phase guard");
-    safetyGuardButton.setTitle ("Safety guard");
     reducedMotionButton.setTitle ("Reduced motion");
 
     // ---------------------------------------------------------------------
@@ -1706,17 +1673,6 @@ void FirstAudioProcessorEditor::setUpSettingsSwitches() {
     styleLabel(antiPhaseGuardLabel, "ANTI-PHASE", 9.0f, paletteFor(false).secondary, true,
                juce::Justification::left);
     addAndMakeVisible(antiPhaseGuardLabel);
-
-    safetyGuardButton.setClickingTogglesState(true);
-    setTip(safetyGuardButton, "SAFETY GUARD - optional legacy 0.70 (-3.1 dBFS) output safety limiter and soft clipper. Off by default so visible LIMITER and CLIPPER modules own the exact ceiling.");
-    safetyGuardButton.setLookAndFeel(&customLookAndFeel);
-    safetyGuardAttachment =
-        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-            audioProcessor.parameters, "safety_guard", safetyGuardButton);
-    addAndMakeVisible(safetyGuardButton);
-    styleLabel(safetyGuardLabel, "SAFETY GUARD", 9.0f, paletteFor(false).secondary, true,
-               juce::Justification::left);
-    addAndMakeVisible(safetyGuardLabel);
 
     // ---------------------------------------------------------------
     //  PARAMETERS - the parameter sheet's only entry point, in the fourth cell
@@ -2431,7 +2387,7 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
     ditherOnLabel.setJustificationType (juce::Justification::centredLeft);
     ditherOnLabel.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (ditherOnLabel);
-    initCapsuleToggle (ditherOnButton, "ACTIVE", "dither_on");
+    initCapsuleToggle (ditherOnButton, "", "dither_on");
     ditherOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         audioProcessor.parameters, "dither_on", ditherOnButton);
 
@@ -2874,7 +2830,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4EngineButton.setLookAndFeel (&inlineLookAndFeel);
     v4EngineButton.onClick = [this] { toggleV4Drawer (1); };
     setTip (v4EngineButton,
-            "Open the machine-wide Engine drawer (polarity, auto gain, OSC ring, glue, oversampling, dither, mode, guard, UI sounds).");
+            "Open the machine-wide Engine drawer (polarity, OSC ring, oversampling, dither, mode, guard, UI sounds).");
     addAndMakeVisible (v4EngineButton);
 
     v4AssistButton.setButtonText (xlat ("ASSIST"));
@@ -3194,6 +3150,41 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     };
     v4ModuleMixSlider.onDragEnd = [this] { v4EndGesture (v4SelectedMixParamId()); };
     addChildComponent (v4ModuleMixSlider);
+
+    v4ModuleStLinkSlider.setLookAndFeel (&customLookAndFeel);
+    v4ModuleStLinkSlider.setComponentID ("mibox.slider.module_stlink");
+    v4ModuleStLinkSlider.setTitle ("Module stereo channel link");
+    v4ModuleStLinkSlider.setSliderStyle (juce::Slider::LinearBar);
+    v4ModuleStLinkSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    v4ModuleStLinkSlider.setRange (0.0, 100.0, 0.1);
+    v4ModuleStLinkSlider.setValue (100.0, juce::dontSendNotification);
+    v4ModuleStLinkSlider.setDoubleClickReturnValue (true, 100.0);
+    v4ModuleStLinkSlider.setScrollWheelEnabled (true);
+    v4ModuleStLinkSlider.setVelocityBasedMode (false);
+    v4ModuleStLinkSlider.setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+    v4ModuleStLinkSlider.setTextValueSuffix ("%");
+    setTip (v4ModuleStLinkSlider, "Stereo channel link for this module: 100% linked stereo, 0% independent dual-mono (L/R).");
+    v4ModuleStLinkSlider.onDragStart = [this] { v4BeginGesture (v4SelectedStLinkParamId()); };
+    v4ModuleStLinkSlider.onValueChange = [this] {
+        v4SetApvtsDenorm (v4SelectedStLinkParamId(), static_cast<float> (v4ModuleStLinkSlider.getValue()));
+    };
+    v4ModuleStLinkSlider.onDragEnd = [this] { v4EndGesture (v4SelectedStLinkParamId()); };
+    addChildComponent (v4ModuleStLinkSlider);
+
+    v4ModuleAutoGainButton.setButtonText (xlat ("AUTO GAIN"));
+    v4ModuleAutoGainButton.setTitle ("Module auto gain");
+    v4ModuleAutoGainButton.setComponentID ("mibox.btn.module_autogain");
+    v4ModuleAutoGainButton.setClickingTogglesState (true);
+    v4ModuleAutoGainButton.setLookAndFeel (&inlineLookAndFeel);
+    setTip (v4ModuleAutoGainButton, "Match this module's output loudness to its input (ON/OFF).");
+    v4ModuleAutoGainButton.onClick = [this]
+    {
+        const auto id = v4SelectedAutoGainParamId();
+        v4BeginGesture (id);
+        v4SetApvtsDenorm (id, v4ModuleAutoGainButton.getToggleState() ? 1.0f : 0.0f);
+        v4EndGesture (id);
+    };
+    addChildComponent (v4ModuleAutoGainButton);
 
     v4MoveLeftButton.setButtonText ("<");
     v4MoveLeftButton.setTitle ("Move module earlier");
@@ -3556,10 +3547,10 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         addChildComponent (btn);
     }
 
-    // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH, ST LINK) wired live to APVTS
-    constexpr const char* masterIds[5] { "input", "mix", "output", "stereo_width", "st_link" };
-    constexpr const char* masterNames[5] { "INPUT", "MIX", "OUTPUT", "WIDTH", "ST LINK" };
-    for (std::size_t i = 0; i < 5; ++i)
+    // 7. Always-visible Fixed Master Strip (INPUT, MIX, OUTPUT, WIDTH) wired live to APVTS
+    constexpr const char* masterIds[4] { "input", "mix", "output", "stereo_width" };
+    constexpr const char* masterNames[4] { "INPUT", "MIX", "OUTPUT", "WIDTH" };
+    for (std::size_t i = 0; i < 4; ++i)
     {
         v4MasterLabels[i].setText (masterNames[i], juce::dontSendNotification);
         v4MasterLabels[i].setJustificationType (juce::Justification::centredLeft);

@@ -64,6 +64,7 @@ namespace mibox
         float ottLowDb = 0.0f;
         float ottMidDb = 0.0f;
         float ottHighDb = 0.0f;
+        float stereoLink01 = 1.0f;
     };
 
     struct InsertFilterParams
@@ -202,6 +203,7 @@ namespace mibox
             ottLowDb.store (juce::jlimit (-12.0f, 12.0f, next.ottLowDb), std::memory_order_relaxed);
             ottMidDb.store (juce::jlimit (-12.0f, 12.0f, next.ottMidDb), std::memory_order_relaxed);
             ottHighDb.store (juce::jlimit (-12.0f, 12.0f, next.ottHighDb), std::memory_order_relaxed);
+            stereoLink01.store (juce::jlimit (0.0f, 1.0f, next.stereoLink01), std::memory_order_relaxed);
             activeLatency.store (
                 m == 5 ? StereoCompressor::lookaheadSamplesFor (static_cast<double> (sampleRate), la) : 0,
                 std::memory_order_relaxed);
@@ -349,7 +351,8 @@ namespace mibox
                     ms.outputGainDb = mk;
                     ms.mix01 = 1.0f;
                     const bool isMs = (rawChMode == 2);
-                    const float linkVal = (rawChMode == 1) ? 0.0f : 1.0f;
+                    const float linkParam = stereoLink01.load (std::memory_order_relaxed);
+                    const float linkVal = (rawChMode == 1) ? 0.0f : linkParam;
                     for (std::size_t b = 0; b < ms.bands.size(); ++b)
                     {
                         auto& bd = ms.bands[b];
@@ -393,6 +396,7 @@ namespace mibox
             cs.topology = topo;
             cs.makeupDb = mk;
             cs.scHpfHz = hp;
+            cs.stereoLink01 = stereoLink01.load (std::memory_order_relaxed);
 
             switch (modeVal)
             {
@@ -618,6 +622,7 @@ namespace mibox
         std::atomic<float> ottLowDb { 0.0f };
         std::atomic<float> ottMidDb { 0.0f };
         std::atomic<float> ottHighDb { 0.0f };
+        std::atomic<float> stereoLink01 { 1.0f };
     };
 
     class InsertFilterNode final : public ChainNode
@@ -782,6 +787,7 @@ namespace mibox
                 filterNodes[i] = filter.get();
                 eqPool[i] = std::make_unique<MixNode> (std::move (eq));
                 compPool[i] = std::make_unique<MixNode> (std::move (comp), 2048);
+                compPool[i]->setSkipPostStereoLink (true);
                 filterPool[i] = std::make_unique<MixNode> (std::move (filter));
             }
         }
@@ -976,7 +982,9 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp1_ott_down"),
                 apvts.getRawParameterValue ("ins_comp1_ott_low"),
                 apvts.getRawParameterValue ("ins_comp1_ott_mid"),
-                apvts.getRawParameterValue ("ins_comp1_ott_high")
+                apvts.getRawParameterValue ("ins_comp1_ott_high"),
+                apvts.getRawParameterValue ("ins_comp1_autogain"),
+                apvts.getRawParameterValue ("ins_comp1_st_link")
             };
             compHandles[1] = {
                 apvts.getRawParameterValue ("ins_comp2_thresh"),
@@ -1006,7 +1014,9 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp2_ott_down"),
                 apvts.getRawParameterValue ("ins_comp2_ott_low"),
                 apvts.getRawParameterValue ("ins_comp2_ott_mid"),
-                apvts.getRawParameterValue ("ins_comp2_ott_high")
+                apvts.getRawParameterValue ("ins_comp2_ott_high"),
+                apvts.getRawParameterValue ("ins_comp2_autogain"),
+                apvts.getRawParameterValue ("ins_comp2_st_link")
             };
 
             // FILTER x2
@@ -1014,13 +1024,17 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_filter1_cutoff"),
                 apvts.getRawParameterValue ("ins_filter1_resonance"),
                 apvts.getRawParameterValue ("ins_filter1_mode"),
-                apvts.getRawParameterValue ("ins_filter1_mix")
+                apvts.getRawParameterValue ("ins_filter1_mix"),
+                apvts.getRawParameterValue ("ins_filter1_autogain"),
+                apvts.getRawParameterValue ("ins_filter1_st_link")
             };
             filterHandles[1] = {
                 apvts.getRawParameterValue ("ins_filter2_cutoff"),
                 apvts.getRawParameterValue ("ins_filter2_resonance"),
                 apvts.getRawParameterValue ("ins_filter2_mode"),
-                apvts.getRawParameterValue ("ins_filter2_mix")
+                apvts.getRawParameterValue ("ins_filter2_mix"),
+                apvts.getRawParameterValue ("ins_filter2_autogain"),
+                apvts.getRawParameterValue ("ins_filter2_st_link")
             };
 
             // EQ1 bands 1..12 + mix/out_gain
@@ -1040,6 +1054,8 @@ namespace mibox
             }};
             eqHandles[0].mix = apvts.getRawParameterValue ("ins_eq1_mix");
             eqHandles[0].outGain = apvts.getRawParameterValue ("ins_eq1_out_gain");
+            eqHandles[0].autoGain = apvts.getRawParameterValue ("ins_eq1_autogain");
+            eqHandles[0].stLink = apvts.getRawParameterValue ("ins_eq1_st_link");
 
             // EQ2 bands 1..12 + mix/out_gain
             eqHandles[1].bands = {{
@@ -1058,6 +1074,8 @@ namespace mibox
             }};
             eqHandles[1].mix = apvts.getRawParameterValue ("ins_eq2_mix");
             eqHandles[1].outGain = apvts.getRawParameterValue ("ins_eq2_out_gain");
+            eqHandles[1].autoGain = apvts.getRawParameterValue ("ins_eq2_autogain");
+            eqHandles[1].stLink = apvts.getRawParameterValue ("ins_eq2_st_link");
 
             parametersBound.store (true, std::memory_order_release);
             syncFromParameters();
@@ -1107,8 +1125,12 @@ namespace mibox
                     cp.ottLowDb = loadOr (h.ottLow, 0.0f);
                     cp.ottMidDb = loadOr (h.ottMid, 0.0f);
                     cp.ottHighDb = loadOr (h.ottHigh, 0.0f);
+                    const float compLink = juce::jlimit (0.0f, 1.0f, loadOr (h.stLink, 100.0f) * 0.01f);
+                    cp.stereoLink01 = compLink;
                     node->setParams (cp);
                     compPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
+                    compPool[i]->setAutoGain (loadOr (h.autoGain, 0.0f) >= 0.5f);
+                    compPool[i]->setStLink (compLink);
                 }
 
                 // FILTER
@@ -1121,6 +1143,8 @@ namespace mibox
                         static_cast<int> (std::lround (loadOr (h.mode, 0.0f)))
                     });
                     filterPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
+                    filterPool[i]->setAutoGain (loadOr (h.autoGain, 0.0f) >= 0.5f);
+                    filterPool[i]->setStLink (juce::jlimit (0.0f, 1.0f, loadOr (h.stLink, 100.0f) * 0.01f));
                 }
 
                 // EQ (sync all 12 bands only when any APVTS value moved)
@@ -1165,6 +1189,8 @@ namespace mibox
                         eqLastMixPct[i] = mixPct;
                         eqPool[i]->setMix (mixPct * 0.01f);
                     }
+                    eqPool[i]->setAutoGain (loadOr (h.autoGain, 0.0f) >= 0.5f);
+                    eqPool[i]->setStLink (juce::jlimit (0.0f, 1.0f, loadOr (h.stLink, 100.0f) * 0.01f));
 
                     if (changed || ! eqApvtsPrimed[i])
                     {
@@ -1248,6 +1274,8 @@ namespace mibox
             std::atomic<float>* ottLow = nullptr;
             std::atomic<float>* ottMid = nullptr;
             std::atomic<float>* ottHigh = nullptr;
+            std::atomic<float>* autoGain = nullptr;
+            std::atomic<float>* stLink = nullptr;
         };
         struct FilterHandles
         {
@@ -1255,6 +1283,8 @@ namespace mibox
             std::atomic<float>* resonance = nullptr;
             std::atomic<float>* mode = nullptr;
             std::atomic<float>* mix = nullptr;
+            std::atomic<float>* autoGain = nullptr;
+            std::atomic<float>* stLink = nullptr;
         };
         struct EqBandHandles
         {
@@ -1270,6 +1300,8 @@ namespace mibox
             std::array<EqBandHandles, maxEqBands> bands {};
             std::atomic<float>* mix = nullptr;
             std::atomic<float>* outGain = nullptr;
+            std::atomic<float>* autoGain = nullptr;
+            std::atomic<float>* stLink = nullptr;
         };
 
         std::array<CompHandles, instancesPerType> compHandles {};

@@ -213,8 +213,6 @@ void FirstAudioProcessorEditor::refreshStatusLabel (bool bypassed)
             statusText = xlat ("MACHINE STOPPED");
         else if (reasonKey == "limiter working")
             statusText = xlat ("LIMITER WORKING");
-        else if (reasonKey == "auto gain restoring")
-            statusText = xlat ("AUTO GAIN RESTORING");
         else
             statusText = xlat ("STEREO / REAL TIME");
     }
@@ -503,11 +501,29 @@ void FirstAudioProcessorEditor::timerCallback()
         syncV4ActiveControlsFromApvts();
 
     if (! panelCovered && v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+    {
         refreshV4ModuleVisualStage();
+        v4ModuleVisualStage->tickAnimation (animationDelta, j37panel::activeReducedMotion);
+    }
 
     tapeScene.setReducedMotion (j37panel::activeReducedMotion);
     if (! panelCovered && tapeScene.isVisible())
     {
+        TapeScene::TapeHardwareState hw;
+        hw.themeChoice = themeChoice;
+        hw.tapeType = juce::jlimit (0, 12, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
+        hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
+        hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
+        hw.wear = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("wear", 0.0f));
+        hw.mechanics = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("mechanics", 0.0f));
+        hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
+        hw.transportMode = transportNow;
+        hw.spindown = spindownNow;
+        tapeScene.setTapeHardwareState (hw);
+
         tapeScene.setAudioState (
             juce::jlimit (0.0f, 1.0f, juce::jmap (telemetry.outputCombinedDb, -48.0f, 0.0f, 0.0f, 1.0f)),
             juce::jlimit (0.0f, 1.0f, sceneDrive),

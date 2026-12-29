@@ -1,0 +1,142 @@
+{
+  "Valve_12AX7": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Valve_ECC82": {
+    "family": "valve",
+    "model": "ECC82",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Valve_EL34": {
+    "family": "valve",
+    "model": "EL34",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Valve_6L6": {
+    "family": "valve",
+    "model": "6L6",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Valve_300B": {
+    "family": "valve",
+    "model": "300B",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Valve_KT88": {
+    "family": "valve",
+    "model": "KT88",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Pentode_EF86": {
+    "family": "pentode",
+    "model": "EF86",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Pentode_6SJ7": {
+    "family": "pentode",
+    "model": "6SJ7",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Pentode_12BY7": {
+    "family": "pentode",
+    "model": "12BY7",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Pentode_6AU6": {
+    "family": "pentode",
+    "model": "6AU6",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Triode_12AT7": {
+    "family": "triode",
+    "model": "12AT7",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Triode_12AU7": {
+    "family": "triode",
+    "model": "12AU7",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Triode_6SN7": {
+    "family": "triode",
+    "model": "6SN7",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "Triode_2A3": {
+    "family": "triode",
+    "model": "2A3",
+    "drive": 0.35,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "12AX7_Clean": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.05,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "12AX7_Hot": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.95,
+    "bias": 0.5,
+    "tone": 0.5
+  },
+  "12AX7_Cold_Bias": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.65,
+    "bias": 0.12,
+    "tone": 0.5
+  },
+  "12AX7_Warm_Bias": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.65,
+    "bias": 0.85,
+    "tone": 0.5
+  },
+  "12AX7_Dark": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.5,
+    "bias": 0.5,
+    "tone": 0.1
+  },
+  "12AX7_Bright": {
+    "family": "valve",
+    "model": "12AX7",
+    "drive": 0.5,
+    "bias": 0.5,
+    "tone": 0.9
+  }
+}

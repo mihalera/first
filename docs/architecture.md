@@ -52,7 +52,7 @@ by stage, with the rate domain of each - and the short version is
 | tape condition (FLUX / WEAR / MECHANICS) | `Source/DSP/TapeCondition.h` |
 | the machine's own rate and its four shaping curves | `Source/DSP/TapeModulation.h` |
 | the sample clock and its smoother | `Source/DSP/SampleSmoother.h` |
-| glue compressor (one stage each side, always on) | `Source/DSP/GlueCompressor.h` |
+| per-module bidirectional RMS loudness matcher (AUTO GAIN) | `Source/DSP/ModuleAutoGain.h` |
 | conventional compressor on the finished signal | `Source/DSP/StandardCompressor.h` |
 | transient shaper (attack / sustain) | `Source/DSP/TransientShaper.h` |
 | three-band EQ, high-pass, low-pass | `Source/DSP/ThreeBandEq.h` |

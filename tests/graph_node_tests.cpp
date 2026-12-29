@@ -636,7 +636,6 @@ namespace
             auto& proc = *procPtr;
             proc.prepareToPlay (48000.0, 256);
             proc.setChainState (mibox::makeEmptyChainState());
-            if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
 
             juce::AudioBuffer<float> buf (2, 256);
             juce::AudioBuffer<float> expected (2, 256);
@@ -667,7 +666,6 @@ namespace
                 std::remove (st.removedCore.begin(), st.removedCore.end(), mibox::ModuleKind::limiter),
                 st.removedCore.end());
             proc.setChainState (st);
-            if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("limiter_gain")) p->store (12.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("limiter_ceiling")) p->store (-0.3f);
             if (auto* p = proc.parameters.getRawParameterValue ("limiter_lookahead")) p->store (0.0f);
@@ -688,7 +686,7 @@ namespace
                 peak = std::max (peak, buf.getMagnitude (0, 0, 256));
             }
             expect (peak > 0.90f && peak <= 0.97f,
-                    "visible LIMITER (-0.3 dB) outputs honest ceiling (>0.90, <=0.97) with safety_guard off");
+                    "visible LIMITER (-0.3 dB) outputs honest ceiling (>0.90, <=0.97)");
         }
 
         // Insert COMP 8 modes (VCA..OTT) stay finite and react distinctly.
@@ -699,7 +697,6 @@ namespace
             mibox::ChainState st = mibox::makeEmptyChainState();
             st.post.push_back ({ mibox::ModuleKind::insertComp, 1, false });
             proc.setChainState (st);
-            if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_thresh")) p->store (-24.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_ratio")) p->store (6.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("ins_comp1_mix")) p->store (100.0f);
@@ -1650,16 +1647,12 @@ namespace
         };
 
         // Idle -> 0 extra latency & bit-exact passthrough (vs. core_master_autoeq_mix = 0% reference)
-        if (auto* p = proc.parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
-        if (auto* p = proc.parameters.getRawParameterValue ("auto_gain")) p->store (0.0f);
         fillNoise();
         juce::AudioBuffer<float> expectedIdle;
         expectedIdle.makeCopyOf (buf);
         {
             auto refProc = std::make_unique<FirstAudioProcessor>();
             refProc->setChainState (st);
-            if (auto* p = refProc->parameters.getRawParameterValue ("safety_guard")) p->store (0.0f);
-            if (auto* p = refProc->parameters.getRawParameterValue ("auto_gain")) p->store (0.0f);
             if (auto* p = refProc->parameters.getRawParameterValue ("core_master_autoeq_mix")) p->store (0.0f);
             refProc->prepareToPlay (48000.0, 256);
             juce::MidiBuffer refMidi;
@@ -1722,6 +1715,198 @@ namespace
         expect (proc.getRequestedLatencySamples() == baseLat,
                 "MasterAutoEq returns to 0 extra latency when idle");
     }
+
+    void testAuditBugFixesRegressions()
+    {
+        // 1. MasterAutoEq::analyzeReferenceBuffer must NOT cancel out-of-phase wide stereo!
+        {
+            std::vector<float> refL (4096, 0.0f), refR (4096, 0.0f);
+            for (std::size_t i = 0; i < refL.size(); ++i)
+            {
+                const float s = 0.45f * std::sin (6.2831853f * 1000.0f * static_cast<float> (i) / 48000.0f);
+                refL[i] = s;
+                refR[i] = -s; // pure Side signal (L = -R)
+            }
+            std::array<float, j37dsp::MasterAutoEq::numBands> curve {};
+            expect (j37dsp::MasterAutoEq::analyzeReferenceBuffer (
+                        refL.data(), refR.data(), refL.size(), 48000.0, curve),
+                    "MasterAutoEq::analyzeReferenceBuffer handles out-of-phase stereo without cancelling");
+        }
+
+        // 2. SpectralBlur equal-power phase blend avoids -3 dB dip at mid-travel
+        {
+            j37dsp::SpectralBlur sb;
+            sb.prepare (48000.0);
+            j37dsp::SpectralBlur::Settings s {};
+            s.blur01 = 0.167f; // phaseBlend ≈ 0.5
+            s.width01 = 0.0f;
+            s.lowCutHz = 20.0f;
+            s.highCutHz = 20000.0f;
+            s.mix01 = 1.0f;
+            std::vector<float> l (16384, 0.0f), r (16384, 0.0f);
+            for (std::size_t i = 0; i < l.size(); ++i)
+            {
+                const float v = 0.5f * std::sin (6.2831853f * 440.0f * static_cast<float> (i) / 48000.0f);
+                l[i] = v;
+                r[i] = v;
+            }
+            double inSq = 0.0, outSq = 0.0;
+            for (std::size_t i = 8192; i < 16384; ++i)
+                inSq += static_cast<double> (l[i]) * l[i];
+            sb.processBlock (l.data(), r.data(), static_cast<int> (l.size()), s);
+            for (std::size_t i = 8192; i < 16384; ++i)
+                outSq += static_cast<double> (l[i]) * l[i];
+            expect (outSq > inSq * 0.72, "SpectralBlur equal-power phase blend avoids -3 dB dip");
+        }
+
+        // 3. StandardCompressor Topology::tube DC blocker keeps output DC-free
+        {
+            StereoCompressor comp;
+            comp.prepare (48000.0);
+            StereoCompressor::Settings s {};
+            s.topology = StereoCompressor::Topology::tube;
+            s.thresholdDb = -18.0f;
+            s.ratio = 4.0f;
+            s.attackMs = 2.0f;
+            s.releaseMs = 100.0f;
+            const auto c = StereoCompressor::computeBlockCoeffs (48000.0, s);
+            double sum = 0.0;
+            constexpr int total = 48000;
+            for (int i = 0; i < total; ++i)
+            {
+                float l = 0.35f * std::sin (6.2831853f * 220.0f * static_cast<float> (i) / 48000.0f);
+                float r = l;
+                comp.processFrame (l, r, 2, s, c);
+                if (i >= total / 2)
+                    sum += static_cast<double> (l);
+            }
+            const double mean = sum / static_cast<double> (total / 2);
+            expect (std::abs (mean) < 1.0e-3, "StandardCompressor tube topology stays DC-free");
+        }
+
+        // 4. AdaptiveSpectralDenoise flushAudioBuffers() preserves learned profile
+        {
+            j37dsp::AdaptiveSpectralDenoise dn;
+            dn.prepare (48000.0);
+            j37dsp::AdaptiveSpectralDenoise::Settings ls {};
+            ls.learnNoiseProfile = true;
+            ls.reductionDb = 12.0f;
+            std::vector<float> buf (4096, 0.0f);
+            std::uint32_t rng = 0x13572468u;
+            for (auto& v : buf)
+            {
+                rng = rng * 1664525u + 1013904223u;
+                v = (static_cast<float> (rng >> 8) / 16777216.0f - 0.5f) * 0.1f;
+            }
+            dn.processBlock (buf.data(), nullptr, static_cast<int> (buf.size()), ls);
+            expect (dn.hasLearnedProfile(), "SpectralDenoise learns profile");
+            dn.flushAudioBuffers();
+            expect (dn.hasLearnedProfile(), "SpectralDenoise flushAudioBuffers preserves learned profile");
+            std::vector<float> silence (2048, 0.0f);
+            ls.learnNoiseProfile = false;
+            dn.processBlock (silence.data(), nullptr, static_cast<int> (silence.size()), ls);
+            float maxTail = 0.0f;
+            for (float v : silence)
+                maxTail = std::max (maxTail, std::abs (v));
+            expect (maxTail < 1.0e-6f, "SpectralDenoise flushAudioBuffers clears stale audio rings");
+        }
+    }
+
+    void testMixNodePerModuleAutoGain()
+    {
+        std::printf ("[graph_nodes] testMixNodePerModuleAutoGain\n");
+        auto runEqWithAutoGain = [] (float outGainDb, bool agOn) -> std::pair<float, float>
+        {
+            auto eqNode = std::make_unique<mibox::ParametricEqNode>();
+            mibox::ParametricEqParams ep = mibox::ParametricEqParams::makeDefault();
+            ep.outGainDb = outGainDb;
+            eqNode->setParams (ep);
+            mibox::MixNode mix (std::move (eqNode));
+            mix.prepare (48000.0, 512, 2);
+            mix.setMix (1.0f);
+            mix.setAutoGain (agOn);
+
+            double inSq = 0.0, outSq = 0.0;
+            int n = 0;
+            double phase = 0.0;
+            for (int blk = 0; blk < 300; ++blk)
+            {
+                juce::AudioBuffer<float> buf (2, 512);
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float s = 0.2f * std::sin (static_cast<float> (phase));
+                    phase += 6.283185307179586 * 440.0 / 48000.0;
+                    buf.setSample (0, i, s);
+                    buf.setSample (1, i, s * 0.9f);
+                    if (blk >= 200)
+                    {
+                        inSq += static_cast<double> (s) * s + static_cast<double> (s * 0.9f) * (s * 0.9f);
+                    }
+                }
+                mibox::ProcessContext ctx { buf, nullptr, nullptr, 48000.0, 120.0, true, nullptr, false, 0 };
+                mix.process (ctx);
+                if (blk >= 200)
+                {
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        const float l = buf.getSample (0, i);
+                        const float r = buf.getSample (1, i);
+                        outSq += static_cast<double> (l) * l + static_cast<double> (r) * r;
+                        ++n;
+                    }
+                }
+            }
+            return { static_cast<float> (std::sqrt (inSq / n)),
+                     static_cast<float> (std::sqrt (outSq / n)) };
+        };
+
+        const auto [inBoost, outBoostAg] = runEqWithAutoGain (+12.0f, true);
+        const float errBoostDb = std::abs (20.0f * std::log10 (outBoostAg / inBoost));
+        expect (errBoostDb < 0.5f, "MixNode AutoGain compensates +12 dB EQ boost within 0.5 dB");
+
+        const auto [inCut, outCutAg] = runEqWithAutoGain (-12.0f, true);
+        const float errCutDb = std::abs (20.0f * std::log10 (outCutAg / inCut));
+        expect (errCutDb < 0.5f, "MixNode AutoGain compensates -12 dB EQ cut within 0.5 dB");
+
+        const auto [inOff, outOff] = runEqWithAutoGain (+12.0f, false);
+        const float errOffDb = std::abs (20.0f * std::log10 (outOff / inOff) - 12.0f);
+        expect (errOffDb < 0.2f, "MixNode AutoGain OFF leaves +12 dB boost untouched");
+    }
+}
+
+void testMixNodePerModuleStLink()
+{
+    auto runNode = [] (float stLink01, bool skipPost) -> std::pair<float, float>
+    {
+        mibox::MixNode mix (std::make_unique<GainDelayNode> (2.0f, 0), 0);
+        mix.setMix (1.0f);
+        mix.setStLink (stLink01);
+        mix.setSkipPostStereoLink (skipPost);
+        mix.prepare (48000.0, 256, 2);
+
+        juce::AudioBuffer<float> buf (2, 256);
+        for (int b = 0; b < 8; ++b)
+        {
+            for (int i = 0; i < 256; ++i)
+            {
+                const float ph = 6.2831853f * 440.0f * static_cast<float> (b * 256 + i) / 48000.0f;
+                buf.setSample (0, i, 0.08f * std::sin (ph));
+                buf.setSample (1, i, 0.65f * std::sin (ph));
+            }
+            mibox::ProcessContext ctx { buf };
+            mix.process (ctx);
+        }
+        return { buf.getSample (0, 200), buf.getSample (1, 200) };
+    };
+
+    const auto [lLinked, rLinked] = runNode (1.0f, false);
+    const auto [lUnlinked, rUnlinked] = runNode (0.0f, false);
+    const auto [lSkipped, rSkipped] = runNode (0.0f, true);
+
+    expect (std::abs (lUnlinked - lLinked) > 1.0e-4f || std::abs (rUnlinked - rLinked) > 1.0e-4f,
+            "MixNode ST LINK = 0% diverges from 100% on asymmetric stereo");
+    expect (std::abs (lSkipped - lLinked) < 1.0e-6f && std::abs (rSkipped - rLinked) < 1.0e-6f,
+            "MixNode setSkipPostStereoLink(true) skips post ModuleStereoLink");
 }
 
 int main()
@@ -1743,6 +1928,9 @@ int main()
     testStage5SidechainBusesAndParallelRouting();
     testSpectralBlurIdleAndFreeze();
     testMasterAutoEqTargetsAndReference();
+    testAuditBugFixesRegressions();
+    testMixNodePerModuleAutoGain();
+    testMixNodePerModuleStLink();
 
     if (failures != 0)
     {

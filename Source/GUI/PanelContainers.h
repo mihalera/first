@@ -15,12 +15,12 @@ namespace j37panel
     inline constexpr std::size_t numContainers = 45;
     inline constexpr std::size_t maxContainerControls = 32;
     inline constexpr std::size_t maxContainerSubViews = 4;
-    inline constexpr std::size_t globalControlCount = 5;
+    inline constexpr std::size_t globalControlCount = 4;
 
     // Controls owned permanently by the bottom Master Strip (input, mix, output,
-    // stereo_width, st_link).
+    // stereo_width).
     inline constexpr std::array<std::size_t, globalControlCount> globalControlIndices {
-        0, 7, 8, 9, 39
+        0, 7, 8, 9
     };
 
     enum class ContainerAccent : int
@@ -82,7 +82,7 @@ namespace j37panel
             -1,
             0,
             {},
-            7, { 23, 24, 25, 48, 57, 58, 59 }
+            7, { 23, 24, 25, 47, 56, 57, 58 }
         },
         {
             "space",
@@ -94,7 +94,7 @@ namespace j37panel
             9,
             0,
             {},
-            8, { 33, 34, 54, 55, 56, 60, 167, 168 }
+            8, { 33, 34, 53, 54, 55, 59, 166, 167 }
         },
         {
             "vinyl",
@@ -108,10 +108,10 @@ namespace j37panel
             {
                 { "noise", "NOISE", 2, { 26, 38 } },
                 { "vinyl", "VINYL", 3, { 35, 36, 37 } },
-                { "faults", "FAULTS", 5, { 40, 41, 42, 43, 44 } },
+                { "faults", "FAULTS", 5, { 39, 40, 41, 42, 43 } },
                 {}
             },
-            10, { 26, 38, 35, 36, 37, 40, 41, 42, 43, 44 }
+            10, { 26, 38, 35, 36, 37, 39, 40, 41, 42, 43 }
         },
         {
             "dynamics",
@@ -119,11 +119,11 @@ namespace j37panel
             "DYN",
             "Transient shaper: attack, sustain, mix, and detector time constants.",
             ContainerAccent::olive,
-            51,
+            50,
             4,
             0,
             {},
-            5, { 49, 50, 51, 83, 84 }
+            5, { 48, 49, 50, 82, 83 }
         },
         {
             "autotune",
@@ -155,11 +155,11 @@ namespace j37panel
             "DI",
             "Direct-injection instrument box: engagement, input load, output transformer, and pad.",
             ContainerAccent::amber,
-            45,
+            44,
             -1,
             0,
             {},
-            3, { 45, 46, 47 }
+            3, { 44, 45, 46 }
         },
         {
             "sat_valve",
@@ -203,11 +203,11 @@ namespace j37panel
             "SAT",
             "Dedicated solid-state transistor saturation: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
-            85,
+            84,
             -1,
             0,
             {},
-            3, { 85, 86, 87 }
+            3, { 84, 85, 86 }
         },
         {
             "sat_transformer",
@@ -215,11 +215,11 @@ namespace j37panel
             "SAT",
             "Dedicated magnetic transformer core saturation: drive, bias, tone, and model selector.",
             ContainerAccent::orange,
-            88,
+            87,
             -1,
             0,
             {},
-            3, { 88, 89, 90 }
+            3, { 87, 88, 89 }
         },
         {
             "sat_fold",
@@ -227,11 +227,11 @@ namespace j37panel
             "SAT",
             "Dedicated wavefolder: drive, bias, and tone.",
             ContainerAccent::orange,
-            91,
+            90,
             -1,
             0,
             {},
-            3, { 91, 92, 93 }
+            3, { 90, 91, 92 }
         },
         {
             "sat_glass",
@@ -239,11 +239,11 @@ namespace j37panel
             "SAT",
             "Dedicated pure second-order glass: drive, bias, and tone.",
             ContainerAccent::orange,
-            94,
+            93,
             -1,
             0,
             {},
-            3, { 94, 95, 96 }
+            3, { 93, 94, 95 }
         },
         {
             "sat_digital",
@@ -251,11 +251,11 @@ namespace j37panel
             "SAT",
             "Dedicated converter ceiling: drive, bias, and tone.",
             ContainerAccent::orange,
-            97,
+            96,
             -1,
             0,
             {},
-            3, { 97, 98, 99 }
+            3, { 96, 97, 98 }
         },
         {
             "amp_cab",
@@ -268,17 +268,29 @@ namespace j37panel
             2,
             {
                 { "amp", "AMP & CAB", 4, { 19, 20, 21, 22 } },
-                { "neural", "NEURAL", 2, { 52, 53 } },
+                { "neural", "NEURAL", 2, { 51, 52 } },
                 {},
                 {}
             },
-            6, { 19, 20, 21, 22, 52, 53 }
+            6, { 19, 20, 21, 22, 51, 52 }
         },
         {
             "fx_chorus",
             "CHORUS",
             "MOD",
             "Stereo dual-tap quadrature chorus with cubic delay interpolation.",
+            ContainerAccent::teal,
+            71,
+            -1,
+            0,
+            {},
+            1, { 71 }
+        },
+        {
+            "fx_flanger",
+            "FLANGER",
+            "MOD",
+            "Short-delay jet flanger with feedback.",
             ContainerAccent::teal,
             72,
             -1,
@@ -287,10 +299,10 @@ namespace j37panel
             1, { 72 }
         },
         {
-            "fx_flanger",
-            "FLANGER",
+            "fx_phaser",
+            "PHASER",
             "MOD",
-            "Short-delay jet flanger with feedback.",
+            "Six-stage swept allpass phaser.",
             ContainerAccent::teal,
             73,
             -1,
@@ -299,10 +311,10 @@ namespace j37panel
             1, { 73 }
         },
         {
-            "fx_phaser",
-            "PHASER",
+            "fx_tremolo",
+            "TREMOLO",
             "MOD",
-            "Six-stage swept allpass phaser.",
+            "Classic amplitude modulation tremolo.",
             ContainerAccent::teal,
             74,
             -1,
@@ -311,10 +323,10 @@ namespace j37panel
             1, { 74 }
         },
         {
-            "fx_tremolo",
-            "TREMOLO",
+            "fx_vibrato",
+            "VIBRATO",
             "MOD",
-            "Classic amplitude modulation tremolo.",
+            "Pure pitch-modulated vibrato without dry/wet comb filtering.",
             ContainerAccent::teal,
             75,
             -1,
@@ -323,10 +335,10 @@ namespace j37panel
             1, { 75 }
         },
         {
-            "fx_vibrato",
-            "VIBRATO",
+            "fx_rotary",
+            "ROTARY",
             "MOD",
-            "Pure pitch-modulated vibrato without dry/wet comb filtering.",
+            "Rotating horn speaker with Doppler and directional brightness.",
             ContainerAccent::teal,
             76,
             -1,
@@ -335,34 +347,34 @@ namespace j37panel
             1, { 76 }
         },
         {
-            "fx_rotary",
-            "ROTARY",
-            "MOD",
-            "Rotating horn speaker with Doppler and directional brightness.",
-            ContainerAccent::teal,
-            77,
-            -1,
-            0,
-            {},
-            1, { 77 }
-        },
-        {
             "fx_wah",
             "WAH",
             "FLT",
             "Envelope-following resonant band-pass wah filter.",
             ContainerAccent::blue,
-            61,
+            60,
             -1,
             0,
             {},
-            1, { 61 }
+            1, { 60 }
         },
         {
             "fx_comb",
             "COMB",
             "FLT",
             "Normalized resonant comb filter with soft-clipped feedback.",
+            ContainerAccent::blue,
+            67,
+            -1,
+            0,
+            {},
+            1, { 67 }
+        },
+        {
+            "fx_formant",
+            "FORMANT",
+            "FLT",
+            "Three-band vowel formant morph filter.",
             ContainerAccent::blue,
             68,
             -1,
@@ -371,28 +383,16 @@ namespace j37panel
             1, { 68 }
         },
         {
-            "fx_formant",
-            "FORMANT",
-            "FLT",
-            "Three-band vowel formant morph filter.",
-            ContainerAccent::blue,
-            69,
-            -1,
-            0,
-            {},
-            1, { 69 }
-        },
-        {
             "fx_spectral",
             "SPECTRAL BLUR",
             "BLUR",
             "STFT spectral blur and infinite freeze cloud with tilt, stereo bloom, and band shaping.",
             ContainerAccent::blue,
-            80,
+            79,
             -1,
             0,
             {},
-            5, { 80, 169, 170, 171, 172 }
+            5, { 79, 168, 169, 170, 171 }
         },
         {
             "fx_crusher",
@@ -400,11 +400,11 @@ namespace j37panel
             "LOFI",
             "Envelope-normalized bitcrusher and rate-independent sample-and-hold.",
             ContainerAccent::rose,
-            63,
+            62,
             -1,
             0,
             {},
-            2, { 63, 64 }
+            2, { 62, 63 }
         },
         {
             "fx_ring_mod",
@@ -412,11 +412,11 @@ namespace j37panel
             "FX",
             "Sine carrier ring modulator.",
             ContainerAccent::burntOrange,
-            65,
+            64,
             -1,
             0,
             {},
-            1, { 65 }
+            1, { 64 }
         },
         {
             "fx_pitch",
@@ -424,11 +424,11 @@ namespace j37panel
             "FX",
             "Windowed pitch shifter, sub-octaver, and dual-tap tape speed.",
             ContainerAccent::violet,
-            67,
+            66,
             -1,
             0,
             {},
-            3, { 66, 67, 81 }
+            3, { 65, 66, 80 }
         },
         {
             "fx_vocoder",
@@ -436,11 +436,11 @@ namespace j37panel
             "FX",
             "Sixteen-band PolyBLEP vocoder with pitch-tracked carrier and silence gate.",
             ContainerAccent::violet,
-            78,
+            77,
             -1,
             0,
             {},
-            1, { 78 }
+            1, { 77 }
         },
         {
             "fx_granular",
@@ -448,11 +448,11 @@ namespace j37panel
             "FX",
             "Constant-delay four-voice granular cloud and windowed tape stutter.",
             ContainerAccent::violet,
-            79,
+            78,
             -1,
             0,
             {},
-            2, { 79, 82 }
+            2, { 78, 81 }
         },
         {
             "rider",
@@ -460,11 +460,11 @@ namespace j37panel
             "LVL",
             "Manual volume fader and Wavebalance-style auto-loudness leveller (RMS, LUFS, Peak, VU).",
             ContainerAccent::olive,
-            100,
+            99,
             -1,
             0,
             {},
-            4, { 100, 101, 102, 103 }
+            4, { 99, 100, 101, 102 }
         },
         {
             "cleanup",
@@ -472,16 +472,16 @@ namespace j37panel
             "CLN",
             "Audio restoration toolkit: De-Esser, De-Harsh, De-Box, Mouth De-Click, Anti-Spike, mains De-Hum, and adaptive STFT De-Noise.",
             ContainerAccent::olive,
-            71,
+            70,
             -1,
             3,
             {
-                { "restore", "RESTORE", 5, { 71, 70, 104, 105, 106 } },
-                { "dehum", "DE-HUM", 5, { 140, 141, 142, 143, 144 } },
-                { "denoise", "DE-NOISE", 3, { 145, 146, 147 } },
+                { "restore", "RESTORE", 5, { 70, 69, 103, 104, 105 } },
+                { "dehum", "DE-HUM", 5, { 139, 140, 141, 142, 143 } },
+                { "denoise", "DE-NOISE", 3, { 144, 145, 146 } },
                 {}
             },
-            13, { 71, 70, 104, 105, 106, 140, 141, 142, 143, 144, 145, 146, 147 }
+            13, { 70, 69, 103, 104, 105, 139, 140, 141, 142, 143, 144, 145, 146 }
         },
         {
             "limiter",
@@ -489,11 +489,11 @@ namespace j37panel
             "LIM",
             "Lookahead brickwall peak and True-Peak mastering limiter with program-dependent release.",
             ContainerAccent::rose,
-            107,
+            106,
             -1,
             0,
             {},
-            4, { 107, 108, 109, 110 }
+            4, { 106, 107, 108, 109 }
         },
         {
             "clipper",
@@ -501,11 +501,11 @@ namespace j37panel
             "CLIP",
             "Hard brickwall and C1-smooth Soft Mode waveshaper clipper with Tanh, Cubic, Arctan, and Quintic curves.",
             ContainerAccent::amber,
-            111,
+            110,
             -1,
             0,
             {},
-            4, { 111, 112, 113, 114 }
+            4, { 110, 111, 112, 113 }
         },
         {
             "subfund",
@@ -525,11 +525,11 @@ namespace j37panel
             "ARES",
             "Dynamic spectral resonance suppressor (Soothe-style) with focus band, sharpness, selectivity, Soft/Hard modes, and DELTA.",
             ContainerAccent::orange,
-            115,
+            114,
             -1,
             0,
             {},
-            7, { 115, 116, 117, 118, 119, 120, 121 }
+            7, { 114, 115, 116, 117, 118, 119, 120 }
         },
         {
             "gate",
@@ -537,11 +537,11 @@ namespace j37panel
             "GATE",
             "Precision noise gate, expander, and ducker with hysteresis, hold, sidechain HPF/LPF key filter, lookahead, and FLIP audition.",
             ContainerAccent::olive,
-            62,
+            61,
             -1,
             0,
             {},
-            9, { 62, 122, 123, 124, 125, 126, 127, 128, 129 }
+            9, { 61, 121, 122, 123, 124, 125, 126, 127, 128 }
         },
         {
             "utility",
@@ -549,11 +549,11 @@ namespace j37panel
             "UTIL",
             "Clean channel utility: trim, constant-power pan, balance, polarity invert, mono fold, L/R swap, M/S encode/decode, and DC blocker.",
             ContainerAccent::teal,
-            130,
+            129,
             -1,
             0,
             {},
-            3, { 130, 131, 132 }
+            3, { 129, 130, 131 }
         },
         {
             "stereo_control",
@@ -561,11 +561,11 @@ namespace j37panel
             "IMG",
             "Multiband stereo width, LR4 bass-mono crossover, minimum correlation safety guard, and live phase correlation meter.",
             ContainerAccent::teal,
-            134,
+            133,
             -1,
             0,
             {},
-            7, { 133, 134, 135, 136, 137, 138, 139 }
+            7, { 132, 133, 134, 135, 136, 137, 138 }
         },
         {
             "exciter",
@@ -573,11 +573,11 @@ namespace j37panel
             "EXC",
             "Band-limited even/odd harmonic exciter with LR4 crossover and 1x/2x/4x linear-phase oversampling.",
             ContainerAccent::orange,
-            149,
+            148,
             -1,
             0,
             {},
-            4, { 148, 149, 150, 151 }
+            4, { 147, 148, 149, 150 }
         },
         {
             "unmask",
@@ -585,11 +585,11 @@ namespace j37panel
             "UMK",
             "8-band external/self-sidechain dynamic spectral unmasker with focus range and DELTA audition.",
             ContainerAccent::teal,
-            152,
+            151,
             -1,
             0,
             {},
-            7, { 152, 153, 154, 155, 156, 157, 158 }
+            7, { 151, 152, 153, 154, 155, 156, 157 }
         },
         {
             "vocal_voices",
@@ -597,11 +597,11 @@ namespace j37panel
             "VOX",
             "ADT micro-pitch vocal doubler, 4-voice Diatonic/Manual/MIDI harmony, and mono-safe stereo dimension shimmer.",
             ContainerAccent::violet,
-            159,
+            158,
             -1,
             0,
             {},
-            8, { 159, 160, 161, 162, 163, 164, 165, 166 }
+            8, { 158, 159, 160, 161, 162, 163, 164, 165 }
         },
         {
             "master_autoeq",
@@ -609,11 +609,11 @@ namespace j37panel
             "AUTOEQ",
             "Linear-phase mastering auto-EQ matching audio to a Reference track/sidechain or Pink, Brown, White, Blue, Orange, Green, or Gray noise curves.",
             ContainerAccent::amber,
-            173,
+            172,
             -1,
             0,
             {},
-            5, { 173, 174, 175, 176, 177 }
+            5, { 172, 173, 174, 175, 176 }
         }
     } };
 

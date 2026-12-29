@@ -120,6 +120,7 @@ public:
         float scHpfHz = 0.0f;
         float inputDb = 0.0f;
         float scEmphasis01 = 0.0f;
+        float stereoLink01 = 1.0f;
         bool autoRelease = false;
         bool allButtons = false;
         ChannelMode channelMode = ChannelMode::linked;
@@ -171,6 +172,7 @@ public:
         const std::size_t cap = requiredCapacityFor (sampleRate);
         delayL.assign (cap, 0.0f);
         delayR.assign (cap, 0.0f);
+        tubeDcAlpha = static_cast<float> (1.0 - std::exp (-6.283185307179586 * 10.0 / sampleRate));
         reset();
     }
 
@@ -187,6 +189,7 @@ public:
         fbPrevOut = { 0.0f, 0.0f };
         scHpfState = { 0.0f, 0.0f };
         scEmphState = { 0.0f, 0.0f };
+        tubeDcState = { 0.0f, 0.0f };
         lastGainLin = 1.0f;
     }
 
@@ -346,14 +349,29 @@ public:
         }
         else
         {
-            const float linkedDet = (numChannels >= 2)
-                                        ? std::max (std::abs (sigDetL), std::abs (sigDetR))
-                                        : std::abs (sigDetL);
-            const float g = updateChannel (0, linkedDet, s, c, useRms, dualStageRel);
-            gain[1] = gain[0];
-            outL = delL * g * c.makeupGainLin;
-            outR = delR * g * c.makeupGainLin;
-            appliedGainMin = g;
+            if (numChannels >= 2 && s.stereoLink01 < 0.999f)
+            {
+                const float gL = updateChannel (0, sigDetL, s, c, useRms, dualStageRel);
+                const float gR = updateChannel (1, sigDetR, s, c, useRms, dualStageRel);
+                const float gLinked = std::min (gL, gR);
+                const float link = std::clamp (s.stereoLink01, 0.0f, 1.0f);
+                const float appliedL = gL + link * (gLinked - gL);
+                const float appliedR = gR + link * (gLinked - gR);
+                outL = delL * appliedL * c.makeupGainLin;
+                outR = delR * appliedR * c.makeupGainLin;
+                appliedGainMin = std::min (appliedL, appliedR);
+            }
+            else
+            {
+                const float linkedDet = (numChannels >= 2)
+                                            ? std::max (std::abs (sigDetL), std::abs (sigDetR))
+                                            : std::abs (sigDetL);
+                const float g = updateChannel (0, linkedDet, s, c, useRms, dualStageRel);
+                gain[1] = gain[0];
+                outL = delL * g * c.makeupGainLin;
+                outR = delR * g * c.makeupGainLin;
+                appliedGainMin = g;
+            }
         }
 
         // Subtle, DC-free analog output coloration per hardware topology.
@@ -374,8 +392,14 @@ public:
         {
             constexpr float b = 0.08f;
             const float tb = j37math::fastTanh (b);
-            outL = 0.86f * outL + 0.14f * (j37math::fastTanh (outL * 1.2f + b) - tb);
-            outR = 0.86f * outR + 0.14f * (j37math::fastTanh (outR * 1.2f + b) - tb);
+            const float rawL = j37math::fastTanh (outL * 1.2f + b) - tb;
+            const float rawR = j37math::fastTanh (outR * 1.2f + b) - tb;
+            tubeDcState[0] += tubeDcAlpha * (rawL - tubeDcState[0]);
+            tubeDcState[1] += tubeDcAlpha * (rawR - tubeDcState[1]);
+            if (! std::isfinite (tubeDcState[0]) || std::abs (tubeDcState[0]) < 1.0e-18f) tubeDcState[0] = 0.0f;
+            if (! std::isfinite (tubeDcState[1]) || std::abs (tubeDcState[1]) < 1.0e-18f) tubeDcState[1] = 0.0f;
+            outL = 0.86f * outL + 0.14f * (rawL - tubeDcState[0]);
+            outR = 0.86f * outR + 0.14f * (rawR - tubeDcState[1]);
         }
         else if (s.topology == Topology::opto)
         {
@@ -482,5 +506,7 @@ private:
     std::array<float, 2> fbPrevOut { 0.0f, 0.0f };
     std::array<float, 2> scHpfState { 0.0f, 0.0f };
     std::array<float, 2> scEmphState { 0.0f, 0.0f };
+    std::array<float, 2> tubeDcState { 0.0f, 0.0f };
+    float tubeDcAlpha = 0.0013f;
     float lastGainLin = 1.0f;
 };

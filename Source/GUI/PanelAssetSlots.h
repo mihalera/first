@@ -131,10 +131,6 @@ inline constexpr Slot slots[] = {
      "Transparent radial motion streaks over the software reel, faded by the existing "
      "smoothed transport speed. The native scene renderer remains untouched."},
 
-    {"deck_studio_hero", "deck_studio_hero.png", "deck_studio_hero_png", 1280, 440,
-     "Photorealistic brushed-aluminum horizontal twin-reel tape deck studio render "
-     "composited in TapeScene with seamless obsidian edge feathering and procedural fallback."},
-
     {"dice_icon", "dice_icon.png", "dice_icon_png", 128, 128,
      "Monochrome alpha isometric gaming die icon for the Top Bar randomize button, "
      "tinted by the active theme ink colour with a procedural vector die fallback."},
@@ -147,25 +143,45 @@ inline constexpr Slot slots[] = {
      "Photorealistic sunlit Scandinavian mastering studio control room background "
      "composited beneath frosted-glass light themes (Ivory and White Monster)."},
 
-    {"saturation_tubes_hero", "saturation_tubes_hero.png", "saturation_tubes_hero_png", 1280, 440,
-     "Photorealistic triple glowing vacuum-tube studio amplifier render composited inside "
-     "03 SATURATION ModuleVisualStage with live waveshaper transfer curve overlay."},
+    {"tape_3d_themes", "tape_3d_themes.png", "tape_3d_themes_png", 2304, 768,
+     "Six 768x384 Blender Cycles OptiX 3/4 mastering reel-to-reel decks in ThemeChoice "
+     "order with shadow-catcher alpha, headblock, rollers, and recessed motor bays."},
 
-    {"vinyl_deck_hero", "vinyl_deck_hero.png", "vinyl_deck_hero_png", 1280, 440,
-     "Photorealistic brushed-aluminum direct-drive turntable platter and titanium tonearm "
-     "studio render composited inside VINYL ModuleVisualStage."},
+    {"tape_3d_ribbon", "tape_3d_ribbon.png", "tape_3d_ribbon_png", 1536, 384,
+     "Two 768x384 Cycles holdout 3D wrapped magnetic tape ribbons (ferric rust and chrome) "
+     "passing behind stainless rollers, heads, and pinch roller."},
 
-    {"deck_studio_hero_light", "deck_studio_hero_light.png", "deck_studio_hero_light_png", 1280, 500,
-     "Daylight Scandinavian brushed-aluminum twin-reel tape deck studio render "
-     "composited in TapeScene for light themes (Ivory and White Monster)."},
+    {"tape_3d_reels_studer", "tape_3d_reels_studer.png", "tape_3d_reels_studer_png", 2048, 512,
+     "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
+     "6-window brushed Studer NAB reels."},
 
-    {"saturation_tubes_hero_light", "saturation_tubes_hero_light.png", "saturation_tubes_hero_light_png", 1280, 440,
-     "Daylight Scandinavian triple vacuum-tube studio render composited inside "
-     "tube saturation ModuleVisualStage for light themes."},
+    {"tape_3d_reels_ampex", "tape_3d_reels_ampex.png", "tape_3d_reels_ampex_png", 2048, 512,
+     "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
+     "3-window matte-black CNC Ampex NAB reels."},
 
-    {"vinyl_deck_hero_light", "vinyl_deck_hero_light.png", "vinyl_deck_hero_light_png", 1280, 440,
-     "Daylight Scandinavian brushed-aluminum direct-drive turntable studio render "
-     "composited inside VINYL ModuleVisualStage for light themes."},
+    {"vinyl_3d_themes", "vinyl_3d_themes.png", "vinyl_3d_themes_png", 2304, 864,
+     "Six 768x432 Blender Cycles OptiX 3/4 direct-drive turntable plinths in ThemeChoice "
+     "order with 3D strobe dots, pitch fader, and ribbed slipmat."},
+
+    {"vinyl_3d_discs", "vinyl_3d_discs.png", "vinyl_3d_discs_png", 3584, 320,
+     "Seven 512x320 Cycles holdout 3D pressings matching vinyl_type order: LP, Single 45 "
+     "w/ 3D spider adapter, Shellac 78, Worn, Dubplate, Half-Speed w/ puck, Off."},
+
+    {"vinyl_3d_parts", "vinyl_3d_parts.png", "vinyl_3d_parts_png", 1152, 768,
+     "Six 384x384 Cycles holdout tonearm, headshell, cartridge, and turned stainless "
+     "center spindle occlusion cutouts in ThemeChoice order."},
+
+    {"valves_3d_chassis", "valves_3d_chassis.png", "valves_3d_chassis_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 boutique 3-socket porcelain amp chassis decks "
+     "in ThemeChoice order with shadow-catcher alpha and brass socket pin holes."},
+
+    {"valves_3d_models", "valves_3d_models.png", "valves_3d_models_png", 2800, 640,
+     "Ten 560x320 Cycles OptiX 3-tube perspective glass vacuum tube renders (5x2 grid) "
+     "mapped across all fourteen Valve, Pentode, and Triode models."},
+
+    {"valves_3d_glow", "valves_3d_glow.png", "valves_3d_glow_png", 1400, 320,
+     "Ten 280x160 pure Cycles emissive filament glow passes (5x2 grid) composited "
+     "live according to drive, output level, and tone."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));
