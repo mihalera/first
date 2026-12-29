@@ -134,6 +134,7 @@ build-hiir/*
 
 # Graphify cache and temporary backup files
 graphify-out/cache/
+*.blend1
 
 # Portable REAPER runtime files generated in tests/host-latency/
 tests/host-latency/*

@@ -1,23 +1,20 @@
 // =============================================================================
-//  Real-Time Cached 1-Point Perspective 3D PBR Raytraced Hardware Knob Renderer.
+//  Real-Time Live-Rotating 1-Point Perspective 3D PBR Raytraced Hardware Knob.
 //
-//  Implements genuine single-camera 3D faceplate perspective (as in Arturia's
-//  3D-rendered instruments & FX): a single pinhole camera sits over the centre
-//  of the plugin window, so every knob's tapered 18-flute anodized gunmetal
-//  barrel, diamond-cut 45-degree titanium chamfer bevel, conical lathe-brushed
-//  dished cap, recessed mounting well, and directional studio drop shadow
-//  project naturally toward the centre of the screen.
+//  Implements genuine single-camera 3D faceplate perspective (Arturia-style):
+//  a single pinhole camera sits above the centre of the plugin window so every
+//  knob's tapered 16-flute barrel, diamond-cut 45-degree chamfer bevel, concave
+//  lathe-brushed cap, TRUE 3D carved V-groove milled pointer notch, stepped
+//  base flange, and SINGLE upper-left directional cast shadow visibly turn
+//  toward the screen centre and physically rotate in 3D space as you turn it.
 //
-//  Performance:
-//    * Message-thread only (never touched by the audio callback).
-//    * Each unique (sizePx, quantized_nx, quantized_ny, darkTheme) knob body
-//      is raytraced ONCE at 3x supersampling (9 samples/pixel) and cached in
-//      a bounded table (~11 small sprites -> 0.00 ms on subsequent frames).
-//    * The rotating milled ivory indicator slot is projected analytically
-//      through the exact same pinhole camera onto the outer cap AND folded
-//      over the 45-degree chamfer bevel at 60 FPS with zero re-raytracing.
+//  Zero pre-rendered sprite assets. Zero 2D indicator overlay line.
+//  Message-thread only; 2x2 rotated-grid RGSS supersampling + 256-entry LRU
+//  cache keyed by (size, nx, ny, angle, theme, hover, enabled).
 // =============================================================================
 #pragma once
+
+#include "GUI/PanelPaint.h"
 
 #include <juce_graphics/juce_graphics.h>
 
@@ -33,46 +30,88 @@ namespace mibox::ui::knob3d
     {
         float cx = 0.0f;
         float cy = 0.0f;
-        float cz = 4.55f;
+        float cz = 6.8f;
         float shiftX = 0.0f;
         float shiftY = 0.0f;
 
         static constexpr float kSpan = 1.38f;
-        static constexpr float kHeight = 0.56f;
+        static constexpr float kHeight = 0.58f;
         static constexpr float kRFlange = 1.00f;
-        static constexpr float kRBot = 0.93f;
-        static constexpr float kRMid = 0.85f;
-        static constexpr float kRTop = 0.74f;
-        static constexpr float kZFlange = 0.085f;
-        static constexpr float kZChamf = 0.465f;
+        static constexpr float kRBot = 0.94f;
+        static constexpr float kRMid = 0.84f;
+        static constexpr float kRTop = 0.73f;
+        static constexpr float kZFlange = 0.09f;
+        static constexpr float kZChamf = 0.48f;
         static constexpr float kZTop = kHeight;
 
         static CameraParams forScreenOffset (float nx, float ny) noexcept
         {
             CameraParams p {};
-            p.cx = -juce::jlimit (-1.0f, 1.0f, nx) * 1.95f;
-            p.cy = -juce::jlimit (-1.0f, 1.0f, ny) * 1.65f;
-            p.cz = 4.55f;
-            const float projRatio = kHeight / (p.cz - kHeight);
-            // Centre visual silhouette midpoint cleanly inside the 270-deg LED ring
-            p.shiftX = -p.cx * projRatio * 0.50f;
-            p.shiftY = -p.cy * projRatio * 0.50f;
+            p.cx = -juce::jlimit (-1.0f, 1.0f, nx) * 1.80f;
+            p.cy = -juce::jlimit (-1.0f, 1.0f, ny) * 1.35f;
+            p.cz = 6.8f;
+            // Zero shift -> faceplate base collar (z = 0) stays 100% mathematically
+            // concentric inside the 270-degree LED ring at every screen position!
+            p.shiftX = 0.0f;
+            p.shiftY = 0.0f;
             return p;
         }
-
-        juce::Point<float> projectToDest (float px, float py, float pz,
-                                          juce::Rectangle<float> dest) const noexcept
-        {
-            const float denom = juce::jmax (0.05f, cz - pz);
-            const float t = cz / denom;
-            const float u = cx + (px - cx) * t + shiftX;
-            const float v = cy + (py - cy) * t + shiftY;
-            const float normX = (u + kSpan) / (2.0f * kSpan);
-            const float normY = (v + kSpan) / (2.0f * kSpan);
-            return { dest.getX() + normX * dest.getWidth(),
-                     dest.getY() + normY * dest.getHeight() };
-        }
     };
+
+    struct MaterialPalette
+    {
+        std::array<float, 3> capRgb;
+        std::array<float, 3> chamfRgb;
+        std::array<float, 3> barrelRgb;
+        std::array<float, 3> flangeRgb;
+        std::array<float, 3> notchRgb;
+        float shadowMul;
+        float metallicLift;
+        bool isDark;
+    };
+
+    inline MaterialPalette paletteFor (j37panel::ThemeChoice theme) noexcept
+    {
+        using T = j37panel::ThemeChoice;
+        switch (theme)
+        {
+            case T::ivory:
+                return { { 0.72f, 0.67f, 0.58f }, { 0.84f, 0.70f, 0.42f },
+                         { 0.54f, 0.49f, 0.42f }, { 0.42f, 0.36f, 0.28f },
+                         { 0.14f, 0.12f, 0.10f }, 0.38f, 0.82f, false };
+            case T::whiteMonster:
+                return { { 0.86f, 0.88f, 0.91f }, { 0.96f, 0.97f, 0.99f },
+                         { 0.62f, 0.66f, 0.72f }, { 0.46f, 0.50f, 0.56f },
+                         { 0.12f, 0.14f, 0.18f }, 0.34f, 0.90f, false };
+            case T::metal:
+                return { { 0.44f, 0.47f, 0.52f }, { 0.88f, 0.90f, 0.94f },
+                         { 0.32f, 0.35f, 0.40f }, { 0.24f, 0.26f, 0.30f },
+                         { 0.96f, 0.97f, 0.99f }, 0.58f, 1.05f, true };
+            case T::charcoal:
+                return { { 0.16f, 0.17f, 0.20f }, { 0.52f, 0.55f, 0.60f },
+                         { 0.13f, 0.14f, 0.17f }, { 0.08f, 0.09f, 0.11f },
+                         { 0.92f, 0.94f, 0.97f }, 0.70f, 0.95f, true };
+            case T::user:
+                return { { 0.24f, 0.17f, 0.12f }, { 0.82f, 0.62f, 0.30f },
+                         { 0.18f, 0.13f, 0.09f }, { 0.12f, 0.09f, 0.06f },
+                         { 0.96f, 0.90f, 0.76f }, 0.62f, 0.96f, true };
+            case T::darkMetal:
+            default:
+                return { { 0.085f, 0.098f, 0.120f }, { 0.50f, 0.55f, 0.63f },
+                         { 0.080f, 0.094f, 0.116f }, { 0.055f, 0.064f, 0.082f },
+                         { 0.95f, 0.97f, 1.00f }, 0.74f, 1.00f, true };
+        }
+    }
+
+    inline float wrapAngle (float a) noexcept
+    {
+        constexpr float pi = 3.14159265358979323846f;
+        constexpr float twoPi = 6.28318530717958647692f;
+        a = std::fmod (a + pi, twoPi);
+        if (a < 0.0f)
+            a += twoPi;
+        return a - pi;
+    }
 
     inline float intersectFrustum (float ox, float oy, float oz,
                                    float dx, float dy, float dz,
@@ -105,441 +144,344 @@ namespace mibox::ui::knob3d
         return best;
     }
 
-    inline juce::Image raytraceKnobBody (int sizePx, float nx, float ny, bool darkTheme)
+    inline juce::Image raytraceKnob3D (int sizePx, float nx, float ny,
+                                       float screenAngleRad,
+                                       j37panel::ThemeChoice themeChoice,
+                                       juce::Colour accent,
+                                       bool hovered,
+                                       bool enabled)
     {
         const int clampedSize = juce::jlimit (24, 256, sizePx);
-        constexpr int ss = 3;
-        const int W = clampedSize * ss;
         const auto cam = CameraParams::forScreenOffset (nx, ny);
+        const auto pal = paletteFor (themeChoice);
 
-        std::vector<float> buf (static_cast<std::size_t> (W * W * 4), 0.0f);
-
-        const float step = (2.0f * CameraParams::kSpan) / static_cast<float> (W - 1);
+        const float accR = accent.getFloatRed();
+        const float accG = accent.getFloatGreen();
+        const float accB = accent.getFloatBlue();
 
         auto norm3 = [] (float x, float y, float z) noexcept -> std::array<float, 3>
         {
             const float inv = 1.0f / std::sqrt (x * x + y * y + z * z);
             return { x * inv, y * inv, z * inv };
         };
-        const auto L0 = norm3 (-0.38f, -0.76f, 0.82f); // Upper-left studio softbox key
-        const auto L1 = norm3 (0.68f, 0.52f, 0.42f);   // Warm studio console bounce rim
-        const auto L2 = norm3 (0.0f, -0.25f, 1.00f);   // Cool overhead fill
+        // Single upper-front-left studio key light matching Cycles scenes!
+        const auto L0 = norm3 (-0.42f, -0.68f, 0.86f);
+        const auto L1 = norm3 (0.68f, 0.52f, 0.44f);
+        const auto L2 = norm3 (0.0f, -0.25f, 1.00f);
 
-        const float themeLift = darkTheme ? 1.0f : 2.15f;
+        // 2x2 rotated-grid RGSS supersampling offsets (4 samples/px, velvet AA, fast live rotation)
+        static constexpr std::array<std::array<float, 2>, 4> kRgss {{
+            { -0.375f, -0.125f },
+            {  0.125f, -0.375f },
+            {  0.375f,  0.125f },
+            { -0.125f,  0.375f }
+        }};
 
-        for (int yi = 0; yi < W; ++yi)
+        const float pxStep = (2.0f * CameraParams::kSpan) / static_cast<float> (clampedSize);
+        const float cosA = std::cos (screenAngleRad);
+        const float sinA = std::sin (screenAngleRad);
+
+        juce::Image out (juce::Image::ARGB, clampedSize, clampedSize, true);
+        juce::Image::BitmapData dst (out, juce::Image::BitmapData::writeOnly);
+
+        for (int yi = 0; yi < clampedSize; ++yi)
         {
-            const float V = -CameraParams::kSpan + static_cast<float> (yi) * step;
-            for (int xi = 0; xi < W; ++xi)
+            for (int xi = 0; xi < clampedSize; ++xi)
             {
-                const float U = -CameraParams::kSpan + static_cast<float> (xi) * step;
-
-                float dx = (U - cam.shiftX) - cam.cx;
-                float dy = (V - cam.shiftY) - cam.cy;
-                float dz = -cam.cz;
-                const float invLen = 1.0f / std::sqrt (dx * dx + dy * dy + dz * dz);
-                dx *= invLen;
-                dy *= invLen;
-                dz *= invLen;
-
-                float tBest = 1e9f;
-                int partId = 0;
-
-                // 1. Top dished lathe-brushed cap at z = kZTop
+                float rSum = 0.0f, gSum = 0.0f, bSum = 0.0f, aSum = 0.0f;
+                for (int si = 0; si < 4; ++si)
                 {
-                    const float tCap = (CameraParams::kZTop - cam.cz) / dz;
-                    if (tCap > 0.0f)
+                    const float U = -CameraParams::kSpan + (static_cast<float> (xi) + 0.5f + kRgss[static_cast<std::size_t> (si)][0]) * pxStep;
+                    const float V = -CameraParams::kSpan + (static_cast<float> (yi) + 0.5f + kRgss[static_cast<std::size_t> (si)][1]) * pxStep;
+
+                    float dx = (U - cam.shiftX) - cam.cx;
+                    float dy = (V - cam.shiftY) - cam.cy;
+                    float dz = -cam.cz;
+                    const float invLen = 1.0f / std::sqrt (dx * dx + dy * dy + dz * dz);
+                    dx *= invLen; dy *= invLen; dz *= invLen;
+
+                    float tBest = 1e9f;
+                    int partId = 0;
+
+                    // 1. Top concave dished cap
                     {
-                        const float hx = cam.cx + tCap * dx;
-                        const float hy = cam.cy + tCap * dy;
-                        if (hx * hx + hy * hy <= CameraParams::kRTop * CameraParams::kRTop)
+                        const float tCap = (CameraParams::kZTop - cam.cz) / dz;
+                        if (tCap > 0.0f)
                         {
-                            tBest = tCap;
-                            partId = 1;
+                            const float hx = cam.cx + tCap * dx;
+                            const float hy = cam.cy + tCap * dy;
+                            if (hx * hx + hy * hy <= CameraParams::kRTop * CameraParams::kRTop)
+                            {
+                                tBest = tCap;
+                                partId = 1;
+                            }
                         }
                     }
-                }
-
-                // 2. 45-degree diamond-cut titanium chamfer bevel
-                {
-                    const float tCh = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
-                                                        CameraParams::kZChamf, CameraParams::kZTop,
-                                                        CameraParams::kRMid, CameraParams::kRTop);
-                    if (tCh < tBest)
+                    // 2. 45-degree diamond-cut chamfer bevel
                     {
-                        tBest = tCh;
-                        partId = 2;
+                        const float tCh = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
+                                                            CameraParams::kZChamf, CameraParams::kZTop,
+                                                            CameraParams::kRMid, CameraParams::kRTop);
+                        if (tCh < tBest) { tBest = tCh; partId = 2; }
                     }
-                }
-
-                // 3. Tapered 18-flute satin anodized barrel
-                {
-                    const float tBar = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
-                                                         CameraParams::kZFlange, CameraParams::kZChamf,
-                                                         CameraParams::kRBot, CameraParams::kRMid);
-                    if (tBar < tBest)
+                    // 3. Tapered 20-flute rotating barrel
                     {
-                        tBest = tBar;
-                        partId = 3;
+                        const float tBar = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
+                                                             CameraParams::kZFlange, CameraParams::kZChamf,
+                                                             CameraParams::kRBot, CameraParams::kRMid);
+                        if (tBar < tBest) { tBest = tBar; partId = 3; }
                     }
-                }
-
-                // 4. Machined base collar flange & shelf
-                {
-                    const float tFl = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
-                                                        0.0f, CameraParams::kZFlange,
-                                                        CameraParams::kRFlange, CameraParams::kRFlange);
-                    if (tFl < tBest)
+                    // 4. Stepped machined base collar flange
                     {
-                        tBest = tFl;
-                        partId = 4;
-                    }
-                    const float tFt = (CameraParams::kZFlange - cam.cz) / dz;
-                    if (tFt > 0.0f && tFt < tBest)
-                    {
-                        const float hx = cam.cx + tFt * dx;
-                        const float hy = cam.cy + tFt * dy;
-                        if (hx * hx + hy * hy <= CameraParams::kRFlange * CameraParams::kRFlange)
+                        const float tFl = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
+                                                            0.0f, CameraParams::kZFlange,
+                                                            CameraParams::kRFlange, CameraParams::kRFlange);
+                        if (tFl < tBest) { tBest = tFl; partId = 4; }
+                        const float tFt = (CameraParams::kZFlange - cam.cz) / dz;
+                        if (tFt > 0.0f && tFt < tBest)
                         {
-                            tBest = tFt;
-                            partId = 4;
+                            const float hx = cam.cx + tFt * dx;
+                            const float hy = cam.cy + tFt * dy;
+                            if (hx * hx + hy * hy <= CameraParams::kRFlange * CameraParams::kRFlange)
+                            {
+                                tBest = tFt; partId = 4;
+                            }
                         }
                     }
-                }
 
-                const std::size_t idx = static_cast<std::size_t> ((yi * W + xi) * 4);
-                if (partId == 0)
-                {
-                    // Faceplate z = 0: recessed mounting socket well + directional studio drop shadow
-                    const float tPlane = -cam.cz / dz;
-                    const float fx = cam.cx + tPlane * dx;
-                    const float fy = cam.cy + tPlane * dy;
-                    const float fr = std::hypot (fx, fy);
-
-                    // Directional drop shadow cast down-right from upper-left key light
-                    const float srDist = std::hypot (fx - 0.13f, fy - 0.18f);
-                    const float shCast = juce::jlimit (
-                        0.0f, 1.0f, 1.0f - (srDist - CameraParams::kRFlange * 0.78f) / 0.44f);
-                    // Tight ambient-occlusion collar seated directly beneath the flange
-                    const float shAo = juce::jlimit (
-                        0.0f, 1.0f, 1.0f - (fr - CameraParams::kRFlange * 0.94f) / 0.16f);
-
-                    const float shMul = darkTheme ? 1.0f : 0.36f;
-                    const float shAlpha = juce::jmax (shCast * shCast * 0.74f, shAo * shAo * 0.86f) * shMul;
-
-                    // Subtle recessed mounting socket bottom-right catchlight lip
-                    const float lipDelta = (fr - CameraParams::kRFlange * 1.06f) / 0.032f;
-                    const float lip = std::exp (-lipDelta * lipDelta);
-                    const float lipDir = juce::jmax (0.0f, (fx * 0.45f + fy * 0.89f) / juce::jmax (fr, 1e-4f));
-                    const float glint = darkTheme ? (lip * lipDir * 0.24f) : 0.0f;
-
-                    if (glint > 0.04f)
+                    if (partId == 0)
                     {
-                        buf[idx + 0] = glint * 0.85f;
-                        buf[idx + 1] = glint * 0.92f;
-                        buf[idx + 2] = glint;
-                        buf[idx + 3] = juce::jlimit (0.0f, 1.0f, juce::jmax (shAlpha, glint));
+                        // Single crisp directional upper-left key shadow (down-right) + tight base AO
+                        const float tPlane = -cam.cz / dz;
+                        const float fx = cam.cx + tPlane * dx;
+                        const float fy = cam.cy + tPlane * dy;
+                        const float fr = std::hypot (fx, fy);
+                        const float srDist = std::hypot (fx - 0.16f, fy - 0.24f);
+                        const float shCast = juce::jlimit (
+                            0.0f, 1.0f, 1.0f - (srDist - CameraParams::kRFlange * 0.72f) / 0.48f);
+                        const float shAo = juce::jlimit (
+                            0.0f, 1.0f, 1.0f - (fr - CameraParams::kRFlange * 0.96f) / 0.14f);
+                        const float shAlpha = juce::jmax (shCast * shCast * 0.62f, shAo * shAo * 0.80f) * pal.shadowMul;
+                        aSum += shAlpha;
+                        continue;
+                    }
+
+                    const float px = cam.cx + tBest * dx;
+                    const float py = cam.cy + tBest * dy;
+                    const float pz = cam.cz + tBest * dz;
+                    const float pr = std::hypot (px, py);
+                    const float invR = 1.0f / juce::jmax (pr, 1e-5f);
+                    const float rx = px * invR;
+                    const float ry = py * invR;
+                    const float phi = std::atan2 (py, px);
+                    // PHYSICALLY ROTATE the ENTIRE 3D knob model around its local Z axis!
+                    const float phiLocal = wrapAngle (phi - screenAngleRad);
+                    // Local knob Cartesian coordinates for parallel-sided CNC pointer groove
+                    const float along = px * cosA + py * sinA;
+                    const float perp  = -px * sinA + py * cosA;
+                    const float absPerp = std::abs (perp);
+
+                    // True parallel constant-width CNC-milled V-groove pointer across cap, chamfer & upper barrel!
+                    constexpr float grooveHalfW = 0.056f;
+                    constexpr float inlayHalfW  = 0.032f;
+                    const bool inCapNotch = (partId == 1 && along >= 0.22f && absPerp < grooveHalfW);
+                    const bool inChNotch  = (partId == 2 && along > 0.0f && absPerp < grooveHalfW);
+                    const bool inBarNotch = (partId == 3 && along > 0.0f && pz > CameraParams::kZChamf - 0.08f && absPerp < grooveHalfW);
+                    const bool inNotch = inCapNotch || inChNotch || inBarNotch;
+
+                    float nxN = 0.0f, nyN = 0.0f, nzN = 1.0f;
+                    float fluteWave = 0.0f;
+                    float heightAo = 1.0f;
+
+                    if (partId == 1)
+                    {
+                        const float capSlope = 0.12f * (pr / CameraParams::kRTop);
+                        nxN = -rx * capSlope;
+                        nyN = -ry * capSlope;
+                        nzN = 1.0f;
+                    }
+                    else if (partId == 2)
+                    {
+                        nxN = rx * 0.7071f;
+                        nyN = ry * 0.7071f;
+                        nzN = 0.7071f;
+                    }
+                    else if (partId == 3)
+                    {
+                        // 20 physically rotating sculpted hardware grip flutes
+                        constexpr float nFlutes = 20.0f;
+                        fluteWave = std::sin (phiLocal * nFlutes);
+                        const float fluteDeriv = std::cos (phiLocal * nFlutes) * 0.56f;
+                        const float bSlope = (CameraParams::kRBot - CameraParams::kRMid)
+                                             / (CameraParams::kZChamf - CameraParams::kZFlange);
+                        nxN = rx - ry * fluteDeriv;
+                        nyN = ry + rx * fluteDeriv;
+                        nzN = bSlope;
+                        const float hz = juce::jlimit (
+                            0.0f, 1.0f,
+                            (pz - CameraParams::kZFlange) / (CameraParams::kZChamf - CameraParams::kZFlange));
+                        heightAo = 0.66f + 0.34f * hz;
                     }
                     else
                     {
-                        buf[idx + 3] = shAlpha;
+                        nxN = rx * 0.56f;
+                        nyN = ry * 0.56f;
+                        nzN = 0.828f;
+                        heightAo = 0.74f;
                     }
-                    continue;
-                }
 
-                const float px = cam.cx + tBest * dx;
-                const float py = cam.cy + tBest * dy;
-                const float pz = cam.cz + tBest * dz;
-                const float pr = std::hypot (px, py);
-                const float invR = 1.0f / juce::jmax (pr, 1e-5f);
-                const float rx = px * invR;
-                const float ry = py * invR;
-                const float phi = std::atan2 (py, px);
-
-                float nxN = 0.0f;
-                float nyN = 0.0f;
-                float nzN = 1.0f;
-                float fluteWave = 0.0f;
-                float heightAo = 1.0f;
-
-                if (partId == 1)
-                {
-                    // Gently concave dished top cap
-                    const float capSlope = 0.095f * (pr / CameraParams::kRTop);
-                    nxN = -rx * capSlope;
-                    nyN = -ry * capSlope;
-                    nzN = 1.0f;
-                }
-                else if (partId == 2)
-                {
-                    nxN = rx * 0.7071f;
-                    nyN = ry * 0.7071f;
-                    nzN = 0.7071f;
-                }
-                else if (partId == 3)
-                {
-                    // 18 sculpted hardware grip flutes (bold & alias-free at 44..64 px)
-                    constexpr float nFlutes = 18.0f;
-                    fluteWave = std::sin (phi * nFlutes);
-                    const float fluteDeriv = std::cos (phi * nFlutes) * 0.54f;
-                    const float bSlope = (CameraParams::kRBot - CameraParams::kRMid)
-                                         / (CameraParams::kZChamf - CameraParams::kZFlange);
-                    nxN = rx - ry * fluteDeriv;
-                    nyN = ry + rx * fluteDeriv;
-                    nzN = bSlope;
-                    const float hz = juce::jlimit (
-                        0.0f, 1.0f,
-                        (pz - CameraParams::kZFlange) / (CameraParams::kZChamf - CameraParams::kZFlange));
-                    heightAo = 0.72f + 0.28f * hz;
-                }
-                else
-                {
-                    nxN = rx * 0.52f;
-                    nyN = ry * 0.52f;
-                    nzN = 0.854f;
-                    heightAo = 0.78f;
-                }
-
-                const float invN = 1.0f / std::sqrt (nxN * nxN + nyN * nyN + nzN * nzN);
-                nxN *= invN;
-                nyN *= invN;
-                nzN *= invN;
-
-                const float vx = -dx;
-                const float vy = -dy;
-                const float vz = -dz;
-
-                const float fluteAo = (partId == 3) ? (0.48f + 0.52f * (0.5f + 0.5f * fluteWave)) : 1.0f;
-                const float lathe = (partId == 1) ? (0.94f + 0.06f * std::sin (pr * 72.0f)) : 1.0f;
-                const float aniso = (partId == 1)
-                                        ? (0.16f * std::pow (std::abs (std::cos (phi + 0.62f)), 3.2f)
-                                           + 0.05f * std::pow (std::abs (std::cos (phi - 0.95f)), 4.0f))
-                                        : 0.0f;
-
-                float baseR = 0.11f, baseG = 0.125f, baseB = 0.15f;
-                float shin = 34.0f, specS = 0.38f, diffS = 0.28f;
-                if (partId == 2)
-                {
-                    // Diamond-cut gleaming titanium chamfer
-                    baseR = 0.42f; baseG = 0.46f; baseB = 0.52f;
-                    shin = 68.0f; specS = 0.94f; diffS = 0.48f;
-                }
-                else if (partId == 1)
-                {
-                    // Deep satin anodized gunmetal lathe-brushed cap
-                    baseR = 0.095f; baseG = 0.108f; baseB = 0.130f;
-                    shin = 26.0f; specS = 0.16f; diffS = 0.24f;
-                }
-                else if (partId == 3)
-                {
-                    // Deep obsidian 18-flute barrel with crisp metallic ridge highlights
-                    baseR = 0.085f; baseG = 0.098f; baseB = 0.122f;
-                    shin = 38.0f; specS = 0.54f; diffS = 0.34f;
-                }
-
-                const float ao = fluteAo * heightAo;
-                float rCol = baseR * 0.34f * ao * lathe;
-                float gCol = baseG * 0.34f * ao * lathe;
-                float bCol = baseB * 0.34f * ao * lathe;
-
-                auto addLight = [&] (const std::array<float, 3>& L,
-                                     float lr, float lg, float lb,
-                                     float shExp, float spStr, float dfStr, float aoMul) noexcept
-                {
-                    const float ndotl = juce::jmax (0.0f, nxN * L[0] + nyN * L[1] + nzN * L[2]);
-                    float hx = L[0] + vx;
-                    float hy = L[1] + vy;
-                    float hz = L[2] + vz;
-                    const float invH = 1.0f / std::sqrt (hx * hx + hy * hy + hz * hz);
-                    hx *= invH; hy *= invH; hz *= invH;
-                    const float ndoth = juce::jmax (0.0f, nxN * hx + nyN * hy + nzN * hz);
-                    const float term = (ndotl * dfStr + std::pow (ndoth, shExp) * spStr) * aoMul;
-                    rCol += term * lr;
-                    gCol += term * lg;
-                    bCol += term * lb;
-                };
-
-                addLight (L0, 0.97f, 0.99f, 1.00f, shin, specS, diffS, ao);
-                addLight (L1, 0.42f, 0.34f, 0.28f, 18.0f, 0.14f, 0.16f, ao);
-                addLight (L2, 0.32f, 0.38f, 0.48f, 14.0f, 0.08f, 0.11f, heightAo);
-
-                rCol += aniso * 0.78f;
-                gCol += aniso * 0.83f;
-                bCol += aniso * 0.92f;
-
-                if (partId == 2)
-                {
-                    const float fres = std::pow (1.0f - juce::jmax (0.0f, nxN * vx + nyN * vy + nzN * vz), 3.0f);
-                    rCol += fres * 0.18f;
-                    gCol += fres * 0.20f;
-                    bCol += fres * 0.24f;
-                }
-
-                // Crisp machined shadow seam right inside the titanium chamfer
-                if (partId == 1 && pr > CameraParams::kRTop * 0.925f)
-                {
-                    rCol *= 0.56f;
-                    gCol *= 0.56f;
-                    bCol *= 0.56f;
-                }
-
-                if (! darkTheme)
-                {
-                    rCol = juce::jlimit (0.0f, 1.0f, rCol * themeLift * 0.62f + 0.12f);
-                    gCol = juce::jlimit (0.0f, 1.0f, gCol * themeLift * 0.62f + 0.13f);
-                    bCol = juce::jlimit (0.0f, 1.0f, bCol * themeLift * 0.62f + 0.15f);
-                }
-
-                buf[idx + 0] = juce::jlimit (0.0f, 1.0f, rCol);
-                buf[idx + 1] = juce::jlimit (0.0f, 1.0f, gCol);
-                buf[idx + 2] = juce::jlimit (0.0f, 1.0f, bCol);
-                buf[idx + 3] = 1.0f;
-            }
-        }
-
-        // Smooth tent/Gaussian 3x3 filter ([1,2,1; 2,4,2; 1,2,1] / 16) for velvet-smooth AA
-        static constexpr float kWeights[3][3] {
-            { 1.0f / 16.0f, 2.0f / 16.0f, 1.0f / 16.0f },
-            { 2.0f / 16.0f, 4.0f / 16.0f, 2.0f / 16.0f },
-            { 1.0f / 16.0f, 2.0f / 16.0f, 1.0f / 16.0f }
-        };
-        juce::Image out (juce::Image::ARGB, clampedSize, clampedSize, true);
-        juce::Image::BitmapData dst (out, juce::Image::BitmapData::writeOnly);
-        for (int y = 0; y < clampedSize; ++y)
-        {
-            for (int x = 0; x < clampedSize; ++x)
-            {
-                float rSum = 0.0f, gSum = 0.0f, bSum = 0.0f, aSum = 0.0f;
-                for (int dy = 0; dy < ss; ++dy)
-                {
-                    for (int dx = 0; dx < ss; ++dx)
+                    // Bend V-groove wall normals cleanly along (±sinA, ∓cosA) so one wall catches key light & the other darkens!
+                    float notchStripe = 0.0f;
+                    if (inNotch)
                     {
-                        const std::size_t si = static_cast<std::size_t> (((y * ss + dy) * W + (x * ss + dx)) * 4);
-                        const float kw = kWeights[dy][dx];
-                        const float wa = buf[si + 3] * kw;
-                        rSum += buf[si + 0] * wa;
-                        gSum += buf[si + 1] * wa;
-                        bSum += buf[si + 2] * wa;
-                        aSum += wa;
+                        const float sideSign = (perp >= 0.0f) ? -1.0f : 1.0f;
+                        nxN += -sinA * sideSign * 0.82f;
+                        nyN +=  cosA * sideSign * 0.82f;
+                        heightAo *= 0.82f;
+                        if (absPerp < inlayHalfW)
+                            notchStripe = 1.0f;
                     }
+
+                    const float invN = 1.0f / std::sqrt (nxN * nxN + nyN * nyN + nzN * nzN);
+                    nxN *= invN; nyN *= invN; nzN *= invN;
+
+                    const float vx = -dx, vy = -dy, vz = -dz;
+                    const float fluteAo = (partId == 3 && ! inNotch)
+                                              ? (0.42f + 0.58f * (0.5f + 0.5f * fluteWave))
+                                              : 1.0f;
+                    const float lathe = (partId == 1) ? (0.94f + 0.06f * std::sin (pr * 68.0f)) : 1.0f;
+                    const float aniso = (partId == 1 && ! inNotch)
+                                            ? (0.14f * std::pow (std::abs (std::cos (phiLocal + 0.55f)), 3.0f)
+                                               + 0.06f * std::pow (std::abs (std::cos (phiLocal - 1.05f)), 3.6f))
+                                            : 0.0f;
+
+                    std::array<float, 3> base = pal.capRgb;
+                    float shin = 28.0f, specS = 0.17f, diffS = 0.25f;
+                    if (partId == 2)      { base = pal.chamfRgb;  shin = 72.0f; specS = 0.96f; diffS = 0.46f; }
+                    else if (partId == 3) { base = pal.barrelRgb; shin = 42.0f; specS = 0.62f; diffS = 0.36f; }
+                    else if (partId == 4) { base = pal.flangeRgb; shin = 30.0f; specS = 0.36f; diffS = 0.28f; }
+
+                    float ao = fluteAo * heightAo;
+                    float rCol = base[0] * (pal.isDark ? 0.26f : 0.32f) * ao * lathe;
+                    float gCol = base[1] * (pal.isDark ? 0.26f : 0.32f) * ao * lathe;
+                    float bCol = base[2] * (pal.isDark ? 0.26f : 0.32f) * ao * lathe;
+
+                    auto addLight = [&] (const std::array<float, 3>& L,
+                                         float lr, float lg, float lb,
+                                         float shExp, float spStr, float dfStr, float aoMul) noexcept
+                    {
+                        const float ndotl = juce::jmax (0.0f, nxN * L[0] + nyN * L[1] + nzN * L[2]);
+                        float hx = L[0] + vx, hy = L[1] + vy, hz = L[2] + vz;
+                        const float invH = 1.0f / std::sqrt (hx * hx + hy * hy + hz * hz);
+                        hx *= invH; hy *= invH; hz *= invH;
+                        const float ndoth = juce::jmax (0.0f, nxN * hx + nyN * hy + nzN * hz);
+                        const float term = (ndotl * dfStr + std::pow (ndoth, shExp) * spStr) * aoMul * pal.metallicLift;
+                        rCol += term * lr;
+                        gCol += term * lg;
+                        bCol += term * lb;
+                    };
+
+                    addLight (L0, 0.98f, 0.99f, 1.00f, shin, specS, diffS, ao);
+                    addLight (L1, 0.44f, 0.36f, 0.30f, 18.0f, 0.14f, 0.16f, ao);
+                    addLight (L2, 0.30f, 0.36f, 0.46f, 14.0f, 0.08f, 0.10f, heightAo);
+
+                    rCol += aniso * 0.72f;
+                    gCol += aniso * 0.78f;
+                    bCol += aniso * 0.88f;
+
+                    if (partId == 2 && ! inNotch)
+                    {
+                        const float fres = std::pow (1.0f - juce::jmax (0.0f, nxN * vx + nyN * vy + nzN * vz), 3.0f);
+                        rCol += fres * 0.18f; gCol += fres * 0.20f; bCol += fres * 0.24f;
+                    }
+
+                    // Crisp recessed machined ring seam inside the chamfer
+                    if (partId == 1 && ! inNotch && pr > CameraParams::kRTop * 0.915f)
+                    {
+                        rCol *= 0.54f; gCol *= 0.54f; bCol *= 0.54f;
+                    }
+
+                    // Inlaid enamel / hover-accent pointer stripe physically INSIDE the 3D carved V-groove!
+                    if (notchStripe > 0.5f)
+                    {
+                        const float shade = (partId == 1) ? 1.0f : (partId == 2 ? 0.88f : 0.76f);
+                        if (enabled && hovered)
+                        {
+                            rCol = (accR * 0.55f + pal.notchRgb[0] * 0.45f) * shade;
+                            gCol = (accG * 0.55f + pal.notchRgb[1] * 0.45f) * shade;
+                            bCol = (accB * 0.55f + pal.notchRgb[2] * 0.45f) * shade;
+                        }
+                        else if (enabled)
+                        {
+                            rCol = pal.notchRgb[0] * shade;
+                            gCol = pal.notchRgb[1] * shade;
+                            bCol = pal.notchRgb[2] * shade;
+                        }
+                        else
+                        {
+                            rCol = 0.48f * shade; gCol = 0.52f * shade; bCol = 0.58f * shade;
+                        }
+                    }
+
+                    rSum += juce::jlimit (0.0f, 1.0f, rCol);
+                    gSum += juce::jlimit (0.0f, 1.0f, gCol);
+                    bSum += juce::jlimit (0.0f, 1.0f, bCol);
+                    aSum += 1.0f;
                 }
+
                 const float invA = aSum > 1e-5f ? (1.0f / aSum) : 0.0f;
                 const auto r8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (rSum * invA * 255.0f)));
                 const auto g8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (gSum * invA * 255.0f)));
                 const auto b8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (bSum * invA * 255.0f)));
-                const auto a8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (aSum * 255.0f)));
-                dst.setPixelColour (x, y, juce::Colour::fromRGBA (r8, g8, b8, a8));
+                const auto a8 = static_cast<juce::uint8> (juce::jlimit (0, 255, juce::roundToInt (aSum * 0.25f * 255.0f)));
+                dst.setPixelColour (xi, yi, juce::Colour::fromRGBA (r8, g8, b8, a8));
             }
         }
         return out;
     }
 
-    inline const juce::Image& getCachedKnobBody (int sizePx, float nx, float ny, bool darkTheme)
+    inline const juce::Image& getCachedKnob3D (int sizePx, float nx, float ny,
+                                               float screenAngleRad,
+                                               j37panel::ThemeChoice themeChoice,
+                                               juce::Colour accent,
+                                               bool hovered,
+                                               bool enabled)
     {
         struct Entry
         {
             int sizePx = 0;
             int qx = 0;
             int qy = 0;
-            bool dark = true;
+            int qAng = 0;
+            int theme = 0;
+            juce::uint32 argb = 0;
+            bool hovered = false;
+            bool enabled = true;
             juce::Image img;
         };
 
         const int qSize = juce::jlimit (24, 256, ((sizePx + 1) / 2) * 2);
-        const int qx = juce::roundToInt (juce::jlimit (-1.0f, 1.0f, nx) * 10.0f);
-        const int qy = juce::roundToInt (juce::jlimit (-1.0f, 1.0f, ny) * 10.0f);
+        const int qx = juce::roundToInt (juce::jlimit (-1.0f, 1.0f, nx) * 12.0f);
+        const int qy = juce::roundToInt (juce::jlimit (-1.0f, 1.0f, ny) * 12.0f);
+        const int qAng = juce::roundToInt (wrapAngle (screenAngleRad) * (180.0f / 3.14159265f) * 0.5f); // 2-deg steps
+        const int tIdx = static_cast<int> (themeChoice);
+        const juce::uint32 accKey = hovered ? accent.getARGB() : 0u;
 
         static std::vector<Entry> cache;
         for (const auto& e : cache)
-            if (e.sizePx == qSize && e.qx == qx && e.qy == qy && e.dark == darkTheme)
+            if (e.sizePx == qSize && e.qx == qx && e.qy == qy && e.qAng == qAng
+                && e.theme == tIdx && e.argb == accKey && e.hovered == hovered && e.enabled == enabled)
                 return e.img;
 
-        if (cache.size() >= 96)
+        if (cache.size() >= 256)
             cache.erase (cache.begin());
 
-        cache.push_back ({ qSize, qx, qy, darkTheme,
-                           raytraceKnobBody (qSize, static_cast<float> (qx) * 0.1f,
-                                             static_cast<float> (qy) * 0.1f, darkTheme) });
+        const float angRad = static_cast<float> (qAng) * (2.0f * 3.14159265f / 180.0f);
+        cache.push_back ({ qSize, qx, qy, qAng, tIdx, accKey, hovered, enabled,
+                           raytraceKnob3D (qSize,
+                                           static_cast<float> (qx) / 12.0f,
+                                           static_cast<float> (qy) / 12.0f,
+                                           angRad, themeChoice, accent, hovered, enabled) });
         return cache.back().img;
-    }
-
-    /** Projects a physical engraved studio-ivory indicator slot onto the outer
-        half of the lathe-brushed cap AND folds it cleanly over the 45-degree
-        chamfer bevel using the exact same 1-point perspective camera. */
-    inline void draw3DIndicator (juce::Graphics& g,
-                                 juce::Rectangle<float> spriteDest,
-                                 float nx, float ny,
-                                 float screenAngleRad,
-                                 juce::Colour accent,
-                                 bool enabled,
-                                 bool hovered,
-                                 bool isMini,
-                                 bool darkTheme = true)
-    {
-        const auto cam = CameraParams::forScreenOffset (nx, ny);
-        const float cosA = std::cos (screenAngleRad);
-        const float sinA = std::sin (screenAngleRad);
-
-        // Start cleanly outside the brushed center swirl (0.34 * R_TOP) -> cap rim -> 45-deg chamfer
-        const auto p0 = cam.projectToDest (cosA * (CameraParams::kRTop * 0.34f),
-                                           sinA * (CameraParams::kRTop * 0.34f),
-                                           CameraParams::kZTop, spriteDest);
-        const auto p1 = cam.projectToDest (cosA * CameraParams::kRTop,
-                                           sinA * CameraParams::kRTop,
-                                           CameraParams::kZTop, spriteDest);
-        const auto p2 = cam.projectToDest (cosA * CameraParams::kRMid,
-                                           sinA * CameraParams::kRMid,
-                                           CameraParams::kZChamf, spriteDest);
-
-        const float wCore = isMini ? 1.45f : 1.95f;
-
-        // 1-sided directional engraved recess shadow (casts subtly down-right, zero cartoon outline)
-        juce::Path shadowPath;
-        shadowPath.startNewSubPath (p0.translated (0.65f, 0.85f));
-        shadowPath.lineTo (p1.translated (0.65f, 0.85f));
-        shadowPath.lineTo (p2.translated (0.65f, 0.85f));
-        g.setColour (juce::Colours::black.withAlpha (0.58f));
-        g.strokePath (shadowPath, juce::PathStrokeType (wCore + 0.55f,
-                                                        juce::PathStrokeType::curved,
-                                                        juce::PathStrokeType::rounded));
-
-        // Subtle luminous hover bloom only when actively hovered/dragged
-        if (enabled && hovered)
-        {
-            juce::Path glowPath;
-            glowPath.startNewSubPath (p0);
-            glowPath.lineTo (p1);
-            glowPath.lineTo (p2);
-            g.setColour (accent.withAlpha (0.32f));
-            g.strokePath (glowPath, juce::PathStrokeType (wCore + 1.6f,
-                                                          juce::PathStrokeType::curved,
-                                                          juce::PathStrokeType::rounded));
-        }
-
-        // Crisp enamel inlay on flat cap face (dark titanium on light themes, ivory-white on dark themes)
-        const auto baseCap = darkTheme ? juce::Colour (0xfff2f6fa) : juce::Colour (0xff1c222b);
-        const auto capCol = enabled
-                                ? (hovered ? accent.interpolatedWith (baseCap, 0.55f) : baseCap)
-                                : juce::Colour (0xff788394);
-        juce::Path capPath;
-        capPath.startNewSubPath (p0);
-        capPath.lineTo (p1);
-        g.setColour (capCol.withAlpha (0.20f));
-        g.strokePath (capPath, juce::PathStrokeType (wCore + 0.85f,
-                                                     juce::PathStrokeType::curved,
-                                                     juce::PathStrokeType::rounded));
-        g.setColour (capCol);
-        g.strokePath (capPath, juce::PathStrokeType (wCore,
-                                                     juce::PathStrokeType::curved,
-                                                     juce::PathStrokeType::rounded));
-
-        // Shaded enamel inlay folding physically down over the 45-degree titanium chamfer
-        juce::Path bevelPath;
-        bevelPath.startNewSubPath (p1);
-        bevelPath.lineTo (p2);
-        g.setColour (capCol.darker (0.16f).withAlpha (0.94f));
-        g.strokePath (bevelPath, juce::PathStrokeType (wCore * 0.92f,
-                                                       juce::PathStrokeType::curved,
-                                                       juce::PathStrokeType::rounded));
     }
 }

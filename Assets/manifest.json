@@ -405,9 +405,9 @@
       "file": "tape_3d_themes.png",
       "width": 2304,
       "height": 768,
-      "used_by": "Source/GUI/TapeScene.cpp (six Cycles OptiX 3/4 mastering tape decks in ThemeChoice order)",
+      "used_by": "Source/GUI/TapeScene.cpp (six Cycles OptiX 3/4 MiBoX MD-4 field recorder decks in ThemeChoice order)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -415,9 +415,9 @@
       "file": "tape_3d_ribbon.png",
       "width": 1536,
       "height": 384,
-      "used_by": "Source/GUI/TapeScene.cpp (Cycles holdout 3D wrapped ferric rust and chrome tape ribbons)",
+      "used_by": "Source/GUI/TapeScene.cpp (Cycles holdout 3D ferric rust and chrome magnetic tape ribbons)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -427,7 +427,7 @@
       "height": 512,
       "used_by": "Source/GUI/TapeScene.cpp (8-frame 3D perspective rotation strip of 6-window Studer NAB reels)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -437,7 +437,7 @@
       "height": 512,
       "used_by": "Source/GUI/TapeScene.cpp (8-frame 3D perspective rotation strip of 3-window black CNC Ampex NAB reels)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -445,9 +445,9 @@
       "file": "vinyl_3d_themes.png",
       "width": 2304,
       "height": 864,
-      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 turntable plinths in ThemeChoice order)",
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 MiBoX TT-120 turntable plinths in ThemeChoice order)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/vinyl_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -457,7 +457,7 @@
       "height": 320,
       "used_by": "Source/GUI/ModuleVisualStage.h (seven Cycles holdout 3D vinyl pressings matching vinyl_type)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/vinyl_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -467,7 +467,7 @@
       "height": 768,
       "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles holdout tonearm and turned steel spindle occlusion cutouts)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/vinyl_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -475,9 +475,9 @@
       "file": "valves_3d_chassis.png",
       "width": 1680,
       "height": 640,
-      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX empty 3-socket porcelain amp chassis decks)",
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX empty Class-A 18W stereo tube amp chassis decks)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/valves_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -485,9 +485,9 @@
       "file": "valves_3d_models.png",
       "width": 2800,
       "height": 640,
-      "used_by": "Source/GUI/ModuleVisualStage.h (ten Cycles OptiX 3-tube perspective glass vacuum tube renders)",
+      "used_by": "Source/GUI/ModuleVisualStage.h (ten Cycles OptiX 5-tube perspective glass vacuum tube loadouts)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/valves_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
       "author": "MiBoX Project"
     },
     {
@@ -495,9 +495,59 @@
       "file": "valves_3d_glow.png",
       "width": 1400,
       "height": 320,
-      "used_by": "Source/GUI/ModuleVisualStage.h (ten pure Cycles emissive filament glow passes)",
+      "used_by": "Source/GUI/ModuleVisualStage.h (ten straight-alpha RGBA pure Cycles emissive filament glow passes)",
       "licence": "CC0-1.0",
-      "source": "Rendered in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/valves_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "preamp_3d_themes",
+      "file": "preamp_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 MiBoX 1073 Class-A desktop mic preamps)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/preamp_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "dibox_3d_themes",
+      "file": "dibox_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 MiBoX RN-DI active direct boxes)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/dibox_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "xfmr_3d_themes",
+      "file": "xfmr_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 dual open-frame Permalloy/Steel transformer saturation units)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/xfmr_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "transistor_3d_themes",
+      "file": "transistor_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 discrete Class-A TO-3/TO-5 heatsink transistor stages)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/transistor_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "ampcab_3d_themes",
+      "file": "ampcab_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 Custom 50W tube head + 4x12 half-stack rigs)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/ampcab_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
       "author": "MiBoX Project"
     }
   ]

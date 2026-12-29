@@ -593,12 +593,16 @@ void TapeScene::paint(juce::Graphics &g) {
         const int tCol = themeIdx % 3;
         const int tRow = themeIdx / 3;
 
-        const auto stageBox = juce::Rectangle<float> (2.0f, 0.0f, width - 4.0f, juce::jmax (44.0f, stageH + 10.0f));
+        const auto stageBox = juce::Rectangle<float> (2.0f, 0.0f,
+                                                      juce::jmax (64.0f, width - 4.0f),
+                                                      juce::jmax (44.0f, stageH + 8.0f));
         const float tileAspect = static_cast<float> (hw::kTapeTileW) / static_cast<float> (hw::kTapeTileH);
-        float dw = stageBox.getWidth();
+        const float maxW = stageBox.getWidth();
+        const float maxH = stageBox.getHeight();
+        float dw = maxW;
         float dh = dw / tileAspect;
-        if (dh > stageBox.getHeight()) {
-            dh = stageBox.getHeight();
+        if (dh > maxH) {
+            dh = maxH;
             dw = dh * tileAspect;
         }
         const auto dst = juce::Rectangle<float> (stageBox.getCentreX() - dw * 0.5f,

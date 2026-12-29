@@ -460,8 +460,8 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
         }
     }
 
-    // Fit the 3D knob cleanly inside the 270° ring and raytrace at native HiDPI physical pixels!
-    const float spriteHalf = innerR * (isMini ? 1.22f : 1.20f);
+    // Concentric base collar (r = 1.00 / 1.38 = 0.725 * spriteHalf ~ 0.93 * innerR) sits cleanly inside the 270° LED ring!
+    const float spriteHalf = innerR * (isMini ? 1.30f : 1.28f);
     const auto spriteDest = juce::Rectangle<float> (
         centre.x - spriteHalf, centre.y - spriteHalf,
         spriteHalf * 2.0f, spriteHalf * 2.0f);
@@ -470,14 +470,12 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
     const int renderSize = juce::jlimit (
         32, 256, juce::roundToInt (spriteDest.getWidth() * physScale));
 
-    const auto& knobBody = mibox::ui::knob3d::getCachedKnobBody (renderSize, nx, ny, isDarkTheme());
+    const auto& knob3D = mibox::ui::knob3d::getCachedKnob3D (
+        renderSize, nx, ny, screenAngle, theme, accent, hovered, enabled);
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
     g.setOpacity (enabled ? (hovered ? 1.0f : 0.99f) : 0.50f);
-    g.drawImage (knobBody, spriteDest, juce::RectanglePlacement::centred, false);
+    g.drawImage (knob3D, spriteDest, juce::RectanglePlacement::centred, false);
     g.setOpacity (1.0f);
-
-    mibox::ui::knob3d::draw3DIndicator (g, spriteDest, nx, ny, screenAngle,
-                                        accent, enabled, hovered, isMini, isDarkTheme());
 
     const bool isBipolar = slider.getMinimum() < -1e-6 && slider.getMaximum() > 1e-6;
     const float zeroPos = isBipolar

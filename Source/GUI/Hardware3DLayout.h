@@ -14,21 +14,21 @@ inline constexpr int kTapeReelTileW = 512;
 inline constexpr int kTapeReelTileH = 256;
 inline constexpr int kTapeReelFrames = 8;
 inline constexpr int kTapeReelCols = 4;
-inline constexpr RectNorm kTapeReelCrop = { 0.040000f, 0.020000f, 0.960000f, 0.680000f };
-inline constexpr std::array<Pt2, 5> kTapeKeyLeds = {{ { 0.348849f, 0.675886f }, { 0.424424f, 0.675886f }, { 0.500000f, 0.675886f }, { 0.575576f, 0.675886f }, { 0.651151f, 0.675886f } }};
+inline constexpr RectNorm kTapeReelCrop = { 0.250190f, 0.083761f, 0.815358f, 0.488166f };
+inline constexpr std::array<Pt2, 5> kTapeKeyLeds = {{ { 0.162469f, 0.679829f }, { 0.194596f, 0.689827f }, { 0.227243f, 0.699987f }, { 0.260422f, 0.710313f }, { 0.294148f, 0.720808f } }};
 
 inline constexpr int kVinylTileW = 768;
 inline constexpr int kVinylTileH = 432;
 inline constexpr int kVinylDiscW = 512;
 inline constexpr int kVinylDiscH = 320;
 inline constexpr int kVinylDiscCount = 7;
-inline constexpr RectNorm kVinylDiscRect = { 0.040000f, 0.120000f, 0.780000f, 0.880000f };
+inline constexpr RectNorm kVinylDiscRect = { 0.185486f, 0.118396f, 0.696788f, 0.615311f };
 inline constexpr int kVinylArmW = 384;
 inline constexpr int kVinylArmH = 384;
-inline constexpr RectNorm kVinylArmRect = { 0.340000f, 0.040000f, 0.880000f, 0.860000f };
-inline constexpr Pt2 kVinylPlatterCenter = { 0.430126f, 0.411089f };
-inline constexpr std::array<Pt2, 3> kVinylSpeedLeds = {{ { 0.342165f, 0.682130f }, { 0.377156f, 0.674583f }, { 0.411892f, 0.667091f } }};
-inline constexpr Pt2 kVinylStrobePt = { 0.234196f, 0.604444f };
+inline constexpr RectNorm kVinylArmRect = { 0.408945f, 0.090999f, 0.856491f, 0.671770f };
+inline constexpr Pt2 kVinylPlatterCenter = { 0.442601f, 0.343361f };
+inline constexpr std::array<Pt2, 3> kVinylSpeedLeds = {{ { 0.216540f, 0.569624f }, { 0.245236f, 0.575435f }, { 0.274110f, 0.581282f } }};
+inline constexpr Pt2 kVinylStrobePt = { 0.234591f, 0.440790f };
 
 inline constexpr int kValveTileW = 560;
 inline constexpr int kValveTileH = 320;
@@ -36,7 +36,10 @@ inline constexpr int kValveGlowW = 280;
 inline constexpr int kValveGlowH = 160;
 inline constexpr int kValveCols = 5;
 inline constexpr int kValveCount = 10;
-inline constexpr std::array<Pt2, 3> kValveSockets = {{ { 0.317993f, 0.614035f }, { 0.498021f, 0.598387f }, { 0.671362f, 0.583320f } }};
-inline constexpr Pt2 kValvePilot = { 0.802576f, 0.716162f };
+inline constexpr std::array<Pt2, 3> kValveSockets = {{ { 0.306917f, 0.520675f }, { 0.475688f, 0.526856f }, { 0.625472f, 0.586011f } }};
+inline constexpr Pt2 kValvePilot = { 0.208074f, 0.680866f };
+
+inline constexpr int kExtraHwTileW = 560;
+inline constexpr int kExtraHwTileH = 320;
 
 } // namespace j37::hw3d

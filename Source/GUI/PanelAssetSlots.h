@@ -144,12 +144,12 @@ inline constexpr Slot slots[] = {
      "composited beneath frosted-glass light themes (Ivory and White Monster)."},
 
     {"tape_3d_themes", "tape_3d_themes.png", "tape_3d_themes_png", 2304, 768,
-     "Six 768x384 Blender Cycles OptiX 3/4 mastering reel-to-reel decks in ThemeChoice "
-     "order with shadow-catcher alpha, headblock, rollers, and recessed motor bays."},
+     "Six 768x384 Blender Cycles OptiX 3/4 MiBoX MD-4 field recorder decks in ThemeChoice "
+     "order with shadow-catcher alpha, VU meters, LCD, and recessed clear reel bay."},
 
     {"tape_3d_ribbon", "tape_3d_ribbon.png", "tape_3d_ribbon_png", 1536, 384,
-     "Two 768x384 Cycles holdout 3D wrapped magnetic tape ribbons (ferric rust and chrome) "
-     "passing behind stainless rollers, heads, and pinch roller."},
+     "Two 768x384 Cycles holdout 3D magnetic tape ribbons (ferric rust and chrome) "
+     "spanning twin reels behind the acrylic door."},
 
     {"tape_3d_reels_studer", "tape_3d_reels_studer.png", "tape_3d_reels_studer_png", 2048, 512,
      "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
@@ -160,8 +160,8 @@ inline constexpr Slot slots[] = {
      "3-window matte-black CNC Ampex NAB reels."},
 
     {"vinyl_3d_themes", "vinyl_3d_themes.png", "vinyl_3d_themes_png", 2304, 864,
-     "Six 768x432 Blender Cycles OptiX 3/4 direct-drive turntable plinths in ThemeChoice "
-     "order with 3D strobe dots, pitch fader, and ribbed slipmat."},
+     "Six 768x432 Blender Cycles OptiX 3/4 MiBoX TT-120 direct-drive turntable plinths in ThemeChoice "
+     "order with 3D strobe dots, pitch fader, and unbranded charcoal slipmat."},
 
     {"vinyl_3d_discs", "vinyl_3d_discs.png", "vinyl_3d_discs_png", 3584, 320,
      "Seven 512x320 Cycles holdout 3D pressings matching vinyl_type order: LP, Single 45 "
@@ -172,16 +172,31 @@ inline constexpr Slot slots[] = {
      "center spindle occlusion cutouts in ThemeChoice order."},
 
     {"valves_3d_chassis", "valves_3d_chassis.png", "valves_3d_chassis_png", 1680, 640,
-     "Six 560x320 Blender Cycles OptiX 3/4 boutique 3-socket porcelain amp chassis decks "
-     "in ThemeChoice order with shadow-catcher alpha and brass socket pin holes."},
+     "Six 560x320 Blender Cycles OptiX 3/4 Class-A 18W stereo tube amp chassis decks "
+     "in ThemeChoice order with shadow-catcher alpha, round VU meters, and empty sockets."},
 
     {"valves_3d_models", "valves_3d_models.png", "valves_3d_models_png", 2800, 640,
-     "Ten 560x320 Cycles OptiX 3-tube perspective glass vacuum tube renders (5x2 grid) "
+     "Ten 560x320 Cycles OptiX 5-tube perspective glass vacuum tube loadouts (5x2 grid) "
      "mapped across all fourteen Valve, Pentode, and Triode models."},
 
     {"valves_3d_glow", "valves_3d_glow.png", "valves_3d_glow_png", 1400, 320,
-     "Ten 280x160 pure Cycles emissive filament glow passes (5x2 grid) composited "
-     "live according to drive, output level, and tone."},
+     "Ten 280x160 straight-alpha RGBA pure Cycles emissive filament glow passes (5x2 grid) "
+     "composited live according to drive, output level, and tone."},
+
+    {"preamp_3d_themes", "preamp_3d_themes.png", "preamp_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 MiBoX 1073 Class-A desktop mic preamps in ThemeChoice order."},
+
+    {"dibox_3d_themes", "dibox_3d_themes.png", "dibox_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 MiBoX RN-DI active direct boxes in ThemeChoice order."},
+
+    {"xfmr_3d_themes", "xfmr_3d_themes.png", "xfmr_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 dual open-frame Permalloy/Steel transformer units in ThemeChoice order."},
+
+    {"transistor_3d_themes", "transistor_3d_themes.png", "transistor_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 discrete Class-A TO-3/TO-5 heatsink transistor stages in ThemeChoice order."},
+
+    {"ampcab_3d_themes", "ampcab_3d_themes.png", "ampcab_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 Custom 50W tube head + 4x12 half-stack rigs in ThemeChoice order."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

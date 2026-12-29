@@ -75,10 +75,28 @@ def fade_shadow_edges(im: Image.Image, margin_x: float = 0.08, margin_y: float =
     return Image.fromarray(np.clip(arr, 0.0, 255.0).astype(np.uint8), "RGBA")
 
 
-def pack_sheet(paths: list[Path], cols: int, rows: int, tw: int, th: int, out_path: Path, mode: str = "RGBA", crop=None, shadow_fade=None) -> None:
+def rgb_glow_to_straight_rgba(im: Image.Image) -> Image.Image:
+    """Convert an RGB pure-emissive glow pass on black into straight-alpha RGBA
+    so black becomes transparent (passes check_assets.py alpha check AND draws
+    directly with g.setOpacity() without a runtime pixel loop)."""
+    import numpy as np
+    arr = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
+    lum = np.max(arr, axis=2)
+    alpha = np.where(lum < 0.025, 0.0, np.clip(lum, 0.0, 1.0))
+    safe_a = np.maximum(alpha[..., None], 1e-4)
+    rgb = np.where(alpha[..., None] > 0.0, np.clip(arr / safe_a, 0.0, 1.0), 0.0)
+    out = np.concatenate([rgb, alpha[..., None]], axis=2)
+    return Image.fromarray(np.round(out * 255.0).astype(np.uint8), "RGBA")
+
+
+def pack_sheet(paths: list[Path], cols: int, rows: int, tw: int, th: int, out_path: Path, mode: str = "RGBA", crop=None, shadow_fade=None, glow_to_rgba: bool = False) -> None:
     sheet = Image.new(mode, (cols * tw, rows * th), (0, 0, 0, 0) if mode == "RGBA" else (0, 0, 0))
     for i, p in enumerate(paths):
-        im = Image.open(p).convert(mode)
+        im = Image.open(p)
+        if glow_to_rgba:
+            im = rgb_glow_to_straight_rgba(im)
+        else:
+            im = im.convert(mode)
         if crop is not None:
             w, h = im.size
             u0, v0, u1, v1 = crop
@@ -149,12 +167,41 @@ def write_layout_header() -> None:
         + ", ".join(pt_lit(p) for p in vl["sockets"]) + " }};",
         f"inline constexpr Pt2 kValvePilot = {pt_lit(vl['pilot'])};",
         "",
+        "inline constexpr int kExtraHwTileW = 560;",
+        "inline constexpr int kExtraHwTileH = 320;",
+        "",
         "} // namespace j37::hw3d",
         "",
     ]
     out_h = REPO_ROOT / "Source" / "GUI" / "Hardware3DLayout.h"
     out_h.write_text("\n".join(lines), encoding="utf-8")
     print(f"Wrote {out_h}")
+
+
+def verify_unclipped_margins(atlas_path: Path, cols: int, rows: int, min_solid_px: int = 28) -> None:
+    """Fail immediately if any non-empty tile touches or crowds its border."""
+    import numpy as np
+    im = Image.open(atlas_path).convert("RGBA")
+    arr = np.asarray(im)
+    tw, th = im.width // cols, im.height // rows
+    print(f"Margin check: {atlas_path.name} ({cols}x{rows}, tile {tw}x{th}, min_solid={min_solid_px}px)")
+    for r in range(rows):
+        for c in range(cols):
+            tile = arr[r * th:(r + 1) * th, c * tw:(c + 1) * tw]
+            a = tile[..., 3]
+            solid = a > 200
+            if not solid.any():
+                print(f"  tile({c},{r}): EMPTY")
+                continue
+            ys, xs = np.where(solid)
+            l, t, ri, b = int(xs.min()), int(ys.min()), int(tw - 1 - xs.max()), int(th - 1 - ys.max())
+            sy, sx = np.where(a > 10)
+            sl, st, sr, sb = int(sx.min()), int(sy.min()), int(tw - 1 - sx.max()), int(th - 1 - sy.max())
+            print(f"  tile({c},{r}) solid L={l:3d} T={t:3d} R={ri:3d} B={b:3d} | shadow L={sl:3d} T={st:3d} R={sr:3d} B={sb:3d}")
+            assert min(l, t, ri, b) >= min_solid_px, (
+                f"{atlas_path.name} tile({c},{r}) clipped/tight: "
+                f"L={l} T={t} R={ri} B={b} (< {min_solid_px}px)"
+            )
 
 
 def compose_all() -> None:
@@ -166,7 +213,7 @@ def compose_all() -> None:
     if tv.exists() and (SCRIPT_DIR / "valves_layout.json").exists():
         pack_sheet([tv / f"chassis_{i}_{t}.png" for i, t in enumerate(THEMES)], 3, 2, 560, 320, ASSETS_DIR / "valves_3d_chassis.png", shadow_fade=(0.14, 0.14))
         pack_sheet([tv / f"model_{i}_{n}.png" for i, n in enumerate(VALVE_NAMES)], 5, 2, 560, 320, ASSETS_DIR / "valves_3d_models.png")
-        pack_sheet([tv / f"glow_{i}_{n}.png" for i, n in enumerate(VALVE_NAMES)], 5, 2, 280, 160, ASSETS_DIR / "valves_3d_glow.png", mode="RGBA")
+        pack_sheet([tv / f"glow_{i}_{n}.png" for i, n in enumerate(VALVE_NAMES)], 5, 2, 280, 160, ASSETS_DIR / "valves_3d_glow.png", mode="RGBA", glow_to_rgba=True)
 
     if ty.exists() and (SCRIPT_DIR / "vinyl_layout.json").exists():
         yn = json.loads((SCRIPT_DIR / "vinyl_layout.json").read_text(encoding="utf-8"))
@@ -181,14 +228,45 @@ def compose_all() -> None:
         pack_sheet([tt / f"reel_studer_{i}_raw.png" for i in range(8)], 4, 2, tp["reelTileW"], tp["reelTileH"], ASSETS_DIR / "tape_3d_reels_studer.png", crop=tp["reelCrop"])
         pack_sheet([tt / f"reel_ampex_{i}_raw.png" for i in range(8)], 4, 2, tp["reelTileW"], tp["reelTileH"], ASSETS_DIR / "tape_3d_reels_ampex.png", crop=tp["reelCrop"])
 
+    te = SCRIPT_DIR / "_tmp_extra"
+    if te.exists():
+        for prefix, out_name in (
+            ("preamp", "preamp_3d_themes.png"),
+            ("dibox", "dibox_3d_themes.png"),
+            ("xfmr", "xfmr_3d_themes.png"),
+            ("transistor", "transistor_3d_themes.png"),
+            ("ampcab", "ampcab_3d_themes.png"),
+        ):
+            frames = [te / f"{prefix}_{i}_{t}.png" for i, t in enumerate(THEMES)]
+            if all(p.exists() for p in frames):
+                pack_sheet(frames, 3, 2, 560, 320, ASSETS_DIR / out_name, shadow_fade=(0.10, 0.10))
+
     if all((SCRIPT_DIR / f).exists() for f in ("valves_layout.json", "vinyl_layout.json", "tape_layout.json")):
         write_layout_header()
+
+    # Enforce unclipped solid pixel margins on all 9 main 3D atlases
+    for fname, cols, rows in (
+        ("tape_3d_themes.png", 3, 2),
+        ("vinyl_3d_themes.png", 3, 2),
+        ("valves_3d_chassis.png", 3, 2),
+        ("valves_3d_models.png", 5, 2),
+        ("preamp_3d_themes.png", 3, 2),
+        ("dibox_3d_themes.png", 3, 2),
+        ("xfmr_3d_themes.png", 3, 2),
+        ("transistor_3d_themes.png", 3, 2),
+        ("ampcab_3d_themes.png", 3, 2),
+    ):
+        p = ASSETS_DIR / fname
+        if p.exists():
+            verify_unclipped_margins(p, cols, rows, min_solid_px=22)
 
     # Print total size of all Cycles 3D atlases
     names = [
         "tape_3d_themes.png", "tape_3d_ribbon.png", "tape_3d_reels_studer.png", "tape_3d_reels_ampex.png",
         "vinyl_3d_themes.png", "vinyl_3d_discs.png", "vinyl_3d_parts.png",
         "valves_3d_chassis.png", "valves_3d_models.png", "valves_3d_glow.png",
+        "preamp_3d_themes.png", "dibox_3d_themes.png", "xfmr_3d_themes.png",
+        "transistor_3d_themes.png", "ampcab_3d_themes.png",
     ]
     total = sum((ASSETS_DIR / n).stat().st_size for n in names if (ASSETS_DIR / n).exists())
     print(f"TOTAL Cycles 3D Atlases: {total / (1024 * 1024):.2f} MB")

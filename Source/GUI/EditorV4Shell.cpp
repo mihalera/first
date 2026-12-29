@@ -3386,8 +3386,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                                                    : ((kind != mibox::ModuleKind::ampCab
                                                        && kind != mibox::ModuleKind::satFold
                                                        && kind != mibox::ModuleKind::satGlass) ? 54 : 0);
-                    if (kind != mibox::ModuleKind::ampCab)
-                        placeOptionalStage (reservedBottom, 42, 92, 204);
+                    if (kind != mibox::ModuleKind::ampCab || subIdx == 0)
+                        placeOptionalStage (reservedBottom, 44, 96, 210);
 
                     if (showNeuralAndIr)
                     {
@@ -4276,7 +4276,7 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
     }
 
     const auto surface1 = hasStudioBackdrop
-                              ? surface1Base.withAlpha (darkTheme ? 0.72f : 0.76f)
+                              ? surface1Base.withAlpha (darkTheme ? 0.68f : 0.72f)
                               : surface1Base;
     const auto surface2 = hasStudioBackdrop
                               ? surface2Base.withAlpha (darkTheme ? 0.84f : 0.84f)
