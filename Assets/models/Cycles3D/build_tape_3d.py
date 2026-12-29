@@ -107,22 +107,28 @@ def build_deck(theme: str):
 
     recess_mat = sc.make_pbr_mat("MD4_Recess", (0.024, 0.026, 0.032), 0.78, 0.44, bump_scale=380, bump_strength=0.042, ao_strength=0.55)
     face_tex = TEX_DIR / ("tape_front_light.png" if is_light else "tape_front_dark.png")
-    face_mat = sc.make_image_mat("MD4_Faceplate", face_tex, metallic=0.50 if theme == "metal" else 0.18, roughness=0.34)
-    vu_mat = sc.make_image_mat("MD4_VUDial", TEX_DIR / "tape_vu_dial.png", metallic=0.0, roughness=0.36, emission_strength=0.52)
-    lcd_mat = sc.make_image_mat("MD4_LCD", TEX_DIR / "tape_lcd.png", metallic=0.0, roughness=0.22, emission_strength=1.05)
-    cnt_mat = sc.make_image_mat("MD4_Counter", TEX_DIR / "tape_counter.png", metallic=0.0, roughness=0.24, emission_strength=1.45)
+    face_mat = sc.make_image_mat("MD4_Faceplate", face_tex,
+                                 metallic=0.50 if theme == "metal" else (0.0 if is_light else 0.18),
+                                 roughness=0.34 if not is_light else 0.68,
+                                 specular=0.14 if is_light else None)
+    vu_mat = sc.make_image_mat("MD4_VUDial", TEX_DIR / "tape_vu_dial.png", metallic=0.0, roughness=0.38, emission_strength=0.32)
+    lcd_mat = sc.make_image_mat("MD4_LCD", TEX_DIR / "tape_lcd.png", metallic=0.0, roughness=0.22, emission_strength=0.58)
+    cnt_mat = sc.make_image_mat("MD4_Counter", TEX_DIR / "tape_counter.png", metallic=0.0, roughness=0.24, emission_strength=1.15)
     badge_mat = sc.make_image_mat("MD4_Badge", TEX_DIR / "tape_badge.png", metallic=0.88, roughness=0.26)
-    vu_glass = sc.make_arch_glass("MD4_VUGlass", roughness=0.02, tint=(0.98, 0.99, 1.0), max_refl=0.14)
-    red_btn = sc.make_pbr_mat("MD4_RedBtn", (0.64, 0.08, 0.06), 0.0, 0.26, coat_weight=0.32)
-    play_btn = sc.make_pbr_mat("MD4_PlayBtn", (0.14, 0.50, 0.24), 0.0, 0.28, coat_weight=0.28)
-    led_green = sc.make_pbr_mat("MD4_LedG", (0.1, 0.95, 0.3), emission_color=(0.1, 0.95, 0.3), emission_strength=3.8)
-    led_red = sc.make_pbr_mat("MD4_LedR", (0.98, 0.14, 0.08), emission_color=(0.98, 0.14, 0.08), emission_strength=3.8)
-    led_amb = sc.make_pbr_mat("MD4_LedA", (1.0, 0.65, 0.08), emission_color=(1.0, 0.65, 0.08), emission_strength=3.4)
+    head_lbl_mat = sc.make_image_mat("MD4_HeadLbl", TEX_DIR / "tape_head_lbl.png", metallic=0.2, roughness=0.38, use_alpha=True)
+    vu_glass = sc.make_arch_glass("MD4_VUGlass", roughness=0.008, tint=(0.985, 0.992, 1.0), max_refl=0.08)
+    lcd_glass = sc.make_arch_glass("MD4_LCDGlass", roughness=0.006, tint=(0.99, 1.0, 0.99), max_refl=0.03)
+    red_btn = sc.make_pbr_mat("MD4_RedBtn", (0.26, 0.024, 0.018), 0.68, 0.34, anisotropic=0.65, brush_axis=(1, 14, 1), bump_scale=420, bump_strength=0.030, noise_rough_var=0.11)
+    play_btn = sc.make_pbr_mat("MD4_PlayBtn", (0.035, 0.145, 0.068), 0.68, 0.34, anisotropic=0.65, brush_axis=(1, 14, 1), bump_scale=420, bump_strength=0.030, noise_rough_var=0.11)
+    led_green = sc.make_pbr_mat("MD4_LedG", (0.02, 0.34, 0.08), 0.0, 0.06, coat_weight=1.0, coat_roughness=0.03, emission_color=(0.04, 0.84, 0.20), emission_strength=1.25)
+    led_red = sc.make_pbr_mat("MD4_LedR", (0.36, 0.004, 0.003), 0.0, 0.06, coat_weight=1.0, coat_roughness=0.03, emission_color=(0.82, 0.008, 0.005), emission_strength=1.15)
+    led_amb = sc.make_pbr_mat("MD4_LedA", (0.42, 0.14, 0.003), 0.0, 0.06, coat_weight=1.0, coat_roughness=0.03, emission_color=(0.94, 0.34, 0.008), emission_strength=1.20)
 
-    # 1. FOUR HEAVY GROUNDED ISOLATION FEET (exact bottom at z = 0.000!)
+    # 1. FOUR HEAVY GROUNDED ISOLATION FEET (exact bottom at z = 0.000, fully under PlinthBase!)
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
-            fx, fy = sx * (W * 0.5 - 0.044), sy * (D * 0.5 - 0.042)
+            fx = sx * (W * 0.5 - 0.044)
+            fy = -0.082 if sy < 0 else 0.098
             # Lower ribbed rubber pad sits flush on z = 0.000
             sc.add_knurled_cylinder(
                 f"FootPad_{int(sx)}_{int(sy)}", 0.024, FOOT_H * 0.58, ribs=24, rib_depth=0.0008,
@@ -134,11 +140,11 @@ def build_deck(theme: str):
                 location=(fx, fy, FOOT_H * 0.78), segments=48, bevel=0.0014, mat=accent_trim, col=deck_col,
             )
 
-    # 2. TWO-TIER STEPPED LOWER PLINTH + SIDE CHEEKS + VENT LOUVERS
-    sc.add_beveled_box("PlinthBase", (W - 0.012, D - 0.012, 0.032), (0.0, 0.0, FOOT_H + 0.016),
-                       bevel=0.0035, segments=3, mat=sh["black_metal"], col=deck_col)
+    # 2. TWO-TIER STEPPED LOWER PLINTH + SIDE CHEEKS + VENT LOUVERS (tucked cleanly behind front apron!)
+    sc.add_beveled_box("PlinthBase", (W - 0.012, D - 0.026, 0.032), (0.0, 0.007, FOOT_H + 0.016),
+                       bevel=0.0009, segments=2, mat=sh["black_metal"], col=deck_col)
     # Recessed dark shadow waist groove separating lower plinth from upper console
-    sc.add_beveled_box("WaistGroove", (W - 0.026, D - 0.024, 0.008), (0.0, 0.0, FOOT_H + 0.034),
+    sc.add_beveled_box("WaistGroove", (W - 0.026, D - 0.038, 0.008), (0.0, 0.007, FOOT_H + 0.034),
                        bevel=0.001, segments=2, mat=recess_mat, col=deck_col)
 
     # Build wedge-shaped rear/internal chassis core beneath the 14 deg sloped deck
@@ -164,7 +170,7 @@ def build_deck(theme: str):
     cbm.free()
     core = bpy.data.objects.new("ChassisWedge", core_mesh)
     core.data.materials.append(tm["sub"])
-    sc.add_bevel(core, 0.003, segments=2)
+    sc.add_bevel(core, 0.0010, segments=2)
     sc.smooth_shade(core)
     sc.link_obj(core, deck_col)
 
@@ -196,7 +202,7 @@ def build_deck(theme: str):
         cheek = bpy.data.objects.new(f"SideCheek_{int(sx)}", ck_mesh)
         cheek.location = Vector((cx, 0.0, 0.0))
         cheek.data.materials.append(cheek_mat)
-        sc.add_bevel(cheek, 0.0035, segments=3)
+        sc.add_bevel(cheek, 0.0009, segments=2)
         sc.smooth_shade(cheek)
         sc.link_obj(cheek, deck_col)
 
@@ -217,7 +223,7 @@ def build_deck(theme: str):
 
     # Rear raised trim strip + flush top cooling louvers
     sc.add_beveled_box("RearHeader", (W - ck_t * 2.0 + 0.004, 0.024, 0.032), (0.0, D * 0.5 - 0.016, z_b + 0.010),
-                       bevel=0.003, mat=sh["black_metal"], col=deck_col)
+                       bevel=0.0010, segments=2, mat=sh["black_metal"], col=deck_col)
     sc.add_vent_louvers("RearLouvers", 10, 0.011, 0.004, 0.022,
                         location=(0.0, D * 0.5 - 0.016, z_b + 0.0265),
                         axis="top_y", mat=recess_mat, col=deck_col, thickness=0.0018)
@@ -225,17 +231,28 @@ def build_deck(theme: str):
     # 3. SLOPED BRUSHED-ALUMINUM TRANSPORT DECK (14 deg)
     sc.add_beveled_box(
         "TransportDeck", (W - ck_t * 2.0, 0.228, 0.008),
-        deck_pt(0.0, 0.0, -0.004), rot=DECK_ROT, bevel=0.002, segments=2,
+        deck_pt(0.0, 0.0, -0.004), rot=DECK_ROT, bevel=0.0006, segments=2,
         mat=deck_plate_mat, col=deck_col,
     )
-    # Recessed perimeter mounting bolts on the aluminum transport deck
+    # Recessed perimeter mounting bolts WITH flat stainless washers (ZERO overlap w/ HeadBase, RearHeader, or MotorWells!)
     for bx in (-0.152, -0.076, 0.0, 0.076, 0.152):
-        for by in (-0.098, 0.098):
-            sc.add_hex_screw(
-                f"DeckBolt_{bx:.2f}_{by:.2f}",
-                deck_pt(bx, by, 0.0005), radius=0.0025, height=0.0016,
-                rot=DECK_ROT, mat=sh["chrome"], col=deck_col,
-            )
+        sc.add_cylinder(
+            f"DeckWash_{bx:.2f}_F", 0.0040, 0.0007,
+            deck_pt(bx, -0.105, 0.0003), rot=DECK_ROT, segments=18, mat=sh["steel"], col=deck_col)
+        sc.add_hex_screw(
+            f"DeckBolt_{bx:.2f}_F",
+            deck_pt(bx, -0.105, 0.0008), radius=0.0024, height=0.0016,
+            rot=DECK_ROT, mat=sh["chrome"], col=deck_col,
+        )
+    for bx in (-0.156, 0.0, 0.156):
+        sc.add_cylinder(
+            f"DeckWash_{bx:.2f}_R", 0.0040, 0.0007,
+            deck_pt(bx, 0.088, 0.0003), rot=DECK_ROT, segments=18, mat=sh["steel"], col=deck_col)
+        sc.add_hex_screw(
+            f"DeckBolt_{bx:.2f}_R",
+            deck_pt(bx, 0.088, 0.0008), radius=0.0024, height=0.0016,
+            rot=DECK_ROT, mat=sh["chrome"], col=deck_col,
+        )
 
     # Recessed dark motor wells + turned aluminum lip rings + empty NAB hubs
     for tag, (rx, ry, _) in (("L", LEFT_REEL_LOCAL), ("R", RIGHT_REEL_LOCAL)):
@@ -257,45 +274,89 @@ def build_deck(theme: str):
                     rot=DECK_ROT, mat=cnt_mat, col=deck_col)
 
     # 4. SCULPTED 3-HEAD BRIDGE SHROUD + BADGE + AZIMUTH SCREWS + ROLLERS + TENSION ARMS
-    # Main dark anodized base + stepped brushed top shroud
-    sc.add_beveled_box("HeadBase", (0.118, 0.044, 0.010), deck_pt(0.0, -0.072, 0.005),
-                       rot=DECK_ROT, bevel=0.002, mat=recess_mat, col=deck_col)
-    sc.add_beveled_box("HeadShroud", (0.106, 0.034, 0.020), deck_pt(0.0, -0.074, 0.016),
-                       rot=DECK_ROT, bevel=0.003, segments=3, mat=sh["black_metal"], col=deck_col)
-    sc.add_beveled_box("HeadCap", (0.098, 0.028, 0.004), deck_pt(0.0, -0.074, 0.027),
-                       rot=DECK_ROT, bevel=0.0012, mat=accent_trim, col=deck_col)
-    sc.add_uv_plane("HeadBadge", 0.056, 0.020, deck_pt(0.0, -0.074, 0.0294),
+    # Narrower base tucked back (back edge y=-0.055) so TAUT STRAIGHT tape clears corners cleanly!
+    sc.add_beveled_box("HeadBase", (0.110, 0.040, 0.010), deck_pt(0.0, -0.075, 0.005),
+                       rot=DECK_ROT, bevel=0.0008, segments=2, mat=recess_mat, col=deck_col)
+    sc.add_beveled_box("HeadShroud", (0.104, 0.036, 0.020), deck_pt(0.0, -0.076, 0.016),
+                       rot=DECK_ROT, bevel=0.0011, segments=2, mat=sh["black_metal"], col=deck_col)
+    sc.add_beveled_box("HeadCap", (0.104, 0.036, 0.004), deck_pt(0.0, -0.074, 0.027),
+                       rot=DECK_ROT, bevel=0.0006, segments=2, mat=accent_trim, col=deck_col)
+    # Badge cleanly shifted down; 4 brass rivets centered EXACTLY on painted corner dots!
+    sc.add_uv_plane("HeadBadge", 0.056, 0.0180, deck_pt(0.0, -0.0718, 0.0294),
                     rot=DECK_ROT, mat=badge_mat, col=deck_col)
+    for rx in (-0.02428, 0.02428):
+        for ry in (-0.00580, 0.00580):
+            sc.add_cylinder(f"BadgeRiv_{rx:.4f}_{ry:.4f}", 0.00105, 0.0009, deck_pt(rx, -0.0718 + ry, 0.0296),
+                            rot=DECK_ROT, segments=12, mat=sh["brass"], col=deck_col)
 
-    # 3 visible mu-metal heads peeking below the bridge front lip + 3 brass azimuth screws
+    # Engraved ERASE / REC / PLAY legend strip with crisp brass margin above HeadBadge
+    sc.add_uv_plane("HeadLblStrip", 0.094, 0.0056, deck_pt(0.0, -0.0592, 0.02945),
+                    rot=DECK_ROT, mat=head_lbl_mat, col=deck_col)
+
+    # 3 crowned mu-metal heads w/ laminated permalloy core slit (flush behind tape — zero poke-through!)
     for hi, hx in enumerate((-0.032, 0.0, 0.032)):
-        sc.add_beveled_box(f"HeadPole_{hi}", (0.015, 0.014, 0.015), deck_pt(hx, -0.056, 0.009),
-                           rot=DECK_ROT, bevel=0.0015, mat=sh["chrome"], col=deck_col)
-        sc.add_hex_screw(f"AzimuthScrew_{hi}", deck_pt(hx, -0.082, 0.0292),
-                         radius=0.0024, height=0.0018, rot=DECK_ROT, mat=sh["brass"], col=deck_col)
+        # Lower brass retaining shield bracket
+        sc.add_beveled_box(f"HeadBracket_{hi}", (0.017, 0.012, 0.004), deck_pt(hx, -0.055, 0.003),
+                           rot=DECK_ROT, bevel=0.0008, mat=sh["brass"], col=deck_col)
+        # Main mu-metal head shell + flush matching-height cylindrical crowned pole face
+        sc.add_beveled_box(f"HeadPole_{hi}", (0.015, 0.013, 0.0148), deck_pt(hx, -0.0545, 0.009),
+                           rot=DECK_ROT, bevel=0.0016, segments=3, mat=sh["chrome"], col=deck_col)
+        sc.add_cylinder(f"HeadCrown_{hi}", 0.0074, 0.0146, deck_pt(hx, -0.0531, 0.009),
+                        rot=DECK_ROT, segments=40, bevel=0.0005, mat=sh["chrome"], col=deck_col)
+        # Vertical laminated permalloy core cheek + precision dark head-gap slit tucked flush at pole tip!
+        sc.add_beveled_box(f"HeadCore_{hi}", (0.0034, 0.0010, 0.0110), deck_pt(hx, -0.0465, 0.0102),
+                           rot=DECK_ROT, bevel=0.0002, mat=sh["steel"], col=deck_col)
+        sc.add_beveled_box(f"HeadGap_{hi}", (0.00038, 0.0011, 0.0106), deck_pt(hx, -0.04635, 0.0102),
+                           rot=DECK_ROT, bevel=0.0, mat=recess_mat, col=deck_col)
+        # Slotted brass flathead azimuth calibration screw (real machined screwdriver groove!)
+        sc.add_cylinder(f"AzimuthScrew_{hi}", 0.0023, 0.0016, deck_pt(hx, -0.0865, 0.0292),
+                        rot=DECK_ROT, segments=24, bevel=0.0003, mat=sh["brass"], col=deck_col)
+        sc.add_beveled_box(f"AzimuthSlot_{hi}", (0.0044, 0.00055, 0.0006), deck_pt(hx, -0.0865, 0.0299),
+                           rot=deck_obj_rot(0.0, 0.0, 0.35 + hi * 0.48), bevel=0.0, mat=recess_mat, col=deck_col)
 
-    # Articulated chrome tension arms + grooved stainless guide rollers
+    # Articulated chrome tension arms routed UNDER ribbon (z=0.0045) + recessed travel arc slot + guide rollers
     for tag, sx in (("L", -1.0), ("R", 1.0)):
-        # Pivot boss near upper outer corner
-        sc.add_cylinder(f"TensionBoss_{tag}", 0.009, 0.012, deck_pt(sx * 0.140, -0.044, 0.006),
-                        rot=DECK_ROT, segments=28, bevel=0.001, mat=sh["black_metal"], col=deck_col)
-        sc.add_beveled_box(f"TensionArm_{tag}", (0.038, 0.008, 0.0045),
-                           deck_pt(sx * 0.128, -0.058, 0.012),
-                           rot=deck_obj_rot(0.0, 0.0, -sx * 0.65), bevel=0.0012, mat=sh["chrome"], col=deck_col)
-        # Grooved tall guide roller tower
+        bx, by = sx * 0.142, -0.044
         gx, gy = sx * 0.118, -0.068
-        sc.add_cylinder(f"GuideBot_{tag}", 0.012, 0.004, deck_pt(gx, gy, 0.003), rot=DECK_ROT, segments=32, mat=sh["steel"], col=deck_col)
-        sc.add_cylinder(f"GuideCore_{tag}", 0.0085, 0.016, deck_pt(gx, gy, 0.011), rot=DECK_ROT, segments=32, mat=sh["chrome"], col=deck_col)
-        sc.add_cylinder(f"GuideTop_{tag}", 0.012, 0.004, deck_pt(gx, gy, 0.019), rot=DECK_ROT, segments=32, bevel=0.0008, mat=sh["steel"], col=deck_col)
+        dx, dy = gx - bx, gy - by
+        arm_len = math.hypot(dx, dy)
+        arm_ang = math.atan2(dy, dx)
+        # Recessed dark arc travel slot beneath the movable tension guide post!
+        sc.add_swept_tube(
+            f"TensionSlot_{tag}",
+            [deck_pt(bx + sx * (-0.012 * math.cos(a) - 0.012), by - 0.022 + 0.008 * math.sin(a), 0.0002)
+             for a in (-0.85, -0.35, 0.15, 0.65)],
+            0.0016, mat=recess_mat, col=deck_col,
+        )
+        sc.add_cylinder(f"TensionBoss_{tag}", 0.0085, 0.009, deck_pt(bx, by, 0.0045),
+                        rot=DECK_ROT, segments=28, bevel=0.001, mat=sh["black_metal"], col=deck_col)
+        sc.add_hex_screw(f"TensionCapBolt_{tag}", deck_pt(bx, by, 0.0092),
+                         radius=0.0022, height=0.0014, rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
+        sc.add_beveled_box(f"TensionArm_{tag}", (arm_len, 0.0075, 0.0040),
+                           deck_pt(0.5 * (bx + gx), 0.5 * (by + gy), 0.0045),
+                           rot=deck_obj_rot(0.0, 0.0, arm_ang), bevel=0.0010, mat=sh["chrome"], col=deck_col)
+        # Grooved tall guide roller tower (tape wraps smoothly along outer bottom edge!)
+        sc.add_cylinder(f"GuideBot_{tag}", 0.0115, 0.004, deck_pt(gx, gy, 0.003), rot=DECK_ROT, segments=32, mat=sh["steel"], col=deck_col)
+        sc.add_cylinder(f"GuideCore_{tag}", 0.0082, 0.016, deck_pt(gx, gy, 0.011), rot=DECK_ROT, segments=32, mat=sh["chrome"], col=deck_col)
+        sc.add_cylinder(f"GuideTop_{tag}", 0.0115, 0.004, deck_pt(gx, gy, 0.019), rot=DECK_ROT, segments=32, bevel=0.0008, mat=sh["steel"], col=deck_col)
 
-    # Precision capstan shaft + hinged pinch-roller yoke & matte rubber roller
-    sc.add_cylinder("CapstanBase", 0.014, 0.005, deck_pt(0.072, -0.060, 0.0025), rot=DECK_ROT, segments=32, mat=sh["steel"], col=deck_col)
-    sc.add_cylinder("CapstanShaft", 0.0036, 0.022, deck_pt(0.072, -0.060, 0.012), rot=DECK_ROT, segments=24, mat=sh["chrome"], col=deck_col)
-    sc.add_beveled_box("PinchYoke", (0.026, 0.012, 0.006), deck_pt(0.086, -0.072, 0.004),
-                       rot=deck_obj_rot(0.0, 0.0, -0.45), bevel=0.0012, mat=sh["steel"], col=deck_col)
-    sc.add_cylinder("PinchRoller", 0.0125, 0.016, deck_pt(0.086, -0.056, 0.012), rot=DECK_ROT, segments=36, bevel=0.0012, mat=sh["rubber"], col=deck_col)
-    sc.add_knurled_cylinder("PinchCap", 0.0068, 0.006, ribs=18, rib_depth=0.0004,
-                            location=deck_pt(0.086, -0.056, 0.021), rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
+    # Precision capstan shaft + TANGENTIALLY mated matte rubber pinch roller (clear straight tape line!)
+    cap_x, cap_y = 0.072, -0.050
+    pr_x, pr_y = 0.072, -0.0650
+    piv_x, piv_y = 0.090, -0.078
+    y_dx, y_dy = pr_x - piv_x, pr_y - piv_y
+    sc.add_cylinder("CapstanBase", 0.011, 0.004, deck_pt(cap_x, cap_y, 0.0020), rot=DECK_ROT, segments=32, mat=sh["steel"], col=deck_col)
+    sc.add_cylinder("CapstanShaft", 0.0034, 0.022, deck_pt(cap_x, cap_y, 0.012), rot=DECK_ROT, segments=24, mat=sh["chrome"], col=deck_col)
+    sc.add_cylinder("PinchPivot", 0.0052, 0.0056, deck_pt(piv_x, piv_y, 0.0028), rot=DECK_ROT, segments=24, mat=sh["black_metal"], col=deck_col)
+    sc.add_hex_screw("PinchPivotBolt", deck_pt(piv_x, piv_y, 0.0058), radius=0.0018, height=0.0012, rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
+    # Yoke strictly BELOW PinchRoller (top z=0.0037 vs roller bottom z=0.00475) + chrome spacer axle!
+    sc.add_beveled_box("PinchYoke", (math.hypot(y_dx, y_dy) + 0.006, 0.009, 0.0034),
+                       deck_pt(0.5 * (pr_x + piv_x), 0.5 * (pr_y + piv_y), 0.0020),
+                       rot=deck_obj_rot(0.0, 0.0, math.atan2(y_dy, y_dx)), bevel=0.0009, mat=sh["steel"], col=deck_col)
+    sc.add_cylinder("PinchAxleSpacer", 0.0044, 0.0022, deck_pt(pr_x, pr_y, 0.0041), rot=DECK_ROT, segments=24, mat=sh["steel"], col=deck_col)
+    sc.add_cylinder("PinchRoller", 0.0110, 0.0155, deck_pt(pr_x, pr_y, 0.0125), rot=DECK_ROT, segments=36, bevel=0.0012, mat=sh["rubber"], col=deck_col)
+    sc.add_knurled_cylinder("PinchCap", 0.0062, 0.0052, ribs=18, rib_depth=0.00035,
+                            location=deck_pt(pr_x, pr_y, 0.0212), rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
 
     # 5. ANGLED FRONT CONTROL APRON (more upright 78 deg so all 4 VU meters & LCD shine crisply!)
     apron_tilt = math.radians(78.0)
@@ -307,29 +368,41 @@ def build_deck(theme: str):
         return APRON_ORG + (apron_mat @ Vector((ax, ay, az)))
 
     sc.add_beveled_box("FrontApronBody", (W - ck_t * 2.0 + 0.004, 0.056, 0.014),
-                       apron_pt(0.0, 0.0, -0.006), rot=apron_rot, bevel=0.0025, mat=sh["black_metal"], col=deck_col)
+                       apron_pt(0.0, 0.0, -0.006), rot=apron_rot, bevel=0.0009, segments=2, mat=sh["black_metal"], col=deck_col)
     sc.add_uv_plane("FrontFaceplate", W - ck_t * 2.0 - 0.006, 0.050,
                     apron_pt(0.0, 0.0, 0.0014), rot=apron_rot, mat=face_mat, col=deck_col)
 
-    # 4 recessed warm-amber analog VU meters (right side of apron — full crisp dial visibility!)
+    # 4 recessed warm-amber analog VU meters (generous 4.5mm gap above gain knobs!)
     for vi in range(4):
         vx = -0.006 + vi * 0.042
-        vy = 0.010
-        sc.add_beveled_box(f"VUBezel_{vi}", (0.036, 0.024, 0.005), apron_pt(vx, vy, 0.0018),
-                           rot=apron_rot, bevel=0.0012, mat=sh["black_metal"], col=deck_col)
-        sc.add_uv_plane(f"VUDial_{vi}", 0.031, 0.0195, apron_pt(vx, vy, 0.0046),
+        vy = 0.012
+        sc.add_beveled_box(f"VUBezel_{vi}", (0.036, 0.0215, 0.005), apron_pt(vx, vy, 0.0018),
+                           rot=apron_rot, bevel=0.0006, segments=2, mat=sh["black_metal"], col=deck_col)
+        sc.add_uv_plane(f"VUDial_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0046),
                         rot=apron_rot, mat=vu_mat, col=deck_col)
         n_ang = (-0.26, -0.08, -0.18, -0.32)[vi]
-        sc.add_beveled_box(f"VUNeedle_{vi}", (0.0008, 0.013, 0.0008),
-                           apron_pt(vx + math.sin(n_ang) * 0.004, vy - 0.001, 0.0052),
-                           rot=Euler((apron_tilt, 0.0, n_ang)), bevel=0.0, mat=sh["black_metal"], col=deck_col)
-        sc.add_uv_plane(f"VUGlass_{vi}", 0.031, 0.0195, apron_pt(vx, vy, 0.0058),
+        piv_y = vy - 0.0068
+        n_len = 0.0130
+        n_rot = (apron_mat.to_4x4() @ Euler((0.0, 0.0, -n_ang)).to_matrix().to_4x4()).to_euler()
+        sc.add_beveled_box(f"VUNeedle_{vi}", (0.00075, n_len, 0.00075),
+                           apron_pt(vx + math.sin(n_ang) * n_len * 0.5, piv_y + math.cos(n_ang) * n_len * 0.5, 0.0051),
+                           rot=n_rot, bevel=0.0, mat=sh["black_metal"], col=deck_col)
+        # Tiny realistic rear counterweight stub extending past pivot pin
+        cw_len = 0.0018
+        sc.add_beveled_box(f"VUCW_{vi}", (0.0013, cw_len, 0.00075),
+                           apron_pt(vx - math.sin(n_ang) * cw_len * 0.5, piv_y - math.cos(n_ang) * cw_len * 0.5, 0.0051),
+                           rot=n_rot, bevel=0.0, mat=sh["black_metal"], col=deck_col)
+        sc.add_cylinder(f"VUPivot_{vi}", 0.00135, 0.0014, apron_pt(vx, piv_y, 0.0052),
+                        rot=apron_rot, segments=20, mat=sh["black_metal"], col=deck_col)
+        sc.add_cylinder(f"VUPivotPin_{vi}", 0.00055, 0.0017, apron_pt(vx, piv_y, 0.0054),
+                        rot=apron_rot, segments=14, mat=sh["brass"], col=deck_col)
+        sc.add_uv_plane(f"VUGlass_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0058),
                         rot=apron_rot, mat=vu_glass, col=deck_col)
 
-    # Backlit emerald LCD on left of apron
+    # Backlit emerald LCD on left of apron (anti-glare etched surface so text stays deep & crisp!)
     sc.add_beveled_box("LCDBezel", (0.068, 0.022, 0.005), apron_pt(-0.106, 0.010, 0.0018),
                        rot=apron_rot, bevel=0.0012, mat=sh["black_metal"], col=deck_col)
-    sc.add_uv_plane("LCDScreen", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0048),
+    sc.add_uv_plane("LCDScreen", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0046),
                     rot=apron_rot, mat=lcd_mat, col=deck_col)
 
     # 5 concave transport keycaps seated in dark switch wells (bottom-left)
@@ -339,36 +412,42 @@ def build_deck(theme: str):
                            rot=apron_rot, bevel=0.0006, mat=recess_mat, col=deck_col)
         bmat = red_btn if bi == 3 else (play_btn if bi == 2 else tm["sub"])
         sc.add_beveled_box(f"TransBtn_{bi}", (0.013, 0.011, 0.008), apron_pt(bx, -0.013, 0.005),
-                           rot=apron_rot, bevel=0.0016, mat=bmat, col=deck_col)
+                           rot=apron_rot, bevel=0.0009, mat=bmat, col=deck_col)
 
-    # 3 bat toggle switches with protective chrome U-bar guards + jewel LEDs
+    # 3 bat toggle switches with protective chrome U-bar guards BRACKETING each switch + jewel LEDs below
     for si, sx in enumerate((-0.050, -0.036, 0.148)):
-        sc.add_cylinder(f"TogNut_{si}", 0.0028, 0.004, apron_pt(sx, 0.008, 0.003),
-                        rot=apron_rot, segments=12, mat=sh["chrome"], col=deck_col)
-        sc.add_cylinder(f"TogBat_{si}", 0.0013, 0.010, apron_pt(sx, 0.009, 0.008),
-                        rot=Euler((apron_tilt - 0.30, 0.0, 0.0)), segments=10, mat=sh["steel"], col=deck_col)
+        ty = 0.0105
+        ly = -0.0055
+        sc.add_cylinder(f"TogWash_{si}", 0.0038, 0.0008, apron_pt(sx, ty, 0.0018),
+                        rot=apron_rot, segments=16, mat=sh["steel"], col=deck_col)
+        sc.add_cylinder(f"TogNut_{si}", 0.0026, 0.0038, apron_pt(sx, ty, 0.0031),
+                        rot=apron_rot, segments=6, bevel=0.0004, mat=sh["chrome"], col=deck_col)
+        sc.add_cylinder(f"TogBat_{si}", 0.00125, 0.010, apron_pt(sx, ty + 0.001, 0.0078),
+                        rot=Euler((apron_tilt - 0.30, 0.0, 0.0)), segments=12, bevel=0.0005, mat=sh["steel"], col=deck_col)
         sc.add_swept_tube(
             f"TogGuard_{si}",
-            [apron_pt(sx - 0.0045, 0.001, 0.002), apron_pt(sx - 0.0045, 0.001, 0.011),
-             apron_pt(sx + 0.0045, 0.001, 0.011), apron_pt(sx + 0.0045, 0.001, 0.002)],
-            0.0008, mat=sh["chrome"], col=deck_col,
+            [apron_pt(sx - 0.0050, ty - 0.0046, 0.0014), apron_pt(sx - 0.0050, ty - 0.0046, 0.0095),
+             apron_pt(sx + 0.0050, ty - 0.0046, 0.0095), apron_pt(sx + 0.0050, ty - 0.0046, 0.0014)],
+            0.00072, mat=sh["chrome"], col=deck_col,
         )
         lmat = (led_green, led_amb, led_red)[si % 3]
-        sc.add_cylinder(f"LED_{si}", 0.0019, 0.003, apron_pt(sx, -0.004, 0.0028),
-                        rot=apron_rot, segments=12, mat=lmat, col=deck_col)
+        sc.add_knurled_cylinder(f"LEDBezel_{si}", 0.0029, 0.0022, ribs=16, rib_depth=0.00018,
+                                location=apron_pt(sx, ly, 0.0021), rot=apron_rot, mat=sh["chrome"], col=deck_col)
+        sc.add_cylinder(f"LED_{si}", 0.00185, 0.0032, apron_pt(sx, ly, 0.0029),
+                        rot=apron_rot, segments=14, bevel=0.0006, mat=lmat, col=deck_col)
 
-    # 4 24-rib knurled brushed-aluminum rotary gain knobs (bottom-right)
+    # 4 24-rib knurled brushed-aluminum rotary gain knobs (cleanly INSIDE white frame border!)
     for ki in range(4):
         kx = -0.006 + ki * 0.042
-        ky = -0.013
-        sc.add_cylinder(f"KnobSkirt_{ki}", 0.0115, 0.004, apron_pt(kx, ky, 0.003),
+        ky = -0.0117
+        sc.add_cylinder(f"KnobSkirt_{ki}", 0.0094, 0.004, apron_pt(kx, ky, 0.003),
                         rot=apron_rot, segments=32, bevel=0.0006, mat=sh["black_metal"], col=deck_col)
-        sc.add_knurled_cylinder(f"KnobBody_{ki}", 0.0088, 0.011, ribs=24, rib_depth=0.00045,
+        sc.add_knurled_cylinder(f"KnobBody_{ki}", 0.0076, 0.011, ribs=24, rib_depth=0.00040,
                                 location=apron_pt(kx, ky, 0.0095), rot=apron_rot, bevel=0.0004,
                                 mat=accent_trim, col=deck_col)
-        sc.add_cylinder(f"KnobCap_{ki}", 0.0074, 0.002, apron_pt(kx, ky, 0.015),
+        sc.add_cylinder(f"KnobCap_{ki}", 0.0064, 0.002, apron_pt(kx, ky, 0.015),
                         rot=apron_rot, segments=28, mat=sh["black_metal"], col=deck_col)
-        sc.add_beveled_box(f"KnobIdx_{ki}", (0.0015, 0.0055, 0.0018), apron_pt(kx, ky + 0.003, 0.0162),
+        sc.add_beveled_box(f"KnobIdx_{ki}", (0.0014, 0.0045, 0.0018), apron_pt(kx, ky + 0.0024, 0.0162),
                            rot=apron_rot, bevel=0.0003, mat=tm["porcelain"], col=deck_col)
 
     return scene, deck_col, reels_col, rib_col
@@ -377,7 +456,7 @@ def build_deck(theme: str):
 def add_reels(style: str, col: bpy.types.Collection):
     sh = sc.make_shared_mats()
     if style == "studer":
-        flange_mat = sc.make_lathe_metal_mat("MD4_StuderFlange", (0.82, 0.84, 0.87), roughness=0.20, ring_scale=240.0, bump_strength=0.030)
+        flange_mat = sc.make_lathe_metal_mat("MD4_StuderFlange", (0.76, 0.78, 0.82), roughness=0.22, ring_scale=240.0, bump_strength=0.030)
         tape_mat = sc.make_coiled_tape_mat("MD4_OxideRust", (0.16, 0.062, 0.028))
         hub_mat, nwin = sh["chrome"], 6
     else:
@@ -402,27 +481,61 @@ def add_reels(style: str, col: bpy.types.Collection):
 
 
 def add_ribbon(col: bpy.types.Collection, col_rgb: tuple[float, float, float]):
-    mat = sc.make_pbr_mat("MD4_Ribbon", col_rgb, 0.24, 0.30, anisotropic=0.78, coat_weight=0.28)
-    local_pts = [
-        (-0.144, 0.014, 0.012),
-        (-0.126, -0.062, 0.012),
-        (-0.118, -0.075, 0.012),
-        (-0.032, -0.050, 0.012),
-        (0.0, -0.048, 0.012),
-        (0.032, -0.050, 0.012),
-        (0.072, -0.056, 0.012),
-        (0.118, -0.075, 0.012),
-        (0.126, -0.062, 0.012),
-        (0.144, 0.014, 0.012),
-    ]
+    """Physically TAUT reel-to-reel tape path: DEAD-STRAIGHT free spans under
+    tension between exact circular tangent contact arcs on both oxide packs,
+    both guide rollers, all 3 head poles, and the capstan/pinch-roller nip!"""
+    mat = sc.make_pbr_mat("MD4_Ribbon", col_rgb, 0.14, 0.24, anisotropic=0.80, coat_weight=0.42)
+    r_pack_l = REEL_RAD * 0.84 - 0.0006
+    r_pack_r = REEL_RAD * 0.68 - 0.0006
+    lx_c, ly_c, _ = LEFT_REEL_LOCAL
+    rx_c, ry_c, _ = RIGHT_REEL_LOCAL
+    gr = 0.0082 + 0.0006  # exact outer clearance outside GuideCore barrel!
+    glx, gly = -0.118, -0.068
+    grx, gry = 0.118, -0.068
+
+    pts: list[tuple[float, float, float]] = []
+    # 1. Left oxide pack contact arc (peels smoothly from pack)
+    for a_deg in (176, 184, 192, 200):
+        a = math.radians(a_deg)
+        pts.append((lx_c + r_pack_l * math.cos(a), ly_c + r_pack_l * math.sin(a), 0.012))
+    # 2. Left guide roller exact circular contact arc (185° -> 295°)
+    for a_deg in range(185, 296, 11):
+        a = math.radians(a_deg)
+        pts.append((glx + gr * math.cos(a), gly + gr * math.sin(a), 0.012))
+    # 3. Exact tangent wrap around outer HeadCrown_0 (-0.032,-0.0531) -> flat across HeadCrown_1 -> HeadCrown_2 (+0.032,-0.0531)!
+    hc_y, hc_r = -0.0531, 0.0076
+    for a_deg in (110, 102, 95, 90):
+        a = math.radians(a_deg)
+        pts.append((-0.032 + hc_r * math.cos(a), hc_y + hc_r * math.sin(a), 0.012))
+    for a_deg in (90, 84, 78, 72):
+        a = math.radians(a_deg)
+        pts.append((0.032 + hc_r * math.cos(a), hc_y + hc_r * math.sin(a), 0.012))
+    # 4. Exact straight tangent nip BETWEEN CapstanShaft (0.072,-0.050) & PinchRoller (0.072,-0.0650)!
+    pts.extend([
+        (0.0705, -0.0536, 0.012),
+        (0.0735, -0.0536, 0.012),
+    ])
+    # 5. Right guide roller exact circular contact arc (245° -> 355°)
+    for a_deg in range(245, 356, 11):
+        a = math.radians(a_deg)
+        pts.append((grx + gr * math.cos(a), gry + gr * math.sin(a), 0.012))
+    # 6. Right oxide pack contact arc (wraps smoothly into pack)
+    for a_deg in (-16, -8, 0, 8):
+        a = math.radians(a_deg)
+        pts.append((rx_c + r_pack_r * math.cos(a), ry_c + r_pack_r * math.sin(a), 0.012))
+
+    # Build mesh directly from exact arcs + dead-straight taut spans (ZERO spline overshoot!)
+    smooth_pts = pts
+
     mesh = bpy.data.meshes.new("TapeRibbon")
     bm = bmesh.new()
     h = 0.0042
-    vs_b = [bm.verts.new(deck_pt(p[0], p[1], p[2] - h)) for p in local_pts]
-    vs_t = [bm.verts.new(deck_pt(p[0], p[1], p[2] + h)) for p in local_pts]
-    for i in range(len(local_pts) - 1):
-        bm.faces.new((vs_b[i], vs_b[i + 1], vs_t[i + 1], vs_t[i]))
-    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.0005)
+    vs_b = [bm.verts.new(deck_pt(p[0], p[1], p[2] - h)) for p in smooth_pts]
+    vs_t = [bm.verts.new(deck_pt(p[0], p[1], p[2] + h)) for p in smooth_pts]
+    for i in range(len(smooth_pts) - 1):
+        f = bm.faces.new((vs_b[i], vs_b[i + 1], vs_t[i + 1], vs_t[i]))
+        f.smooth = True
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.00018)
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new("TapeRibbon", mesh)
@@ -434,8 +547,8 @@ def add_ribbon(col: bpy.types.Collection, col_rgb: tuple[float, float, float]):
 def setup_studio(scene, exp: float, transparent: bool, samples: int):
     sc.setup_cycles_optix(scene, width=FULL_W, height=FULL_H, samples=samples, transparent=transparent, exposure=exp)
     sc.disable_caustics(scene, 3.0)
-    sc.set_world_studio_gradient(scene, (0.06, 0.065, 0.08, 1.0), (0.30, 0.32, 0.38, 1.0), strength=1.08)
-    rig = sc.setup_studio_rig(target=CAM_TARGET, scale=0.92, key_mult=1.35)
+    sc.set_world_studio_gradient(scene, (0.035, 0.038, 0.048, 1.0), (0.19, 0.21, 0.25, 1.0), strength=0.64)
+    rig = sc.setup_studio_rig(target=CAM_TARGET, scale=0.92, key_mult=1.08)
     rig["ground"].location.z = 0.0
     cam = sc.setup_camera("TapeCam", CAM_POS, CAM_TARGET, lens_mm=CAM_LENS)
     return rig, cam
@@ -502,8 +615,8 @@ def run_full():
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     for i, theme in enumerate(sc.THEMES):
         scene, deck_col, reels_col, rib_col = build_deck(theme)
-        exp = 0.20 if theme in ("darkMetal", "charcoal") else (0.00 if theme == "whiteMonster" else 0.08)
-        rig, cam = setup_studio(scene, exp, True, 88)
+        exp = {"darkMetal": 0.04, "charcoal": 0.02, "metal": -0.18, "user": -0.12, "ivory": -0.26, "whiteMonster": -0.36}[theme]
+        rig, cam = setup_studio(scene, exp, True, 80)
         if i == 0:
             save_layout(scene, cam)
         if theme == "darkMetal":
@@ -518,7 +631,7 @@ def run_full():
 
     for style in ("studer", "ampex"):
         scene, deck_col, reels_col, rib_col = build_deck("darkMetal")
-        rig, _ = setup_studio(scene, 0.22, True, 72)
+        rig, _ = setup_studio(scene, 0.14 if style == "studer" else 0.22, True, 72)
         rig["ground"].hide_render = True
         sc.set_collection_holdout(deck_col, True)
         lr, rr = add_reels(style, reels_col)
