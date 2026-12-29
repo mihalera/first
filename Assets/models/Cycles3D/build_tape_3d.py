@@ -396,14 +396,22 @@ def build_deck(theme: str):
                         rot=apron_rot, segments=20, mat=sh["black_metal"], col=deck_col)
         sc.add_cylinder(f"VUPivotPin_{vi}", 0.00055, 0.0017, apron_pt(vx, piv_y, 0.0054),
                         rot=apron_rot, segments=14, mat=sh["brass"], col=deck_col)
-        sc.add_uv_plane(f"VUGlass_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0058),
-                        rot=apron_rot, mat=vu_glass, col=deck_col)
+        vg = sc.add_uv_plane(f"VUGlass_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0070),
+                             rot=apron_rot, mat=vu_glass, col=deck_col)
+        vsol = vg.modifiers.new("GlassThickness", "SOLIDIFY")
+        vsol.thickness = 0.0012
+        vsol.offset = -1.0
 
-    # Backlit emerald LCD on left of apron (anti-glare etched surface so text stays deep & crisp!)
+    # Backlit emerald LCD on left of apron + real 1.2mm solidified optical cover glass!
     sc.add_beveled_box("LCDBezel", (0.068, 0.022, 0.005), apron_pt(-0.106, 0.010, 0.0018),
                        rot=apron_rot, bevel=0.0012, mat=sh["black_metal"], col=deck_col)
     sc.add_uv_plane("LCDScreen", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0046),
                     rot=apron_rot, mat=lcd_mat, col=deck_col)
+    lg = sc.add_uv_plane("LCDGlass", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0062),
+                         rot=apron_rot, mat=lcd_glass, col=deck_col)
+    lsol = lg.modifiers.new("GlassThickness", "SOLIDIFY")
+    lsol.thickness = 0.0011
+    lsol.offset = -1.0
 
     # 5 concave transport keycaps seated in dark switch wells (bottom-left)
     btn_xs = (-0.146, -0.126, -0.106, -0.086, -0.066)
@@ -449,6 +457,23 @@ def build_deck(theme: str):
                         rot=apron_rot, segments=28, mat=sh["black_metal"], col=deck_col)
         sc.add_beveled_box(f"KnobIdx_{ki}", (0.0014, 0.0045, 0.0018), apron_pt(kx, ky + 0.0024, 0.0162),
                            rot=apron_rot, bevel=0.0003, mat=tm["porcelain"], col=deck_col)
+
+    # 6. Rear 4-channel studio tape I/O panel: LINE IN 1-4 (RCA) + LINE OUT 1-4 (RCA) + REMOTE TRS + FUSE + IEC C14!
+    ry = D * 0.5 - 0.008 + 0.0008
+    rz = 0.078
+    tape_rear = sc.add_beveled_box("TapeRearPlate", (0.314, 0.0035, 0.044), (0.0, ry, rz),
+                                   bevel=0.0008, segments=2, mat=sh["black_metal"], col=deck_col)
+    for ci, (xx, is_r) in enumerate(((-0.130, False), (-0.110, True), (-0.090, False), (-0.070, True))):
+        sc.add_hollow_rca_jack(f"TapeIn_{ci}", (xx, ry + 0.0017, rz), "+Y", is_r, [tape_rear, core], sh, deck_col, scale=0.92)
+    for ci, (xx, is_r) in enumerate(((-0.038, False), (-0.018, True), (0.002, False), (0.022, True))):
+        sc.add_hollow_rca_jack(f"TapeOut_{ci}", (xx, ry + 0.0017, rz), "+Y", is_r, [tape_rear, core], sh, deck_col, scale=0.92)
+    sc.add_hollow_trs_jack("TapeRemote", (0.056, ry + 0.0017, rz), "+Y", [tape_rear, core], sh, deck_col, scale=0.56)
+    sc.add_fuse_holder("TapeFuse", (0.086, ry + 0.0017, rz), "+Y", sh, deck_col, scale=0.92)
+    sc.add_hollow_iec_c14((0.124, ry + 0.0017, rz), "+Y", [tape_rear, core], sh, deck_col, name_pfx="TapeIEC")
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            sc.add_hex_screw(f"TapeRearScr_{int(sx)}_{int(sz)}", (sx * 0.149, ry + 0.0017, rz + sz * 0.015),
+                             radius=0.0018, height=0.0013, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=deck_col)
 
     return scene, deck_col, reels_col, rib_col
 
@@ -535,7 +560,9 @@ def add_ribbon(col: bpy.types.Collection, col_rgb: tuple[float, float, float]):
     for i in range(len(smooth_pts) - 1):
         f = bm.faces.new((vs_b[i], vs_b[i + 1], vs_t[i + 1], vs_t[i]))
         f.smooth = True
+    bm.normal_update()
     bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.00018)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new("TapeRibbon", mesh)

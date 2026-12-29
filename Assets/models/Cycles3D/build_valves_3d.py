@@ -225,10 +225,10 @@ def build_chassis(theme: str):
     th = 0.020
     sc.add_beveled_box("CheekL", (th, CD, BODY_H), (-CW * 0.5 + th * 0.5, 0.0, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
     sc.add_beveled_box("CheekR", (th, CD, BODY_H), (CW * 0.5 - th * 0.5, 0.0, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
-    sc.add_beveled_box("CheekB", (CW, th, BODY_H), (0.0, CD * 0.5 - th * 0.5, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
+    cheek_b = sc.add_beveled_box("CheekB", (CW, th, BODY_H), (0.0, CD * 0.5 - th * 0.5, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
     sc.add_beveled_box("CheekF", (CW, th, BODY_H), (0.0, FRONT_Y + th * 0.5, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
     top_deck = sc.add_beveled_box("TopDeck", (CW - th * 1.85, CD - th * 1.85, 0.008), (0.0, 0.0, TOP_Z - 0.005), bevel=0.0006, segments=2, mat=deck_mat, col=chassis_col)
-    sc.add_beveled_box("UnderBox", (CW - th * 1.85, CD - th * 1.85, BODY_H - 0.010), (0.0, 0.0, FOOT_H + (BODY_H - 0.010) * 0.5), bevel=0.0009, segments=2, mat=sh["black_metal"], col=chassis_col)
+    under_box = sc.add_beveled_box("UnderBox", (CW - th * 1.85, CD - th * 1.85, BODY_H - 0.010), (0.0, 0.0, FOOT_H + (BODY_H - 0.010) * 0.5), bevel=0.0009, segments=2, mat=sh["black_metal"], col=chassis_col)
 
     # Chamfered brass corner inlay strips on front corners
     for sx in (-1.0, 1.0):
@@ -296,8 +296,15 @@ def build_chassis(theme: str):
     sc.add_knurled_cylinder("PowerBezel", 0.0118, 0.008, ribs=22, rib_depth=0.00035,
                             location=(-0.146, fy - 0.002, FOOT_H + BODY_H * 0.5),
                             rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["brass"], col=chassis_col)
-    sc.add_cylinder("PowerJewel", 0.0076, 0.010, (-0.146, fy - 0.0045, FOOT_H + BODY_H * 0.5),
-                    rot=(math.pi * 0.5, 0.0, 0.0), segments=10, bevel=0.0025, mat=ruby_mat, col=chassis_col)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=18, radius=0.0076,
+                                         location=(-0.146, fy - 0.0048, FOOT_H + BODY_H * 0.5))
+    pjw = bpy.context.active_object
+    pjw.name = "PowerJewel"
+    pjw.scale = (1.0, 0.72, 1.0)
+    for p in pjw.data.polygons:
+        p.use_smooth = True
+    pjw.data.materials.append(ruby_mat)
+    sc.link_obj(pjw, chassis_col)
     sc.add_cylinder("ToggleWash", 0.0076, 0.0010, (-0.116, fy - 0.0006, FOOT_H + BODY_H * 0.5),
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=22, mat=sh["steel"], col=chassis_col)
     sc.add_cylinder("ToggleNut", 0.0062, 0.0056, (-0.116, fy - 0.0024, FOOT_H + BODY_H * 0.5),
@@ -338,8 +345,8 @@ def build_chassis(theme: str):
                         rot=(math.pi * 0.5, 0.0, 0.0), segments=24, bevel=0.0003, mat=sh["black_metal"], col=chassis_col)
         sc.add_cylinder(f"VUPivotPin_{mx:.2f}", r_vu * 0.06, 0.0018, (mx, fy - 0.0053, piv_z),
                         rot=(math.pi * 0.5, 0.0, 0.0), segments=16, mat=sh["brass"], col=chassis_col)
-        sc.add_cylinder(f"VULens_{mx:.2f}", r_vu + 0.0002, 0.0004, (mx, fy - 0.0058, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, mat=vu_glass, col=chassis_col)
+        sc.add_cylinder(f"VULens_{mx:.2f}", r_vu + 0.0002, 0.0013, (mx, fy - 0.0062, vz),
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.00025, mat=vu_glass, col=chassis_col)
 
         # Dual-tone 24-flute brass/black knurled volume knob
         sc.add_cylinder(f"VolSkirt_{kx:.2f}", 0.0150, 0.007, (kx, fy - 0.0025, vz),
@@ -405,6 +412,23 @@ def build_chassis(theme: str):
             sc.add_cylinder(f"PinBack_{tag}_{pi}", 0.0014, 0.0010, (px, py, TOP_Z - 0.0035),
                             segments=16, mat=recess_mat, col=chassis_col)
 
+    # 5. Rear hi-fi tube amplifier I/O panel: RCA IN L/R + GND + 4x 5-way Speaker Binding Posts + FUSE + IEC C14!
+    ry = CD * 0.5 + 0.0006
+    rz = FOOT_H + BODY_H * 0.50
+    amp_rear = sc.add_beveled_box("AmpRearPlate", (0.278, 0.0035, 0.050), (0.0, ry, rz),
+                                  bevel=0.0008, segments=2, mat=sh["black_metal"], col=chassis_col)
+    sc.add_hollow_rca_jack("AmpRcaL", (-0.108, ry + 0.0017, rz), "+Y", False, [amp_rear, cheek_b, under_box], sh, chassis_col)
+    sc.add_hollow_rca_jack("AmpRcaR", (-0.088, ry + 0.0017, rz), "+Y", True,  [amp_rear, cheek_b, under_box], sh, chassis_col)
+    sc.add_gnd_thumbscrew("AmpGnd", (-0.064, ry + 0.0017, rz), "+Y", sh, chassis_col, scale=0.95)
+    for tag, px, is_r in (("SpkLN", -0.032, False), ("SpkLP", -0.010, True), ("SpkRN", 0.016, False), ("SpkRP", 0.038, True)):
+        sc.add_binding_post(f"Amp{tag}", (px, ry + 0.0017, rz), "+Y", is_r, sh, chassis_col, scale=0.95)
+    sc.add_fuse_holder("AmpFuse", (0.068, ry + 0.0017, rz), "+Y", sh, chassis_col, scale=0.95)
+    sc.add_hollow_iec_c14((0.106, ry + 0.0017, rz), "+Y", [amp_rear, cheek_b, under_box], sh, chassis_col, name_pfx="AmpIEC")
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            sc.add_hex_screw(f"AmpRearScr_{int(sx)}_{int(sz)}", (sx * 0.131, ry + 0.0017, rz + sz * 0.018),
+                             radius=0.0018, height=0.0013, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=chassis_col)
+
     return scene, chassis_col, tubes_col
 
 
@@ -412,46 +436,81 @@ def _make_tube_glass_with_getter(
     name: str,
     z_flash_start: float,
     z_flash_full: float,
-    roughness: float = 0.010,
+    roughness: float = 0.014,
     max_refl: float = 0.84,
 ) -> bpy.types.Material:
-    """Thick borosilicate glass (IOR=1.52) with authentic barium getter mirror
-    flashing vapor-deposited on the upper inside dome + clean shadow bypass."""
+    """Physically refractive thick borosilicate vacuum-tube glass (Principled BSDF,
+    Transmission=1.0, IOR=1.51) with subtle studio smudge/heat patina roughness
+    breakup, hand-blown micro-waviness bump, barium getter mirror flashing on the
+    upper dome, and LightPath shadow bypass."""
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
 
-    # 1. Clear borosilicate wall shader
-    trans_sh = nt.nodes.new("ShaderNodeBsdfTransparent")
+    # 1. Physically refractive borosilicate glass wall (Transmission=1.0, IOR=1.51!)
+    glass_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     lw = nt.nodes.new("ShaderNodeLayerWeight")
-    lw.inputs["Blend"].default_value = 0.28
+    lw.inputs["Blend"].default_value = 0.25
     tint_mix = nt.nodes.new("ShaderNodeMix")
     tint_mix.data_type = "RGBA"
-    tint_mix.inputs["A"].default_value = (0.985, 0.992, 0.995, 1.0)
-    tint_mix.inputs["B"].default_value = (0.76, 0.86, 0.88, 1.0)
+    tint_mix.inputs["A"].default_value = (0.965, 0.990, 0.996, 1.0)
+    tint_mix.inputs["B"].default_value = (0.82, 0.91, 0.93, 1.0)
     nt.links.new(lw.outputs["Facing"], tint_mix.inputs["Factor"])
-    nt.links.new(tint_mix.outputs["Result"], trans_sh.inputs["Color"])
+    nt.links.new(tint_mix.outputs["Result"], glass_bsdf.inputs["Base Color"])
+    sc.set_bsdf_input(glass_bsdf, "Metallic", 0.0)
+    sc.set_bsdf_input(glass_bsdf, "IOR", 1.51)
+    sc.set_bsdf_input(glass_bsdf, "Transmission Weight", 1.0)
+    sc.set_bsdf_input(glass_bsdf, "Coat Weight", 0.14)
+    sc.set_bsdf_input(glass_bsdf, "Coat Roughness", 0.015)
 
-    glossy = nt.nodes.new("ShaderNodeBsdfGlossy")
-    glossy.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-    glossy.inputs["Roughness"].default_value = float(roughness)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    imp_noise = nt.nodes.new("ShaderNodeTexNoise")
+    imp_noise.inputs["Scale"].default_value = 28.0
+    imp_noise.inputs["Detail"].default_value = 8.0
+    imp_noise.inputs["Roughness"].default_value = 0.58
+    nt.links.new(tc.outputs["Object"], imp_noise.inputs["Vector"])
 
-    fres = nt.nodes.new("ShaderNodeFresnel")
-    fres.inputs["IOR"].default_value = 1.52
-    mr_f = nt.nodes.new("ShaderNodeMapRange")
-    mr_f.inputs["To Min"].default_value = 0.045
-    mr_f.inputs["To Max"].default_value = float(max(0.45, min(0.92, max_refl)))
-    nt.links.new(fres.outputs["Fac"], mr_f.inputs["Value"])
+    r_src = imp_noise.outputs["Fac"]
+    m_rgh = sc._load_pbr_img("metal_rough.jpg", "Non-Color")
+    if m_rgh is not None:
+        mp_g = nt.nodes.new("ShaderNodeMapping")
+        mp_g.inputs["Scale"].default_value = (5.5, 5.5, 5.5)
+        nt.links.new(tc.outputs["Object"], mp_g.inputs["Vector"])
+        t_gr = nt.nodes.new("ShaderNodeTexImage")
+        t_gr.image = m_rgh
+        t_gr.projection = "BOX"
+        t_gr.projection_blend = 0.25
+        nt.links.new(mp_g.outputs["Vector"], t_gr.inputs["Vector"])
+        norm_gr = nt.nodes.new("ShaderNodeMapRange")
+        norm_gr.inputs["From Min"].default_value = 0.56
+        norm_gr.inputs["From Max"].default_value = 0.90
+        norm_gr.inputs["To Min"].default_value = 0.0
+        norm_gr.inputs["To Max"].default_value = 1.0
+        nt.links.new(t_gr.outputs["Color"], norm_gr.inputs["Value"])
+        mix_gr = nt.nodes.new("ShaderNodeMix")
+        mix_gr.data_type = "FLOAT"
+        mix_gr.inputs["Factor"].default_value = 0.45
+        nt.links.new(imp_noise.outputs["Fac"], mix_gr.inputs["A"])
+        nt.links.new(norm_gr.outputs["Result"], mix_gr.inputs["B"])
+        r_src = mix_gr.outputs["Result"]
 
-    mix_glass = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(mr_f.outputs["Result"], mix_glass.inputs["Fac"])
-    nt.links.new(trans_sh.outputs["BSDF"], mix_glass.inputs[1])
-    nt.links.new(glossy.outputs["BSDF"], mix_glass.inputs[2])
+    r_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    r_ramp.color_ramp.elements[0].position = 0.48
+    r_ramp.color_ramp.elements[0].color = (max(0.010, float(roughness)),) * 3 + (1.0,)
+    r_ramp.color_ramp.elements[1].position = 0.82
+    r_ramp.color_ramp.elements[1].color = (0.085, 0.085, 0.085, 1.0)
+    nt.links.new(r_src, r_ramp.inputs["Fac"])
+    nt.links.new(r_ramp.outputs["Color"], glass_bsdf.inputs["Roughness"])
+
+    g_bmp = nt.nodes.new("ShaderNodeBump")
+    g_bmp.inputs["Strength"].default_value = 0.016
+    g_bmp.inputs["Distance"].default_value = 0.0005
+    nt.links.new(imp_noise.outputs["Fac"], g_bmp.inputs["Height"])
+    nt.links.new(g_bmp.outputs["Normal"], glass_bsdf.inputs["Normal"])
 
     # 2. Vaporized barium getter silver mirror flashing on the upper dome
-    tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
 
@@ -494,13 +553,13 @@ def _make_tube_glass_with_getter(
 
     mix_vis = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(g_fac.outputs["Result"], mix_vis.inputs["Fac"])
-    nt.links.new(mix_glass.outputs["Shader"], mix_vis.inputs[1])
+    nt.links.new(glass_bsdf.outputs["BSDF"], mix_vis.inputs[1])
     nt.links.new(getter_bsdf.outputs["BSDF"], mix_vis.inputs[2])
 
-    # 3. Clean transparent shadow rays (zero speckled shadow halos!)
+    # 3. Clean transparent shadow rays (zero dark caustic blackouts on anodes & glowing filaments!)
     lp = nt.nodes.new("ShaderNodeLightPath")
     trans_clear = nt.nodes.new("ShaderNodeBsdfTransparent")
-    trans_clear.inputs["Color"].default_value = (0.97, 0.98, 0.99, 1.0)
+    trans_clear.inputs["Color"].default_value = (0.97, 0.985, 0.995, 1.0)
     mix_sh = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(lp.outputs["Is Shadow Ray"], mix_sh.inputs["Fac"])
     nt.links.new(mix_vis.outputs["Shader"], mix_sh.inputs[1])

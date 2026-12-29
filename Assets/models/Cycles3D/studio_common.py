@@ -1884,6 +1884,12 @@ def apply_boolean_cut(
         bm.free()
         target.data.update()
 
+    # Bake any existing BEVEL modifier FIRST so boolean micro-edges never clamp the outer box bevel to 0!
+    bpy.context.view_layer.objects.active = target
+    for existing in list(target.modifiers):
+        if existing.type == "BEVEL":
+            bpy.ops.object.modifier_apply(modifier=existing.name)
+
     # Match cutter material to target's first material so boolean faces never get empty material slots
     orig_mats = list(target.data.materials)
     if orig_mats:
@@ -1894,7 +1900,6 @@ def apply_boolean_cut(
     mod.operation = operation
     mod.object = cutter
     mod.solver = "EXACT"
-    bpy.context.view_layer.objects.active = target
     try:
         bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
     except Exception:
@@ -2087,119 +2092,345 @@ def add_hollow_xlr_female(
     cut_targets: Sequence[bpy.types.Object],
     sh: dict[str, bpy.types.Material],
     recess_mat: bpy.types.Material,
-    insert_tex: Path,
-    push_tex: Path,
+    insert_tex: Path | None,
+    push_tex: Path | None,
     col: bpy.types.Collection,
+    facing: str = "-Y",
+    name_pfx: str = "XLR",
+    scale: float = 1.0,
 ) -> list[bpy.types.Object]:
     """Authentic Neutrik D-series female XLR with REAL hollow recessed stainless
-    bezel cup, recessed 1-2-3 thermoplastic insert, 3 REAL 9.5mm deep hollow pin
+    bezel cup, recessed 1-2-3 thermoplastic insert, 3 REAL deep hollow pin
     tunnels lined with brass tulip contact sleeves, and recessed keyway notch."""
+    s = float(scale)
     loc = Vector(location)
-    rot = (math.pi * 0.5, 0.0, 0.0)
+    rot = (math.pi * 0.5, 0.0, 0.0) if facing == "-Y" else (-math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+    # Flip local Y when facing +Y so local +Y (latch) stays world +Z (top)
+    yf = -1.0 if facing == "+Y" else 1.0
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly * yf, lz))
+
+    # 1. Cut real cylindrical pass-through hole in faceplate/bezel/chassis core
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0075 * s), radius=0.0112 * s, depth=0.022 * s, rot=rot, segments=48)
+
+    objs = []
+    # 2. D-series mounting plate with real circular hole cut through it!
+    plate = add_beveled_box(f"{name_pfx}Plate", (0.036 * s, 0.004 * s, 0.038 * s), pt(0.0, 0.0, 0.0020 * s),
+                            bevel=0.0008 * s, segments=2, mat=sh["black_metal"], col=col)
+    cut_cylindrical_hole([plate], location=pt(0.0, 0.0, 0.0020 * s), radius=0.0112 * s, depth=0.012 * s, rot=rot, segments=48)
+    objs.append(plate)
+
+    # 3. REAL HOLLOW turned-lathe stainless Neutrik outer bezel cup
+    cup_prof = [
+        (0.0138 * s, -0.0010 * s),
+        (0.0138 * s,  0.0074 * s),
+        (0.0132 * s,  0.0080 * s),
+        (0.0114 * s,  0.0080 * s),
+        (0.0108 * s,  0.0074 * s),
+        (0.0108 * s,  0.0028 * s),
+        (0.0114 * s,  0.0024 * s),
+        (0.0114 * s, -0.0115 * s),
+        (0.0138 * s, -0.0115 * s),
+        (0.0138 * s, -0.0010 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}Bezel", cup_prof, segments=56, location=loc, rot=rot, mat=sh["steel"], col=col))
+
+    # 4. Recessed dark thermoplastic pin block seated INSIDE the bezel cup!
+    z_face = 0.0034 * s
+    core = add_cylinder(f"{name_pfx}Core", 0.0107 * s, 0.0135 * s, pt(0.0, 0.0, z_face - 0.0068 * s),
+                        rot=rot, segments=48, mat=recess_mat, col=col)
+    cut_pin_targets = [core]
+    xins = None
+    if insert_tex is not None and Path(insert_tex).exists() and facing == "-Y":
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.0106 * s, depth=0.0006 * s,
+                                            location=pt(0.0, 0.0, z_face + 0.0001 * s), rotation=rot)
+        xins = bpy.context.active_object
+        xins.name = f"{name_pfx}InsertLbl"
+        xbm = bmesh.new()
+        xbm.from_mesh(xins.data)
+        xuv = xbm.loops.layers.uv.verify()
+        for f in xbm.faces:
+            for loop in f.loops:
+                loop[xuv].uv = (0.5 + loop.vert.co.x / (0.0212 * s), 0.5 + loop.vert.co.y / (0.0212 * s))
+        xbm.to_mesh(xins.data)
+        xbm.free()
+        xins.data.materials.append(make_image_mat(f"{name_pfx}_InsertMat", insert_tex, roughness=0.52))
+        link_obj(xins, col)
+        cut_pin_targets.append(xins)
+
+    # 5. Cut 3 REAL deep pin tunnels + real bottom keyway slot!
+    pin_coords = ((-0.0042 * s, 0.0026 * s), (0.0042 * s, 0.0026 * s), (0.0, -0.0042 * s))
+    for pi, (px, pz) in enumerate(pin_coords):
+        cut_cylindrical_hole(
+            cut_pin_targets,
+            location=pt(px, pz, z_face - 0.0046 * s),
+            radius=0.00148 * s,
+            depth=0.0112 * s,
+            rot=rot,
+            segments=28,
+        )
+        tulip_prof = [
+            (0.00146 * s, z_face - 0.0028 * s),
+            (0.00146 * s, z_face + 0.0002 * s),
+            (0.00192 * s, z_face + 0.0002 * s),
+            (0.00192 * s, z_face + 0.00068 * s),
+            (0.00126 * s, z_face + 0.00068 * s),
+            (0.00108 * s, z_face + 0.00025 * s),
+            (0.00108 * s, z_face - 0.00010 * s),
+            (0.00108 * s, z_face - 0.0026 * s),
+            (0.00146 * s, z_face - 0.0028 * s),
+        ]
+        objs.append(add_turned_lathe(f"{name_pfx}Tulip_{pi}", tulip_prof, segments=28,
+                                     location=pt(px, pz, 0.0), rot=rot, mat=sh["brass"], col=col))
+        bore_prof = [
+            (0.00146 * s, z_face - 0.0098 * s),
+            (0.00146 * s, z_face - 0.0024 * s),
+            (0.00112 * s, z_face - 0.0024 * s),
+            (0.00112 * s, z_face - 0.0094 * s),
+            (0.00146 * s, z_face - 0.0098 * s),
+        ]
+        objs.append(add_turned_lathe(f"{name_pfx}Bore_{pi}", bore_prof, segments=24,
+                                     location=pt(px, pz, 0.0), rot=rot, mat=recess_mat, col=col))
+        objs.append(add_cylinder(f"{name_pfx}Back_{pi}", 0.0015 * s, 0.0008 * s, pt(px, pz, z_face - 0.0098 * s),
+                                 rot=rot, segments=20, mat=recess_mat, col=col))
+
+    key_cut = add_beveled_box(f"_{name_pfx}KeyCut", (0.0026 * s, 0.0060 * s, 0.0028 * s), pt(0.0, -0.0100 * s, z_face - 0.0012 * s), bevel=0.0, col=col)
+    for tgt in cut_pin_targets:
+        apply_boolean_cut(tgt, key_cut, operation="DIFFERENCE", remove_cutter=False)
+    bpy.data.objects.remove(key_cut, do_unlink=True)
+    objs.extend(cut_pin_targets)
+
+    # 6. Top PUSH release latch + 2 countersunk corner screws
+    objs.append(add_beveled_box(f"{name_pfx}Latch", (0.0068 * s, 0.0056 * s, 0.0054 * s), pt(0.0, 0.0145 * s, 0.0050 * s), bevel=0.0009 * s, segments=2, mat=sh["chrome"], col=col))
+    objs.append(add_beveled_box(f"{name_pfx}LatchLip", (0.0060 * s, 0.0018 * s, 0.0022 * s), pt(0.0, 0.0155 * s, 0.0078 * s), bevel=0.0004 * s, segments=2, mat=sh["steel"], col=col))
+    if push_tex is not None and Path(push_tex).exists() and facing == "-Y":
+        objs.append(add_uv_plane(f"{name_pfx}LatchPush", 0.0054 * s, 0.0018 * s, pt(0.0, 0.0155 * s, 0.0088 * s),
+                                 rot=rot, mat=make_image_mat(f"{name_pfx}_PushMat", push_tex, roughness=0.30, metallic=0.65), col=col))
+    for si, (sx, sz) in enumerate(((-0.0132 * s, 0.0142 * s), (0.0132 * s, -0.0142 * s))):
+        objs.append(add_hex_screw(f"{name_pfx}Screw_{si}", pt(sx, sz, 0.0038 * s),
+                                  radius=0.0020 * s, height=0.0015 * s, rot=rot, mat=sh["chrome"], col=col))
+    return objs
+
+
+def add_hollow_xlr_male(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    cut_targets: Sequence[bpy.types.Object],
+    sh: dict[str, bpy.types.Material],
+    recess_mat: bpy.types.Material,
+    col: bpy.types.Collection,
+    scale: float = 0.90,
+) -> list[bpy.types.Object]:
+    """Authentic Neutrik D-series MALE 3-pin XLR output with a REAL 11mm-deep
+    hollow stainless cylindrical shield cup and 3 solid gold-plated brass pins."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (-math.pi * 0.5, 0.0, 0.0) if facing == "+Y" else (math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+    yf = -1.0 if facing == "+Y" else 1.0
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly * yf, lz))
+
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0065 * s), radius=0.0108 * s, depth=0.020 * s, rot=rot, segments=48)
+    objs = []
+    plate = add_beveled_box(f"{name_pfx}Plate", (0.036 * s, 0.004 * s, 0.038 * s), pt(0.0, 0.0, 0.0020 * s),
+                            bevel=0.0008 * s, segments=2, mat=sh["black_metal"], col=col)
+    cut_cylindrical_hole([plate], location=pt(0.0, 0.0, 0.0020 * s), radius=0.0108 * s, depth=0.012 * s, rot=rot, segments=48)
+    objs.append(plate)
+
+    # Real 11mm-deep hollow stainless cylindrical mating shroud with support rings
+    cup_prof = [
+        (0.0128 * s, -0.0085 * s),
+        (0.0128 * s,  0.0056 * s),
+        (0.0122 * s,  0.0062 * s),
+        (0.0104 * s,  0.0062 * s),
+        (0.0098 * s,  0.0056 * s),
+        (0.0098 * s,  0.0048 * s),
+        (0.0098 * s, -0.0054 * s),
+        (0.0102 * s, -0.0060 * s),
+        (0.0128 * s, -0.0085 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}Shroud", cup_prof, segments=56, location=loc, rot=rot, mat=sh["steel"], col=col))
+    # Deep recessed dark thermoplastic pin carrier base seated 6mm inside shroud (100% watertight!)
+    objs.append(add_cylinder(f"{name_pfx}Carrier", 0.0106 * s, 0.0040 * s, pt(0.0, 0.0, -0.0062 * s),
+                             rot=rot, segments=48, mat=recess_mat, col=col))
+    # 3 real solid gold-plated brass XLR male pins with rounded bullet tips!
+    pin_prof = [
+        (0.00112 * s, 0.0),
+        (0.00112 * s, 0.0076 * s),
+        (0.00095 * s, 0.0084 * s),
+        (0.00050 * s, 0.0089 * s),
+        (0.00010 * s, 0.0091 * s),
+    ]
+    for pi, (px, pz) in enumerate(((-0.0042 * s, 0.0026 * s), (0.0042 * s, 0.0026 * s), (0.0, -0.0042 * s))):
+        objs.append(add_turned_lathe(f"{name_pfx}Pin_{pi}", pin_prof, segments=24,
+                                     location=pt(px, pz, -0.0044 * s), rot=rot, mat=sh["brass"], col=col, cap_top=True))
+    for si, (sx, sz) in enumerate(((-0.0132 * s, 0.0142 * s), (0.0132 * s, -0.0142 * s))):
+        objs.append(add_hex_screw(f"{name_pfx}Screw_{si}", pt(sx, sz, 0.0038 * s),
+                                  radius=0.0020 * s, height=0.0015 * s, rot=rot, mat=sh["chrome"], col=col))
+    return objs
+
+
+def add_hollow_rca_jack(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    is_red: bool,
+    cut_targets: Sequence[bpy.types.Object],
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    scale: float = 1.0,
+) -> list[bpy.types.Object]:
+    """Audiophile gold-plated RCA phono socket with color-coded insulator washer,
+    hollow brass outer shield barrel, and REAL 9mm-deep center pin bore."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (-math.pi * 0.5, 0.0, 0.0) if facing == "+Y" else (math.pi * 0.5, 0.0, 0.0)
     rot_m = Euler(rot).to_matrix()
 
     def pt(lx: float, ly: float, lz: float) -> Vector:
         return loc + rot_m @ Vector((lx, ly, lz))
 
-    # 1. Cut real cylindrical pass-through hole in faceplate/bezel/chassis core
-    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0075), radius=0.0112, depth=0.022, rot=rot, segments=48)
-
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0055 * s), radius=0.0038 * s, depth=0.016 * s, rot=rot, segments=28)
+    ring_col = (0.52, 0.025, 0.018) if is_red else (0.82, 0.78, 0.70)
+    ring_mat = make_pbr_mat(f"{name_pfx}_RingMat", ring_col, 0.0, 0.34, bump_scale=380, bump_strength=0.024, noise_rough_var=0.09)
     objs = []
-    # 2. D-series mounting plate with real circular hole cut through it!
-    plate = add_beveled_box("XLRPlate", (0.036, 0.004, 0.038), pt(0.0, 0.0, 0.0020),
-                            bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
-    cut_cylindrical_hole([plate], location=pt(0.0, 0.0, 0.0020), radius=0.0112, depth=0.012, rot=rot, segments=48)
-    objs.append(plate)
-
-    # 3. REAL HOLLOW turned-lathe stainless Neutrik outer bezel cup (4.6mm deep recessed mating well!)
-    cup_prof = [
-        (0.0138, -0.0010),
-        (0.0138,  0.0074),
-        (0.0132,  0.0080),
-        (0.0114,  0.0080),
-        (0.0108,  0.0074),
-        (0.0108,  0.0028),
-        (0.0114,  0.0024),
-        (0.0114, -0.0115),
-        (0.0138, -0.0115),
-        (0.0138, -0.0010),
+    # Color-coded flanged insulator collar
+    c_prof = [
+        (0.0044 * s, 0.0000), (0.0068 * s, 0.0000), (0.0068 * s, 0.0020 * s),
+        (0.0064 * s, 0.0024 * s), (0.0044 * s, 0.0024 * s), (0.0044 * s, 0.0000),
     ]
-    objs.append(add_turned_lathe("XLRBezel", cup_prof, segments=56, location=loc, rot=rot, mat=sh["steel"], col=col))
-
-    # 4. Recessed dark thermoplastic pin block seated 4.2mm INSIDE the bezel cup!
-    z_face = 0.0034
-    core = add_cylinder("XLRCore", 0.0107, 0.0135, pt(0.0, 0.0, z_face - 0.0068),
-                        rot=rot, segments=48, mat=recess_mat, col=col)
-    # UV-mapped 1·2·3 insert legend disc flush on recessed face
-    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.0106, depth=0.0006,
-                                        location=pt(0.0, 0.0, z_face + 0.0001), rotation=rot)
-    xins = bpy.context.active_object
-    xins.name = "XLRInsertLbl"
-    xbm = bmesh.new()
-    xbm.from_mesh(xins.data)
-    xuv = xbm.loops.layers.uv.verify()
-    for f in xbm.faces:
-        for loop in f.loops:
-            loop[xuv].uv = (0.5 + loop.vert.co.x / 0.0212, 0.5 + loop.vert.co.y / 0.0212)
-    xbm.to_mesh(xins.data)
-    xbm.free()
-    xins.data.materials.append(make_image_mat("Pre_XLRInsert", insert_tex, roughness=0.52))
-    link_obj(xins, col)
-
-    # 5. Cut 3 REAL 9.5mm deep pin tunnels + real bottom keyway slot through BOTH XLRInsertLbl & XLRCore!
-    pin_coords = ((-0.0042, 0.0026), (0.0042, 0.0026), (0.0, -0.0042))
-    for px, pz in pin_coords:
-        cut_cylindrical_hole(
-            [xins, core],
-            location=pt(px, pz, z_face - 0.0046),
-            radius=0.00148,
-            depth=0.0112,
-            rot=rot,
-            segments=28,
-        )
-        # Real hollow turned-lathe brass entry collar + crisp support rings opening into a REAL deep dark bore!
-        tulip_prof = [
-            (0.00146, z_face - 0.0028),
-            (0.00146, z_face + 0.0002),
-            (0.00192, z_face + 0.0002),
-            (0.00192, z_face + 0.00068),
-            (0.00126, z_face + 0.00068),
-            (0.00108, z_face + 0.00025),
-            (0.00108, z_face - 0.00010),  # crisp upper bore support ring!
-            (0.00108, z_face - 0.0026),   # crisp lower bore support ring!
-            (0.00146, z_face - 0.0028),
-        ]
-        objs.append(add_turned_lathe(f"XLRTulip_{px:.4f}", tulip_prof, segments=28,
-                                     location=pt(px, pz, 0.0), rot=rot, mat=sh["brass"], col=col))
-        # Deep dark thermoplastic inner bore cylinder + recessed backwall (10mm inside — true physical shadow!)
-        bore_prof = [
-            (0.00146, z_face - 0.0098),
-            (0.00146, z_face - 0.0024),
-            (0.00112, z_face - 0.0024),
-            (0.00112, z_face - 0.0094),
-            (0.00146, z_face - 0.0098),
-        ]
-        objs.append(add_turned_lathe(f"XLRBore_{px:.4f}", bore_prof, segments=24,
-                                     location=pt(px, pz, 0.0), rot=rot, mat=recess_mat, col=col))
-        objs.append(add_cylinder(f"XLRBack_{px:.4f}", 0.0015, 0.0008, pt(px, pz, z_face - 0.0098),
-                                 rot=rot, segments=20, mat=recess_mat, col=col))
-
-    # Real recessed bottom keyway slot carved into insert & core
-    key_cut = add_beveled_box("_KeyCut", (0.0026, 0.0060, 0.0028), pt(0.0, -0.0100, z_face - 0.0012), bevel=0.0, col=col)
-    for tgt in (xins, core):
-        apply_boolean_cut(tgt, key_cut, operation="DIFFERENCE", remove_cutter=False)
-    bpy.data.objects.remove(key_cut, do_unlink=True)
-    objs.extend([core, xins])
-
-    # 6. Top PUSH release latch + 2 countersunk corner screws (with real recessed Allen sockets!)
-    objs.append(add_beveled_box("XLRLatch", (0.0068, 0.0056, 0.0054), pt(0.0, 0.0145, 0.0050), bevel=0.0009, segments=2, mat=sh["chrome"], col=col))
-    objs.append(add_beveled_box("XLRLatchLip", (0.0060, 0.0018, 0.0022), pt(0.0, 0.0155, 0.0078), bevel=0.0004, segments=2, mat=sh["steel"], col=col))
-    objs.append(add_uv_plane("XLRLatchPush", 0.0054, 0.0018, pt(0.0, 0.0155, 0.0088),
-                             rot=rot, mat=make_image_mat("Pre_XLRPush", push_tex, roughness=0.30, metallic=0.65), col=col))
-    for sx, sz in ((-0.0132, 0.0142), (0.0132, -0.0142)):
-        objs.append(add_hex_screw(f"XLRScrew_{sx:.3f}", pt(sx, sz, 0.0038),
-                                  radius=0.0020, height=0.0015, rot=rot, mat=sh["chrome"], col=col))
+    objs.append(add_turned_lathe(f"{name_pfx}_Collar", c_prof, segments=32, location=loc, rot=rot, mat=ring_mat, col=col))
+    # Hollow gold-plated brass outer ground barrel + recessed inner pin tunnel!
+    b_prof = [
+        (0.0045 * s, -0.0030 * s),
+        (0.0045 * s,  0.0086 * s),
+        (0.0042 * s,  0.0090 * s),
+        (0.0034 * s,  0.0090 * s),
+        (0.0032 * s,  0.0086 * s),
+        (0.0032 * s,  0.0074 * s),
+        (0.0022 * s,  0.0074 * s),
+        (0.0017 * s,  0.0068 * s),
+        (0.0017 * s,  0.0060 * s),
+        (0.0017 * s, -0.0025 * s),
+        (0.0045 * s, -0.0030 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Barrel", b_prof, segments=36, location=loc, rot=rot, mat=sh["brass"], col=col))
+    # Dark phenolic insulator sleeve + deep dark backwall 8.5mm inside center bore!
+    i_prof = [
+        (0.00315 * s, 0.0075 * s), (0.00315 * s, 0.0084 * s),
+        (0.00185 * s, 0.0084 * s), (0.00185 * s, 0.0075 * s), (0.00315 * s, 0.0075 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Insul", i_prof, segments=28, location=loc, rot=rot, mat=sh["bakelite_black"], col=col))
+    objs.append(add_cylinder(f"{name_pfx}_Back", 0.0024 * s, 0.0012 * s, pt(0.0, 0.0, -0.0032 * s),
+                             rot=rot, segments=20, mat=sh["bakelite_black"], col=col))
     return objs
+
+
+def add_binding_post(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    is_red: bool,
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    scale: float = 1.0,
+) -> list[bpy.types.Object]:
+    """Audiophile 5-way gold-plated speaker binding post with REAL hollow 4mm banana-plug bore."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (-math.pi * 0.5, 0.0, 0.0) if facing == "+Y" else (math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly, lz))
+
+    cap_col = (0.48, 0.020, 0.015) if is_red else (0.020, 0.021, 0.025)
+    cap_mat = make_pbr_mat(f"{name_pfx}_CapMat", cap_col, 0.0, 0.34, bump_scale=420, bump_strength=0.030, noise_rough_var=0.10)
+    objs = []
+    # Base insulating shoulder + gold hex locking flange
+    objs.append(add_cylinder(f"{name_pfx}_Base", 0.0074 * s, 0.0026 * s, pt(0.0, 0.0, 0.0013 * s),
+                             rot=rot, segments=32, bevel=0.0004 * s, mat=cap_mat, col=col))
+    objs.append(add_cylinder(f"{name_pfx}_Stud", 0.0034 * s, 0.0052 * s, pt(0.0, 0.0, 0.0026 * s),
+                             rot=rot, segments=28, mat=sh["brass"], col=col))
+    # Hollow knurled thumb-nut with REAL 4mm banana-plug bore going inside!
+    nut_prof = [
+        (0.0036 * s, 0.0040 * s),
+        (0.0064 * s, 0.0040 * s),
+        (0.0064 * s, 0.0155 * s),
+        (0.0058 * s, 0.0162 * s),
+        (0.0032 * s, 0.0162 * s),
+        (0.0024 * s, 0.0154 * s),
+        (0.0024 * s, 0.0146 * s),
+        (0.0024 * s, 0.0056 * s),
+        (0.0036 * s, 0.0040 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Nut", nut_prof, segments=32, location=loc, rot=rot, mat=cap_mat, col=col))
+    # Inner brass banana contact sleeve inside the 4mm hole
+    in_prof = [
+        (0.00235 * s, 0.0052 * s), (0.00235 * s, 0.0152 * s),
+        (0.00195 * s, 0.0152 * s), (0.00195 * s, 0.0056 * s), (0.00235 * s, 0.0052 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Sleeve", in_prof, segments=24, location=loc, rot=rot, mat=sh["brass"], col=col))
+    objs.append(add_cylinder(f"{name_pfx}_BoreBot", 0.0022 * s, 0.0010 * s, pt(0.0, 0.0, 0.0050 * s),
+                             rot=rot, segments=20, mat=sh["bakelite_black"], col=col))
+    return objs
+
+
+def add_gnd_thumbscrew(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    scale: float = 1.0,
+) -> list[bpy.types.Object]:
+    """Knurled brass/chrome phono/chassis GND ground terminal thumbscrew."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (-math.pi * 0.5, 0.0, 0.0) if facing == "+Y" else (math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly, lz))
+
+    return [
+        add_cylinder(f"{name_pfx}_Base", 0.0052 * s, 0.0016 * s, pt(0.0, 0.0, 0.0008 * s), rot=rot, segments=28, mat=sh["steel"], col=col),
+        add_cylinder(f"{name_pfx}_Post", 0.0022 * s, 0.0055 * s, pt(0.0, 0.0, 0.0035 * s), rot=rot, segments=24, mat=sh["brass"], col=col),
+        add_knurled_cylinder(f"{name_pfx}_Knob", 0.0044 * s, 0.0048 * s, ribs=18, rib_depth=0.0003 * s,
+                             location=pt(0.0, 0.0, 0.0074 * s), rot=rot, bevel=0.0004 * s, mat=sh["brass"], col=col),
+    ]
+
+
+def add_fuse_holder(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    scale: float = 1.0,
+) -> list[bpy.types.Object]:
+    """Panel-mount Bakelite bayonet FUSE holder with real indented screwdriver slot."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (-math.pi * 0.5, 0.0, 0.0) if facing == "+Y" else (math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly, lz))
+
+    flange = add_cylinder(f"{name_pfx}_Flange", 0.0072 * s, 0.0026 * s, pt(0.0, 0.0, 0.0013 * s),
+                          rot=rot, segments=32, bevel=0.0005 * s, mat=sh["bakelite_black"], col=col)
+    cap = add_knurled_cylinder(f"{name_pfx}_Cap", 0.0052 * s, 0.0062 * s, ribs=18, rib_depth=0.00025 * s,
+                               location=pt(0.0, 0.0, 0.0048 * s), rot=rot, bevel=0.0004 * s, mat=sh["bakelite_black"], col=col)
+    # Real indented screwdriver slot boolean-cut into fuse cap!
+    slot_cut = add_beveled_box(f"_{name_pfx}Slot", (0.0074 * s, 0.0014 * s, 0.0024 * s), pt(0.0, 0.0, 0.0076 * s), rot=rot, bevel=0.0, col=col)
+    apply_boolean_cut(cap, slot_cut, operation="DIFFERENCE", remove_cutter=True)
+    return [flange, cap]
 
 
 def add_hollow_iec_c14(
@@ -2208,9 +2439,12 @@ def add_hollow_iec_c14(
     cut_targets: Sequence[bpy.types.Object],
     sh: dict[str, bpy.types.Material],
     col: bpy.types.Collection,
+    name_pfx: str = "HeadIEC",
+    scale: float = 1.0,
 ) -> list[bpy.types.Object]:
     """Authentic IEC 60320 C14 AC mains inlet with a REAL 11mm-deep hollow
     chamfered trapezoidal cavity cut into the chassis and 3 solid brass blades."""
+    s = float(scale)
     loc = Vector(location)
     rot = (-math.pi * 0.5, 0.0, 0.0) if facing == "+Y" else (math.pi * 0.5, 0.0, 0.0)
     rot_m = Euler(rot).to_matrix()
@@ -2219,19 +2453,17 @@ def add_hollow_iec_c14(
         return loc + rot_m @ Vector((lx, ly, lz))
 
     # 1. Cut real rectangular pass-through cavity cleanly through rear panel & chassis wall
-    cutter = add_beveled_box("_IECCut", (0.0232, 0.020, 0.0156), pt(0.0, 0.0, -0.0075), bevel=0.0, col=col)
+    cutter = add_beveled_box(f"_{name_pfx}Cut", (0.0232 * s, 0.020 * s, 0.0156 * s), pt(0.0, 0.0, -0.0075 * s), bevel=0.0, col=col)
     for tgt in cut_targets:
         if tgt is not None:
             apply_boolean_cut(tgt, cutter, operation="DIFFERENCE", remove_cutter=False)
     bpy.data.objects.remove(cutter, do_unlink=True)
 
     # 2. Build REAL manifold hollow beveled Bakelite C14 shell in bmesh (trapezoidal top-chamfered bore!)
-    mesh = bpy.data.meshes.new("HeadIECHousing")
+    mesh = bpy.data.meshes.new(f"{name_pfx}Housing")
     bm = bmesh.new()
-    # Outer bezel profile (rect 28x20mm) and inner C14 octagonal/chamfered bore (22.6x14.8mm w/ 4mm top chamfers)
-    ow, oh = 0.0142, 0.0102
-    iw, ih, ch = 0.0112, 0.0074, 0.0036
-    # 6-point C14 inner contour: for facing="+Y", local -Y maps to world +Z (top!), so put chamfers on -Y!
+    ow, oh = 0.0142 * s, 0.0102 * s
+    iw, ih, ch = 0.0112 * s, 0.0074 * s, 0.0036 * s
     y_flip = -1.0 if facing == "+Y" else 1.0
     in_xy = [(-iw, -ih * y_flip), (iw, -ih * y_flip), (iw, (ih - ch) * y_flip),
              (iw - ch, ih * y_flip), (-iw + ch, ih * y_flip), (-iw, (ih - ch) * y_flip)]
@@ -2241,44 +2473,43 @@ def add_hollow_iec_c14(
         in_xy = list(reversed(in_xy))
         out_xy = list(reversed(out_xy))
 
-    z_f = 0.0024    # front flange face
-    z_m = 0.0000    # flange back resting on rear panel
-    z_b = -0.0108   # deep interior cavity backwall!
+    z_f = 0.0024 * s
+    z_m = 0.0000
+    z_b = -0.0108 * s
 
     v_of = [bm.verts.new((x, y, z_f)) for x, y in out_xy]
     v_om = [bm.verts.new((x, y, z_m)) for x, y in out_xy]
     v_if = [bm.verts.new((x, y, z_f)) for x, y in in_xy]
     v_ib = [bm.verts.new((x, y, z_b)) for x, y in in_xy]
-    v_ob = [bm.verts.new((x * 1.08, y * 1.08, z_b - 0.0012)) for x, y in in_xy]
+    v_ob = [bm.verts.new((x * 1.08, y * 1.08, z_b - 0.0012 * s)) for x, y in in_xy]
 
     n = len(in_xy)
     for k in range(n):
         kn = (k + 1) % n
-        bm.faces.new((v_of[k], v_of[kn], v_if[kn], v_if[k]))  # front bezel face
-        bm.faces.new((v_if[k], v_if[kn], v_ib[kn], v_ib[k]))  # deep inner cavity wall
-        bm.faces.new((v_om[k], v_om[kn], v_of[kn], v_of[k]))  # outer bezel rim
-        bm.faces.new((v_ob[k], v_ob[kn], v_om[kn], v_om[k]))  # hidden exterior housing wall
-    bm.faces.new(v_ib)                    # recessed interior backwall
-    bm.faces.new(list(reversed(v_ob)))    # hidden exterior backwall
+        bm.faces.new((v_of[k], v_of[kn], v_if[kn], v_if[k]))
+        bm.faces.new((v_if[k], v_if[kn], v_ib[kn], v_ib[k]))
+        bm.faces.new((v_om[k], v_om[kn], v_of[kn], v_of[k]))
+        bm.faces.new((v_ob[k], v_ob[kn], v_om[kn], v_om[k]))
+    bm.faces.new(v_ib)
+    bm.faces.new(list(reversed(v_ob)))
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
-    shell = bpy.data.objects.new("HeadIECHousing", mesh)
+    shell = bpy.data.objects.new(f"{name_pfx}Housing", mesh)
     shell.location = loc
     shell.rotation_euler = Euler(rot)
-    add_bevel(shell, 0.0005, segments=2, angle_deg=35.0)
+    add_bevel(shell, 0.0005 * s, segments=2, angle_deg=35.0)
     smooth_shade(shell)
     shell.data.materials.append(sh["bakelite_black"])
     link_obj(shell, col)
 
     objs = [shell]
-    # 3. Three solid brass IEC flat-blade prongs rising cleanly from deep recessed backwall (GND top center!)
-    for idx, (px, py) in enumerate(((-0.0062, -0.0024 * y_flip), (0.0062, -0.0024 * y_flip), (0.0, 0.0026 * y_flip))):
+    for idx, (px, py) in enumerate(((-0.0062 * s, -0.0024 * s * y_flip), (0.0062 * s, -0.0024 * s * y_flip), (0.0, 0.0026 * s * y_flip))):
         objs.append(add_beveled_box(
-            f"HeadIECPin_{idx}", (0.0018, 0.0038, 0.0096),
-            pt(px, py, z_b + 0.0048), rot=rot,
-            bevel=0.00025, segments=2, mat=sh["brass"], col=col,
+            f"{name_pfx}Pin_{idx}", (0.0018 * s, 0.0038 * s, 0.0096 * s),
+            pt(px, py, z_b + 0.0048 * s), rot=rot,
+            bevel=0.00025 * s, segments=2, mat=sh["brass"], col=col,
         ))
     return objs
 
@@ -2306,58 +2537,83 @@ def render_to(scene: bpy.types.Scene, out_path: Path) -> Path:
 # ---------------------------------------------------------------------------
 def make_arch_glass(
     name: str,
-    roughness: float = 0.008,
-    tint: tuple[float, float, float] = (0.935, 0.972, 0.985),
+    roughness: float = 0.014,
+    tint: tuple[float, float, float] = (0.955, 0.985, 0.995),
     max_refl: float = 0.82,
 ) -> bpy.types.Material:
-    """Thick borosilicate optical glass (IOR=1.52) with subtle cool edge tint &
-    LightPath shadow-ray bypass so vacuum tubes & VU dials show authentic thick
-    glass rim walls and twin reflections with ZERO grainy shadow halos."""
+    """Physically refractive borosilicate optical glass (Principled BSDF,
+    Transmission=1.0, IOR=1.50) with subtle photo-scanned + procedural surface
+    imperfections (faint smudges & hand-blown micro-bump) and LightPath shadow
+    bypass so VU dials and vacuum tube internals stay crisp and noise-free."""
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     nt = _ensure_nodes(mat)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
 
-    # Shadow rays pass cleanly through (zero speckled noise halos on mirror deck & VU dials!)
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    set_bsdf_input(bsdf, "Base Color", (*tint, 1.0))
+    set_bsdf_input(bsdf, "Metallic", 0.0)
+    set_bsdf_input(bsdf, "IOR", 1.50)
+    set_bsdf_input(bsdf, "Transmission Weight", 1.0)
+    set_bsdf_input(bsdf, "Coat Weight", 0.12)
+    set_bsdf_input(bsdf, "Coat Roughness", 0.015)
+
+    # Procedural + photo-scanned micro-imperfections (75% crystal clear, 25% faint studio smudges!)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 26.0
+    noise.inputs["Detail"].default_value = 8.0
+    noise.inputs["Roughness"].default_value = 0.58
+    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+
+    r_src = noise.outputs["Fac"]
+    m_rgh = _load_pbr_img("metal_rough.jpg", "Non-Color")
+    if m_rgh is not None:
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (5.5, 5.5, 5.5)
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+        t_r = nt.nodes.new("ShaderNodeTexImage")
+        t_r.image = m_rgh
+        t_r.projection = "BOX"
+        t_r.projection_blend = 0.25
+        nt.links.new(mp.outputs["Vector"], t_r.inputs["Vector"])
+        norm_r = nt.nodes.new("ShaderNodeMapRange")
+        norm_r.inputs["From Min"].default_value = 0.56
+        norm_r.inputs["From Max"].default_value = 0.90
+        norm_r.inputs["To Min"].default_value = 0.0
+        norm_r.inputs["To Max"].default_value = 1.0
+        nt.links.new(t_r.outputs["Color"], norm_r.inputs["Value"])
+        mix_r = nt.nodes.new("ShaderNodeMix")
+        mix_r.data_type = "FLOAT"
+        mix_r.inputs["Factor"].default_value = 0.45
+        nt.links.new(noise.outputs["Fac"], mix_r.inputs["A"])
+        nt.links.new(norm_r.outputs["Result"], mix_r.inputs["B"])
+        r_src = mix_r.outputs["Result"]
+
+    # Localized faint smudges: clear optical glass core (0.010-0.020) + subtle studio smudges (0.075-0.095)
+    r_min = max(0.010, float(roughness))
+    r_max = min(0.095, max(0.068, r_min + 0.065))
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.48
+    ramp.color_ramp.elements[0].color = (r_min, r_min, r_min, 1.0)
+    ramp.color_ramp.elements[1].position = 0.82
+    ramp.color_ramp.elements[1].color = (r_max, r_max, r_max, 1.0)
+    nt.links.new(r_src, ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Roughness"])
+
+    # Very subtle optical waviness bump (kills sterile CGI perfection!)
+    bmp = nt.nodes.new("ShaderNodeBump")
+    bmp.inputs["Strength"].default_value = 0.014
+    bmp.inputs["Distance"].default_value = 0.0005
+    nt.links.new(noise.outputs["Fac"], bmp.inputs["Height"])
+    nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # Clean transparent shadow-ray bypass (eliminates dark caustic shadows on VU dials & tube interiors)
     lp = nt.nodes.new("ShaderNodeLightPath")
-    trans_sh = nt.nodes.new("ShaderNodeBsdfTransparent")
-    trans_sh.inputs["Color"].default_value = (*tint, 1.0)
-
-    # Clear borosilicate wall + crisp double-reflection Fresnel (IOR=1.52) grazing edges
-    glossy = nt.nodes.new("ShaderNodeBsdfGlossy")
-    glossy.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-    glossy.inputs["Roughness"].default_value = float(roughness)
-
-    # Thick-edge borosilicate green-blue tint strengthens at grazing angles
-    lw = nt.nodes.new("ShaderNodeLayerWeight")
-    lw.inputs["Blend"].default_value = 0.28
-    tint_mix = nt.nodes.new("ShaderNodeMix")
-    tint_mix.data_type = "RGBA"
-    tint_mix.inputs["A"].default_value = (0.985, 0.992, 0.995, 1.0)
-    tint_mix.inputs["B"].default_value = (0.76, 0.86, 0.88, 1.0)
-    nt.links.new(lw.outputs["Facing"], tint_mix.inputs["Factor"])
-    nt.links.new(tint_mix.outputs["Result"], trans_sh.inputs["Color"])
-
-    fres = nt.nodes.new("ShaderNodeFresnel")
-    fres.inputs["IOR"].default_value = 1.52
-    mr = nt.nodes.new("ShaderNodeMapRange")
-    mr.inputs["From Min"].default_value = 0.0
-    mr.inputs["From Max"].default_value = 1.0
-    mr.inputs["To Min"].default_value = 0.045
-    mr.inputs["To Max"].default_value = float(max(0.45, min(0.92, max_refl)))
-    nt.links.new(fres.outputs["Fac"], mr.inputs["Value"])
-
-    # Soft optical mix for visible rays
-    mix_vis = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(mr.outputs["Result"], mix_vis.inputs["Fac"])
-    nt.links.new(trans_sh.outputs["BSDF"], mix_vis.inputs[1])
-    nt.links.new(glossy.outputs["BSDF"], mix_vis.inputs[2])
-
-    # Bypass reflection shader for shadow rays (clean soft glass shadow)
     trans_clear = nt.nodes.new("ShaderNodeBsdfTransparent")
-    trans_clear.inputs["Color"].default_value = (0.97, 0.98, 0.99, 1.0)
+    trans_clear.inputs["Color"].default_value = (0.97, 0.985, 0.995, 1.0)
     mix_sh = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(lp.outputs["Is Shadow Ray"], mix_sh.inputs["Fac"])
-    nt.links.new(mix_vis.outputs["Shader"], mix_sh.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix_sh.inputs[1])
     nt.links.new(trans_clear.outputs["BSDF"], mix_sh.inputs[2])
     nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
 

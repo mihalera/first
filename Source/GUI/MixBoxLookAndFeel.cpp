@@ -460,8 +460,10 @@ void MixBoxLookAndFeel::drawRotarySlider (juce::Graphics& g,
         }
     }
 
-    // Concentric base collar (r = 1.00 / 1.38 = 0.725 * spriteHalf ~ 0.93 * innerR) sits cleanly inside the 270° LED ring!
-    const float spriteHalf = innerR * (isMini ? 1.30f : 1.28f);
+    // Radial 1-point perspective (kSpan = 1.80f): even ~38° corner silhouettes
+    // (~1.29 max radius) fit cleanly inside the 270° LED ring (~97% of innerR)
+    // with zero arc collision and unclipped directional shadow.
+    const float spriteHalf = innerR * (isMini ? 1.38f : 1.36f);
     const auto spriteDest = juce::Rectangle<float> (
         centre.x - spriteHalf, centre.y - spriteHalf,
         spriteHalf * 2.0f, spriteHalf * 2.0f);

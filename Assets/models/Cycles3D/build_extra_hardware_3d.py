@@ -92,8 +92,8 @@ def _add_round_vu(name_pfx, cx, fy, vz, radius, vu_mat, vu_glass, sh, col):
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=24, bevel=0.0003, mat=sh["black_metal"], col=col)
     sc.add_cylinder(f"{name_pfx}_PivotPin", radius * 0.06, 0.0018, (cx, fy - 0.0053, piv_z),
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=16, mat=sh["brass"], col=col)
-    sc.add_cylinder(f"{name_pfx}_Glass", radius + 0.0002, 0.0004, (cx, fy - 0.0058, vz),
-                    rot=(math.pi * 0.5, 0.0, 0.0), segments=48, mat=vu_glass, col=col)
+    sc.add_cylinder(f"{name_pfx}_Glass", radius + 0.0002, 0.0013, (cx, fy - 0.0062, vz),
+                    rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.00025, mat=vu_glass, col=col)
 
 
 # ===========================================================================
@@ -147,11 +147,11 @@ def build_preamp(theme: str):
         sc.add_beveled_box(f"PreCheek_{int(sx)}", (0.020, D, BH + 0.004), (sx * (W * 0.5 - 0.010), 0.0, CZ),
                            bevel=0.0009, segments=2, mat=cheek_mat, col=col)
         sc.add_beveled_box(f"PreSideVentFrame_{int(sx)}", (0.0012, 0.098, 0.056), (sx * (W * 0.5 - 0.0001), 0.012, CZ),
-                           bevel=0.0005, mat=sh["black_metal"], col=col)
+                           bevel=0.00035, segments=2, mat=sh["black_metal"], col=col)
         sc.add_vent_louvers(f"PreLouvers_{int(sx)}", 5, 0.088, 0.0040, 0.010,
                             location=(sx * (W * 0.5 + 0.0003), 0.012, CZ), axis="side", mat=recess_mat, col=col)
     sc.add_beveled_box("PreTopVentFrame", (0.156, 0.104, 0.0010), (0.0, 0.042, FH + BH - 0.0001),
-                       bevel=0.0005, mat=sh["black_metal"], col=col)
+                       bevel=0.0003, segments=2, mat=sh["black_metal"], col=col)
     sc.add_vent_louvers("PreTopLouvers", 8, 0.145, 0.0042, 0.012,
                         location=(0.0, 0.042, FH + BH + 0.0002), axis="top_x", mat=recess_mat, col=col)
 
@@ -233,6 +233,22 @@ def build_preamp(theme: str):
 
     # Warm-amber circular VU meter (right, raised cleanly above VU OUT label!)
     _add_round_vu("PreVU", 0.092, FY - 0.0025, CZ - 0.001, 0.0195, vu_mat, vu_glass, sh, col)
+
+    # Rear anodized I/O panel: LINE IN (XLR-F) + LINE OUT (XLR-M) + TRS OUT + FUSE + IEC C14!
+    ry = (D - 0.008) * 0.5 + 0.0008
+    pre_rear = sc.add_beveled_box("PreRearPlate", (0.252, 0.0032, 0.072), (0.0, ry, CZ),
+                                  bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
+    sc.add_hollow_xlr_female((-0.090, ry + 0.0016, CZ), [pre_rear, pre_core], sh, recess_mat,
+                             None, None, col, facing="+Y", name_pfx="PreRearIn", scale=0.90)
+    sc.add_hollow_xlr_male("PreRearOut", (-0.046, ry + 0.0016, CZ), "+Y", [pre_rear, pre_core],
+                           sh, recess_mat, col, scale=0.90)
+    sc.add_hollow_trs_jack("PreRearTRS", (0.004, ry + 0.0016, CZ), "+Y", [pre_rear, pre_core], sh, col, scale=0.64)
+    sc.add_fuse_holder("PreFuse", (0.044, ry + 0.0016, CZ), "+Y", sh, col, scale=0.95)
+    sc.add_hollow_iec_c14((0.090, ry + 0.0016, CZ), "+Y", [pre_rear, pre_core], sh, col, name_pfx="PreIEC")
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            sc.add_hex_screw(f"PreRearScr_{int(sx)}_{int(sz)}", (sx * 0.118, ry + 0.0016, CZ + sz * 0.029),
+                             radius=0.0018, height=0.0013, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
 
     rig = _finish_studio(scene, (0.0, -0.012, CZ * 0.92), (0.24, -0.68, 0.245), 54.0, 0.85,
                          _theme_exposure(theme), True, 72)
@@ -353,6 +369,20 @@ def build_dibox(theme: str):
     tbat = sc.add_turned_lathe("TopGndBat", di_bat_prof, segments=28,
                                location=(0.047, -0.022, FH + BH + 0.0030), mat=sh["chrome"], col=col, cap_top=True)
     tbat.rotation_euler = Euler((0.28, 0.0, 0.0))
+
+    # Rear anodized DI output panel: BALANCED XLR OUT (male 3-pin) + LINK 1/4" TRS + GND lug!
+    ry = (D - 0.010) * 0.5 + 0.0008
+    rz = FH + BH * 0.50
+    di_rear = sc.add_beveled_box("DIRearPlate", (0.204, 0.0032, 0.052), (0.0, ry, rz),
+                                 bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
+    sc.add_hollow_xlr_male("DIXlrOut", (-0.046, ry + 0.0016, rz), "+Y", [di_rear, di_core],
+                           sh, recess_mat, col, scale=0.88)
+    sc.add_hollow_trs_jack("DILinkOut", (0.026, ry + 0.0016, rz), "+Y", [di_rear, di_core], sh, col, scale=0.64)
+    sc.add_gnd_thumbscrew("DIGnd", (0.072, ry + 0.0016, rz), "+Y", sh, col, scale=0.95)
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            sc.add_hex_screw(f"DIRearScr_{int(sx)}_{int(sz)}", (sx * 0.094, ry + 0.0016, rz + sz * 0.019),
+                             radius=0.0018, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
 
     rig = _finish_studio(scene, (0.0, -0.005, FH + BH * 0.45), (0.20, -0.52, 0.255), 52.0, 0.72,
                          _theme_exposure(theme), True, 72)
@@ -576,6 +606,22 @@ def build_transformer(theme: str):
         sc.add_beveled_box(f"XfKnobIdx_{kx:.2f}", (0.0016, 0.0015, 0.0062), (kx, fy - 0.0232, cz - 0.001 + 0.0034),
                            bevel=0.0002, mat=tm["porcelain"], col=col)
 
+    # Rear passive stereo transformer I/O panel: IN L/R (2x XLR-F) + GND + OUT L/R (2x XLR-M)!
+    ry = (D - 0.006) * 0.5 + 0.0008
+    xf_rear = sc.add_beveled_box("XfRearPlate", (0.240, 0.0032, 0.044), (0.0, ry, cz),
+                                 bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
+    for tag, xx in (("InL", -0.086), ("InR", -0.044)):
+        sc.add_hollow_xlr_female((xx, ry + 0.0016, cz), [xf_rear, xf_body], sh, recess_mat,
+                                 None, None, col, facing="+Y", name_pfx=f"Xf{tag}", scale=0.82)
+    sc.add_gnd_thumbscrew("XfGnd", (0.0, ry + 0.0016, cz), "+Y", sh, col, scale=0.90)
+    for tag, xx in (("OutL", 0.044), ("OutR", 0.086)):
+        sc.add_hollow_xlr_male(f"Xf{tag}", (xx, ry + 0.0016, cz), "+Y", [xf_rear, xf_body],
+                               sh, recess_mat, col, scale=0.82)
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            sc.add_hex_screw(f"XfRearScr_{int(sx)}_{int(sz)}", (sx * 0.112, ry + 0.0016, cz + sz * 0.015),
+                             radius=0.0017, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
+
     rig = _finish_studio(scene, (0.0, -0.012, FH + BH * 0.92), (0.27, -0.78, 0.345), 54.0, 0.92,
                          _theme_exposure(theme), True, 72)
     return scene, rig
@@ -677,7 +723,7 @@ def build_transistor(theme: str):
             sc.add_cylinder(f"TrFootC_{int(sx)}_{int(sy)}", 0.019, FH * 0.46, (fx, fy, FH * 0.77),
                             segments=48, bevel=0.0011, mat=sh["brass"] if theme in ("ivory", "user") else sh["steel"], col=col)
 
-    sc.add_beveled_box("TrChassis", (W, D, BH), (0.0, 0.0, FH + BH * 0.5), bevel=0.0008, segments=2, mat=body_mat, col=col)
+    tr_chassis = sc.add_beveled_box("TrChassis", (W, D, BH), (0.0, 0.0, FH + BH * 0.5), bevel=0.0008, segments=2, mat=body_mat, col=col)
 
     # Recessed finned aluminum heatsink deck across top
     sc.add_beveled_box("TrSinkBase", (W - 0.036, D - 0.044, 0.006), (0.0, 0.004, TZ + 0.001), bevel=0.0006, segments=2, mat=sink_mat, col=col)
@@ -795,6 +841,20 @@ def build_transistor(theme: str):
         p.use_smooth = True
     jw.data.materials.append(ruby_mat)
     sc.link_obj(jw, col)
+
+    # Rear Class-A I/O panel: IN L/R (2x TRS) + OUT L/R (2x TRS) + FUSE + IEC C14!
+    ry = D * 0.5 + 0.0008
+    rz = FH + BH * 0.50
+    tr_rear = sc.add_beveled_box("TrRearPlate", (0.256, 0.0032, 0.052), (0.0, ry, rz),
+                                 bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
+    for tag, jx in (("InL", -0.096), ("InR", -0.066), ("OutL", -0.024), ("OutR", 0.006)):
+        sc.add_hollow_trs_jack(f"Tr{tag}", (jx, ry + 0.0016, rz), "+Y", [tr_rear, tr_chassis], sh, col, scale=0.62)
+    sc.add_fuse_holder("TrFuse", (0.046, ry + 0.0016, rz), "+Y", sh, col, scale=0.95)
+    sc.add_hollow_iec_c14((0.092, ry + 0.0016, rz), "+Y", [tr_rear, tr_chassis], sh, col, name_pfx="TrIEC")
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            sc.add_hex_screw(f"TrRearScr_{int(sx)}_{int(sz)}", (sx * 0.120, ry + 0.0016, rz + sz * 0.019),
+                             radius=0.0018, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
 
     rig = _finish_studio(scene, (0.0, -0.008, FH + BH * 0.65), (0.25, -0.70, 0.300), 54.0, 0.86,
                          _theme_exposure(theme), True, 72)
@@ -955,8 +1015,8 @@ def build_ampcab(theme: str):
                                [cab_jack_plate, cab_shell], sh, col, scale=0.55)
     for sx in (-1.0, 1.0):
         for sz in (-1.0, 1.0):
-            sc.add_hex_screw(f"CabJackScr_{int(sx)}_{int(sz)}", (sx * 0.027, CD * 0.5 + 0.0024, FH + CH * 0.42 + sz * 0.015),
-                             radius=0.0018, height=0.0012, rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
+            sc.add_hex_screw(f"CabJackScr_{int(sx)}_{int(sz)}", (sx * 0.027, CD * 0.5 + 0.0022, FH + CH * 0.42 + sz * 0.015),
+                             radius=0.0018, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
 
     # 8 protective metal corner caps on cabinet WITH bright chrome rivets (+1.5mm proud on X/Y/Z — zero coplanar Z-fighting!)
     for sx in (-1.0, 1.0):
@@ -1082,15 +1142,19 @@ def build_ampcab(theme: str):
         hbat = sc.add_turned_lathe(f"HeadTog_{ti}", ac_bat_prof, segments=28,
                                    location=(tx, hfy - 0.0024, HZ - 0.022), mat=sh["chrome"], col=col, cap_top=True)
         hbat.rotation_euler = Euler((math.pi * 0.5 - 0.32, 0.0, 0.0))
-    # Recessed metal vent bezel w/ dark cavity & 5 stamped louvers cleanly BEHIND leather strap handle!
+    # REAL recessed hollow top cooling vent cavity cut into HeadShell + metal bezel & 5 angled steel louvers!
     top_z = FH + CH + head_foot_h + HH
-    sc.add_beveled_box("HeadVentBezel", (0.156, 0.052, 0.0022), (0.0, 0.036, top_z + 0.0002),
-                       bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
-    sc.add_beveled_box("HeadVentWell", (0.146, 0.042, 0.0018), (0.0, 0.036, top_z + 0.0007),
-                       bevel=0.0, mat=hole_mat, col=col)
+    vent_cut = sc.add_beveled_box("_HeadVentCut", (0.146, 0.042, 0.014), (0.0, 0.036, top_z - 0.0045), bevel=0.0, col=col)
+    sc.apply_boolean_cut(head_shell, vent_cut, operation="DIFFERENCE", remove_cutter=True)
+    vent_bezel = sc.add_beveled_box("HeadVentBezel", (0.156, 0.052, 0.0022), (0.0, 0.036, top_z + 0.0002),
+                                    bevel=0.0006, segments=2, mat=sh["black_metal"], col=col)
+    vent_bezel_cut = sc.add_beveled_box("_HeadVentBezCut", (0.146, 0.042, 0.008), (0.0, 0.036, top_z), bevel=0.0, col=col)
+    sc.apply_boolean_cut(vent_bezel, vent_bezel_cut, operation="DIFFERENCE", remove_cutter=True)
+    sc.add_beveled_box("HeadVentFloor", (0.150, 0.046, 0.0015), (0.0, 0.036, top_z - 0.0112),
+                       bevel=0.0, mat=recess_mat, col=col)
     for li in range(5):
         ly = 0.036 - 0.016 + li * 0.008
-        sc.add_beveled_box(f"HeadVentSlat_{li}", (0.144, 0.0032, 0.0016), (0.0, ly, top_z + 0.0014),
+        sc.add_beveled_box(f"HeadVentSlat_{li}", (0.144, 0.0032, 0.0016), (0.0, ly, top_z + 0.0008),
                            rot=(0.24, 0.0, 0.0), bevel=0.0004, mat=sh["steel"], col=col)
     # 2 chassis-retention bolts w/ cup washers on amp head top deck (authentic Marshall detail!)
     for sx in (-1.0, 1.0):
@@ -1123,12 +1187,13 @@ def build_ampcab(theme: str):
     for jx in (-0.088, -0.056):
         sc.add_hollow_trs_jack(f"HeadSpk_{jx:.3f}", (jx, ry + 0.0016, rz), "+Y",
                                [head_rear_plate, head_shell], sh, col, scale=0.54)
-    # REAL 11mm-deep hollow IEC C14 mains socket w/ 3 solid brass blades inside!
-    sc.add_hollow_iec_c14((0.098, ry + 0.0016, rz), "+Y", [head_rear_plate, head_shell], sh, col)
+    # REAL 11mm-deep hollow IEC C14 mains socket w/ 3 solid brass blades + bayonet FUSE holder!
+    sc.add_fuse_holder("HeadFuse", (0.052, ry + 0.0016, rz), "+Y", sh, col, scale=0.92)
+    sc.add_hollow_iec_c14((0.098, ry + 0.0016, rz), "+Y", [head_rear_plate, head_shell], sh, col, name_pfx="HeadIEC")
     for sx in (-1.0, 1.0):
         for sz in (-1.0, 1.0):
-            sc.add_hex_screw(f"HeadRearScr_{int(sx)}_{int(sz)}", (sx * (HW * 0.5 - 0.026), ry + 0.0020, rz + sz * 0.015),
-                             radius=0.0018, height=0.0012, rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
+            sc.add_hex_screw(f"HeadRearScr_{int(sx)}_{int(sz)}", (sx * (HW * 0.5 - 0.026), ry + 0.0016, rz + sz * 0.015),
+                             radius=0.0018, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
 
     rig = _finish_studio(scene, (0.0, 0.0, 0.175), (0.44, -1.24, 0.425), 50.0, 1.10,
                          _theme_exposure(theme), True, 72)

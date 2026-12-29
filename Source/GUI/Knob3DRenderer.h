@@ -1,12 +1,13 @@
 // =============================================================================
-//  Real-Time Live-Rotating 1-Point Perspective 3D PBR Raytraced Hardware Knob.
+//  Real-Time Live-Rotating Single-Center Radial 1-Point Perspective 3D Knob.
 //
 //  Implements genuine single-camera 3D faceplate perspective (Arturia-style):
-//  a single pinhole camera sits above the centre of the plugin window so every
-//  knob's tapered 16-flute barrel, diamond-cut 45-degree chamfer bevel, concave
-//  lathe-brushed cap, TRUE 3D carved V-groove milled pointer notch, stepped
-//  base flange, and SINGLE upper-left directional cast shadow visibly turn
-//  toward the screen centre and physically rotate in 3D space as you turn it.
+//  one pinhole camera sits above the centre of the plugin window so EVERY knob
+//  visibly radiates outward from that single point (~30°-38° tilt near outer
+//  edges and corners, upright dead-centre). Left knobs show their right fluted
+//  barrel, right knobs show their left, bottom knobs show their upper side,
+//  and top knobs show their lower side — all rotating live in 3D space with a
+//  continuous carved V-groove milled pointer and single upper-left key shadow.
 //
 //  Zero pre-rendered sprite assets. Zero 2D indicator overlay line.
 //  Message-thread only; 2x2 rotated-grid RGSS supersampling + 256-entry LRU
@@ -30,30 +31,50 @@ namespace mibox::ui::knob3d
     {
         float cx = 0.0f;
         float cy = 0.0f;
-        float cz = 6.8f;
+        float cz = 4.45f;
         float shiftX = 0.0f;
         float shiftY = 0.0f;
 
-        static constexpr float kSpan = 1.38f;
-        static constexpr float kHeight = 0.58f;
-        static constexpr float kRFlange = 1.00f;
-        static constexpr float kRBot = 0.94f;
-        static constexpr float kRMid = 0.84f;
-        static constexpr float kRTop = 0.73f;
-        static constexpr float kZFlange = 0.09f;
-        static constexpr float kZChamf = 0.48f;
+        static constexpr float kSpan = 1.80f;
+        static constexpr float kHeight = 0.90f;
+        static constexpr float kRFlange = 0.92f;
+        static constexpr float kRBot = 0.86f;
+        static constexpr float kRMid = 0.74f;
+        static constexpr float kRTop = 0.61f;
+        static constexpr float kZFlange = 0.11f;
+        static constexpr float kZChamf = 0.76f;
         static constexpr float kZTop = kHeight;
 
         static CameraParams forScreenOffset (float nx, float ny) noexcept
         {
             CameraParams p {};
-            p.cx = -juce::jlimit (-1.0f, 1.0f, nx) * 1.80f;
-            p.cy = -juce::jlimit (-1.0f, 1.0f, ny) * 1.35f;
-            p.cz = 6.8f;
-            // Zero shift -> faceplate base collar (z = 0) stays 100% mathematically
-            // concentric inside the 270-degree LED ring at every screen position!
-            p.shiftX = 0.0f;
-            p.shiftY = 0.0f;
+            const float clx = juce::jlimit (-1.0f, 1.0f, nx);
+            const float cly = juce::jlimit (-1.0f, 1.0f, ny);
+            p.cz = 4.45f;
+
+            // Pure single-vanishing-point camera centered at the plugin midpoint:
+            // zero constant vertical bias so every knob radiates cleanly outward
+            // from one point (~35° L/R edges, ~31° T/B edges, ~37.8° corners).
+            float rawCx = -clx * 3.15f;
+            float rawCy = -cly * 2.65f;
+            constexpr float kMaxCamR = 3.45f;
+            const float camR = std::hypot (rawCx, rawCy);
+            if (camR > kMaxCamR)
+            {
+                const float s = kMaxCamR / camR;
+                rawCx *= s;
+                rawCy *= s;
+            }
+            p.cx = rawCx;
+            p.cy = rawCy;
+
+            // Shift-lens centering balances each knob's tilted 3D silhouette
+            // symmetrically inside its circular 270-degree LED ring.
+            const float projFactor = kZTop / (p.cz - kZTop);
+            const float capShiftU = -p.cx * projFactor;
+            const float capShiftV = -p.cy * projFactor;
+            p.shiftX = -0.40f * capShiftU;
+            p.shiftY = -0.40f * capShiftV;
             return p;
         }
     };
@@ -224,7 +245,7 @@ namespace mibox::ui::knob3d
                                                             CameraParams::kRMid, CameraParams::kRTop);
                         if (tCh < tBest) { tBest = tCh; partId = 2; }
                     }
-                    // 3. Tapered 20-flute rotating barrel
+                    // 3. Tapered 18-flute rotating barrel
                     {
                         const float tBar = intersectFrustum (cam.cx, cam.cy, cam.cz, dx, dy, dz,
                                                              CameraParams::kZFlange, CameraParams::kZChamf,
@@ -251,17 +272,33 @@ namespace mibox::ui::knob3d
 
                     if (partId == 0)
                     {
-                        // Single crisp directional upper-left key shadow (down-right) + tight base AO
+                        // Physically consistent directional capsule shadow cast from the
+                        // base (0, 0) along the single upper-left key light L0 (down-right),
+                        // plus tight base-collar contact AO on the faceplate.
                         const float tPlane = -cam.cz / dz;
                         const float fx = cam.cx + tPlane * dx;
                         const float fy = cam.cy + tPlane * dy;
                         const float fr = std::hypot (fx, fy);
-                        const float srDist = std::hypot (fx - 0.16f, fy - 0.24f);
+                        const float sx = -CameraParams::kZTop * (L0[0] / L0[2]) * 0.65f;
+                        const float sy = -CameraParams::kZTop * (L0[1] / L0[2]) * 0.65f;
+                        const float segLenSq = sx * sx + sy * sy;
+                        const float projT = segLenSq > 1e-6f
+                                                ? juce::jlimit (0.0f, 1.0f, (fx * sx + fy * sy) / segLenSq)
+                                                : 0.0f;
+                        const float segDist = std::hypot (fx - sx * projT, fy - sy * projT);
+                        const float castRadius = juce::jmap (projT, 0.0f, 1.0f,
+                                                             CameraParams::kRFlange * 0.86f,
+                                                             CameraParams::kRTop * 0.90f);
                         const float shCast = juce::jlimit (
-                            0.0f, 1.0f, 1.0f - (srDist - CameraParams::kRFlange * 0.72f) / 0.48f);
+                            0.0f, 1.0f, 1.0f - (segDist - castRadius * 0.82f) / 0.34f);
                         const float shAo = juce::jlimit (
-                            0.0f, 1.0f, 1.0f - (fr - CameraParams::kRFlange * 0.96f) / 0.14f);
-                        const float shAlpha = juce::jmax (shCast * shCast * 0.62f, shAo * shAo * 0.80f) * pal.shadowMul;
+                            0.0f, 1.0f, 1.0f - (fr - CameraParams::kRFlange * 0.94f) / 0.14f);
+                        // Soft outer window ensures zero clipped shadow edges at kSpan.
+                        const float edgeDist = juce::jmax (std::abs (U), std::abs (V));
+                        const float edgeFade = juce::jlimit (
+                            0.0f, 1.0f, (CameraParams::kSpan - edgeDist) / 0.14f);
+                        const float shAlpha = juce::jmax (shCast * shCast * 0.58f,
+                                                          shAo * shAo * 0.82f) * pal.shadowMul * edgeFade;
                         aSum += shAlpha;
                         continue;
                     }
@@ -281,12 +318,12 @@ namespace mibox::ui::knob3d
                     const float perp  = -px * sinA + py * cosA;
                     const float absPerp = std::abs (perp);
 
-                    // True parallel constant-width CNC-milled V-groove pointer across cap, chamfer & upper barrel!
-                    constexpr float grooveHalfW = 0.056f;
-                    constexpr float inlayHalfW  = 0.032f;
-                    const bool inCapNotch = (partId == 1 && along >= 0.22f && absPerp < grooveHalfW);
+                    // True parallel constant-width CNC-milled V-groove pointer across cap, chamfer & barrel wall!
+                    constexpr float grooveHalfW = 0.052f;
+                    constexpr float inlayHalfW  = 0.030f;
+                    const bool inCapNotch = (partId == 1 && along >= 0.16f && absPerp < grooveHalfW);
                     const bool inChNotch  = (partId == 2 && along > 0.0f && absPerp < grooveHalfW);
-                    const bool inBarNotch = (partId == 3 && along > 0.0f && pz > CameraParams::kZChamf - 0.08f && absPerp < grooveHalfW);
+                    const bool inBarNotch = (partId == 3 && along > 0.0f && pz > CameraParams::kZFlange + 0.14f && absPerp < grooveHalfW);
                     const bool inNotch = inCapNotch || inChNotch || inBarNotch;
 
                     float nxN = 0.0f, nyN = 0.0f, nzN = 1.0f;
@@ -308,10 +345,10 @@ namespace mibox::ui::knob3d
                     }
                     else if (partId == 3)
                     {
-                        // 20 physically rotating sculpted hardware grip flutes
-                        constexpr float nFlutes = 20.0f;
+                        // 18 physically rotating deeply sculpted hardware grip flutes
+                        constexpr float nFlutes = 18.0f;
                         fluteWave = std::sin (phiLocal * nFlutes);
-                        const float fluteDeriv = std::cos (phiLocal * nFlutes) * 0.56f;
+                        const float fluteDeriv = std::cos (phiLocal * nFlutes) * 0.78f;
                         const float bSlope = (CameraParams::kRBot - CameraParams::kRMid)
                                              / (CameraParams::kZChamf - CameraParams::kZFlange);
                         nxN = rx - ry * fluteDeriv;
@@ -320,7 +357,10 @@ namespace mibox::ui::knob3d
                         const float hz = juce::jlimit (
                             0.0f, 1.0f,
                             (pz - CameraParams::kZFlange) / (CameraParams::kZChamf - CameraParams::kZFlange));
-                        heightAo = 0.66f + 0.34f * hz;
+                        // Base-collar contact AO + crisp chamfer-lip undercut shading
+                        const float baseAo = 0.56f + 0.44f * std::pow (hz, 0.72f);
+                        const float lipAo = 1.0f - 0.18f * std::pow (juce::jlimit (0.0f, 1.0f, (hz - 0.86f) / 0.14f), 2.0f);
+                        heightAo = baseAo * lipAo;
                     }
                     else
                     {
@@ -347,7 +387,7 @@ namespace mibox::ui::knob3d
 
                     const float vx = -dx, vy = -dy, vz = -dz;
                     const float fluteAo = (partId == 3 && ! inNotch)
-                                              ? (0.42f + 0.58f * (0.5f + 0.5f * fluteWave))
+                                              ? (0.30f + 0.70f * (0.5f + 0.5f * fluteWave))
                                               : 1.0f;
                     const float lathe = (partId == 1) ? (0.94f + 0.06f * std::sin (pr * 68.0f)) : 1.0f;
                     const float aniso = (partId == 1 && ! inNotch)
@@ -357,9 +397,9 @@ namespace mibox::ui::knob3d
 
                     std::array<float, 3> base = pal.capRgb;
                     float shin = 28.0f, specS = 0.17f, diffS = 0.25f;
-                    if (partId == 2)      { base = pal.chamfRgb;  shin = 72.0f; specS = 0.96f; diffS = 0.46f; }
-                    else if (partId == 3) { base = pal.barrelRgb; shin = 42.0f; specS = 0.62f; diffS = 0.36f; }
-                    else if (partId == 4) { base = pal.flangeRgb; shin = 30.0f; specS = 0.36f; diffS = 0.28f; }
+                    if (partId == 2)      { base = pal.chamfRgb;  shin = 78.0f; specS = 1.05f; diffS = 0.50f; }
+                    else if (partId == 3) { base = pal.barrelRgb; shin = 38.0f; specS = 0.74f; diffS = 0.44f; }
+                    else if (partId == 4) { base = pal.flangeRgb; shin = 30.0f; specS = 0.38f; diffS = 0.30f; }
 
                     float ao = fluteAo * heightAo;
                     float rCol = base[0] * (pal.isDark ? 0.26f : 0.32f) * ao * lathe;
@@ -382,7 +422,7 @@ namespace mibox::ui::knob3d
                     };
 
                     addLight (L0, 0.98f, 0.99f, 1.00f, shin, specS, diffS, ao);
-                    addLight (L1, 0.44f, 0.36f, 0.30f, 18.0f, 0.14f, 0.16f, ao);
+                    addLight (L1, 0.52f, 0.44f, 0.38f, 20.0f, 0.22f, 0.22f, ao);
                     addLight (L2, 0.30f, 0.36f, 0.46f, 14.0f, 0.08f, 0.10f, heightAo);
 
                     rCol += aniso * 0.72f;

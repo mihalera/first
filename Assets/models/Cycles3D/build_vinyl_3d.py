@@ -92,12 +92,12 @@ def build_turntable(theme: str):
     warm_lamp = sc.make_pbr_mat("TT_WarmLamp", (1.0, 0.84, 0.55), emission_color=(1.0, 0.82, 0.50), emission_strength=3.6)
 
     # 1. Two-tier stepped cast plinth w/ dark rubber isolation waist band + 4 ribbed feet at z = 0.000
-    sc.add_beveled_box("PlinthLower", (PW - 0.008, PD - 0.008, 0.014), (0.0, 0.0, FOOT_H + 0.007),
-                       bevel=0.0009, segments=2, mat=lower_mat, col=plinth_col)
+    plinth_lower = sc.add_beveled_box("PlinthLower", (PW - 0.008, PD - 0.008, 0.014), (0.0, 0.0, FOOT_H + 0.007),
+                                      bevel=0.0009, segments=2, mat=lower_mat, col=plinth_col)
     sc.add_beveled_box("PlinthWaist", (PW - 0.020, PD - 0.020, 0.006), (0.0, 0.0, FOOT_H + 0.0165),
                        bevel=0.0006, segments=2, mat=sh["rubber"], col=plinth_col)
-    sc.add_beveled_box("PlinthUpper", (PW, PD, 0.021), (0.0, 0.0, FOOT_H + 0.0295),
-                       bevel=0.0009, segments=2, mat=plinth_mat, col=plinth_col)
+    plinth_upper = sc.add_beveled_box("PlinthUpper", (PW, PD, 0.021), (0.0, 0.0, FOOT_H + 0.0295),
+                                      bevel=0.0009, segments=2, mat=plinth_mat, col=plinth_col)
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
             fx, fy = sx * (PW * 0.5 - 0.038), sy * (PD * 0.5 - 0.034)
@@ -452,6 +452,19 @@ def build_turntable(theme: str):
             [sh_pt(lx, 0.006, -0.005), sh_pt(lx * 1.15, 0.012, -0.002), sh_pt(lx * 0.7, 0.018, 0.0)],
             0.00055, mat=lmat, col=arm_col,
         )
+
+    # 7. Rear SL-1200 phono terminal bay: PHONO OUT L/R (gold RCA) + knurled GND thumbscrew + IEC C14!
+    ry = PD * 0.5 + 0.0006
+    rz = FOOT_H + 0.0295
+    vinyl_rear = sc.add_beveled_box("VinylRearPlate", (0.172, 0.0032, 0.020), (-0.020, ry, rz),
+                                    bevel=0.0006, segments=2, mat=sh["black_metal"], col=plinth_col)
+    sc.add_hollow_rca_jack("PhonoL", (-0.076, ry + 0.0016, rz), "+Y", False, [vinyl_rear, plinth_upper], sh, plinth_col, scale=0.88)
+    sc.add_hollow_rca_jack("PhonoR", (-0.056, ry + 0.0016, rz), "+Y", True,  [vinyl_rear, plinth_upper], sh, plinth_col, scale=0.88)
+    sc.add_gnd_thumbscrew("PhonoGnd", (-0.030, ry + 0.0016, rz), "+Y", sh, plinth_col, scale=0.88)
+    sc.add_hollow_iec_c14((0.028, ry + 0.0016, rz), "+Y", [vinyl_rear, plinth_upper], sh, plinth_col, name_pfx="VinylIEC", scale=0.78)
+    for sx in (-1.0, 1.0):
+        sc.add_hex_screw(f"VinylRearScr_{int(sx)}", (-0.020 + sx * 0.079, ry + 0.0016, rz),
+                         radius=0.0016, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=plinth_col)
 
     return scene, plinth_col, arm_col, disc_col
 
