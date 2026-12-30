@@ -270,16 +270,16 @@ def build_dibox(theme: str):
     FY = -D * 0.5
 
     bumper_mat = sc.make_pbr_mat(
-        "DI_Bumper", (0.055, 0.062, 0.074) if is_light else (0.018, 0.020, 0.025),
-        0.0, 0.86, specular=0.24, bump_scale=720, bump_strength=0.095)
+        "DI_Bumper", (0.030, 0.033, 0.038) if is_light else (0.016, 0.018, 0.022),
+        0.0, 0.84, specular=0.18, bump_scale=720, bump_strength=0.095)
     shell_mat = tm["body"] if theme != "darkMetal" else sc.make_pbr_mat(
         "DI_Shell", (0.055, 0.062, 0.080), 0.86, 0.28, anisotropic=0.65, brush_axis=(1, 14, 1))
     top_tex = TEX_DIR / ("dibox_top_light.png" if is_light else "dibox_top_dark.png")
     top_mat = sc.make_image_mat(
         "DI_Top", top_tex,
-        metallic=0.22 if not is_light else 0.0,
-        roughness=0.38 if not is_light else 0.84,
-        specular=0.12 if is_light else None)
+        metallic=0.12 if not is_light else 0.0,
+        roughness=0.56 if not is_light else 0.78,
+        specular=0.18 if not is_light else 0.12)
     front_mat = sc.make_image_mat("DI_FrontPlate", TEX_DIR / "dibox_front.png", metallic=0.25, roughness=0.40)
     recess_mat = sc.make_pbr_mat("DI_Recess", (0.016, 0.018, 0.022), 0.72, 0.46, ao_strength=0.60)
     hole_mat = sc.make_pbr_mat("DI_JackHole", (0.005, 0.005, 0.007), 0.0, 0.96, specular=0.04, ao_strength=0.0)
@@ -812,7 +812,7 @@ def build_transistor(theme: str):
             sc.add_hex_screw(f"TrFaceBolt_{int(sx)}_{int(sz)}", (fbx, fy - 0.0006, fbz),
                              radius=0.0020, height=0.0014, rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=col)
     knob_mat = sh["brass"] if theme in ("ivory", "user") else sh["steel"]
-    tr_kz = FH + BH * 0.5 - 0.0020
+    tr_kz = FH + BH * 0.5 + 0.0010
     for kx, k_deg in ((-0.068, -33.0), (0.0, 0.0), (0.068, 33.0)):
         ka = math.radians(k_deg)
         sc.add_cylinder(f"TrSkirt_{kx:.2f}", 0.0145, 0.006, (kx, fy - 0.003, tr_kz), rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.001, mat=sh["bakelite_black"], col=col)
@@ -923,11 +923,11 @@ def build_ampcab(theme: str):
         "user": (0.115, 0.056, 0.026),
     }[theme]
     tolex_mat = sc.make_tolex_mat("AC_Tolex", tolex_rgb, metallic=0.10 if theme == "metal" else 0.0, roughness=0.46)
-    # Tight woven basketweave grille cloth (opaque enough that cones read as subtle realistic silhouettes!)
-    warp_c = (0.14, 0.11, 0.075) if is_light else ((0.11, 0.105, 0.10) if theme == "charcoal" else (0.095, 0.072, 0.046))
-    weft_c = (0.024, 0.018, 0.014) if is_light else (0.009, 0.009, 0.011)
-    grille_mat = sc.make_grille_cloth_mat("AC_Grille", warp_c, weft_c, scale=155.0, alpha=0.84)
-    valance_mat = sc.make_grille_cloth_mat("AC_HeadGrille", warp_c, weft_c, scale=165.0, alpha=0.34)
+    # Moire-free woven basketweave grille cloth (open weave pores let recessed 4x12 cones read subtly!)
+    warp_c = (0.16, 0.125, 0.085) if is_light else ((0.12, 0.115, 0.11) if theme == "charcoal" else (0.115, 0.085, 0.052))
+    weft_c = (0.020, 0.015, 0.012) if is_light else (0.008, 0.008, 0.010)
+    grille_mat = sc.make_grille_cloth_mat("AC_Grille", warp_c, weft_c, scale=112.0, alpha=0.76)
+    valance_mat = sc.make_grille_cloth_mat("AC_HeadGrille", warp_c, weft_c, scale=118.0, alpha=0.34)
 
     piping_mat = sh["chrome"] if theme in ("metal", "whiteMonster", "charcoal") else sh["brass"]
     face_mat = sc.make_image_mat("AC_Face", TEX_DIR / "ampcab_face.png", metallic=0.72, roughness=0.28)

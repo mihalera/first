@@ -482,11 +482,11 @@ def add_reels(style: str, col: bpy.types.Collection):
     sh = sc.make_shared_mats()
     if style == "studer":
         flange_mat = sc.make_lathe_metal_mat("MD4_StuderFlange", (0.76, 0.78, 0.82), roughness=0.22, ring_scale=240.0, bump_strength=0.030)
-        tape_mat = sc.make_coiled_tape_mat("MD4_OxideRust", (0.16, 0.062, 0.028))
+        tape_mat = sc.make_coiled_tape_mat("MD4_OxideRust", (0.075, 0.024, 0.010))
         hub_mat, nwin = sh["chrome"], 6
     else:
         flange_mat = sc.make_lathe_metal_mat("MD4_AmpexFlange", (0.13, 0.14, 0.165), roughness=0.26, ring_scale=220.0, bump_strength=0.032)
-        tape_mat = sc.make_coiled_tape_mat("MD4_OxideChrome", (0.052, 0.048, 0.066))
+        tape_mat = sc.make_coiled_tape_mat("MD4_OxideChrome", (0.022, 0.021, 0.028))
         hub_mat, nwin = sh["steel"], 3
 
     lp = sc.build_spoked_nab_reel(
@@ -670,7 +670,7 @@ def run_full():
             sc.render_to(scene, TMP_DIR / f"reel_{style}_{fi}_raw.png")
             print(f"  [tape] reel_{style}_{fi}_raw.png")
 
-    for rname, rgb in (("ribbon_rust.png", (0.18, 0.07, 0.03)), ("ribbon_chrome.png", (0.06, 0.06, 0.08))):
+    for rname, rgb in (("ribbon_rust.png", (0.085, 0.028, 0.012)), ("ribbon_chrome.png", (0.024, 0.024, 0.030))):
         scene, deck_col, reels_col, rib_col = build_deck("darkMetal")
         rig, _ = setup_studio(scene, 0.18, True, 40)
         rig["ground"].hide_render = True

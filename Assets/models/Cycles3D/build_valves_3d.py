@@ -208,7 +208,10 @@ def build_chassis(theme: str):
         roughness=0.22, ring_scale=240.0, bump_strength=0.026, ao_strength=0.46,
     )
     recess_mat = sc.make_pbr_mat("Amp_Recess", (0.022, 0.024, 0.030), 0.75, 0.46, ao_strength=0.60)
-    blue_halo = sc.make_pbr_mat("Amp_BlueHalo", (0.05, 0.22, 1.0), emission_color=(0.06, 0.26, 1.0), emission_strength=2.2)
+    if theme in ("ivory", "user"):
+        blue_halo = sc.make_pbr_mat("Amp_BlueHalo", (0.88, 0.36, 0.05), emission_color=(1.0, 0.42, 0.06), emission_strength=1.05)
+    else:
+        blue_halo = sc.make_pbr_mat("Amp_BlueHalo", (0.05, 0.22, 1.0), emission_color=(0.06, 0.26, 1.0), emission_strength=1.25)
     ruby_mat = sc.make_pbr_mat("Amp_Ruby", (0.38, 0.004, 0.004), 0.0, 0.06, coat_weight=1.0,
                                emission_color=(0.78, 0.004, 0.003), emission_strength=0.95)
     face_tex = TEX_DIR / ("amp_front_light.png" if is_light else "amp_front_dark.png")
@@ -309,8 +312,13 @@ def build_chassis(theme: str):
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=22, mat=sh["steel"], col=chassis_col)
     sc.add_cylinder("ToggleNut", 0.0062, 0.0056, (-0.116, fy - 0.0024, FOOT_H + BODY_H * 0.5),
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=6, bevel=0.0005, mat=sh["brass"], col=chassis_col)
-    sc.add_cylinder("ToggleBat", 0.0028, 0.018, (-0.116, fy - 0.009, FOOT_H + BODY_H * 0.5 + 0.004),
-                    rot=(math.pi * 0.5 - 0.38, 0.0, 0.0), segments=18, bevel=0.0009, mat=sh["brass"], col=chassis_col)
+    amp_bat_prof = [
+        (0.0016, 0.000), (0.0018, 0.005), (0.0024, 0.012),
+        (0.0027, 0.0165), (0.0022, 0.0185), (0.0010, 0.0195),
+    ]
+    amp_bat = sc.add_turned_lathe("ToggleBat", amp_bat_prof, segments=28,
+                                  location=(-0.116, fy - 0.0022, FOOT_H + BODY_H * 0.5), mat=sh["brass"], col=chassis_col, cap_top=True)
+    amp_bat.rotation_euler = Euler((math.pi * 0.5 - 0.36, 0.0, 0.0))
 
     for mx, kx in ((-0.022, 0.036), (0.078, 0.132)):
         vz = FOOT_H + BODY_H * 0.5 - 0.002
@@ -734,9 +742,9 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
     if is_metal:
         if glow_only:
             return
-        m_mat = sc.make_pbr_mat(f"Shield_{kind}", base_rgb, 0.94, 0.28, anisotropic=0.72, bump_scale=360, bump_strength=0.032)
-        sc.add_turned_lathe(f"MetalEnv_{tag}", prof, segments=48, location=(x, y, z0), mat=m_mat, col=col, cap_top=True)
-        sc.add_knurled_cylinder(f"MetalCollar_{tag}", rbase * 1.06, 0.008, ribs=24, rib_depth=0.0004,
+        m_mat = sc.make_lathe_metal_mat(f"Shield_{kind}", base_rgb, roughness=0.24 if kind == "EF86" else 0.30, ring_scale=260.0, bump_strength=0.024, ao_strength=0.45)
+        sc.add_turned_lathe(f"MetalEnv_{tag}", prof, segments=64, location=(x, y, z0), mat=m_mat, col=col, cap_top=True)
+        sc.add_knurled_cylinder(f"MetalCollar_{tag}", rbase * 1.06, 0.008, ribs=28, rib_depth=0.0004,
                                 location=(x, y, z0 + 0.004), mat=sh["chrome"], col=col)
         return
 

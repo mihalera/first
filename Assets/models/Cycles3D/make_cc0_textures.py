@@ -381,26 +381,26 @@ def make_valve_textures() -> None:
     # 2. Front faceplate engraved legends — exact 3D plane 0.338 x 0.052 (ar=6.50) -> 2048 x 316
     PW, PH, IW, IH = 0.338, 0.052, 2048, 316
     for variant, bg, ink, acc in (
-        ("amp_front_dark.png",  (148, 152, 160, 255), (14, 16, 20, 255), (118, 76, 18, 255)),
-        ("amp_front_light.png", (168, 162, 150, 255), (10, 10, 14, 255), (104, 66, 14, 255)),
+        ("amp_front_dark.png",  (172, 176, 184, 255), (10, 12, 16, 255), (108, 62, 12, 255)),
+        ("amp_front_light.png", (196, 191, 180, 255), (8, 8, 12, 255),   (104, 58, 10, 255)),
     ):
         im = Image.new("RGBA", (IW, IH), bg)
         d = ImageDraw.Draw(im)
         for y in range(0, IH, 2):
             dl = (y * 13) % 7 - 3
             d.line((0, y, IW, y), fill=tuple(max(0, min(255, bg[k] + dl)) for k in range(3)) + (255,), width=1)
-        d.rectangle((20, 12, IW - 20, IH - 12), outline=ink, width=4)
+        d.rectangle((20, 12, IW - 20, IH - 12), outline=ink, width=5)
         px_pw, _ = _plane_px(PW, PH, IW, IH, -0.146, 0.0)
         px_tg, _ = _plane_px(PW, PH, IW, IH, -0.116, 0.0)
         px_lg, _ = _plane_px(PW, PH, IW, IH, -0.072, 0.0)
         px_vl, _ = _plane_px(PW, PH, IW, IH, 0.036, 0.0)
         px_vr, _ = _plane_px(PW, PH, IW, IH, 0.132, 0.0)
-        d.text((px_pw, 40), "POWER", fill=ink, font=font(26, bold=True), anchor="mm")
-        d.text((px_tg, 40), "ON", fill=ink, font=font(24, bold=True), anchor="mm")
-        d.text((px_tg, IH - 36), "OFF", fill=ink, font=font(24, bold=True), anchor="mm")
-        d.text((px_lg, IH // 2), "MIBOX\nCLASS-A", fill=acc, font=font(32, bold=True), anchor="mm", align="center")
-        d.text((px_vl, 38), "VOL  LEFT", fill=ink, font=font(24, bold=True), anchor="mm")
-        d.text((px_vr, 38), "VOL  RIGHT", fill=ink, font=font(24, bold=True), anchor="mm")
+        d.text((px_pw, 40), "POWER", fill=ink, font=font(30, bold=True), anchor="mm")
+        d.text((px_tg, 40), "ON", fill=ink, font=font(28, bold=True), anchor="mm")
+        d.text((px_tg, IH - 36), "OFF", fill=ink, font=font(28, bold=True), anchor="mm")
+        d.text((px_lg, IH // 2), "MIBOX\nCLASS-A", fill=acc, font=font(38, bold=True), anchor="mm", align="center")
+        d.text((px_vl, 38), "VOL  LEFT", fill=ink, font=font(29, bold=True), anchor="mm")
+        d.text((px_vr, 38), "VOL  RIGHT", fill=ink, font=font(29, bold=True), anchor="mm")
         im.save(OUT_DIR / variant)
 
     # 3. Vintage tube silkscreen label bands
@@ -435,8 +435,8 @@ def make_extra_hardware_textures() -> None:
     PW, PH, IW, IH = 0.266, 0.072, 2048 * S, 554 * S
     px_per_m = IW / PW
     for fn, bg, ink, acc in (
-        ("preamp_face_dark.png",  (24, 32, 42, 255),    (238, 242, 248, 255), (214, 54, 44, 255)),
-        ("preamp_face_light.png", (166, 160, 148, 255), (8, 10, 14, 255),     (128, 18, 14, 255)),
+        ("preamp_face_dark.png",  (24, 32, 42, 255),    (242, 246, 252, 255), (220, 56, 46, 255)),
+        ("preamp_face_light.png", (196, 191, 180, 255), (8, 10, 14, 255),     (142, 22, 16, 255)),
     ):
         im = Image.new("RGBA", (IW, IH), bg)
         d = ImageDraw.Draw(im)
@@ -473,17 +473,17 @@ def make_extra_hardware_textures() -> None:
         # Toggle legends centered cleanly above each toggle (0.002, 0.024, 0.046) at dz=-0.001
         for tx_m, lbl in ((0.002, "48V"), (0.024, "Ø"), (0.046, "PAD")):
             tx, _ = _plane_px(PW, PH, IW, IH, tx_m, -0.001)
-            d.text((tx, 138 * S), lbl, fill=ink, font=font(32 * S, bold=True), anchor="mm")
+            d.text((tx, 138 * S), lbl, fill=ink, font=font(36 * S, bold=True), anchor="mm")
         # Thin studio bracket joining 3 LEDs above MIC / LINE legend
         lx0, _ = _plane_px(PW, PH, IW, IH, 0.002, -0.001)
         lx1, _ = _plane_px(PW, PH, IW, IH, 0.046, -0.001)
         mcx, _ = _plane_px(PW, PH, IW, IH, 0.024, -0.001)
-        d.line((lx0, IH - 64 * S, lx1, IH - 64 * S), fill=ink, width=2 * S)
-        d.text((mcx, IH - 38 * S), "MIC / LINE", fill=ink, font=font(26 * S, bold=True), anchor="mm")
+        d.line((lx0, IH - 66 * S, lx1, IH - 66 * S), fill=ink, width=3 * S)
+        d.text((mcx, IH - 38 * S), "MIC / LINE", fill=ink, font=font(30 * S, bold=True), anchor="mm")
 
         # VU legend centered cleanly beneath (0.092, -0.001)
         vx, _ = _plane_px(PW, PH, IW, IH, 0.092, -0.001)
-        d.text((vx, IH - 38 * S), "VU  OUT", fill=ink, font=font(26 * S, bold=True), anchor="mm")
+        d.text((vx, IH - 38 * S), "VU  OUT", fill=ink, font=font(30 * S, bold=True), anchor="mm")
         im.resize((2048, 554), Image.Resampling.LANCZOS).save(OUT_DIR / fn)
 
     # 1b. Neutrik XLR female insert markings (`1 · 2 · 3`) + `PUSH` latch legend
@@ -503,8 +503,8 @@ def make_extra_hardware_textures() -> None:
     # 2. DI Box angled top silkscreen (2x supersampled, high-contrast light ink, rear arrow & transformer schematic!)
     SD = 2
     for fn, bg, ink, acc in (
-        ("dibox_top_dark.png",  (18, 22, 30, 255),    (242, 246, 250, 255), (228, 168, 56, 255)),
-        ("dibox_top_light.png", (148, 144, 134, 255), (6, 8, 10, 255),      (88, 38, 4, 255)),
+        ("dibox_top_dark.png",  (18, 22, 30, 255),    (246, 249, 254, 255), (232, 172, 58, 255)),
+        ("dibox_top_light.png", (182, 176, 164, 255), (6, 8, 12, 255),      (98, 38, 6, 255)),
     ):
         w, h = 1024 * SD, 768 * SD
         im = Image.new("RGBA", (w, h), bg)
@@ -584,8 +584,8 @@ def make_extra_hardware_textures() -> None:
     PW, PH, IW, IH = 0.296, 0.050, 2048, 346
     px_per_m = IW / PW
     for fn, bg, ink, acc in (
-        ("xfmr_face_dark.png",  (20, 22, 27, 255),    (234, 238, 244, 255), (218, 158, 56, 255)),
-        ("xfmr_face_light.png", (164, 158, 146, 255), (8, 8, 12, 255),      (104, 58, 10, 255)),
+        ("xfmr_face_dark.png",  (20, 22, 27, 255),    (238, 242, 248, 255), (224, 162, 58, 255)),
+        ("xfmr_face_light.png", (194, 189, 178, 255), (8, 8, 12, 255),      (116, 62, 10, 255)),
     ):
         im = Image.new("RGBA", (IW, IH), bg)
         d = ImageDraw.Draw(im)
@@ -593,7 +593,7 @@ def make_extra_hardware_textures() -> None:
             dl = (y * 11) % 5 - 2
             d.line((0, y, IW, y), fill=tuple(max(0, min(255, bg[k] + dl)) for k in range(3)) + (255,), width=1)
         d.rectangle((22, 16, IW - 22, IH - 16), outline=acc, width=5)
-        d.text((IW // 2, 40), "DUAL  IRON  LINE  TRANSFORMER", fill=ink, font=font(24, bold=True), anchor="mm")
+        d.text((IW // 2, 40), "DUAL  IRON  LINE  TRANSFORMER", fill=ink, font=font(27, bold=True), anchor="mm")
 
         # Exact concentric circular tick arcs around knobs (-0.034, -0.002) & (+0.034, -0.002)
         # Generous gap between ALL ticks and BOTH header text above & label below!
@@ -607,12 +607,12 @@ def make_extra_hardware_textures() -> None:
                 d.line((kx + r_in * math.cos(rad), ky + r_in * math.sin(rad),
                         kx + r_out * math.cos(rad), ky + r_out * math.sin(rad)),
                        fill=acc if i >= 6 else ink, width=5 if i % 2 == 0 else 3)
-            d.text((kx, IH - 38), lbl, fill=ink, font=font(24, bold=True), anchor="mm")
+            d.text((kx, IH - 38), lbl, fill=ink, font=font(27, bold=True), anchor="mm")
 
         # VU labels centered cleanly in wide clear space beside/under smaller VU meters (-0.100, +0.003) & (+0.100, +0.003)
         for xm, lbl in ((-0.100, "CH L  VU"), (0.100, "CH R  VU")):
             vx, _ = _plane_px(PW, PH, IW, IH, xm, 0.003)
-            d.text((vx, IH - 38), lbl, fill=acc, font=font(26, bold=True), anchor="mm")
+            d.text((vx, IH - 38), lbl, fill=acc, font=font(29, bold=True), anchor="mm")
         im.save(OUT_DIR / fn)
 
     # 4. Transistor Class-A discrete faceplate: 3D plane 0.294 x 0.054 (3x supersampled -> 2048 x 376)
@@ -620,8 +620,8 @@ def make_extra_hardware_textures() -> None:
     PW, PH, IW, IH = 0.294, 0.054, 2048 * ST, 376 * ST
     px_per_m = IW / PW
     for fn, bg, ink, acc in (
-        ("transistor_face_dark.png",  (20, 22, 28, 255),    (240, 244, 250, 255), (238, 142, 54, 255)),
-        ("transistor_face_light.png", (164, 158, 146, 255), (8, 10, 14, 255),     (124, 38, 6, 255)),
+        ("transistor_face_dark.png",  (20, 22, 28, 255),    (244, 248, 254, 255), (242, 146, 56, 255)),
+        ("transistor_face_light.png", (194, 189, 178, 255), (8, 10, 14, 255),     (132, 42, 8, 255)),
     ):
         im = Image.new("RGBA", (IW, IH), bg)
         d = ImageDraw.Draw(im)
@@ -629,22 +629,22 @@ def make_extra_hardware_textures() -> None:
             dl = ((y // ST) * 9) % 5 - 2
             d.line((0, y, IW, y), fill=tuple(max(0, min(255, bg[k] + dl)) for k in range(3)) + (255,), width=ST)
         d.rectangle((24 * ST, 14 * ST, IW - 24 * ST, IH - 12 * ST), outline=ink, width=5 * ST)
-        d.text((IW // 2, 38 * ST), "MIBOX  CLASS-A  DISCRETE  STAGE", fill=ink, font=font(24 * ST, bold=True), anchor="mm")
+        d.text((IW // 2, 38 * ST), "MIBOX  CLASS-A  DISCRETE  STAGE", fill=ink, font=font(26 * ST, bold=True), anchor="mm")
         r_in = 0.0156 * px_per_m
         r_out = 0.0184 * px_per_m
         for xm, lbl in ((-0.068, "DRIVE"), (0.0, "BIAS"), (0.068, "TONE")):
-            kx, ky = _plane_px(PW, PH, IW, IH, xm, -0.0020)
+            kx, ky = _plane_px(PW, PH, IW, IH, xm, 0.0010)
             for i in range(9):
                 rad = math.radians(-132 + i * 33 - 90.0)
                 d.line((kx + r_in * math.cos(rad), ky + r_in * math.sin(rad),
                         kx + r_out * math.cos(rad), ky + r_out * math.sin(rad)),
                        fill=acc if i >= 6 else ink, width=(5 if i % 2 == 0 else 3) * ST)
-            d.text((kx, IH - 44 * ST), lbl, fill=ink, font=font(23 * ST, bold=True), anchor="mm")
+            d.text((kx, IH - 32 * ST), lbl, fill=ink, font=font(27 * ST, bold=True), anchor="mm")
         tx, _ = _plane_px(PW, PH, IW, IH, -0.118, -0.002)
         jx, _ = _plane_px(PW, PH, IW, IH, 0.118, -0.002)
-        d.text((tx, 102 * ST), "Ge", fill=acc, font=font(24 * ST, bold=True), anchor="mm")
-        d.text((tx, IH - 44 * ST), "Si", fill=ink, font=font(24 * ST, bold=True), anchor="mm")
-        d.text((jx, IH - 44 * ST), "POWER", fill=ink, font=font(25 * ST, bold=True), anchor="mm")
+        d.text((tx, 102 * ST), "Ge", fill=acc, font=font(27 * ST, bold=True), anchor="mm")
+        d.text((tx, IH - 40 * ST), "Si", fill=ink, font=font(27 * ST, bold=True), anchor="mm")
+        d.text((jx, IH - 40 * ST), "POWER", fill=ink, font=font(28 * ST, bold=True), anchor="mm")
         im.resize((2048, 376), Image.Resampling.LANCZOS).save(OUT_DIR / fn)
 
     # 4b. Laser-etched TO-3 transistor cap markings (2N3055 & MJ15003)

@@ -33,24 +33,24 @@ def make_labels() -> None:
         ("hs.png",   (18, 18, 22),    (218, 178, 92),  (180, 142, 66),  "HALF-SPEED",   "180G MASTER"),
     ]
     try:
-        font_lg = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 34)
-        font_sm = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 22)
+        font_lg = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 68)
+        font_sm = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 44)
     except Exception:
         font_lg = ImageFont.load_default()
         font_sm = font_lg
-    sz = 512
+    sz = 1024
     c = sz // 2
     for fname, bg, ring, acc, top, bot in specs:
         im = Image.new("RGB", (sz, sz), bg)
         d = ImageDraw.Draw(im)
-        d.ellipse((14, 14, sz - 14, sz - 14), outline=ring, width=5)
-        d.ellipse((32, 32, sz - 32, sz - 32), outline=acc, width=2)
-        d.rectangle((48, c - 46, sz - 48, c - 36), fill=acc)
-        d.rectangle((48, c + 36, sz - 48, c + 46), fill=ring)
-        d.text((c, 118), top, fill=ring, font=font_lg, anchor="mm")
-        d.text((c, sz - 118), bot, fill=ring, font=font_sm, anchor="mm")
-        d.ellipse((c - 24, c - 24, c + 24, c + 24), fill=(18, 18, 22))
-        im.save(out_dir / fname)
+        d.ellipse((24, 24, sz - 24, sz - 24), outline=ring, width=10)
+        d.ellipse((56, 56, sz - 56, sz - 56), outline=acc, width=4)
+        d.rectangle((96, c - 92, sz - 96, c - 72), fill=acc)
+        d.rectangle((96, c + 72, sz - 96, c + 92), fill=ring)
+        d.text((c, 236), top, fill=ring, font=font_lg, anchor="mm")
+        d.text((c, sz - 236), bot, fill=ring, font=font_sm, anchor="mm")
+        d.ellipse((c - 48, c - 48, c + 48, c + 48), fill=(18, 18, 22))
+        im.resize((512, 512), Image.Resampling.LANCZOS).save(out_dir / fname)
     print(f"Generated {len(specs)} vinyl labels in {out_dir}")
 
 

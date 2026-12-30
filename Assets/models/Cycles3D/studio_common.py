@@ -543,7 +543,7 @@ def make_pbr_mat(
     is_opaque_surface = (transmission < 0.1 and emission_strength <= 0.0 and ao_strength > 0.001)
     eff_bump_scale = float(bump_scale) if bump_scale > 0.0 else (360.0 if is_opaque_surface else 0.0)
     eff_bump_str = float(bump_strength) if bump_strength > 0.0 else (0.026 if is_opaque_surface else 0.0)
-    eff_rvar_floor = 0.085 if metallic > 0.45 else 0.105
+    eff_rvar_floor = 0.048 if metallic > 0.45 else 0.095
     eff_rvar = max(float(noise_rough_var), eff_rvar_floor) if is_opaque_surface else float(noise_rough_var)
 
     if eff_bump_scale > 0.0 and (eff_bump_str > 0.0 or eff_rvar > 0.0):
@@ -561,10 +561,10 @@ def make_pbr_mat(
 
         # Shared triplanar mapping for real photo-scanned CC0 studio wear/patina maps
         mp_pbr = nt.nodes.new("ShaderNodeMapping")
-        mp_pbr.inputs["Scale"].default_value = (5.2, 5.2, 5.2)
+        mp_pbr.inputs["Scale"].default_value = (8.5, 8.5, 8.5)
         nt.links.new(tc.outputs["Object"], mp_pbr.inputs["Vector"])
 
-        # Subtle real photo-scanned grime/patina tonal variation in Base Color (kills flat CGI plastic!)
+        # Subtle real photo-scanned studio tonal variation in Base Color (zero galvanized blotches!)
         m_diff = _load_pbr_img("metal_diff.jpg", "sRGB")
         if m_diff is not None and is_opaque_surface:
             t_diff = nt.nodes.new("ShaderNodeTexImage")
@@ -576,16 +576,16 @@ def make_pbr_mat(
             nt.links.new(t_diff.outputs["Color"], bw_d.inputs["Color"])
             pat_ramp = nt.nodes.new("ShaderNodeValToRGB")
             pat_ramp.color_ramp.elements[0].position = 0.16
-            pat_ramp.color_ramp.elements[0].color = (0.74, 0.74, 0.74, 1.0)
+            pat_ramp.color_ramp.elements[0].color = (0.91, 0.91, 0.91, 1.0)
             pat_ramp.color_ramp.elements[1].position = 0.84
-            pat_ramp.color_ramp.elements[1].color = (1.08, 1.08, 1.08, 1.0)
+            pat_ramp.color_ramp.elements[1].color = (1.03, 1.03, 1.03, 1.0)
             nt.links.new(bw_d.outputs["Val"], pat_ramp.inputs["Fac"])
 
             bc_in = bsdf.inputs["Base Color"]
             mix_pat = nt.nodes.new("ShaderNodeMix")
             mix_pat.data_type = "RGBA"
             mix_pat.blend_type = "MULTIPLY"
-            mix_pat.inputs["Factor"].default_value = 0.46 if metallic > 0.45 else 0.38
+            mix_pat.inputs["Factor"].default_value = 0.16 if metallic > 0.45 else 0.10
             if bc_in.is_linked:
                 nt.links.new(bc_in.links[0].from_socket, mix_pat.inputs["A"])
             else:
@@ -593,13 +593,13 @@ def make_pbr_mat(
             nt.links.new(pat_ramp.outputs["Color"], mix_pat.inputs["B"])
             nt.links.new(mix_pat.outputs["Result"], bc_in)
 
-        # Add crisp visible brushed-metal tonal hairlines directly into Base Color + wider roughness swing!
+        # Add silky machined brushed-metal hairline streaks into Base Color (zero zebra noise!)
         if metallic > 0.55 and brush_axis is not None:
             streak_ramp = nt.nodes.new("ShaderNodeValToRGB")
-            streak_ramp.color_ramp.elements[0].position = 0.30
-            streak_ramp.color_ramp.elements[0].color = (0.76, 0.76, 0.76, 1.0)
+            streak_ramp.color_ramp.elements[0].position = 0.28
+            streak_ramp.color_ramp.elements[0].color = (0.86, 0.86, 0.86, 1.0)
             streak_ramp.color_ramp.elements[1].position = 0.72
-            streak_ramp.color_ramp.elements[1].color = (1.14, 1.14, 1.14, 1.0)
+            streak_ramp.color_ramp.elements[1].color = (1.08, 1.08, 1.08, 1.0)
             nt.links.new(noise.outputs["Fac"], streak_ramp.inputs["Fac"])
 
             bc_in = bsdf.inputs["Base Color"]
@@ -608,7 +608,7 @@ def make_pbr_mat(
                 mix_st = nt.nodes.new("ShaderNodeMix")
                 mix_st.data_type = "RGBA"
                 mix_st.blend_type = "MULTIPLY"
-                mix_st.inputs["Factor"].default_value = 0.65
+                mix_st.inputs["Factor"].default_value = 0.38
                 nt.links.new(prev_sock, mix_st.inputs["A"])
                 nt.links.new(streak_ramp.outputs["Color"], mix_st.inputs["B"])
                 nt.links.new(mix_st.outputs["Result"], bc_in)
@@ -616,15 +616,15 @@ def make_pbr_mat(
                 mix_st = nt.nodes.new("ShaderNodeMix")
                 mix_st.data_type = "RGBA"
                 mix_st.blend_type = "MULTIPLY"
-                mix_st.inputs["Factor"].default_value = 0.65
+                mix_st.inputs["Factor"].default_value = 0.38
                 mix_st.inputs["A"].default_value = (*base_color[:3], 1.0)
                 nt.links.new(streak_ramp.outputs["Color"], mix_st.inputs["B"])
                 nt.links.new(mix_st.outputs["Result"], bc_in)
 
         if eff_bump_str > 0.0:
             bump = nt.nodes.new("ShaderNodeBump")
-            bump.inputs["Strength"].default_value = float(min(0.45, eff_bump_str * (2.5 if (metallic > 0.55 and brush_axis is not None) else 1.75)))
-            bump.inputs["Distance"].default_value = 0.00085
+            bump.inputs["Strength"].default_value = float(min(0.32, eff_bump_str * (1.85 if (metallic > 0.55 and brush_axis is not None) else 1.40)))
+            bump.inputs["Distance"].default_value = 0.00065
             nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
 
             # Layer real photo-scanned CC0 micro-imperfections/scratches into Normal!
@@ -636,7 +636,7 @@ def make_pbr_mat(
                 t_nor.projection_blend = 0.25
                 nt.links.new(mp_pbr.outputs["Vector"], t_nor.inputs["Vector"])
                 nmap = nt.nodes.new("ShaderNodeNormalMap")
-                nmap.inputs["Strength"].default_value = 0.14 if metallic > 0.45 else 0.10
+                nmap.inputs["Strength"].default_value = 0.075 if metallic > 0.45 else 0.055
                 nt.links.new(t_nor.outputs["Color"], nmap.inputs["Color"])
                 nt.links.new(nmap.outputs["Normal"], bump.inputs["Normal"])
             nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
@@ -671,7 +671,7 @@ def make_pbr_mat(
                 nt.links.new(t_rgh.outputs["Color"], norm_pr.inputs["Value"])
                 mix_pr = nt.nodes.new("ShaderNodeMix")
                 mix_pr.data_type = "FLOAT"
-                mix_pr.inputs["Factor"].default_value = 0.62
+                mix_pr.inputs["Factor"].default_value = 0.24 if metallic > 0.45 else 0.56
                 nt.links.new(r_src, mix_pr.inputs["A"])
                 nt.links.new(norm_pr.outputs["Result"], mix_pr.inputs["B"])
                 r_src = mix_pr.outputs["Result"]
@@ -679,8 +679,10 @@ def make_pbr_mat(
             mr = nt.nodes.new("ShaderNodeMapRange")
             mr.inputs["From Min"].default_value = 0.24
             mr.inputs["From Max"].default_value = 0.76
-            mr.inputs["To Min"].default_value = max(0.03, roughness - eff_rvar * 1.25)
-            mr.inputs["To Max"].default_value = min(0.98, roughness + eff_rvar * 1.45)
+            r_lo_k = 0.85 if metallic > 0.45 else 1.20
+            r_hi_k = 0.95 if metallic > 0.45 else 1.40
+            mr.inputs["To Min"].default_value = max(0.03, roughness - eff_rvar * r_lo_k)
+            mr.inputs["To Max"].default_value = min(0.98, roughness + eff_rvar * r_hi_k)
             nt.links.new(r_src, mr.inputs["Value"])
             nt.links.new(mr.outputs["Result"], bsdf.inputs["Roughness"])
 
@@ -926,19 +928,20 @@ def make_walnut_mat(name: str, tone: float = 1.0) -> bpy.types.Material:
     return mat
 
 
-def make_coiled_tape_mat(name: str, base_rgb=(0.14, 0.055, 0.026)) -> bpy.types.Material:
+def make_coiled_tape_mat(name: str, base_rgb=(0.078, 0.024, 0.010)) -> bpy.types.Material:
     """Multi-layer coiled magnetic oxide tape pancake with 160 fine radial
-    micro-grooves and authentic anisotropic sheen."""
+    micro-grooves and authentic deep ferric/chrome oxide sheen."""
     mat = bpy.data.materials.new(name)
     nt = _ensure_nodes(mat)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
-    set_bsdf_input(bsdf, "Metallic", 0.22)
-    set_bsdf_input(bsdf, "Coat Weight", 0.30)
-    set_bsdf_input(bsdf, "Coat Roughness", 0.16)
-    set_bsdf_input(bsdf, "Anisotropic", 0.82)
+    set_bsdf_input(bsdf, "Metallic", 0.08)
+    set_bsdf_input(bsdf, "Specular IOR Level", 0.28)
+    set_bsdf_input(bsdf, "Coat Weight", 0.12)
+    set_bsdf_input(bsdf, "Coat Roughness", 0.24)
+    set_bsdf_input(bsdf, "Anisotropic", 0.78)
     set_bsdf_input(bsdf, "Anisotropic Rotation", 0.25)
 
     tang = nt.nodes.new("ShaderNodeTangent")
@@ -1345,10 +1348,12 @@ def make_grille_cloth_mat(
     name: str,
     warp_rgb=(0.14, 0.115, 0.088),
     weft_rgb=(0.032, 0.026, 0.022),
-    scale: float = 280.0,
-    alpha: float = 1.0,
+    scale: float = 96.0,
+    alpha: float = 0.78,
 ) -> bpy.types.Material:
-    """Woven basketweave / salt-and-pepper acoustic amp speaker grille cloth."""
+    """Moire-resistant woven basketweave / salt-and-pepper acoustic amp speaker
+    grille cloth with authentic open-pore alpha letting recessed 12-inch speaker
+    cones read subtly behind the fabric."""
     mat = bpy.data.materials.new(name)
     nt = _ensure_nodes(mat)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -1360,50 +1365,69 @@ def make_grille_cloth_mat(
     wx.wave_type = "BANDS"
     wx.bands_direction = "X"
     wx.wave_profile = "SIN"
-    wx.inputs["Scale"].default_value = float(scale * 0.16)
-    wx.inputs["Distortion"].default_value = 0.25
+    wx.inputs["Scale"].default_value = float(scale * 0.18)
+    wx.inputs["Distortion"].default_value = 0.14
     nt.links.new(tc.outputs["UV"], wx.inputs["Vector"])
 
     wz = nt.nodes.new("ShaderNodeTexWave")
     wz.wave_type = "BANDS"
     wz.bands_direction = "Y"
     wz.wave_profile = "SIN"
-    wz.inputs["Scale"].default_value = float(scale * 0.14)
-    wz.inputs["Distortion"].default_value = 0.25
+    wz.inputs["Scale"].default_value = float(scale * 0.15)
+    wz.inputs["Distortion"].default_value = 0.14
     nt.links.new(tc.outputs["UV"], wz.inputs["Vector"])
 
-    # Classic over-under weave pattern height & color modulation
+    # Classic over-under basketweave pattern height & crisp warp/weft contrast
     mx = nt.nodes.new("ShaderNodeMath")
     mx.operation = "MAXIMUM"
     nt.links.new(wx.outputs["Fac"], mx.inputs[0])
     nt.links.new(wz.outputs["Fac"], mx.inputs[1])
 
+    # Crisp thread-vs-pore contrast so basketweave stays legible at 560x320 without moire
+    weave_r = nt.nodes.new("ShaderNodeValToRGB")
+    weave_r.color_ramp.elements[0].position = 0.24
+    weave_r.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    weave_r.color_ramp.elements[1].position = 0.72
+    weave_r.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+    nt.links.new(mx.outputs["Value"], weave_r.inputs["Fac"])
+
     mix_col = nt.nodes.new("ShaderNodeMix")
     mix_col.data_type = "RGBA"
     mix_col.inputs["A"].default_value = (*weft_rgb[:3], 1.0)
     mix_col.inputs["B"].default_value = (*warp_rgb[:3], 1.0)
-    nt.links.new(mx.outputs["Value"], mix_col.inputs["Factor"])
+    nt.links.new(weave_r.outputs["Color"], mix_col.inputs["Factor"])
 
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
     ao.samples = 4
-    ao.inputs["Distance"].default_value = 0.032
+    ao.inputs["Distance"].default_value = 0.036
     mix_ao = nt.nodes.new("ShaderNodeMix")
     mix_ao.data_type = "RGBA"
     mix_ao.blend_type = "MULTIPLY"
-    mix_ao.inputs["Factor"].default_value = 0.62
+    mix_ao.inputs["Factor"].default_value = 0.68
     nt.links.new(mix_col.outputs["Result"], mix_ao.inputs["A"])
     nt.links.new(ao.outputs["AO"], mix_ao.inputs["B"])
     nt.links.new(mix_ao.outputs["Result"], bsdf.inputs["Base Color"])
 
-    set_bsdf_input(bsdf, "Roughness", 0.86)
-    set_bsdf_input(bsdf, "Specular IOR Level", 0.22)
-    set_bsdf_input(bsdf, "Sheen Weight", 0.35)
-    set_bsdf_input(bsdf, "Sheen Roughness", 0.55)
-    set_bsdf_input(bsdf, "Alpha", float(alpha))
+    set_bsdf_input(bsdf, "Roughness", 0.88)
+    set_bsdf_input(bsdf, "Specular IOR Level", 0.16)
+    set_bsdf_input(bsdf, "Sheen Weight", 0.42)
+    set_bsdf_input(bsdf, "Sheen Roughness", 0.58)
+
+    # Open acoustic weave pores slightly more transmissive than solid threads -> realistic speaker depth!
+    if alpha < 0.99:
+        a_map = nt.nodes.new("ShaderNodeMapRange")
+        a_map.inputs["From Min"].default_value = 0.0
+        a_map.inputs["From Max"].default_value = 1.0
+        a_map.inputs["To Min"].default_value = max(0.18, float(alpha) - 0.34)
+        a_map.inputs["To Max"].default_value = min(0.98, float(alpha) + 0.14)
+        nt.links.new(weave_r.outputs["Color"], a_map.inputs["Value"])
+        nt.links.new(a_map.outputs["Result"], bsdf.inputs["Alpha"])
+    else:
+        set_bsdf_input(bsdf, "Alpha", 1.0)
 
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.28
-    bump.inputs["Distance"].default_value = 0.00055
+    bump.inputs["Strength"].default_value = 0.34
+    bump.inputs["Distance"].default_value = 0.00070
     nt.links.new(mx.outputs["Value"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
@@ -2665,7 +2689,7 @@ def make_image_mat(
 
         tc = nt.nodes.new("ShaderNodeTexCoord")
         mp_im = nt.nodes.new("ShaderNodeMapping")
-        mp_im.inputs["Scale"].default_value = (5.0, 5.0, 5.0)
+        mp_im.inputs["Scale"].default_value = (8.5, 8.5, 8.5)
         nt.links.new(tc.outputs["Object"], mp_im.inputs["Vector"])
 
         m_diff = _load_pbr_img("metal_diff.jpg", "sRGB")
@@ -2678,15 +2702,15 @@ def make_image_mat(
             bw_i = nt.nodes.new("ShaderNodeRGBToBW")
             nt.links.new(t_id.outputs["Color"], bw_i.inputs["Color"])
             iramp = nt.nodes.new("ShaderNodeValToRGB")
-            iramp.color_ramp.elements[0].position = 0.15
-            iramp.color_ramp.elements[0].color = (0.82, 0.82, 0.82, 1.0)
-            iramp.color_ramp.elements[1].position = 0.85
-            iramp.color_ramp.elements[1].color = (1.06, 1.06, 1.06, 1.0)
+            iramp.color_ramp.elements[0].position = 0.16
+            iramp.color_ramp.elements[0].color = (0.93, 0.93, 0.93, 1.0)
+            iramp.color_ramp.elements[1].position = 0.84
+            iramp.color_ramp.elements[1].color = (1.02, 1.02, 1.02, 1.0)
             nt.links.new(bw_i.outputs["Val"], iramp.inputs["Fac"])
             mix_ip = nt.nodes.new("ShaderNodeMix")
             mix_ip.data_type = "RGBA"
             mix_ip.blend_type = "MULTIPLY"
-            mix_ip.inputs["Factor"].default_value = 0.34
+            mix_ip.inputs["Factor"].default_value = 0.14
             nt.links.new(mix_ao.outputs["Result"], mix_ip.inputs["A"])
             nt.links.new(iramp.outputs["Color"], mix_ip.inputs["B"])
             nt.links.new(mix_ip.outputs["Result"], bsdf.inputs["Base Color"])
@@ -2715,7 +2739,7 @@ def make_image_mat(
             nt.links.new(t_ir.outputs["Color"], norm_ir.inputs["Value"])
             mix_ir = nt.nodes.new("ShaderNodeMix")
             mix_ir.data_type = "FLOAT"
-            mix_ir.inputs["Factor"].default_value = 0.65
+            mix_ir.inputs["Factor"].default_value = 0.45
             nt.links.new(r_src, mix_ir.inputs["A"])
             nt.links.new(norm_ir.outputs["Result"], mix_ir.inputs["B"])
             r_src = mix_ir.outputs["Result"]
@@ -2723,14 +2747,14 @@ def make_image_mat(
         mr = nt.nodes.new("ShaderNodeMapRange")
         mr.inputs["From Min"].default_value = 0.22
         mr.inputs["From Max"].default_value = 0.78
-        mr.inputs["To Min"].default_value = max(0.08, roughness - 0.12)
-        mr.inputs["To Max"].default_value = min(0.95, roughness + 0.15)
+        mr.inputs["To Min"].default_value = max(0.12, roughness - 0.065)
+        mr.inputs["To Max"].default_value = min(0.95, roughness + 0.085)
         nt.links.new(r_src, mr.inputs["Value"])
 
         icrev = nt.nodes.new("ShaderNodeMapRange")
         icrev.inputs["From Min"].default_value = 0.25
         icrev.inputs["From Max"].default_value = 0.95
-        icrev.inputs["To Min"].default_value = 0.22
+        icrev.inputs["To Min"].default_value = 0.18
         icrev.inputs["To Max"].default_value = 0.0
         nt.links.new(ao.outputs["AO"], icrev.inputs["Value"])
         iadd = nt.nodes.new("ShaderNodeMath")
@@ -2741,8 +2765,8 @@ def make_image_mat(
         nt.links.new(iadd.outputs["Value"], bsdf.inputs["Roughness"])
 
         bmp = nt.nodes.new("ShaderNodeBump")
-        bmp.inputs["Strength"].default_value = 0.032
-        bmp.inputs["Distance"].default_value = 0.00045
+        bmp.inputs["Strength"].default_value = 0.022
+        bmp.inputs["Distance"].default_value = 0.00038
         nt.links.new(n_grain.outputs["Fac"], bmp.inputs["Height"])
         m_nor = _load_pbr_img("metal_nor.jpg", "Non-Color")
         if m_nor is not None:
@@ -2752,7 +2776,7 @@ def make_image_mat(
             t_in.projection_blend = 0.25
             nt.links.new(mp_im.outputs["Vector"], t_in.inputs["Vector"])
             nmap_i = nt.nodes.new("ShaderNodeNormalMap")
-            nmap_i.inputs["Strength"].default_value = 0.075
+            nmap_i.inputs["Strength"].default_value = 0.045
             nt.links.new(t_in.outputs["Color"], nmap_i.inputs["Color"])
             nt.links.new(nmap_i.outputs["Normal"], bmp.inputs["Normal"])
         nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])

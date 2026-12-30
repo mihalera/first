@@ -72,19 +72,23 @@ def build_turntable(theme: str):
     }[theme]
     plinth_met = 0.94 if theme == "metal" else (0.86 if theme == "darkMetal" else (0.35 if theme == "charcoal" else 0.0))
     plinth_rough = 0.28 if theme == "metal" else (0.22 if theme == "whiteMonster" else 0.28)
-    plinth_mat = sc.make_pbr_mat(
-        "TT_Plinth", plinth_rgb, plinth_met, plinth_rough,
-        coat_weight=0.38 if is_light or theme == "user" else 0.14,
-        anisotropic=0.52 if plinth_met > 0.5 else 0.0,
-        bump_scale=380, bump_strength=0.024, ao_strength=0.45,
-    )
+    if theme == "user":
+        plinth_mat = sc.make_walnut_mat("TT_WalnutPlinth", 0.94)
+    else:
+        plinth_mat = sc.make_pbr_mat(
+            "TT_Plinth", plinth_rgb, plinth_met, plinth_rough,
+            coat_weight=0.12 if is_light else 0.10,
+            anisotropic=0.62 if plinth_met > 0.5 else 0.0,
+            brush_axis=(1, 14, 1) if plinth_met > 0.5 else None,
+            bump_scale=380, bump_strength=0.024, ao_strength=0.45,
+        )
     lower_mat = sc.make_pbr_mat("TT_LowerPlinth", (0.036, 0.038, 0.046), 0.72, 0.36, bump_scale=360, bump_strength=0.032, ao_strength=0.50)
     arm_dark = sc.make_pbr_mat("TT_ArmDark", (0.062, 0.066, 0.078), 0.88, 0.26, anisotropic=0.68, ao_strength=0.42)
     arm_hw_mat = arm_dark if is_light else (sh["steel"] if theme == "metal" else arm_dark)
     accent_ring = sh["brass"] if theme in ("ivory", "user") else (sh["chrome"] if theme in ("metal", "whiteMonster") else sh["steel"])
     slipmat_mat = sc.make_radial_groove_mat(
-        "TT_Slipmat", (0.015, 0.016, 0.019), roughness=0.84, metallic=0.0,
-        groove_scale=340.0, groove_strength=0.022, coat_weight=0.04, anisotropic=0.28, wear=0.18,
+        "TT_Slipmat", (0.008, 0.009, 0.011), roughness=0.90, metallic=0.0,
+        groove_scale=340.0, groove_strength=0.032, coat_weight=0.0, anisotropic=0.12, wear=0.14,
     )
     strobe_band_mat = sc.make_pbr_mat("TT_StrobeBand", (0.026, 0.028, 0.034), 0.85, 0.32)
     red_led = sc.make_pbr_mat("TT_RedLed", (1.0, 0.12, 0.06), emission_color=(1.0, 0.14, 0.06), emission_strength=4.6)
@@ -522,12 +526,11 @@ def build_disc(kind: str, col: bpy.types.Collection):
 
     sh = sc.make_shared_mats()
     if has_spider:
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.017, depth=0.0030,
-                                            location=(PLATTER_CX, PLATTER_CY, MAT_TOP_Z + thick + 0.0014))
-        sp = bpy.context.active_object
-        sp.name = "Spider45"
-        sp.data.materials.append(sh["spider_yellow"])
-        sc.link_obj(sp, col)
+        sp = sc.add_cylinder(
+            "Spider45", 0.017, 0.0032,
+            (PLATTER_CX, PLATTER_CY, MAT_TOP_Z + thick + 0.0017),
+            segments=64, bevel=0.0005, mat=sh["spider_yellow"], col=col,
+        )
         objs.append(sp)
     if has_puck:
         prof = [(0.025, 0.0), (0.025, 0.009), (0.022, 0.016), (0.014, 0.018), (0.004, 0.018)]
