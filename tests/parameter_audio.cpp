@@ -753,10 +753,19 @@ static const Row table[] = {
         const auto sub = renderWithOptional (mibox::ModuleKind::subfund, {{ "subfund", 1.0f }, { "fx_octaver", 0.0f }, { "mix", 100.0f }}, t);
         const auto sa = 9600, sb = 38400;
         const double gOct = goertzel (oct.left, 137.5, sa, sb), gSub = goertzel (sub.left, 137.5, sa, sb);
-        note = "oct@137.5=" + std::to_string (gOct) + " sub@137.5=" + std::to_string (gSub);
+        // The true periodic fundamental of 220 + 275 Hz (4:5 ratio) is 55 Hz,
+        // so its /2 subharmonic sits at 27.5 Hz.
+        const double gSubFund = goertzel (sub.left, 27.5, sa, sb);
+        const auto single = sine (220.0, F, 0.2f);
+        const auto subSingle = renderWithOptional (mibox::ModuleKind::subfund, {{ "subfund", 1.0f }, { "fx_octaver", 0.0f }, { "mix", 100.0f }}, single);
+        const double gSingleHalf = goertzel (subSingle.left, 110.0, sa, sb);
+        note = "oct@137.5=" + std::to_string (gOct) + " sub@137.5=" + std::to_string (gSub)
+               + " sub@27.5=" + std::to_string (gSubFund)
+               + " single@110=" + std::to_string (gSingleHalf);
         const auto fail0 = failures;
         check (gSub < 0.3 * std::max (1e-12, gOct), "subfund is mono");
-        check (goertzel (sub.left, 110.0, sa, sb) > 1e-3, "subfund adds fundamental");
+        check (gSubFund > 1e-3, "subfund adds missing fundamental sub (27.5 Hz)");
+        check (gSingleHalf > 1e-3, "subfund adds single-tone /2 sub (110 Hz)");
         return failures == fail0;
     } },
 { "stereo_width", "stereo width widens the image", [] (std::string& note) {
@@ -2476,7 +2485,7 @@ static const Row table[] = {
     } },
 { "limiter_release", "changes gain recovery after transient", [] (std::string& note) {
         auto t = sine (1000.0, 24000, 0.1f);
-        for (int i = 2000; i < 4000; ++i) t[static_cast<std::size_t> (i)] = 1.0f * std::sin (6.28318530718f * 1000.0f * i / 48000.0f);
+        for (int i = 2000; i < 4000; ++i) t[static_cast<std::size_t> (i)] = 1.0f * std::sin (6.28318530718f * 1000.0f * static_cast<float> (i) / 48000.0f);
         const auto a = renderWithOptional (mibox::ModuleKind::limiter, {{ "limiter_gain", 18.0f }, { "limiter_ceiling", -3.0f }, { "limiter_release", 15.0f }, { "core_limiter_mix", 100.0f }}, t);
         const auto b = renderWithOptional (mibox::ModuleKind::limiter, {{ "limiter_gain", 18.0f }, { "limiter_ceiling", -3.0f }, { "limiter_release", 450.0f }, { "core_limiter_mix", 100.0f }}, t);
         const double d = maxAbsDiff (a.left, b.left, 5000, 12000);
@@ -2484,7 +2493,7 @@ static const Row table[] = {
     } },
 { "limiter_lookahead", "shifts transient catch timing", [] (std::string& note) {
         auto t = sine (1000.0, 12000, 0.05f);
-        for (int i = 4000; i < 4400; ++i) t[static_cast<std::size_t> (i)] = 0.9f * std::sin (6.28318530718f * 1000.0f * i / 48000.0f);
+        for (int i = 4000; i < 4400; ++i) t[static_cast<std::size_t> (i)] = 0.9f * std::sin (6.28318530718f * 1000.0f * static_cast<float> (i) / 48000.0f);
         const auto a = renderWithOptional (mibox::ModuleKind::limiter, {{ "limiter_gain", 12.0f }, { "limiter_ceiling", -3.0f }, { "limiter_lookahead", 0.0f }, { "core_limiter_mix", 100.0f }}, t);
         const auto b = renderWithOptional (mibox::ModuleKind::limiter, {{ "limiter_gain", 12.0f }, { "limiter_ceiling", -3.0f }, { "limiter_lookahead", 3.5f }, { "core_limiter_mix", 100.0f }}, t);
         const double d = maxAbsDiff (a.left, b.left, 3800, 4600);
