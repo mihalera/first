@@ -8,7 +8,10 @@
 // =============================================================================
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 
 //==============================================================================
 /**
@@ -195,31 +198,405 @@ struct SubharmonicGenerator
     // ------------------------------------------------------------------------
     float octavePhaseError = 0.0f;
 
+    // Embedded low-range YIN tracker used to guide the tracking LPF, reject
+    // harmonic/octave errors, and report genuine periodicity confidence
+    // (instead of declaring 100% lock on any zero crossing including noise).
+    struct SubfundYinTracker
+    {
+        static constexpr float targetAnalysisRate = 4000.0f;
+        static constexpr int maxLagCap = 256;
+        static constexpr int maxWindowCap = 512;
+        static constexpr float baseThreshold = 0.15f;
+        static constexpr float silentRms = 1.0e-4f;
+        static constexpr float octaveGuardLog2 = 0.15f;
+
+        void prepare (float sampleRateIn) noexcept
+        {
+            const float sr = (std::isfinite (sampleRateIn) && sampleRateIn >= 1000.0f)
+                                 ? sampleRateIn
+                                 : 48000.0f;
+            decimation = juce::jmax (1, juce::roundToInt (sr / targetAnalysisRate));
+            analysisRate = sr / static_cast<float> (decimation);
+            maxLag = juce::jlimit (16, maxLagCap, juce::roundToInt (0.056f * analysisRate));
+            minTau = juce::jmax (4, static_cast<int> (std::floor (analysisRate / 580.0f)));
+            analysisFrames = juce::jmin (maxWindowCap, maxLag * 2);
+            diffFrames = juce::jmax (16, analysisFrames - maxLag);
+            hopFrames = juce::jmax (8, maxLag / 4);
+
+            useAntiAlias = (decimation > 1);
+            if (useAntiAlias)
+            {
+                const double fc = std::min (0.36 * static_cast<double> (analysisRate), 1100.0);
+                const double k = std::tan (static_cast<double> (juce::MathConstants<float>::pi) * fc
+                                           / static_cast<double> (sr));
+                const double k2 = k * k;
+                const double sqrt2 = 1.4142135623730950488;
+                const double norm = 1.0 / (1.0 + sqrt2 * k + k2);
+                aaB0 = static_cast<float> (k2 * norm);
+                aaB1 = static_cast<float> (2.0 * k2 * norm);
+                aaB2 = aaB0;
+                aaA1 = static_cast<float> (2.0 * (k2 - 1.0) * norm);
+                aaA2 = static_cast<float> ((1.0 - sqrt2 * k + k2) * norm);
+            }
+            else
+            {
+                aaB0 = 1.0f;
+                aaB1 = 0.0f;
+                aaB2 = 0.0f;
+                aaA1 = 0.0f;
+                aaA2 = 0.0f;
+            }
+
+            reset();
+        }
+
+        void reset() noexcept
+        {
+            window.fill (0.0f);
+            diff.fill (0.0f);
+            cmndf.fill (0.0f);
+            writeIndex = 0;
+            sinceAnalysis = 0;
+            framesSinceReset = 0;
+            decimationCounter = 0;
+            decimationSum = 0.0f;
+            aaZ1 = 0.0f;
+            aaZ2 = 0.0f;
+            hz = 0.0f;
+            confidence = 0.0f;
+            lastHz = 0.0f;
+            lastConfidence = 0.0f;
+            pendingOctaveCount = 0;
+            hasWindow = false;
+        }
+
+        bool isLocked() const noexcept
+        {
+            return hasWindow && hz > 16.0f && confidence >= 0.40f;
+        }
+
+        void push (float acSample) noexcept
+        {
+            const float clean = std::isfinite (acSample) ? acSample : 0.0f;
+            float filtered = clean;
+            if (useAntiAlias)
+            {
+                filtered = aaB0 * clean + aaZ1;
+                aaZ1 = aaB1 * clean - aaA1 * filtered + aaZ2;
+                aaZ2 = aaB2 * clean - aaA2 * filtered;
+            }
+
+            decimationSum += filtered;
+            if (++decimationCounter < decimation)
+                return;
+
+            window[static_cast<std::size_t> (writeIndex)] =
+                decimationSum / static_cast<float> (decimation);
+            decimationCounter = 0;
+            decimationSum = 0.0f;
+            writeIndex = (writeIndex + 1) % analysisFrames;
+            ++framesSinceReset;
+
+            if (++sinceAnalysis >= hopFrames)
+            {
+                sinceAnalysis = 0;
+                analyse();
+            }
+        }
+
+        void analyse() noexcept
+        {
+            if (framesSinceReset < analysisFrames)
+                return;
+
+            hasWindow = true;
+            const auto at = [this] (int idx) noexcept
+            {
+                return window[static_cast<std::size_t> ((writeIndex + idx) % analysisFrames)];
+            };
+
+            float energy = 0.0f;
+            for (int i = 0; i < diffFrames; ++i)
+            {
+                const float v = at (i);
+                energy += v * v;
+            }
+            if (std::sqrt (std::max (0.0f, energy) / static_cast<float> (diffFrames)) < silentRms)
+            {
+                hz = 0.0f;
+                confidence = 0.0f;
+                lastHz = 0.0f;
+                lastConfidence = 0.0f;
+                pendingOctaveCount = 0;
+                return;
+            }
+
+            for (int tau = 1; tau <= maxLag; ++tau)
+            {
+                float sum = 0.0f;
+                for (int i = 0; i < diffFrames; ++i)
+                {
+                    const float d = at (i) - at (i + tau);
+                    sum += d * d;
+                }
+                diff[static_cast<std::size_t> (tau - 1)] = sum;
+            }
+
+            float running = 0.0f;
+            for (int tau = 1; tau <= maxLag; ++tau)
+            {
+                const auto idx = static_cast<std::size_t> (tau - 1);
+                running += diff[idx];
+                cmndf[idx] = running > 0.0f
+                                 ? (diff[idx] * static_cast<float> (tau) / running)
+                                 : 1.0f;
+            }
+
+            const auto findLocalMinNear = [this] (int center, int radius) noexcept
+            {
+                const int lo = std::max (minTau, center - radius);
+                const int hi = std::min (maxLag, center + radius);
+                int bestLag = lo;
+                float bestVal = cmndf[static_cast<std::size_t> (lo - 1)];
+                for (int t = lo + 1; t <= hi; ++t)
+                {
+                    const float v = cmndf[static_cast<std::size_t> (t - 1)];
+                    if (v < bestVal)
+                    {
+                        bestVal = v;
+                        bestLag = t;
+                    }
+                }
+                return bestLag;
+            };
+
+            const auto refineLag = [this] (int t, float& outMinVal) noexcept
+            {
+                float refined = static_cast<float> (t);
+                outMinVal = cmndf[static_cast<std::size_t> (t - 1)];
+                if (t > minTau && t < maxLag)
+                {
+                    const float before = cmndf[static_cast<std::size_t> (t - 2)];
+                    const float here = cmndf[static_cast<std::size_t> (t - 1)];
+                    const float after = cmndf[static_cast<std::size_t> (t)];
+                    const float curv = before + after - 2.0f * here;
+                    if (curv > 1.0e-9f)
+                    {
+                        const float delta = juce::jlimit (-0.5f, 0.5f, 0.5f * (before - after) / curv);
+                        refined += delta;
+                        outMinVal = juce::jlimit (
+                            0.0f, here,
+                            here - 0.125f * (after - before) * (after - before) / curv);
+                    }
+                }
+                return juce::jlimit (static_cast<float> (minTau),
+                                     static_cast<float> (maxLag), refined);
+            };
+
+            int deepestTau = minTau;
+            float deepestVal = cmndf[static_cast<std::size_t> (minTau - 1)];
+            for (int c = minTau + 1; c <= maxLag; ++c)
+            {
+                const float v = cmndf[static_cast<std::size_t> (c - 1)];
+                if (v < deepestVal)
+                {
+                    deepestVal = v;
+                    deepestTau = c;
+                }
+            }
+
+            if (deepestVal >= 0.45f)
+            {
+                hz = 0.0f;
+                confidence = 0.0f;
+                lastHz = 0.0f;
+                lastConfidence = 0.0f;
+                pendingOctaveCount = 0;
+                return;
+            }
+
+            const float effThreshold = juce::jlimit (baseThreshold, 0.22f, deepestVal + 0.05f);
+            int tau = -1;
+            for (int c = minTau; c <= maxLag; ++c)
+            {
+                if (cmndf[static_cast<std::size_t> (c - 1)] < effThreshold)
+                {
+                    while (c < maxLag
+                           && cmndf[static_cast<std::size_t> (c)]
+                                  < cmndf[static_cast<std::size_t> (c - 1)])
+                    {
+                        ++c;
+                    }
+                    tau = c;
+                    break;
+                }
+            }
+            if (tau < 0)
+                tau = deepestTau;
+
+            float d1 = cmndf[static_cast<std::size_t> (tau - 1)];
+            if (2 * tau <= maxLag)
+            {
+                const int tau2 = findLocalMinNear (2 * tau, 2);
+                const float d2 = cmndf[static_cast<std::size_t> (tau2 - 1)];
+                if (d2 < 0.50f * d1 && (d1 - d2) > 0.045f && d2 < 0.12f)
+                {
+                    tau = tau2;
+                    d1 = d2;
+                }
+            }
+            else if (3 * tau <= maxLag)
+            {
+                const int tau3 = findLocalMinNear (3 * tau, 2);
+                const float d3 = cmndf[static_cast<std::size_t> (tau3 - 1)];
+                if (d3 < 0.35f * d1 && (d1 - d3) > 0.06f && d3 < 0.08f)
+                {
+                    tau = tau3;
+                    d1 = d3;
+                }
+            }
+
+            if (tau >= 2 * minTau)
+            {
+                const int tauHalf = findLocalMinNear (tau / 2, 1);
+                const float dHalf = cmndf[static_cast<std::size_t> (tauHalf - 1)];
+                const float candHz = analysisRate / static_cast<float> (tauHalf);
+                const float currHz = analysisRate / static_cast<float> (tau);
+                const bool alreadyOnLower = (lastHz > 0.0f)
+                                            && (std::abs (std::log2 (currHz / lastHz)) < 0.20f)
+                                            && (std::abs (std::log2 (candHz / lastHz)) > 0.50f);
+                if (! alreadyOnLower && dHalf < 0.16f && dHalf <= d1 + 0.025f)
+                {
+                    tau = tauHalf;
+                    d1 = dHalf;
+                }
+            }
+
+            float dMinInterp = d1;
+            const float refined = refineLag (tau, dMinInterp);
+            float candHz = analysisRate / refined;
+            float candConf = juce::jlimit (0.0f, 1.0f, 1.0f - dMinInterp);
+
+            if (! std::isfinite (candHz) || candHz <= 0.0f)
+            {
+                hz = 0.0f;
+                confidence = 0.0f;
+                lastHz = 0.0f;
+                lastConfidence = 0.0f;
+                pendingOctaveCount = 0;
+                return;
+            }
+
+            if (lastHz > 0.0f)
+            {
+                const float logRatio = std::log2 (candHz / lastHz);
+                const float absOctaveErr = std::abs (std::abs (logRatio) - 1.0f);
+                if (std::isfinite (absOctaveErr) && absOctaveErr < octaveGuardLog2)
+                {
+                    const float altHz = logRatio > 0.0f ? (candHz * 0.5f) : (candHz * 2.0f);
+                    const float minHz = analysisRate / static_cast<float> (maxLag);
+                    const float maxHz = analysisRate / static_cast<float> (minTau);
+                    if (std::isfinite (altHz) && altHz >= minHz && altHz <= maxHz)
+                    {
+                        const int altGuess = juce::jlimit (
+                            minTau, maxLag, juce::roundToInt (analysisRate / altHz));
+                        const int altTau = findLocalMinNear (altGuess, 2);
+                        float altD = 1.0f;
+                        const float altRefined = refineLag (altTau, altD);
+                        if (altD < 0.28f && altD < dMinInterp + 0.16f
+                            && (candConf < lastConfidence - 0.05f || pendingOctaveCount < 2))
+                        {
+                            ++pendingOctaveCount;
+                            candHz = analysisRate / altRefined;
+                            candConf = juce::jlimit (0.0f, 1.0f, 1.0f - altD);
+                        }
+                        else
+                        {
+                            pendingOctaveCount = 0;
+                        }
+                    }
+                    else
+                    {
+                        pendingOctaveCount = 0;
+                    }
+                }
+                else
+                {
+                    pendingOctaveCount = 0;
+                }
+            }
+
+            hz = candHz;
+            confidence = candConf;
+            lastHz = candHz;
+            lastConfidence = candConf;
+        }
+
+        std::array<float, maxWindowCap> window {};
+        std::array<float, maxLagCap> diff {};
+        std::array<float, maxLagCap> cmndf {};
+        int analysisFrames = 448;
+        int maxLag = 224;
+        int diffFrames = 224;
+        int hopFrames = 56;
+        int minTau = 6;
+        int writeIndex = 0;
+        int sinceAnalysis = 0;
+        int framesSinceReset = 0;
+        int decimation = 12;
+        int decimationCounter = 0;
+        int pendingOctaveCount = 0;
+        float decimationSum = 0.0f;
+        float aaB0 = 1.0f;
+        float aaB1 = 0.0f;
+        float aaB2 = 0.0f;
+        float aaA1 = 0.0f;
+        float aaA2 = 0.0f;
+        float aaZ1 = 0.0f;
+        float aaZ2 = 0.0f;
+        bool useAntiAlias = false;
+        float analysisRate = 4000.0f;
+        float hz = 0.0f;
+        float confidence = 0.0f;
+        float lastHz = 0.0f;
+        float lastConfidence = 0.0f;
+        bool hasWindow = false;
+    };
+
     // Cached sample-rate-dependent filter coefficients
     float cachedSampleRate = 0.0f;
     float lpCoeff = 0.0f;
+    float trackedLpHz = 260.0f;
+    float lastLpHz = 260.0f;
+    float prevDetFrac = 0.0f;
     float attackCoeff = 0.0f;
     float releaseCoeff = 0.0f;
     float presenceAttackCoeff = 0.0f;
     float presenceReleaseCoeff = 0.0f;
+    SubfundYinTracker yin;
 
     void reset() noexcept
     {
         lp1 = 0.0f;
         lp2 = 0.0f;
         detPeak = 0.0f;
+        peakTrack = 0.0f;
         presence = 0.0f;
         period = 441.0f;
         samplesSinceCrossing = 0.0f;
         prevDet = 0.0f;
+        prevDetFrac = 0.0f;
         armed = true;
         fundamentalPhase = 0.0f;
         samplesSinceLastCrossing = 0.0f;
         cycleConfidence = 0.0f;
         octavePhaseError = 0.0f;
         cachedSampleRate = 0.0f;
+        trackedLpHz = 260.0f;
+        lastLpHz = 260.0f;
         detectorDcX = 0.0f;
         detectorDcY = 0.0f;
+        yin.reset();
 
         for (int s = 0; s < numStages; ++s)
             phases[s] = 0.0f;
@@ -232,7 +609,10 @@ struct SubharmonicGenerator
 
         cachedSampleRate = currentSampleRate;
         const float safeRate = juce::jmax (1.0f, currentSampleRate);
-        lpCoeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 260.0f / safeRate);
+        trackedLpHz = 260.0f;
+        lastLpHz = 260.0f;
+        lpCoeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * trackedLpHz / safeRate);
+        yin.prepare (safeRate);
         attackCoeff = 1.0f - std::exp (-1.0f / (safeRate * 0.003f));
 
         // 30 ms. The follower's job is to keep the undertones in proportion with the
@@ -289,8 +669,10 @@ struct SubharmonicGenerator
         if (cycleConfidence < 0.1f)
             return 0.0f;
 
-        const float safeRate = juce::jmax (1.0f, sampleRate);
-        const float safePeriod = juce::jlimit (safeRate / 500.0f, safeRate / 15.0f, period);
+        const float safeRate = cachedSampleRate > 1.0f
+                                   ? cachedSampleRate
+                                   : juce::jmax (1.0f, sampleRate);
+        const float safePeriod = juce::jlimit (safeRate / 550.0f, safeRate / 15.0f, period);
         return safeRate / safePeriod;
     }
 
@@ -301,53 +683,56 @@ struct SubharmonicGenerator
         `driveAmount` tilts the series towards its deep end, opening the lower
         dividers without ever reordering the staircase.
         `depth` scales the overall injected subharmonic level.
+        When `monitorOnly` is true, tracking runs even at `depth == 0` while
+        audio synthesis is skipped (returns 0.0f).
     */
-    float process (float x, float driveAmount, float depth, float sampleRate) noexcept
+    float process (float x, float driveAmount, float depth, float sampleRate,
+                   bool monitorOnly = false) noexcept
     {
-        if (depth <= 0.0f || ! std::isfinite (x))
+        if (! std::isfinite (x))
             return 0.0f;
+
+        if (depth <= 0.0f && ! monitorOnly)
+        {
+            if (cycleConfidence > 1.0e-4f || presence > 1.0e-4f)
+            {
+                cycleConfidence *= 0.995f;
+                presence *= 0.995f;
+                if (cycleConfidence < 1.0e-4f) cycleConfidence = 0.0f;
+                if (presence < 1.0e-4f) presence = 0.0f;
+            }
+            return 0.0f;
+        }
 
         updateSampleRate (sampleRate);
         const float safeRate = juce::jmax (1.0f, sampleRate);
 
-        // ----------------------------------------------------------------------
-        //  1. AC coupling, before anything reads the signal.
-        //
-        //  The shaper that excites this stage is asymmetric by design, and an
-        //  asymmetric transfer curve carries an offset. A constant is not silence
-        //  to an envelope follower: with one still in the detector path the
-        //  undertones held their level indefinitely, droning at the last tracked
-        //  pitch with nothing playing at all. The shaper no longer emits an
-        //  offset at silence - its curve is pinned through the origin - but the
-        //  follower must never be given an offset by anything, and this is the
-        //  place that guarantees it. The corner sits below the lowest fundamental
-        //  the detector accepts, so no undertone this stage can produce is
-        //  touched by it.
-        // ----------------------------------------------------------------------
+        // 1. AC coupling before anything reads the signal.
         const float acCoupled = x - detectorDcX + detectorDcR * detectorDcY;
         detectorDcX = x;
         detectorDcY = acCoupled;
 
-        // ----------------------------------------------------------------------
-        //  2. Two-pole low-pass filter (~260 Hz) on detector path.
-        //  Isolates the fundamental bass note from highs and overtones so the
-        //  cycle detector never mistriggers on treble content.
-        // ----------------------------------------------------------------------
+        // 1b. Low-range YIN tracker on the AC-coupled signal.
+        yin.push (acCoupled);
+
+        // 2. YIN-guided tracking two-pole low-pass filter on the crossing path.
+        // Adapts between 42 Hz (deep sub-bass) and 680 Hz (upper bass / low mid)
+        // so harmonics are suppressed without choking higher fundamentals.
+        const float targetLpHz = yin.isLocked()
+                                     ? juce::jlimit (42.0f, 680.0f, yin.hz * 1.45f)
+                                     : 260.0f;
+        trackedLpHz += (targetLpHz - trackedLpHz) * 0.001f;
+        if (std::abs (trackedLpHz - lastLpHz) > 1.0f)
+        {
+            lastLpHz = trackedLpHz;
+            lpCoeff = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * trackedLpHz / safeRate);
+        }
+
         lp1 += (acCoupled - lp1) * lpCoeff;
         lp2 += (lp1 - lp2) * lpCoeff;
         const float det = lp2;
 
-        // ----------------------------------------------------------------------
-        //  3. Dynamic envelope follower of the fundamental bass band.
-        //  Ensures level proportionality: quiet notes get quiet subharmonics,
-        //  and silence decays cleanly without droning.
-        //
-        //  The presence follower below runs first and is not subject to the early
-        //  exit, because it has to keep seeing the band in order to know the band
-        //  has gone. Freezing it while the stage is silent would leave it holding
-        //  whatever it had reached before the note stopped, and the next note
-        //  would fade in from a stale level.
-        // ----------------------------------------------------------------------
+        // 3. Dynamic envelope follower & genuine periodicity confidence.
         const float absDet = std::abs (det);
 
         presence += (absDet - presence) * (absDet > presence ? presenceAttackCoeff
@@ -355,38 +740,35 @@ struct SubharmonicGenerator
 
         detPeak += (absDet - detPeak) * (absDet > detPeak ? attackCoeff : releaseCoeff);
 
-        // The floor is the same one detPeak is measured against, so the gate opens
-        // and closes exactly where the follower does rather than at a level of its
-        // own: below it there is no note, so there is nothing to double.
         constexpr float silenceFloor = 1.0e-4f;
-        // The gate is now the product of TWO independent statements about whether
-        // there is a note to double:
-        //
-        //   presenceGain     - is there still LEVEL in the fundamental band
-        //   cycleConfidence  - is the detector still getting CYCLES from it
-        //
-        // The second is the new one, and it matters because they fail differently.
-        // A sustained note whose level drops keeps producing crossings long after
-        // it is quiet, and a noisy signal can hold the level up while producing no
-        // usable cycles at all. Requiring both means the cascade releases when
-        // EITHER stops being true, which is the honest answer to "is there a note
-        // to derive undertones from".
-        const float confidenceCoefficient = samplesSinceLastCrossing < safeRate * 0.25f
+        const bool hasRecentCross = samplesSinceLastCrossing < safeRate * 0.25f;
+        const float rawConf = yin.hasWindow
+                                  ? (yin.confidence >= 0.45f ? yin.confidence : 0.0f)
+                                  : (hasRecentCross ? 0.65f : 0.0f);
+        const float targetConf = hasRecentCross ? rawConf : 0.0f;
+        const float confidenceCoefficient = targetConf > cycleConfidence
                                                 ? confidenceAttackCoeff
                                                 : confidenceReleaseCoeff;
-        cycleConfidence += ((samplesSinceLastCrossing < safeRate * 0.25f ? 1.0f : 0.0f)
-                                - cycleConfidence) * confidenceCoefficient;
+        cycleConfidence += (targetConf - cycleConfidence) * confidenceCoefficient;
+
+        // YIN-guided period pull: rapidly corrects octave/harmonic errors.
+        if (yin.hasWindow && yin.hz >= 16.0f && yin.hz <= 550.0f && yin.confidence >= 0.45f)
+        {
+            const float yinPeriod = safeRate / yin.hz;
+            if (std::abs (period - yinPeriod) > yinPeriod * 0.08f)
+                period += (yinPeriod - period) * 0.01f;
+        }
 
         const float presenceGain = juce::jlimit (0.0f, 1.0f, presence / silenceFloor);
         const float gateGain = presenceGain * cycleConfidence;
 
-        if (detPeak < silenceFloor || gateGain <= 0.0f)
+        // Always advance the crossing detector while signal is above the silence
+        // floor (even if gateGain is still rising from 0) so crossings can arm
+        // on note onset and let cycleConfidence climb cleanly.
+        if (detPeak < silenceFloor)
             return 0.0f;
 
-        // ----------------------------------------------------------------------
-        //  4. Schmitt-trigger crossing detector with hysteresis.
-        //  Measures fundamental period and triggers Phase-Locked Loop (PLL).
-        // ----------------------------------------------------------------------
+        // 4. Fractional Schmitt-trigger crossing detector with YIN-guarded PLL.
         samplesSinceCrossing += 1.0f;
         samplesSinceLastCrossing += 1.0f;
         const float triggerThreshold = detPeak * 0.10f;
@@ -394,45 +776,34 @@ struct SubharmonicGenerator
         if (det > triggerThreshold && prevDet <= triggerThreshold && armed)
         {
             armed = false;
-            // Valid fundamental range: 15 Hz up to 500 Hz
-            const float minPeriod = safeRate / 500.0f;
+            const float minPeriod = safeRate / 550.0f;
             const float maxPeriod = safeRate / 15.0f;
 
-            // The period estimate is averaged rather than jumped to. A quarter
-            // weight per crossing is about four cycles of settling, which is fast
-            // enough to follow a line and slow enough to reject a single bad
-            // interval - and the interval is only accepted at all if it falls in
-            // the musical range, so a transient cannot pull the track off.
-            if (samplesSinceCrossing >= minPeriod && samplesSinceCrossing <= maxPeriod)
-                period += (samplesSinceCrossing - period) * 0.25f;
+            const float denom = juce::jmax (1.0e-9f, det - prevDet);
+            const float frac = juce::jlimit (0.0f, 1.0f, (triggerThreshold - prevDet) / denom);
+            const float exactInterval = samplesSinceCrossing - 1.0f + frac + (1.0f - prevDetFrac);
+            prevDetFrac = frac;
+
+            if (yin.hasWindow && yin.hz >= 16.0f && yin.hz <= 550.0f && yin.confidence >= 0.45f)
+            {
+                const float yinPeriod = safeRate / yin.hz;
+                if (exactInterval >= yinPeriod * 0.85f && exactInterval <= yinPeriod * 1.15f)
+                    period += (exactInterval - period) * 0.25f;
+                else
+                    period += (yinPeriod - period) * 0.35f;
+            }
+            else if (exactInterval >= minPeriod && exactInterval <= maxPeriod)
+            {
+                period += (exactInterval - period) * 0.25f;
+            }
 
             samplesSinceCrossing = 0.0f;
             samplesSinceLastCrossing = 0.0f;
 
-            // ------------------------------------------------------------------
-            //  Phase-Locked Loop, on the FUNDAMENTAL.
-            //
-            //  The crossing is a known point of the waveform: at an upward
-            //  zero-crossing the fundamental's phase is exactly 0. So the
-            //  correction is simply "pull the accumulator toward 0", and every
-            //  stage's target follows from it by division - which is what a
-            //  subdivision IS.
-            //
-            //  This replaces the previous `crossingCount % divider` scheme. That
-            //  one used a running count rather than a phase, so it drifted
-            //  permanently after a single missed crossing and was quantised to the
-            //  wrong value for any divider that did not divide the count evenly.
-            //  Deriving every stage from one phase accumulator fixes both: the
-            //  reference is always current, and a missed crossing costs one
-            //  correction rather than a permanent offset.
-            // ------------------------------------------------------------------
             float phaseError = -fundamentalPhase;
             if (phaseError > 0.5f)  phaseError -= 1.0f;
             if (phaseError < -0.5f) phaseError += 1.0f;
 
-            // A gentle pull: 8 % of the error per crossing. Tight enough to hold
-            // lock over a long take, loose enough that it never fights the
-            // continuous advancement and produces a jump.
             fundamentalPhase += phaseError * 0.08f;
             if (fundamentalPhase >= 1.0f) fundamentalPhase -= 1.0f;
             if (fundamentalPhase < 0.0f)  fundamentalPhase += 1.0f;
@@ -443,10 +814,13 @@ struct SubharmonicGenerator
         }
         prevDet = det;
 
+        if (depth <= 0.0f || gateGain <= 0.0f)
+            return 0.0f;
+
         // ----------------------------------------------------------------------
         //  5. Continuous phase advancement and subharmonic synthesis.
         // ----------------------------------------------------------------------
-        const float safePeriod = juce::jlimit (safeRate / 500.0f, safeRate / 15.0f, period);
+        const float safePeriod = juce::jlimit (safeRate / 550.0f, safeRate / 15.0f, period);
         const float baseStep = 1.0f / safePeriod;
         const float trackedFundamentalHz = safeRate / safePeriod;
 

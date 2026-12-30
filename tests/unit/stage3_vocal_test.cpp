@@ -67,6 +67,24 @@ TEST_CASE ("PitchTracker voiced accuracy <= +/-5 cents and sibilant rejection", 
         CHECK (std::abs (cents) <= 5.0);
     }
 
+    // Harmonic-rich vocal waveform (fundamental + strong 2nd & 3rd harmonics).
+    for (double f : { 130.813, 220.0, 329.628 })
+    {
+        PitchTracker tracker;
+        tracker.prepare (sr);
+        for (int i = 0; i < 12288; ++i)
+        {
+            const double ph = 2.0 * kPi * f * static_cast<double> (i) / sr;
+            const float s = static_cast<float> (0.28 * std::sin (ph)
+                                                + 0.34 * std::sin (2.0 * ph)
+                                                + 0.18 * std::sin (3.0 * ph));
+            tracker.push (s);
+        }
+        REQUIRE (tracker.isVoiced());
+        const double cents = 1200.0 * std::log2 (static_cast<double> (tracker.frequency()) / f);
+        CHECK (std::abs (cents) <= 5.0);
+    }
+
     // High-pass unvoiced sibilant noise bursts should produce < 2% false voiced readings.
     PitchTracker sib;
     sib.prepare (sr);

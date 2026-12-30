@@ -551,9 +551,7 @@ namespace j37panel
           "not of the record: the VINYL TYPE describes the disc, this "
           "describes what drives it. Each speed carries its own wow rate and "
           "depth, so the same record wanders differently at 33 and 45, and a "
-          "78's wind-up motor wobbles hardest. OFF models no rotation at "
-          "all: the disc's own faults are heard without the motor's wander "
-          "on top of them. 33 RPM is the default." },
+          "78's wind-up motor wobbles hardest. 33 RPM is the default." },
         ParameterTooltip{ "vinyl_dust", "DUST - fine particulate in the groove. Unlike "
           "CRACKLE's random ticks, dust is a CONTINUOUS granular texture, "
           "band-limited high so it sits on top of the music as grit. It "
@@ -687,9 +685,7 @@ namespace j37panel
         ParameterTooltip{ "speed", "SPEED - the transport speed: 7.5 ips is dark and loose, "
           "15 ips is the classic studio speed, 30 ips keeps the most top end "
           "and the tightest glue. It also shapes the glue timing and how "
-          "long the deck's own gestures take. OFF models no speed at all: "
-          "the machine keeps its reference response whatever the capstan is "
-          "doing." },
+          "long the deck's own gestures take." },
         ParameterTooltip{ "oversampling", "OVERSAMPLING - the engine's internal rate: 2x, 4x "
           "and 8x reduce the aliasing of the magnetic shaper. The added filter "
           "delay is reported to the host, so the DAW's delay compensation "
@@ -781,15 +777,14 @@ namespace j37panel
         ParameterTooltip{ "pentode_type", "PENTODE TYPE - the voice of the PENTODE principle: "
           "how early its knee arrives and how much even content it leaves. "
           "An EF86 is the tightest and most odd-dominant, a 6SJ7 the "
-          "softest, a 6AU6 the sharpest. OFF removes the principle." },
+          "softest, a 6AU6 the sharpest." },
         ParameterTooltip{ "triode_type", "TRIODE TYPE - the voice of the TRIODE principle: "
           "how late it bends, how coldly it runs and how much even content "
-          "it carries. A 12AT7 bends earliest, a 2A3 latest of all. OFF "
-          "removes the principle." },
+          "it carries. A 12AT7 bends earliest, a 2A3 latest of all." },
         ParameterTooltip{ "transistor_type", "TRANSISTOR TYPE - the voice of the TRANSISTOR "
           "principle: the crossover notch's width, the two halves' slopes "
           "and the even content. The germanium types cross the notch late "
-          "and gritty, the silicon 2N3906 cleanly. OFF removes the principle." },
+          "and gritty, the silicon 2N3906 cleanly." },
         ParameterTooltip{ "transformer_type", "TRANSFORMER TYPE - the voice of the "
           "TRANSFORMER principle. Only audible in proportion to how much "
           "TRANSFORMER is in the BLEND: the types set how fast the core "

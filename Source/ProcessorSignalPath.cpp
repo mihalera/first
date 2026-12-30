@@ -103,30 +103,17 @@ inline float nextNoise (std::uint32_t& state) noexcept
 inline float configureTrackGeometry (FirstAudioProcessor::EngineBlockContext& state,
                                      int tracksIndex, int bleedBufferLength) noexcept
 {
-    //  The three modelled layouts, then OFF - the layout not modelled at all:
-    //  a full-width track per channel with no fringing field and no spacing, so
-    //  the machine keeps its tape floor and loses only what the geometry was
-    //  adding. OFF is the last index (see the note on the parameter) and it is
-    //  written as its own branch rather than as a fourth row of the tables,
-    //  because two of the three numbers it needs are "no term at all".
     static constexpr float tracksWidthScale[3] { 1.00f, 0.94f, 0.82f };
     static constexpr float tracksNoiseScale[3] { 1.00f, 1.06f, 1.22f };
 
-    if (tracksIndex == 3)
-    {
-        state.trackGeometry.widthScale = 1.0f;
-        state.trackGeometry.crosstalk = 0.0f;
-        state.trackGeometry.bleedDelaySamples = juce::jlimit (1, bleedBufferLength - 2, 1);
-        return 1.0f;
-    }
-
-    state.trackGeometry.widthScale = tracksWidthScale[tracksIndex];
-    state.trackGeometry.crosstalk = j37dsp::kTrackCrosstalk[static_cast<std::size_t> (tracksIndex)];
+    const int clampedTracks = juce::jlimit (0, 2, tracksIndex);
+    state.trackGeometry.widthScale = tracksWidthScale[clampedTracks];
+    state.trackGeometry.crosstalk = j37dsp::kTrackCrosstalk[static_cast<std::size_t> (clampedTracks)];
     state.trackGeometry.bleedDelaySamples = juce::jlimit (
         1, bleedBufferLength - 2,
-        juce::roundToInt (j37dsp::kTrackSpacingMs[static_cast<std::size_t> (tracksIndex)]
+        juce::roundToInt (j37dsp::kTrackSpacingMs[static_cast<std::size_t> (clampedTracks)]
                           * 0.001f * state.engineSampleRate));
-    return tracksNoiseScale[tracksIndex];
+    return tracksNoiseScale[clampedTracks];
 }
 
 inline bool autoTuneReadingIsUsable (bool& gateOpen, float confidence,
@@ -674,12 +661,61 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
 
     const auto runAutotuneStage = [&]() noexcept
     {
+        const bool voicesHarmActive = (voicesHarmMixParam != nullptr
+                                       && voicesHarmMixParam->load (std::memory_order_relaxed) > 1.0e-4f);
         if (! autoTuneEngaged || ! activeCorrector().isPrepared())
         {
-            autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
-            autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
+            autoTuneEngagedPublished.store (false, std::memory_order_relaxed);
+            if (autoTuneMonitorRequested.load (std::memory_order_relaxed) || voicesHarmActive)
+            {
+                const int frameChannels = juce::jmin (2, channels);
+                auto& tracker = activeAutoTuneTrackers()[0];
+                const float* lPtr = block.getChannelPointer (0);
+                const float* rPtr = frameChannels > 1 ? block.getChannelPointer (1) : nullptr;
+                for (int i = 0; i < samples; ++i)
+                {
+                    const float mono = rPtr != nullptr ? 0.5f * (lPtr[i] + rPtr[i]) : lPtr[i];
+                    tracker.push (mono);
+                }
+
+                const float detected = tracker.frequency();
+                const float confidence = tracker.confidence();
+                autoTuneConfidencePublished.store (confidence, std::memory_order_relaxed);
+                if (detected >= 45.0f && detected <= 1400.0f && confidence >= 0.45f)
+                {
+                    const int tonicVal = tuningTonicParam != nullptr
+                                             ? static_cast<int> (tuningTonicParam->load (std::memory_order_relaxed))
+                                             : 0;
+                    const int tonic = ((tonicVal % 12) + 12) % 12;
+                    const int mode = tuningModeParam != nullptr
+                                         ? static_cast<int> (tuningModeParam->load (std::memory_order_relaxed))
+                                         : 0;
+                    const float targetHz = autoTuneTargetFrequency (detected, tonic, mode);
+                    const float cents = targetHz > 20.0f
+                                            ? (1200.0f * std::log2 (detected / targetHz))
+                                            : 0.0f;
+                    autoTuneDetectedHzPublished.store (detected, std::memory_order_relaxed);
+                    autoTuneTargetHzPublished.store (targetHz, std::memory_order_relaxed);
+                    autoTuneCentsPublished.store (juce::jlimit (-50.0f, 50.0f, cents),
+                                                  std::memory_order_relaxed);
+                }
+                else
+                {
+                    autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
+                    autoTuneTargetHzPublished.store (0.0f, std::memory_order_relaxed);
+                    autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
+                }
+            }
+            else
+            {
+                autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
+                autoTuneTargetHzPublished.store (0.0f, std::memory_order_relaxed);
+                autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
+                autoTuneConfidencePublished.store (0.0f, std::memory_order_relaxed);
+            }
             return;
         }
+        autoTuneEngagedPublished.store (true, std::memory_order_relaxed);
         ranAutotune = true;
         anyStageRan = true;
 
@@ -1835,8 +1871,15 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
     autoTunePeriodHintsFor = { 0, 0 };
 
     auto& trackers = activeAutoTuneTrackers();
+    const int activeCh = juce::jlimit (0, 2, channels);
+    bool anyUsable = false;
+    float bestConfidence = -1.0f;
+    float bestDetected = 0.0f;
+    float bestTargetHz = 0.0f;
+    float bestCents = 0.0f;
+    float highestRawConfidence = 0.0f;
 
-    for (int channel = 0; channel < juce::jlimit (0, 2, channels); ++channel)
+    for (int channel = 0; channel < activeCh; ++channel)
     {
         const auto i = static_cast<std::size_t> (channel);
         const auto input = samples[i];
@@ -1855,6 +1898,8 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
 
         const auto detected = tracker.frequency();
         const auto confidence = tracker.confidence();
+        if (confidence > highestRawConfidence)
+            highestRawConfidence = confidence;
 
         // The gate opens at GATE and closes five points below it. Below the gate
         // the stage is transparent: unity ratio, and a splice length of zero tells
@@ -1864,11 +1909,6 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
 
         if (! autoTuneReadingIsUsable (gateOpen, confidence, gateThreshold, detected))
         {
-            if (channel == 0)
-            {
-                autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
-                autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
-            }
             autoTuneCorrectionSmoothed[i] += (1.0f - autoTuneCorrectionSmoothed[i])
                                                * releaseGlide;
             autoTuneRatiosForFrame[i] = autoTuneCorrectionSmoothed[i];
@@ -1877,13 +1917,15 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
         }
 
         const auto targetHz = autoTuneTargetFrequency (detected, tonic, mode);
-        if (channel == 0)
+        if (confidence > bestConfidence)
         {
-            const float cents = (detected > 20.0f && targetHz > 20.0f)
-                                    ? (1200.0f * std::log2 (detected / targetHz))
-                                    : 0.0f;
-            autoTuneDetectedHzPublished.store (detected, std::memory_order_relaxed);
-            autoTuneCentsPublished.store (juce::jlimit (-50.0f, 50.0f, cents), std::memory_order_relaxed);
+            anyUsable = true;
+            bestConfidence = confidence;
+            bestDetected = detected;
+            bestTargetHz = targetHz;
+            bestCents = (detected > 20.0f && targetHz > 20.0f)
+                            ? (1200.0f * std::log2 (detected / targetHz))
+                            : 0.0f;
         }
 
         // The pull itself, with the rules that make it a corrector rather than a
@@ -1915,6 +1957,21 @@ void FirstAudioProcessor::processAutoTuneSample (float* samples, int channels, f
 
         if (periodHint > 0)
             autoTuneLastPeriodHint[i] = periodHint;
+    }
+
+    autoTuneConfidencePublished.store (highestRawConfidence, std::memory_order_relaxed);
+    if (anyUsable)
+    {
+        autoTuneDetectedHzPublished.store (bestDetected, std::memory_order_relaxed);
+        autoTuneTargetHzPublished.store (bestTargetHz, std::memory_order_relaxed);
+        autoTuneCentsPublished.store (juce::jlimit (-50.0f, 50.0f, bestCents),
+                                      std::memory_order_relaxed);
+    }
+    else
+    {
+        autoTuneDetectedHzPublished.store (0.0f, std::memory_order_relaxed);
+        autoTuneTargetHzPublished.store (0.0f, std::memory_order_relaxed);
+        autoTuneCentsPublished.store (0.0f, std::memory_order_relaxed);
     }
 
     // The audio path, once for the frame. Everything above this line is the
@@ -2080,7 +2137,10 @@ void FirstAudioProcessor::publishTelemetryFrame (float inputPeakReductionDb,
     frame.transportRamp = transportRampPublished.load (std::memory_order_relaxed);
     frame.spindownRamp = spindownRampPublished.load (std::memory_order_relaxed);
     frame.autoTuneDetectedHz = autoTuneDetectedHzPublished.load (std::memory_order_relaxed);
+    frame.autoTuneTargetHz = autoTuneTargetHzPublished.load (std::memory_order_relaxed);
     frame.autoTuneCentsOffset = autoTuneCentsPublished.load (std::memory_order_relaxed);
+    frame.autoTuneConfidence = autoTuneConfidencePublished.load (std::memory_order_relaxed);
+    frame.autoTuneEngaged = autoTuneEngagedPublished.load (std::memory_order_relaxed);
     frame.bypassActive = bypassActive.load (std::memory_order_relaxed);
 
 #if J37_HAS_RWQ
@@ -3372,8 +3432,8 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     // keeps them from drifting, since a Source/DSP/ header cannot include
     // PluginProcessor.h to read it. The range assert below is the table's other half:
     // a choice parameter is clamped to tapeStockCount on the way in.
-    static_assert (j37voice::tapeModelOffIndex == modelOffIndex,
-                   "Source/DSP/TapeVoicing.h's OFF index must be the tape table's modelOffIndex");
+    static_assert (j37voice::tapeModelCount == tapeStockCount,
+                   "Source/DSP/TapeVoicing.h's model count must match tapeStockCount");
     jassert (snapshot.tapeType >= 0 && snapshot.tapeType < tapeStockCount);
 
     const auto voicing = j37voice::makeTapeVoicing (snapshot.character, snapshot.tapeType);
@@ -3382,15 +3442,6 @@ void FirstAudioProcessor::processTapeEngine (juce::dsp::AudioBlock<float> block,
     state.machine.tapeHiss = voicing.tapeHiss;
     float headDampingHz = voicing.headDampingHz;
     float hysteresis = voicing.hysteresis;
-
-    // TAPE TYPE = OFF is the one part of the voicing that is not the stage's answer:
-    // it also tells the saturation core that the tape principle is absent, so the
-    // blend redistributes its share among the principles still present. The cores are
-    // the processor's own state, which is why that one line stays here (see
-    // Source/DSP/TapeVoicing.h).
-    const bool tapeModelOff = (snapshot.tapeType == modelOffIndex);
-    saturationL.tapeOff = tapeModelOff;
-    saturationR.tapeOff = tapeModelOff;
 
     //  Tape-type change: the detector and the switch ramp it starts, with the prose
     //  that used to sit here (why the memory is faded rather than zeroed, and why only
@@ -3930,9 +3981,14 @@ void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sampl
         hysteresisMemory[0] = voicedFrame[index];
 
         auto& subharmonic = channel == 0 ? subharmonicL : subharmonicR;
-        undertoneOutput[index] = subharmonic.process (voicedFrame[index], driveAmountSmoothed.getCurrentValue(),
-                                                      subFundamentalSmoothed.getCurrentValue(),
-                                                      state.engineSampleRate);
+        const float subDepth = subFundamentalSmoothed.getCurrentValue();
+        const bool subMonitor = (channel == 0)
+                                && subfundMonitorRequested.load (std::memory_order_relaxed);
+        const float subInput = (subMonitor && subDepth <= 1.0e-5f && state.activeChannels >= 2)
+                                   ? (0.5f * (voicedFrame[0] + voicedFrame[1]))
+                                   : voicedFrame[index];
+        undertoneOutput[index] = subharmonic.process (subInput, driveAmountSmoothed.getCurrentValue(),
+                                                      subDepth, state.engineSampleRate, subMonitor);
         if (channel == 0)
         {
             harmonicAnalyser.analyse (preDriveFrame[0], voicedFrame[0], state.engineSampleRate);

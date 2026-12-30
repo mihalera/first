@@ -24,12 +24,11 @@
 #include "ModelTypeList.h"
 
 // -- VINYL ---------------------------------------------------------------------
-inline constexpr int vinylTypeCount = 7;
+inline constexpr int vinylTypeCount = 6;
 
 inline constexpr std::array<const char*, vinylTypeCount> vinylTypeNames
 {
-    "Standard LP", "Single", "Shellac 78", "Worn Classic", "Dubplate", "Half-Speed Master",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "Standard LP", "Single", "Shellac 78", "Worn Classic", "Dubplate", "Half-Speed Master"
 };
 
 static_assert (j37model::namesAreComplete (vinylTypeNames),

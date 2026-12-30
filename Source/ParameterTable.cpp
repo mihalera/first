@@ -189,13 +189,8 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "tape_type", 1 }, "Tape Type",
                                                                 tapeStockNameList(),
                                                                 0));
-        //  OFF is appended LAST, like every other model list's: the choice index
-        //  IS the preset ABI, so inserting an entry would load a different speed
-        //  into every saved session. OFF means the speed is not modelled at all -
-        //  the machine keeps its reference response whatever the capstan is doing,
-        //  which is the state the three speeds are heard against.
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "speed", 1 }, "Speed",
-                                                                juce::StringArray { "7.5 ips", "15 ips", "30 ips", "Off" },
+                                                                juce::StringArray { "7.5 ips", "15 ips", "30 ips" },
                                                                 1));
 
         // DRIVE defaults to the studio-default 30 percent: an audible but polite
@@ -287,15 +282,9 @@ namespace
         //  Default 2, which is the two-track stereo deck every earlier build assumed,
         //  so an existing session loads the machine it was saved with.
         // -------------------------------------------------------------------------
-        //  OFF is appended LAST, like every other model list's (see
-        //  tapeStockNames): the choice index IS the preset ABI, so inserting an
-        //  entry at the front would silently load a different layout into every
-        //  saved session. OFF means the geometry is not modelled at all - no
-        //  width loss, no crosstalk, no spacing delay - which is the reference
-        //  state for hearing what the track layout contributes.
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "tracks", 1 },
                                                                 "Modeled Tracks",
-                                                                juce::StringArray { "2", "2+3", "3", "Off" },
+                                                                juce::StringArray { "2", "2+3", "3" },
                                                                 0));
 
         // TONE is the added macro: a crossfade BETWEEN TAPE SETTINGS rather than between
@@ -1037,12 +1026,8 @@ namespace
         // than a disc property: the type selectors describe the record, this describes
         // the motor driving it. Each speed carries its own wow rate and depth, so the
         // same record wanders differently at 33 and 45.
-        //  OFF is appended LAST for the same reason SPEED's is: the index is the
-        //  preset ABI. OFF means the platter's rotation is not modelled - no
-        //  wander, no platter-locked fault rate of its own - so the disc's own
-        //  faults are heard without the motor's signature on top of them.
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "vinyl_speed", 1 }, "Vinyl Speed",
-                                                                juce::StringArray { "33 RPM", "45 RPM", "78 RPM", "Off" },
+                                                                juce::StringArray { "33 RPM", "45 RPM", "78 RPM" },
                                                                 0));
 
         // -------------------------------------------------------------------------
@@ -1121,7 +1106,7 @@ namespace
         // -------------------------------------------------------------------------
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "vinyl_generation", 1 },
                                                                 "Generation",
-                                                                juce::StringArray { "Lacquer", "Direct", "Printed", "Off" },
+                                                                juce::StringArray { "Lacquer", "Direct", "Printed" },
                                                                 0));
 
         // -------------------------------------------------------------------------
@@ -1144,7 +1129,7 @@ namespace
         // -------------------------------------------------------------------------
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "vinyl_turntable", 1 },
                                                                 "Turntable",
-                                                                juce::StringArray { "Belt", "Direct", "Idler", "Off" },
+                                                                juce::StringArray { "Belt", "Direct", "Idler" },
                                                                 0));
 
         // -------------------------------------------------------------------------
@@ -1164,7 +1149,7 @@ namespace
         // -------------------------------------------------------------------------
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "vinyl_cartridge", 1 },
                                                                 "Cartridge",
-                                                                juce::StringArray { "MM", "MC", "DJ", "Off" },
+                                                                juce::StringArray { "MM", "MC", "DJ" },
                                                                 0));
     }
 
@@ -1604,51 +1589,51 @@ namespace
 
     void addCoreAutoGainControls (ParamLayout& layout)
     {
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_tape_autogain", 1 }, "Core Tape Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_delay_autogain", 1 }, "Core Delay Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_dynamics_autogain", 1 }, "Core Dynamics Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_autotune_autogain", 1 }, "Core Autotune Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_space_autogain", 1 }, "Core Space Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_vinyl_autogain", 1 }, "Core Vinyl Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_preamp_autogain", 1 }, "Core Preamp Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_di_box_autogain", 1 }, "Core DI Box Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_valve_autogain", 1 }, "Core Valve Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_pentode_autogain", 1 }, "Core Pentode Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_triode_autogain", 1 }, "Core Triode Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_transistor_autogain", 1 }, "Core Transistor Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_transformer_autogain", 1 }, "Core Transformer Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_fold_autogain", 1 }, "Core Fold Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_glass_autogain", 1 }, "Core Glass Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_digital_autogain", 1 }, "Core Digital Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_amp_cab_autogain", 1 }, "Core Amp / Neural Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_chorus_autogain", 1 }, "Core Chorus Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_flanger_autogain", 1 }, "Core Flanger Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_phaser_autogain", 1 }, "Core Phaser Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_tremolo_autogain", 1 }, "Core Tremolo Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_vibrato_autogain", 1 }, "Core Vibrato Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_rotary_autogain", 1 }, "Core Rotary Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_wah_autogain", 1 }, "Core Wah Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_comb_autogain", 1 }, "Core Comb Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_formant_autogain", 1 }, "Core Formant Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_spectral_autogain", 1 }, "Core Spectral Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_crusher_autogain", 1 }, "Core Crusher Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_ring_mod_autogain", 1 }, "Core Ring Mod Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_pitch_autogain", 1 }, "Core Pitch Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_vocoder_autogain", 1 }, "Core Vocoder Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_granular_autogain", 1 }, "Core Granular Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_rider_autogain", 1 }, "Core Rider Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_cleanup_autogain", 1 }, "Core Cleanup Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_limiter_autogain", 1 }, "Core Limiter Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_clipper_autogain", 1 }, "Core Clipper Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_subfund_autogain", 1 }, "Core Subfund Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_anti_resonant_autogain", 1 }, "Core Anti-Resonant Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_gate_autogain", 1 }, "Core Gate Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_utility_autogain", 1 }, "Core Utility Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_stereo_control_autogain", 1 }, "Core Stereo Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_exciter_autogain", 1 }, "Core Exciter Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_unmask_autogain", 1 }, "Core Unmask Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_vocal_voices_autogain", 1 }, "Core Voices Auto Gain", false));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_master_autoeq_autogain", 1 }, "Core AutoEQ Auto Gain", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_tape_autogain", 1 }, "Core Tape Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_delay_autogain", 1 }, "Core Delay Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_dynamics_autogain", 1 }, "Core Dynamics Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_autotune_autogain", 1 }, "Core Autotune Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_space_autogain", 1 }, "Core Space Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_vinyl_autogain", 1 }, "Core Vinyl Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_preamp_autogain", 1 }, "Core Preamp Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_di_box_autogain", 1 }, "Core DI Box Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_valve_autogain", 1 }, "Core Valve Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_pentode_autogain", 1 }, "Core Pentode Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_triode_autogain", 1 }, "Core Triode Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_transistor_autogain", 1 }, "Core Transistor Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_transformer_autogain", 1 }, "Core Transformer Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_fold_autogain", 1 }, "Core Fold Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_glass_autogain", 1 }, "Core Glass Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_sat_digital_autogain", 1 }, "Core Digital Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_amp_cab_autogain", 1 }, "Core Amp / Neural Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_chorus_autogain", 1 }, "Core Chorus Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_flanger_autogain", 1 }, "Core Flanger Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_phaser_autogain", 1 }, "Core Phaser Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_tremolo_autogain", 1 }, "Core Tremolo Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_vibrato_autogain", 1 }, "Core Vibrato Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_rotary_autogain", 1 }, "Core Rotary Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_wah_autogain", 1 }, "Core Wah Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_comb_autogain", 1 }, "Core Comb Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_formant_autogain", 1 }, "Core Formant Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_spectral_autogain", 1 }, "Core Spectral Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_crusher_autogain", 1 }, "Core Crusher Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_ring_mod_autogain", 1 }, "Core Ring Mod Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_pitch_autogain", 1 }, "Core Pitch Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_vocoder_autogain", 1 }, "Core Vocoder Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_fx_granular_autogain", 1 }, "Core Granular Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_rider_autogain", 1 }, "Core Rider Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_cleanup_autogain", 1 }, "Core Cleanup Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_limiter_autogain", 1 }, "Core Limiter Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_clipper_autogain", 1 }, "Core Clipper Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_subfund_autogain", 1 }, "Core Subfund Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_anti_resonant_autogain", 1 }, "Core Anti-Resonant Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_gate_autogain", 1 }, "Core Gate Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_utility_autogain", 1 }, "Core Utility Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_stereo_control_autogain", 1 }, "Core Stereo Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_exciter_autogain", 1 }, "Core Exciter Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_unmask_autogain", 1 }, "Core Unmask Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_vocal_voices_autogain", 1 }, "Core Voices Auto Gain", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "core_master_autoeq_autogain", 1 }, "Core AutoEQ Auto Gain", true));
     }
 
     void addCoreStLinkControls (ParamLayout& layout)
@@ -2098,7 +2083,7 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_comp1_autogain", 1 }, "Insert Comp 1 Auto Gain", false));
+            juce::ParameterID { "ins_comp1_autogain", 1 }, "Insert Comp 1 Auto Gain", true));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_comp1_st_link", 1 }, "Insert Comp 1 ST Link",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
@@ -2145,9 +2130,6 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { "ins_comp1_bus_release", 1 }, "Insert Comp 1 Bus Release",
             juce::StringArray { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "AUTO" }, 4));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { "ins_comp1_ch_mode", 1 }, "Insert Comp 1 Channel Mode",
-            juce::StringArray { "Linked", "Dual Mono", "Mid-Side" }, 0));
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { "ins_comp1_auto_rel", 1 }, "Insert Comp 1 Auto Release", false));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -2213,7 +2195,7 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_comp2_autogain", 1 }, "Insert Comp 2 Auto Gain", false));
+            juce::ParameterID { "ins_comp2_autogain", 1 }, "Insert Comp 2 Auto Gain", true));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_comp2_st_link", 1 }, "Insert Comp 2 ST Link",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
@@ -2260,9 +2242,6 @@ namespace
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { "ins_comp2_bus_release", 1 }, "Insert Comp 2 Bus Release",
             juce::StringArray { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "AUTO" }, 4));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { "ins_comp2_ch_mode", 1 }, "Insert Comp 2 Channel Mode",
-            juce::StringArray { "Linked", "Dual Mono", "Mid-Side" }, 0));
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { "ins_comp2_auto_rel", 1 }, "Insert Comp 2 Auto Release", false));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -2308,7 +2287,7 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_filter1_autogain", 1 }, "Insert Filter 1 Auto Gain", false));
+            juce::ParameterID { "ins_filter1_autogain", 1 }, "Insert Filter 1 Auto Gain", true));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_filter1_st_link", 1 }, "Insert Filter 1 ST Link",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
@@ -2332,7 +2311,7 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_filter2_autogain", 1 }, "Insert Filter 2 Auto Gain", false));
+            juce::ParameterID { "ins_filter2_autogain", 1 }, "Insert Filter 2 Auto Gain", true));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_filter2_st_link", 1 }, "Insert Filter 2 ST Link",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
@@ -2683,7 +2662,7 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_eq1_autogain", 1 }, "Insert EQ 1 Auto Gain", false));
+            juce::ParameterID { "ins_eq1_autogain", 1 }, "Insert EQ 1 Auto Gain", true));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_eq1_st_link", 1 }, "Insert EQ 1 ST Link",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
@@ -3035,7 +3014,7 @@ namespace
             100.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { "ins_eq2_autogain", 1 }, "Insert EQ 2 Auto Gain", false));
+            juce::ParameterID { "ins_eq2_autogain", 1 }, "Insert EQ 2 Auto Gain", true));
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { "ins_eq2_st_link", 1 }, "Insert EQ 2 ST Link",
             juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,

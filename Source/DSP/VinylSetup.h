@@ -54,13 +54,7 @@ struct Setup
 inline void configureStages (VinylStage& left, VinylStage& right, float rate,
                              const Setup& values, float recordNoiseLevel) noexcept
 {
-    const int vinylSpeedIndex = juce::jlimit (0, 3, values.speed);
-
-    //  OFF is the fourth entry: the platter's ROTATION is not modelled,
-    //  so what is left is the disc itself - no wander, and the fault
-    //  rates at their neutral 33 rpm reference instead of a choice's own.
-    const bool platterOff = vinylSpeedIndex >= 3;
-    const int platterIndex = platterOff ? 0 : vinylSpeedIndex;
+    const int platterIndex = juce::jlimit (0, 2, values.speed);
     VinylStage* vinylStages[2] = { &left, &right };
 
     // riaa, rumble, crackle, decay, surface
@@ -89,33 +83,20 @@ inline void configureStages (VinylStage& left, VinylStage& right, float rate,
         { 0.55f, 0.70f, 0.30f, 0.99920f, 0.02f },
     };
 
-    // VINYL TYPE = OFF: no DISC at all.
-    //
-    // The record is removed from the turntable, so what is left is the
-    // PLAYBACK CHAIN with nothing in the groove: no RIAA, no crackle, no
-    // rumble, no groove hiss, no surface character. The stage's own controls
-    // (DUST, SCRATCH, WARP, CLICKS, ELECTRICAL) still work, because they
-    // describe the record and the deck modelling rather than the pressing -
-    // but with the disc off they act on a silent groove, so the faults that
-    // need programme (dust, which follows the level) fall silent with it.
-    //
-    // It is the reference state for hearing what the DISC contributes.
-    static constexpr int vinylModelOffIndex = 6; // matches vinylTypeCount - 1 ("Off")
-    const bool vinylTypeOff = (values.type >= vinylModelOffIndex);
     const auto& v = vinylVoices[juce::jlimit (0, 5, values.type)];
     const float rateScale = 48000.0f / juce::jmax (8000.0f, rate);
     const float crackleDecayScaled = std::pow (v[3], rateScale);
-    const float surfaceScaled = vinylTypeOff ? 0.0f : v[4] * recordNoiseLevel;
-    left.riaaAmount = vinylTypeOff ? 0.0f : v[0];
-    left.rumbleAmount = vinylTypeOff ? 0.0f : v[1];
-    left.crackleAmount = vinylTypeOff ? 0.0f : v[2];
+    const float surfaceScaled = v[4] * recordNoiseLevel;
+    left.riaaAmount = v[0];
+    left.rumbleAmount = v[1];
+    left.crackleAmount = v[2];
     left.crackleDecay = crackleDecayScaled;
     left.surfaceNoise = surfaceScaled;
     left.rateScale = rateScale;
     left.clickDecay = std::pow (0.62f, rateScale);
-    right.riaaAmount = vinylTypeOff ? 0.0f : v[0];
-    right.rumbleAmount = vinylTypeOff ? 0.0f : v[1];
-    right.crackleAmount = vinylTypeOff ? 0.0f : v[2];
+    right.riaaAmount = v[0];
+    right.rumbleAmount = v[1];
+    right.crackleAmount = v[2];
     right.crackleDecay = crackleDecayScaled;
     right.surfaceNoise = surfaceScaled;
     right.rateScale = rateScale;
@@ -131,8 +112,7 @@ inline void configureStages (VinylStage& left, VinylStage& right, float rate,
         // The turntable scales the depth (see the voicing below, which runs
         // after this and overwrites it with the scale applied) - the deck's
         // stability is what decides how much of the disc's wander you hear.
-        // With the platter's speed OFF there is no wander to scale.
-        stage->speedModulation = platterOff ? 0.0f : wanderDepth[platterIndex];
+        stage->speedModulation = wanderDepth[platterIndex];
 
         // Every one of the four faults' rates is derived from the SAME platter
         // speed the wander uses, because they are all consequences of how fast
@@ -200,37 +180,28 @@ inline void configureStages (VinylStage& left, VinylStage& right, float rate,
     //  selectors. They are read once per block here, and the stage applies
     //  them per sample, exactly like the type voices above.
     // ------------------------------------------------------------------
-    const auto generationIndex = values.generation;
-    const auto turntableIndex = values.turntable;
-    const auto cartridgeIndex = values.cartridge;
+    const auto generationIndex = juce::jlimit (0, 2, values.generation);
+    const auto turntableIndex = juce::jlimit (0, 2, values.turntable);
+    const auto cartridgeIndex = juce::jlimit (0, 2, values.cartridge);
 
     struct GenerationVoice { float topLoss; float bottomLift; float noise; };
-    //  The fourth entry is OFF: a flat pair and no extra noise, so the cut
-    //  contributes nothing to a record that is still being played.
-    static constexpr GenerationVoice generationVoices[4]
+    static constexpr GenerationVoice generationVoices[3]
     {
         { 0.94f, 1.02f, 1.00f },
         { 1.03f, 1.00f, 0.90f },
         { 0.80f, 1.08f, 1.35f },
-        { 1.00f, 1.00f, 1.00f },
     };
     struct TurntableVoice { float wowScale; float stability; };
-    //  OFF: the platter does not rescale the wander at all, so the disc's
-    //  own speed error is heard exactly as the type set it.
-    static constexpr TurntableVoice turntableVoices[4]
+    static constexpr TurntableVoice turntableVoices[3]
     {
         { 1.10f, 1.15f }, { 0.55f, 0.70f }, { 1.35f, 1.55f },
-        { 1.00f, 1.00f },
     };
     struct CartridgeVoice { float top; float bottom; float noise; float hiss; };
-    //  OFF: a flat pair and no added noise - nothing is reading the groove
-    //  differently from the reference.
-    static constexpr CartridgeVoice cartridgeVoices[4]
+    static constexpr CartridgeVoice cartridgeVoices[3]
     {
         { 0.94f, 1.04f, 1.00f, 1.00f },
         { 1.12f, 0.96f, 1.05f, 1.30f },
         { 1.05f, 1.12f, 1.30f, 1.10f },
-        { 1.00f, 1.00f, 1.00f, 1.00f },
     };
 
     const auto& generation = generationVoices[generationIndex];

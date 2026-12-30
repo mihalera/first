@@ -133,6 +133,13 @@ public:
     Engine()
     {
         processor.prepareToPlay (sampleRate, blockSize);
+        // Disable default-on per-module Auto Gain for isolated parameter-audibility tests;
+        // each *_autogain test explicitly overrides its own parameter to 0.0f vs 1.0f.
+        for (auto* p : processor.getParameters())
+            if (auto* pid = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+                if (pid->paramID.endsWith ("_autogain"))
+                    if (auto* raw = processor.parameters.getRawParameterValue (pid->paramID))
+                        raw->store (0.0f);
     }
 
     void set (const char* id, float value)
@@ -4340,14 +4347,6 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const double d = maxAbsDiff (a.left, b.left, 5000, 15000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_comp1_bus_release audible"); return failures == f0;
     } },
-{ "ins_comp1_ch_mode", "comp1 stereo link mode changes asymmetric channels", [] (std::string& note) {
-        const auto l = sine (1000.0, 12000, 0.6f);
-        const auto r = sine (1000.0, 12000, 0.05f);
-        const auto a = renderWithInsertStereo (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_mode", 0.0f }, { "ins_comp1_thresh", -24.0f }, { "ins_comp1_ratio", 10.0f }, { "ins_comp1_ch_mode", 0.0f }, { "ins_comp1_mix", 100.0f }}, l, r);
-        const auto b = renderWithInsertStereo (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_mode", 0.0f }, { "ins_comp1_thresh", -24.0f }, { "ins_comp1_ratio", 10.0f }, { "ins_comp1_ch_mode", 1.0f }, { "ins_comp1_mix", 100.0f }}, l, r);
-        const double d = maxAbsDiff (a.right, b.right, 2400, 11000);
-        note = "diffR=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-2, "ins_comp1_ch_mode audible"); return failures == f0;
-    } },
 { "ins_comp1_auto_rel", "comp1 clean auto release changes recovery", [] (std::string& note) {
         const auto t = loudThenQuiet (1000.0, 8000, 16000, 0.7f, 0.08f);
         const auto a = renderWithInsert (mibox::ModuleKind::insertComp, 1, {{ "ins_comp1_mode", 5.0f }, { "ins_comp1_thresh", -30.0f }, { "ins_comp1_ratio", 10.0f }, { "ins_comp1_release", 20.0f }, { "ins_comp1_auto_rel", 0.0f }, { "ins_comp1_mix", 100.0f }}, t);
@@ -4551,14 +4550,6 @@ note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 0.002,
         const auto b = renderWithInsert (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_mode", 4.0f }, { "ins_comp2_thresh", -24.0f }, { "ins_comp2_bus_ratio", 2.0f }, { "ins_comp2_bus_release", 3.0f }, { "ins_comp2_mix", 100.0f }}, t);
         const double d = maxAbsDiff (a.left, b.left, 5000, 15000);
         note = "diff=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-3, "ins_comp2_bus_release audible"); return failures == f0;
-    } },
-{ "ins_comp2_ch_mode", "comp2 stereo link mode changes asymmetric channels", [] (std::string& note) {
-        const auto l = sine (1000.0, 12000, 0.6f);
-        const auto r = sine (1000.0, 12000, 0.05f);
-        const auto a = renderWithInsertStereo (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_mode", 0.0f }, { "ins_comp2_thresh", -24.0f }, { "ins_comp2_ratio", 10.0f }, { "ins_comp2_ch_mode", 0.0f }, { "ins_comp2_mix", 100.0f }}, l, r);
-        const auto b = renderWithInsertStereo (mibox::ModuleKind::insertComp, 2, {{ "ins_comp2_mode", 0.0f }, { "ins_comp2_thresh", -24.0f }, { "ins_comp2_ratio", 10.0f }, { "ins_comp2_ch_mode", 1.0f }, { "ins_comp2_mix", 100.0f }}, l, r);
-        const double d = maxAbsDiff (a.right, b.right, 2400, 11000);
-        note = "diffR=" + std::to_string (d); const auto f0 = failures; check (d > 1.0e-2, "ins_comp2_ch_mode audible"); return failures == f0;
     } },
 { "ins_comp2_auto_rel", "comp2 clean auto release changes recovery", [] (std::string& note) {
         const auto t = loudThenQuiet (1000.0, 8000, 16000, 0.7f, 0.08f);

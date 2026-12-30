@@ -36,14 +36,16 @@ TEST_CASE("TapeVoicing: out-of-range finite character clamps to both endpoints")
     CHECK(positiveInfinity.tapeCurve == Catch::Approx(1.44f));
 }
 
-TEST_CASE("TapeVoicing: OFF removes the medium properties but leaves transport calibrated") {
-    const auto off = j37voice::makeTapeVoicing(0.5f, j37voice::tapeModelOffIndex);
+TEST_CASE("TapeVoicing: out-of-range tape stock clamps to the last valid stock") {
+    const auto clamped = j37voice::makeTapeVoicing(0.5f, 99);
+    const auto last = j37voice::makeTapeVoicing(0.5f, j37voice::tapeModelCount - 1);
 
-    CHECK(off.tapeHiss == 0.0f);
-    CHECK(off.tapeAsymmetry == 0.0f);
-    CHECK(off.headDampingHz == 26000.0f);
-    CHECK(off.hysteresis == Catch::Approx(0.10f));
-    CHECK(off.instrumentTransportScale == 1.0f);
+    CHECK(clamped.tapeCurve == Catch::Approx(last.tapeCurve));
+    CHECK(clamped.tapeHiss == Catch::Approx(last.tapeHiss));
+    CHECK(clamped.tapeAsymmetry == Catch::Approx(last.tapeAsymmetry));
+    CHECK(clamped.headDampingHz == Catch::Approx(last.headDampingHz));
+    CHECK(clamped.hysteresis == Catch::Approx(last.hysteresis));
+    CHECK(clamped.instrumentTransportScale == 1.0f);
 }
 
 TEST_CASE("TapeVoicing: formula selections change their intended properties") {
@@ -57,7 +59,7 @@ TEST_CASE("TapeVoicing: formula selections change their intended properties") {
 }
 
 TEST_CASE("TapeVoicing: every supported stock stays within documented ranges") {
-    for (int stock = 0; stock <= j37voice::tapeModelOffIndex; ++stock) {
+    for (int stock = 0; stock < j37voice::tapeModelCount; ++stock) {
         for (const auto character : {0.0f, 0.5f, 1.0f}) {
             const auto voice = j37voice::makeTapeVoicing(character, stock);
             CHECK(voice.tapeCurve >= 1.0f);

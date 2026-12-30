@@ -502,7 +502,7 @@ void FirstAudioProcessorEditor::timerCallback()
 
     if (! panelCovered && v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
     {
-        refreshV4ModuleVisualStage();
+        refreshV4ModuleVisualStage (&telemetry);
         v4ModuleVisualStage->tickAnimation (animationDelta, j37panel::activeReducedMotion);
     }
 

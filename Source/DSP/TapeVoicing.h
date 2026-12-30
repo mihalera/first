@@ -17,13 +17,6 @@
 //  in. It names `juce::jlimit`, which its includer has already declared - inside the
 //  plugin that is PluginProcessor.h (its module headers), under the harness it is tests/dsp/shim.h.
 //
-//  WHAT DID NOT TRAVEL. The switch's own side effect on the saturation cores
-//  (`saturationL/R.tapeOff`) stays in processTapeEngine(): the cores are the
-//  processor's members, not part of what this stage computes, and a header that
-//  reached into the plugin's state could not be called by a harness. The processor
-//  reads the same `tapeType == modelOffIndex` test for it, and the static_assert at
-//  the call site pins the off index here to the one the tape table uses.
-//
 //  The prose came with the code, out of Source/ProcessorSignalPath.cpp by matching
 //  its exact text. What changed is where each figure is written - fields of the
 //  struct rather than the processor's own locals - and nothing else.
@@ -35,11 +28,11 @@
 namespace j37voice
 {
 
-/** The tape stock table's OFF entry, mirrored from PluginProcessor.h's own
-    `modelOffIndex` (which is `tapeStockCount - 1`). It is repeated here because a
-    header under Source/DSP/ cannot include the processor's header, and a call-site
-    static_assert is what keeps the two from drifting: see TapeVoicing's note. */
-inline constexpr int tapeModelOffIndex = 12;
+/** The tape stock table's count, mirrored from PluginProcessor.h's own
+    `tapeStockCount`. Repeated here because a header under Source/DSP/ cannot
+    include the processor's header; a call-site static_assert keeps the two from
+    drifting. */
+inline constexpr int tapeModelCount = 12;
 
 /** One block's worth of the tape medium's character: the saturation curve, the bias
     asymmetry, the noise floor, the head-gap damping corner in Hz, the magnetic
@@ -114,36 +107,7 @@ inline TapeVoicing makeTapeVoicing (float character, int tapeType)
     // tapeStockCount, and its static_assert pins the OFF index here to the table's, so
     // a stock added to the table and forgotten below is caught by that pin rather than
     // sounding like stock 0.
-    // -------------------------------------------------------------------------
-    //  TAPE TYPE = OFF: the magnetic medium is removed.
-    //
-    //  What is left is a solid-state amplifier: no hysteresis, no oxide floor,
-    //  no head damping, no bias asymmetry - the machine's own electronics with
-    //  no tape in it. It is the reference state for hearing what the MEDIUM
-    //  contributes, because everything else in the chain is untouched by it.
-    //
-    //  It is implemented by (a) telling the saturation core that the tape
-    //  principle is absent, so the blend redistributes its share among the
-    //  principles still present, and (b) skipping the stock voicing switch
-    //  entirely, which is what the early flag below does. BOTH are needed:
-    //  the core alone would still have the stock's hiss and head damping riding
-    //  on top of a tape-less blend.
-    // -------------------------------------------------------------------------
-    const bool tapeModelOff = (tapeType == tapeModelOffIndex);
-
-    if (tapeModelOff)
-    {
-        // A solid-state machine: no medium, so no medium noise and no head-gap
-        // damping. The transport still runs - the electronics are still moving
-        // the tape past a head - so wow and flutter stay, which is exactly the
-        // distinction that makes this a useful reference rather than a bypass.
-        voicing.tapeHiss = 0.0f;
-        headDampingHz = 26000.0f;
-        hysteresis = 0.10f;
-        tapeAsymmetry = 0.0f;
-    }
-    else
-    switch (tapeType)
+    switch (juce::jlimit (0, tapeModelCount - 1, tapeType))
     {
         case 0: // J37 - the classic EMI reference sound
             break;
@@ -233,10 +197,7 @@ inline TapeVoicing makeTapeVoicing (float character, int tapeType)
             hysteresis -= 0.03f;
             break;
         default:
-            // Unreachable while the call site's jassert and the OFF-index pin hold:
-            // the choice parameter is clamped to tapeStockCount and the OFF entry is
-            // handled above. Present so the switch is exhaustive and a future entry
-            // cannot silently do nothing.
+            // Unreachable while tapeType is clamped to 0..tapeModelCount-1.
             break;
     }
 

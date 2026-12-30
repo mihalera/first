@@ -7,6 +7,7 @@ namespace j37::hw3d
 {
 struct Pt2 { float x; float y; };
 struct RectNorm { float u0; float v0; float u1; float v1; };
+struct VuNorm { float cx; float cy; float r; };
 
 inline constexpr int kTapeTileW = 768;
 inline constexpr int kTapeTileH = 384;
@@ -16,12 +17,13 @@ inline constexpr int kTapeReelFrames = 8;
 inline constexpr int kTapeReelCols = 4;
 inline constexpr RectNorm kTapeReelCrop = { 0.250190f, 0.083761f, 0.815358f, 0.488166f };
 inline constexpr std::array<Pt2, 5> kTapeKeyLeds = {{ { 0.162469f, 0.679829f }, { 0.194596f, 0.689827f }, { 0.227243f, 0.699987f }, { 0.260422f, 0.710313f }, { 0.294148f, 0.720808f } }};
+inline constexpr std::array<VuNorm, 4> kTapeVus = {{ { 0.404717f, 0.655515f, 0.033761f }, { 0.481246f, 0.677534f, 0.034332f }, { 0.560586f, 0.700361f, 0.034924f }, { 0.642894f, 0.724042f, 0.035536f } }};
 
 inline constexpr int kVinylTileW = 768;
 inline constexpr int kVinylTileH = 432;
 inline constexpr int kVinylDiscW = 512;
 inline constexpr int kVinylDiscH = 320;
-inline constexpr int kVinylDiscCount = 7;
+inline constexpr int kVinylDiscCount = 6;
 inline constexpr RectNorm kVinylDiscRect = { 0.227366f, 0.157716f, 0.673548f, 0.593160f };
 inline constexpr int kVinylArmW = 384;
 inline constexpr int kVinylArmH = 384;
@@ -34,12 +36,23 @@ inline constexpr int kValveTileW = 560;
 inline constexpr int kValveTileH = 320;
 inline constexpr int kValveGlowW = 280;
 inline constexpr int kValveGlowH = 160;
-inline constexpr int kValveCols = 5;
-inline constexpr int kValveCount = 10;
+inline constexpr int kValveCols = 7;
+inline constexpr int kValveCount = 14;
 inline constexpr std::array<Pt2, 3> kValveSockets = {{ { 0.306917f, 0.520675f }, { 0.475688f, 0.526856f }, { 0.625472f, 0.586011f } }};
 inline constexpr Pt2 kValvePilot = { 0.208074f, 0.680866f };
+inline constexpr std::array<VuNorm, 2> kValveVus = {{ { 0.384025f, 0.729628f, 0.040161f }, { 0.536746f, 0.767594f, 0.041328f } }};
 
 inline constexpr int kExtraHwTileW = 560;
 inline constexpr int kExtraHwTileH = 320;
+inline constexpr int kExtraHwGlowW = 280;
+inline constexpr int kExtraHwGlowH = 160;
+inline constexpr int kPreampKnobSize = 256;
+inline constexpr RectNorm kPreampKnobRect = { 0.213948f, 0.445626f, 0.392345f, 0.732063f };
+inline constexpr VuNorm kPreampVu = { 0.627829f, 0.625413f, 0.080579f };
+inline constexpr std::array<Pt2, 3> kPreampLeds = {{ { 0.425897f, 0.647313f }, { 0.473655f, 0.656862f }, { 0.522499f, 0.666627f } }};
+inline constexpr std::array<Pt2, 2> kDiBoxLeds = {{ { 0.409832f, 0.289759f }, { 0.626357f, 0.332099f } }};
+inline constexpr std::array<VuNorm, 2> kXfmrVus = {{ { 0.241425f, 0.665938f, 0.039986f }, { 0.610622f, 0.755844f, 0.042991f } }};
+inline constexpr Pt2 kTransistorJewel = { 0.668239f, 0.743539f };
+inline constexpr std::array<Pt2, 3> kAmpCabJewels = {{ { 0.257165f, 0.566550f }, { 0.331857f, 0.382999f }, { 0.357120f, 0.295933f } }};
 
 } // namespace j37::hw3d

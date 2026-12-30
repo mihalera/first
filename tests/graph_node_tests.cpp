@@ -459,6 +459,8 @@ namespace
             proc.setChainState (chain);
             if (boostEq)
             {
+                if (auto* ag = proc.parameters.getRawParameterValue ("ins_eq1_autogain"))
+                    ag->store (0.0f);
                 if (auto* f = proc.parameters.getRawParameterValue ("ins_eq1_b3_freq"))
                     f->store (1000.0f);
                 if (auto* g = proc.parameters.getRawParameterValue ("ins_eq1_b3_gain"))
@@ -936,6 +938,8 @@ namespace
             expect (proc.getRequestedLatencySamples() == baseLat, "DE-HUM+DENOISE neutral adds 0 latency");
 
             // Active DE-HUM attenuates 50 Hz + 100 Hz hum by > 6 dB with 0 extra latency.
+            // Disable default-on Auto Gain so these checks measure raw attenuation directly.
+            if (auto* p = proc.parameters.getRawParameterValue ("core_cleanup_autogain")) p->store (0.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("dehum_freq")) p->store (50.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("dehum_amount")) p->store (1.0f);
             if (auto* p = proc.parameters.getRawParameterValue ("dehum_depth")) p->store (24.0f);
@@ -1874,7 +1878,7 @@ namespace
     }
 }
 
-void testMixNodePerModuleStLink()
+static void testMixNodePerModuleStLink()
 {
     auto runNode = [] (float stLink01, bool skipPost) -> std::pair<float, float>
     {

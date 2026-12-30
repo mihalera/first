@@ -51,7 +51,7 @@ CAM_TARGET = (-0.004, 0.000, 0.024)
 CAM_LENS = 52.0
 
 
-def build_turntable(theme: str):
+def build_turntable(theme: str, cart_mode: str = "mm"):
     sc.clear_scene()
     scene = bpy.context.scene
     tm = sc.make_theme_materials(theme)
@@ -381,17 +381,29 @@ def build_turntable(theme: str):
 
     # Smooth swept S-shaped tubular tonearm reaching over the front-right edge of the platter
     arm_end = Vector((ax - 0.022, ay - 0.146, gy_z - 0.012))
-    arm_pts = [
-        (ax, ay + 0.028, gy_z),
-        (ax - 0.002, ay - 0.028, gy_z - 0.001),
-        (ax + 0.006, ay - 0.072, gy_z - 0.004),
-        (ax - 0.006, ay - 0.118, gy_z - 0.009),
-        tuple(arm_end),
-    ]
+    # S-shaped arm tube: playing over record (mm/mc/dj) OR parked on armrest clamp (off)
+    if cart_mode == "off":
+        arm_end = Vector((ax - 0.006, ay - 0.142, gy_z + 0.006))
+        arm_pts = [
+            (ax, ay + 0.028, gy_z),
+            (ax, ay - 0.024, gy_z + 0.002),
+            (ax + 0.004, ay - 0.072, gy_z + 0.004),
+            (ax - 0.004, ay - 0.114, gy_z + 0.005),
+            tuple(arm_end),
+        ]
+        shell_rot = Euler((0.0, 0.0, 0.06))
+    else:
+        arm_pts = [
+            (ax, ay + 0.028, gy_z),
+            (ax - 0.002, ay - 0.028, gy_z - 0.001),
+            (ax + 0.006, ay - 0.072, gy_z - 0.004),
+            (ax - 0.006, ay - 0.118, gy_z - 0.009),
+            tuple(arm_end),
+        ]
+        shell_rot = Euler((0.0, 0.0, -0.44))
     sc.add_swept_tube("TonearmTube", arm_pts, 0.0032, mat=sh["steel"], col=arm_col)
 
-    # Coaxial SME locking collar mated directly into slotted magnesium headshell (ZERO air gap!)
-    shell_rot = Euler((0.0, 0.0, -0.44))
+    # Coaxial SME locking collar mated directly into headshell or Concorde DJ body
     shell_mat = shell_rot.to_matrix()
     shell_org = arm_end - (shell_mat @ Vector((0.0, 0.0215, 0.0)))
 
@@ -405,57 +417,76 @@ def build_turntable(theme: str):
     sc.add_cylinder("SMEStub", 0.0036, 0.010, sh_pt(0.0, 0.0165, 0.0),
                     rot=collar_rot, segments=24, mat=sh["chrome"], col=arm_col)
 
-    # Build slotted magnesium headshell using two longitudinal rails + front/rear bridges
-    sc.add_beveled_box("HeadshellRailL", (0.004, 0.036, 0.0042), sh_pt(-0.005, 0.0, 0.0), rot=shell_rot, bevel=0.0008, mat=arm_hw_mat, col=arm_col)
-    sc.add_beveled_box("HeadshellRailR", (0.004, 0.036, 0.0042), sh_pt(0.005, 0.0, 0.0), rot=shell_rot, bevel=0.0008, mat=arm_hw_mat, col=arm_col)
-    sc.add_beveled_box("HeadshellFront", (0.014, 0.007, 0.0042), sh_pt(0.0, -0.0145, 0.0), rot=shell_rot, bevel=0.0008, mat=arm_hw_mat, col=arm_col)
-    sc.add_beveled_box("HeadshellRear", (0.014, 0.008, 0.0042), sh_pt(0.0, 0.014, 0.0), rot=shell_rot, bevel=0.0008, mat=arm_hw_mat, col=arm_col)
-    sc.add_beveled_box("HeadshellMid", (0.013, 0.004, 0.0040), sh_pt(0.0, 0.0, 0.0), rot=shell_rot, bevel=0.0006, mat=arm_hw_mat, col=arm_col)
-    # Curved finger lift tab w/ rounded chrome tip bead (zero raw flat cut!)
-    fl_tip = sh_pt(0.022, -0.015, 0.005)
-    sc.add_swept_tube("FingerLift", [sh_pt(0.006, -0.010, 0.0), sh_pt(0.016, -0.012, 0.001), fl_tip],
-                      0.0011, mat=sh["chrome"], col=arm_col)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.00145, location=fl_tip)
-    fl_b = bpy.context.active_object
-    fl_b.name = "FingerLiftTip"
-    for p in fl_b.data.polygons:
-        p.use_smooth = True
-    fl_b.data.materials.append(sh["chrome"])
-    sc.link_obj(fl_b, arm_col)
+    if cart_mode == "dj":
+        # Sleek one-piece electric-blue & chrome Ortofon Concorde-style DJ cartridge!
+        dj_blue = sc.make_pbr_mat("TT_DjBlue", (0.04, 0.28, 0.88), 0.25, 0.18, coat_weight=0.85, coat_roughness=0.05)
+        dj_body = sc.add_beveled_box("ConcordeBody", (0.0105, 0.036, 0.0082), sh_pt(0.0, 0.000, -0.0018),
+                                     rot=shell_rot, bevel=0.0028, segments=3, mat=dj_blue, col=arm_col)
+        sc.add_beveled_box("ConcordeNose", (0.0082, 0.018, 0.0072), sh_pt(0.0, -0.022, -0.0040),
+                           rot=(0.18, 0.0, shell_rot.z), bevel=0.0020, segments=2, mat=sh["chrome"], col=arm_col)
+        sc.add_beveled_box("ConcordeStylus", (0.0090, 0.010, 0.0045), sh_pt(0.0, -0.019, -0.0082),
+                           rot=shell_rot, bevel=0.0010, mat=dj_blue, col=arm_col)
+        fl_tip = sh_pt(0.018, -0.006, 0.004)
+        sc.add_swept_tube("FingerLift", [sh_pt(0.005, -0.002, 0.0), sh_pt(0.014, -0.004, 0.001), fl_tip],
+                          0.0010, mat=sh["chrome"], col=arm_col)
+        _ = dj_body
+    else:
+        shell_m = sh["brass"] if cart_mode == "mc" else arm_hw_mat
+        sc.add_beveled_box("HeadshellRailL", (0.004, 0.036, 0.0042), sh_pt(-0.005, 0.0, 0.0), rot=shell_rot, bevel=0.0008, mat=shell_m, col=arm_col)
+        sc.add_beveled_box("HeadshellRailR", (0.004, 0.036, 0.0042), sh_pt(0.005, 0.0, 0.0), rot=shell_rot, bevel=0.0008, mat=shell_m, col=arm_col)
+        sc.add_beveled_box("HeadshellFront", (0.014, 0.007, 0.0042), sh_pt(0.0, -0.0145, 0.0), rot=shell_rot, bevel=0.0008, mat=shell_m, col=arm_col)
+        sc.add_beveled_box("HeadshellRear", (0.014, 0.008, 0.0042), sh_pt(0.0, 0.014, 0.0), rot=shell_rot, bevel=0.0008, mat=shell_m, col=arm_col)
+        sc.add_beveled_box("HeadshellMid", (0.013, 0.004, 0.0040), sh_pt(0.0, 0.0, 0.0), rot=shell_rot, bevel=0.0006, mat=shell_m, col=arm_col)
+        fl_tip = sh_pt(0.022, -0.015, 0.005)
+        sc.add_swept_tube("FingerLift", [sh_pt(0.006, -0.010, 0.0), sh_pt(0.016, -0.012, 0.001), fl_tip],
+                          0.0011, mat=sh["chrome"], col=arm_col)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.00145, location=fl_tip)
+        fl_b = bpy.context.active_object
+        fl_b.name = "FingerLiftTip"
+        for p in fl_b.data.polygons:
+            p.use_smooth = True
+        fl_b.data.materials.append(sh["chrome"])
+        sc.link_obj(fl_b, arm_col)
 
-    # Cartridge body w/ metallic side shields, emerald stylus guard, aluminum cantilever & diamond tip!
-    sc.add_beveled_box("CartBody", (0.0118, 0.021, 0.0085), sh_pt(0.0, -0.0035, -0.0052), rot=shell_rot, bevel=0.0011, mat=sh["black_metal"], col=arm_col)
-    for csx in (-0.0059, 0.0059):
-        sc.add_beveled_box(f"CartShield_{int(csx*10000)}", (0.0008, 0.013, 0.0058), sh_pt(csx, -0.0015, -0.0045), rot=shell_rot, bevel=0.00025, mat=sh["steel"], col=arm_col)
-    green_mat = sc.make_pbr_mat("TT_StylusGreen", (0.032, 0.24, 0.10), 0.0, 0.34, coat_weight=0.10, coat_roughness=0.24, bump_scale=420, bump_strength=0.032, noise_rough_var=0.12)
-    sc.add_beveled_box("StylusCap", (0.0108, 0.0115, 0.0052), sh_pt(0.0, -0.0115, -0.0080), rot=shell_rot, bevel=0.0012, mat=green_mat, col=arm_col)
-    cant_end = sh_pt(0.0, -0.0145, -0.0136)
-    sc.add_swept_tube("StylusCantilever", [sh_pt(0.0, -0.0082, -0.0096), cant_end], 0.00032, mat=sh["chrome"], col=arm_col)
-    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.00035, radius2=0.00005, depth=0.0011,
-                                    location=cant_end - Vector((0.0, 0.0, 0.00045)))
-    tip = bpy.context.active_object
-    tip.name = "StylusTip"
-    tip.data.materials.append(sh["chrome"])
-    sc.link_obj(tip, arm_col)
-    for bx_o in (-0.0050, 0.0050):
-        sc.add_cylinder(f"ShellWash_{bx_o}", 0.0019, 0.0005, sh_pt(bx_o, -0.005, 0.0022), segments=18, mat=sh["steel"], col=arm_col)
-        sc.add_hex_screw(f"ShellBolt_{bx_o}", sh_pt(bx_o, -0.005, 0.0026),
-                         radius=0.0013, height=0.0012, mat=sh["chrome"], col=arm_col)
+        if cart_mode == "mc":
+            mc_red = sc.make_pbr_mat("TT_McRed", (0.62, 0.045, 0.055), 0.72, 0.22, coat_weight=0.55)
+            sc.add_beveled_box("CartBody", (0.0124, 0.021, 0.0092), sh_pt(0.0, -0.0035, -0.0055), rot=shell_rot, bevel=0.0014, mat=mc_red, col=arm_col)
+            for csx in (-0.0062, 0.0062):
+                sc.add_beveled_box(f"CartShield_{int(csx*10000)}", (0.0009, 0.014, 0.0062), sh_pt(csx, -0.0015, -0.0046), rot=shell_rot, bevel=0.00025, mat=sh["brass"], col=arm_col)
+            sc.add_beveled_box("StylusCap", (0.0108, 0.0110, 0.0046), sh_pt(0.0, -0.0115, -0.0080), rot=shell_rot, bevel=0.0012, mat=sh["brass"], col=arm_col)
+        else:
+            sc.add_beveled_box("CartBody", (0.0118, 0.021, 0.0085), sh_pt(0.0, -0.0035, -0.0052), rot=shell_rot, bevel=0.0011, mat=sh["black_metal"], col=arm_col)
+            for csx in (-0.0059, 0.0059):
+                sc.add_beveled_box(f"CartShield_{int(csx*10000)}", (0.0008, 0.013, 0.0058), sh_pt(csx, -0.0015, -0.0045), rot=shell_rot, bevel=0.00025, mat=sh["steel"], col=arm_col)
+            green_mat = sc.make_pbr_mat("TT_StylusGreen", (0.032, 0.24, 0.10), 0.0, 0.34, coat_weight=0.10, coat_roughness=0.24, bump_scale=420, bump_strength=0.032, noise_rough_var=0.12)
+            sc.add_beveled_box("StylusCap", (0.0108, 0.0115, 0.0052), sh_pt(0.0, -0.0115, -0.0080), rot=shell_rot, bevel=0.0012, mat=green_mat, col=arm_col)
 
-    # 4 tiny colored cartridge lead wires (Red, Green, White, Blue)
-    lead_specs = (
-        ("LeadR", -0.0045, (0.85, 0.12, 0.10)),
-        ("LeadG", -0.0015, (0.12, 0.72, 0.22)),
-        ("LeadW",  0.0015, (0.90, 0.90, 0.88)),
-        ("LeadB",  0.0045, (0.12, 0.36, 0.92)),
-    )
-    for lname, lx, rgb in lead_specs:
-        lmat = sc.make_pbr_mat(f"TT_{lname}", rgb, 0.0, 0.38)
-        sc.add_swept_tube(
-            lname,
-            [sh_pt(lx, 0.006, -0.005), sh_pt(lx * 1.15, 0.012, -0.002), sh_pt(lx * 0.7, 0.018, 0.0)],
-            0.00055, mat=lmat, col=arm_col,
+        cant_end = sh_pt(0.0, -0.0145, -0.0136)
+        sc.add_swept_tube("StylusCantilever", [sh_pt(0.0, -0.0082, -0.0096), cant_end], 0.00032, mat=sh["chrome"], col=arm_col)
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.00035, radius2=0.00005, depth=0.0011,
+                                        location=cant_end - Vector((0.0, 0.0, 0.00045)))
+        tip = bpy.context.active_object
+        tip.name = "StylusTip"
+        tip.data.materials.append(sh["chrome"])
+        sc.link_obj(tip, arm_col)
+        for bx_o in (-0.0050, 0.0050):
+            sc.add_cylinder(f"ShellWash_{bx_o}", 0.0019, 0.0005, sh_pt(bx_o, -0.005, 0.0022), segments=18, mat=sh["steel"], col=arm_col)
+            sc.add_hex_screw(f"ShellBolt_{bx_o}", sh_pt(bx_o, -0.005, 0.0026),
+                             radius=0.0013, height=0.0012, mat=sh["chrome"], col=arm_col)
+
+        lead_specs = (
+            ("LeadR", -0.0045, (0.85, 0.12, 0.10)),
+            ("LeadG", -0.0015, (0.12, 0.72, 0.22)),
+            ("LeadW",  0.0015, (0.90, 0.90, 0.88)),
+            ("LeadB",  0.0045, (0.12, 0.36, 0.92)),
         )
+        for lname, lx, rgb in lead_specs:
+            lmat = sc.make_pbr_mat(f"TT_{lname}", rgb, 0.0, 0.38)
+            sc.add_swept_tube(
+                lname,
+                [sh_pt(lx, 0.006, -0.005), sh_pt(lx * 1.15, 0.012, -0.002), sh_pt(lx * 0.7, 0.018, 0.0)],
+                0.00055, mat=lmat, col=arm_col,
+            )
 
     # 7. Rear SL-1200 phono terminal bay: PHONO OUT L/R (gold RCA) + knurled GND thumbscrew + IEC C14!
     ry = PD * 0.5 + 0.0006
@@ -655,13 +686,21 @@ def run_full():
         print(f"  [vinyl] disc_raw_{i}_{kind}.png")
 
     for i, theme in enumerate(sc.THEMES):
-        scene, plinth_col, arm_col, disc_col = build_turntable(theme)
+        scene, plinth_col, arm_col, disc_col = build_turntable(theme, "mm")
         sc.set_collection_holdout(plinth_col, True)
         exp = {"darkMetal": 0.04, "charcoal": 0.02, "metal": -0.24, "user": -0.12, "ivory": -0.28, "whiteMonster": -0.38}[theme]
         rig, _ = setup_studio(scene, exp, True, 72)
         rig["ground"].hide_render = True
         sc.render_to(scene, TMP_DIR / f"arm_raw_{i}_{theme}.png")
         print(f"  [vinyl] arm_raw_{i}_{theme}.png")
+
+    for ci, cmode in enumerate(("mm", "mc", "dj", "off")):
+        scene, plinth_col, arm_col, disc_col = build_turntable("darkMetal", cmode)
+        sc.set_collection_holdout(plinth_col, True)
+        rig, _ = setup_studio(scene, 0.04, True, 76)
+        rig["ground"].hide_render = True
+        sc.render_to(scene, TMP_DIR / f"cart_{ci}_{cmode}_raw.png")
+        print(f"  [vinyl] cart_{ci}_{cmode}_raw.png")
 
 
 if __name__ == "__main__":

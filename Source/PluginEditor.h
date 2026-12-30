@@ -529,7 +529,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void syncV4EqDockedControls();
     void applyV4EqDockedControls();
     void configureV4InsertSliders (mibox::ModuleKind kind, int instance);
-    void refreshV4ModuleVisualStage();
+    void refreshV4ModuleVisualStage (
+        const FirstAudioProcessor::TelemetryFrame* preDrainedTelemetry = nullptr);
     juce::String v4SelectedMixParamId() const;
     juce::String v4SelectedAutoGainParamId() const;
     juce::String v4SelectedStLinkParamId() const;

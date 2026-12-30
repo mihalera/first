@@ -31,14 +31,14 @@ TEST_CASE("TapeModulation: speed choices and platter position map to machine spe
     const auto normal = j37mod::makeTapeModulation(0.0f, 0.0f, 0.0f, 0.0f, 1, 1.0f, 120.0);
     const auto fast = j37mod::makeTapeModulation(0.0f, 0.0f, 0.0f, 0.0f, 2, 1.0f, 120.0);
     const auto stopped = j37mod::makeTapeModulation(0.0f, 0.0f, 0.0f, 0.0f, 1, 0.0f, 120.0);
-    const auto speedOff = j37mod::makeTapeModulation(0.0f, 0.0f, 0.0f, 0.0f, 3, 0.0f, 120.0);
+    const auto clampedHigh = j37mod::makeTapeModulation(0.0f, 0.0f, 0.0f, 0.0f, 9, 1.0f, 120.0);
 
     CHECK(slow.speedScale == Catch::Approx(0.76f));
     CHECK(normal.speedScale == Catch::Approx(1.0f));
     CHECK(fast.speedScale == Catch::Approx(1.34f));
     CHECK(stopped.speedScale == Catch::Approx(0.76f));
-    CHECK(speedOff.speedScale == 1.0f);
-    CHECK(speedOff.wowFreq > 0.0f);
+    CHECK(clampedHigh.speedScale == Catch::Approx(1.34f));
+    CHECK(clampedHigh.wowFreq > 0.0f);
 }
 
 TEST_CASE("TapeModulation: wow follows tempo and clamps its anchor") {

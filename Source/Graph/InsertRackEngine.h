@@ -46,7 +46,6 @@ namespace mibox
         float kneeDb = 3.0f;
         float lookaheadMs = 0.0f;
         float scHpfHz = 0.0f;
-        int channelMode = 0; // 0 = Linked, 1 = DualMono, 2 = MidSide
         bool externalSidechain = false;
         float inputDb = 0.0f;
         float peakRed = 0.0f;
@@ -185,7 +184,6 @@ namespace mibox
             const float la = juce::jlimit (0.0f, 5.0f, next.lookaheadMs);
             lookaheadMs.store (la, std::memory_order_relaxed);
             scHpfHz.store (juce::jlimit (0.0f, 400.0f, next.scHpfHz), std::memory_order_relaxed);
-            channelMode.store (juce::jlimit (0, 2, next.channelMode), std::memory_order_relaxed);
             externalSc.store (next.externalSidechain, std::memory_order_relaxed);
             inputDb.store (juce::jlimit (-12.0f, 24.0f, next.inputDb), std::memory_order_relaxed);
             peakRed.store (juce::jlimit (0.0f, 100.0f, next.peakRed), std::memory_order_relaxed);
@@ -278,8 +276,6 @@ namespace mibox
             const float kn = juce::jlimit (0.0f, 24.0f, kneeDb.load (std::memory_order_relaxed));
             const float la = juce::jlimit (0.0f, 5.0f, lookaheadMs.load (std::memory_order_relaxed));
             const float hp = juce::jlimit (0.0f, 400.0f, scHpfHz.load (std::memory_order_relaxed));
-            const int rawChMode = juce::jlimit (0, 2, channelMode.load (std::memory_order_relaxed));
-            const auto chMode = static_cast<StereoCompressor::ChannelMode> (rawChMode);
             const float inDb = juce::jlimit (-12.0f, 24.0f, inputDb.load (std::memory_order_relaxed));
             const float pr = juce::jlimit (0.0f, 100.0f, peakRed.load (std::memory_order_relaxed));
             const float emph = juce::jlimit (0.0f, 100.0f, emphasis.load (std::memory_order_relaxed));
@@ -350,9 +346,7 @@ namespace mibox
                     ms.crossoversHz = { 80.0f, 250.0f, 1000.0f, 3500.0f, 10000.0f };
                     ms.outputGainDb = mk;
                     ms.mix01 = 1.0f;
-                    const bool isMs = (rawChMode == 2);
-                    const float linkParam = stereoLink01.load (std::memory_order_relaxed);
-                    const float linkVal = (rawChMode == 1) ? 0.0f : linkParam;
+                    const float linkVal = stereoLink01.load (std::memory_order_relaxed);
                     for (std::size_t b = 0; b < ms.bands.size(); ++b)
                     {
                         auto& bd = ms.bands[b];
@@ -367,7 +361,7 @@ namespace mibox
                         bd.upwardThresholdDb = -36.0f;
                         bd.upwardMaxGainDb = 12.0f;
                         bd.upwardFloorDb = -60.0f;
-                        bd.midSide = isMs;
+                        bd.midSide = false;
                         bd.stereoLink01 = linkVal;
                     }
                 }
@@ -406,7 +400,7 @@ namespace mibox
                     cs.attackMs = att;
                     cs.releaseMs = rel;
                     cs.kneeDb = kn;
-                    cs.channelMode = chMode;
+                    cs.channelMode = StereoCompressor::ChannelMode::linked;
                     break;
                 case 1: // FET (1176 LN)
                 {
@@ -442,7 +436,7 @@ namespace mibox
                     cs.releaseMs = tubeRel[tubeIdx];
                     cs.autoRelease = (tubeIdx >= 4);
                     cs.kneeDb = 6.0f;
-                    cs.channelMode = chMode;
+                    cs.channelMode = StereoCompressor::ChannelMode::linked;
                     break;
                 }
                 case 4: // BUS (SSL 4000 G-Bus)
@@ -468,7 +462,7 @@ namespace mibox
                     cs.kneeDb = kn;
                     cs.lookaheadMs = la;
                     cs.autoRelease = autoRel;
-                    cs.channelMode = chMode;
+                    cs.channelMode = StereoCompressor::ChannelMode::linked;
                     break;
             }
 
@@ -604,7 +598,6 @@ namespace mibox
         std::atomic<float> kneeDb { 3.0f };
         std::atomic<float> lookaheadMs { 0.0f };
         std::atomic<float> scHpfHz { 0.0f };
-        std::atomic<int> channelMode { 0 };
         std::atomic<bool> externalSc { false };
         std::atomic<float> inputDb { 0.0f };
         std::atomic<float> peakRed { 0.0f };
@@ -975,7 +968,6 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp1_bus_ratio"),
                 apvts.getRawParameterValue ("ins_comp1_bus_attack"),
                 apvts.getRawParameterValue ("ins_comp1_bus_release"),
-                apvts.getRawParameterValue ("ins_comp1_ch_mode"),
                 apvts.getRawParameterValue ("ins_comp1_auto_rel"),
                 apvts.getRawParameterValue ("ins_comp1_mb_range"),
                 apvts.getRawParameterValue ("ins_comp1_ott_time"),
@@ -1007,7 +999,6 @@ namespace mibox
                 apvts.getRawParameterValue ("ins_comp2_bus_ratio"),
                 apvts.getRawParameterValue ("ins_comp2_bus_attack"),
                 apvts.getRawParameterValue ("ins_comp2_bus_release"),
-                apvts.getRawParameterValue ("ins_comp2_ch_mode"),
                 apvts.getRawParameterValue ("ins_comp2_auto_rel"),
                 apvts.getRawParameterValue ("ins_comp2_mb_range"),
                 apvts.getRawParameterValue ("ins_comp2_ott_time"),
@@ -1108,7 +1099,6 @@ namespace mibox
                     cp.kneeDb = loadOr (h.knee, 3.0f);
                     cp.lookaheadMs = loadOr (h.lookahead, 0.0f);
                     cp.scHpfHz = loadOr (h.scHpf, 0.0f);
-                    cp.channelMode = static_cast<int> (std::lround (loadOr (h.chMode, 0.0f)));
                     cp.inputDb = loadOr (h.input, 0.0f);
                     cp.peakRed = loadOr (h.peakRed, 0.0f);
                     cp.emphasis = loadOr (h.emphasis, 0.0f);
@@ -1129,7 +1119,7 @@ namespace mibox
                     cp.stereoLink01 = compLink;
                     node->setParams (cp);
                     compPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
-                    compPool[i]->setAutoGain (loadOr (h.autoGain, 0.0f) >= 0.5f);
+                    compPool[i]->setAutoGain (loadOr (h.autoGain, 1.0f) >= 0.5f);
                     compPool[i]->setStLink (compLink);
                 }
 
@@ -1143,7 +1133,7 @@ namespace mibox
                         static_cast<int> (std::lround (loadOr (h.mode, 0.0f)))
                     });
                     filterPool[i]->setMix (loadOr (h.mix, 100.0f) * 0.01f);
-                    filterPool[i]->setAutoGain (loadOr (h.autoGain, 0.0f) >= 0.5f);
+                    filterPool[i]->setAutoGain (loadOr (h.autoGain, 1.0f) >= 0.5f);
                     filterPool[i]->setStLink (juce::jlimit (0.0f, 1.0f, loadOr (h.stLink, 100.0f) * 0.01f));
                 }
 
@@ -1189,7 +1179,7 @@ namespace mibox
                         eqLastMixPct[i] = mixPct;
                         eqPool[i]->setMix (mixPct * 0.01f);
                     }
-                    eqPool[i]->setAutoGain (loadOr (h.autoGain, 0.0f) >= 0.5f);
+                    eqPool[i]->setAutoGain (loadOr (h.autoGain, 1.0f) >= 0.5f);
                     eqPool[i]->setStLink (juce::jlimit (0.0f, 1.0f, loadOr (h.stLink, 100.0f) * 0.01f));
 
                     if (changed || ! eqApvtsPrimed[i])
@@ -1266,7 +1256,6 @@ namespace mibox
             std::atomic<float>* busRatio = nullptr;
             std::atomic<float>* busAttack = nullptr;
             std::atomic<float>* busRelease = nullptr;
-            std::atomic<float>* chMode = nullptr;
             std::atomic<float>* autoRel = nullptr;
             std::atomic<float>* mbRange = nullptr;
             std::atomic<float>* ottTime = nullptr;

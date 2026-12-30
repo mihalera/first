@@ -153,8 +153,6 @@ namespace mibox
                 return 0.0f;
 
             const auto cIdx = static_cast<std::size_t> (ch == 0 ? 0 : 1);
-            if (isFlavorOff (cIdx))
-                return x;
 
             const float clampedDrive = std::clamp (drive, 0.0f, 1.0f);
             const float physDrive = clampedDrive * SaturationCore::shaperDriveRange;
@@ -191,7 +189,7 @@ namespace mibox
 
             prepareBlock (tone);
 
-            const bool idle = (mix <= 1.0e-5f || drive <= 1.0e-5f || isFlavorOff (0));
+            const bool idle = (mix <= 1.0e-5f || drive <= 1.0e-5f);
             const int lat = getLatencySamples();
 
             if (osFactor == j37dsp::LinearPhaseOversampler::Factor::x1)
@@ -290,24 +288,6 @@ namespace mibox
         static int multiplierForFactor (j37dsp::LinearPhaseOversampler::Factor factor) noexcept
         {
             return j37dsp::LinearPhaseOversampler::factorMultiplier (factor);
-        }
-
-        bool isFlavorOff (std::size_t cIdx) const noexcept
-        {
-            const auto& sc = core[cIdx];
-            switch (flavor)
-            {
-                case SaturationFlavor::valve:       return sc.valveOff;
-                case SaturationFlavor::pentode:     return sc.pentodeOff;
-                case SaturationFlavor::triode:      return sc.triodeOff;
-                case SaturationFlavor::transistor:  return sc.transistorOff;
-                case SaturationFlavor::transformer: return sc.transformerOff;
-                case SaturationFlavor::digital:     return sc.digitalOff;
-                case SaturationFlavor::fold:
-                case SaturationFlavor::glass:
-                    return false;
-            }
-            return false;
         }
 
         void updateToneAlphaFast (float tone) noexcept

@@ -105,9 +105,9 @@ public:
     struct TapeHardwareState
     {
         j37panel::ThemeChoice themeChoice = j37panel::ThemeChoice::darkMetal;
-        int tapeType = 0;        // 0..12 (tapeStockNames, 12 = Off)
-        int speedIndex = 1;      // 0=7.5 ips, 1=15 ips, 2=30 ips, 3=Off
-        int tracksIndex = 0;     // 0=2, 1=2+3, 2=3, 3=Off
+        int tapeType = 0;        // 0..11 (tapeStockNames)
+        int speedIndex = 1;      // 0=7.5 ips, 1=15 ips, 2=30 ips
+        int tracksIndex = 0;     // 0=2, 1=2+3, 2=3
         float drive = 0.30f;     // 0..1
         float bias = 0.42f;      // 0..1
         float flux = 0.50f;      // 0..1

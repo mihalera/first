@@ -218,7 +218,7 @@ def model_definitions() -> list[dict]:
         ("valve", ROOT / "Source/DSP/SaturationCore.h", "valveTypeNames", "valve"),
         ("transformer", ROOT / "Source/DSP/SaturationCore.h", "transformerTypeNames", "transformer"),
         ("digital", ROOT / "Source/DSP/SaturationCore.h", "digitalTypeNames", "digital"),
-        ("vinyl", ROOT / "Source/PluginProcessor.h", "vinylTypeNames", "vinyl"),
+        ("vinyl", ROOT / "Source/DSP/VinylTypes.h", "vinylTypeNames", "vinyl"),
     ]
     result = []
     for family, path, array_name, shape in sources:
@@ -1112,14 +1112,13 @@ def rack_pedals_atlas() -> tuple[dict, Image.Image]:
 
 def tape_stock_swatches_atlas() -> tuple[dict, Image.Image]:
     names = cpp_names(ROOT / "Source/PluginProcessor.h", "tapeStockNames")
-    if len(names) != 13 or names[-1].lower() != "off":
-        raise SystemExit("tapeStockNames must contain 13 entries with Off last")
+    if len(names) != 12 or any(n.lower() == "off" for n in names):
+        raise SystemExit("tapeStockNames must contain 12 entries with no Off entry")
     tile_w, tile_h = 78, 128
     image = Image.new("RGBA", (tile_w * len(names), tile_h), (0, 0, 0, 0))
     base_colors = [(127, 88, 42), (176, 137, 53), (104, 105, 100), (83, 111, 133),
                    (143, 102, 48), (164, 63, 49), (142, 121, 79), (118, 62, 51),
-                   (165, 147, 112), (123, 90, 63), (102, 77, 56), (105, 112, 113),
-                   (87, 94, 95)]
+                   (165, 147, 112), (123, 90, 63), (102, 77, 56), (105, 112, 113)]
     items = []
     for index, (name, base) in enumerate(zip(names, base_colors)):
         tile = Image.new("RGBA", (tile_w, tile_h), (0, 0, 0, 0))
@@ -1128,14 +1127,10 @@ def tape_stock_swatches_atlas() -> tuple[dict, Image.Image]:
                             outline=(231, 220, 195, 215), width=2)
         d.rounded_rectangle((10, 10, 68, 118), radius=5,
                             outline=(20, 24, 25, 150), width=2)
-        if index == len(names) - 1:
-            d.ellipse((22, 27, 56, 61), outline=(204, 210, 207, 235), width=4)
-            d.ellipse((32, 37, 46, 51), fill=(31, 37, 39, 235))
-        else:
-            d.ellipse((22, 27, 56, 61), fill=(25, 30, 31, 230),
-                      outline=(213, 193, 147, 235), width=3)
-            d.ellipse((32, 37, 46, 51), fill=(183, 142, 68, 245))
-            d.ellipse((36, 41, 42, 47), fill=(22, 26, 27, 255))
+        d.ellipse((22, 27, 56, 61), fill=(25, 30, 31, 230),
+                  outline=(213, 193, 147, 235), width=3)
+        d.ellipse((32, 37, 46, 51), fill=(183, 142, 68, 245))
+        d.ellipse((36, 41, 42, 47), fill=(22, 26, 27, 255))
         d.rectangle((11, 68, 67, 71), fill=(241, 225, 184, 195))
         label = name
         font = ImageFont.load_default(size=11)

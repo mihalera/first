@@ -111,9 +111,9 @@ inline constexpr Slot slots[] = {
      "Four low-contrast, transparent pedal-board treatments in live RACK page order: "
      "DRIVE, SHAPE, MOTION, PITCH."},
 
-    {"tape_stock_swatches", "tape_stock_swatches.png", "tape_stock_swatches_png", 1014, 128,
-     "Thirteen 78x128 tape-stock label swatches in tapeStockNames order, including "
-     "Off last. The selector ID remains the source of the chosen tile."},
+    {"tape_stock_swatches", "tape_stock_swatches.png", "tape_stock_swatches_png", 936, 128,
+     "Twelve 78x128 tape-stock label swatches in tapeStockNames order. "
+     "The selector ID remains the source of the chosen tile."},
 
     {"tube_glow_maps", "tube_glow_maps.png", "tube_glow_maps_png", 512, 256,
      "Four alpha tube-heater drawings for the valve, pentode and triode source knobs; "
@@ -147,8 +147,8 @@ inline constexpr Slot slots[] = {
      "Six 768x384 Blender Cycles OptiX 3/4 MiBoX MD-4 field recorder decks in ThemeChoice "
      "order with shadow-catcher alpha, VU meters, LCD, and recessed clear reel bay."},
 
-    {"tape_3d_ribbon", "tape_3d_ribbon.png", "tape_3d_ribbon_png", 1536, 384,
-     "Two 768x384 Cycles holdout 3D magnetic tape ribbons (ferric rust and chrome) "
+    {"tape_3d_ribbon", "tape_3d_ribbon.png", "tape_3d_ribbon_png", 2304, 384,
+     "Three 768x384 Cycles holdout 3D magnetic tape ribbons (ferric rust, dark high-bias, and chrome) "
      "spanning twin reels behind the acrylic door."},
 
     {"tape_3d_reels_studer", "tape_3d_reels_studer.png", "tape_3d_reels_studer_png", 2048, 512,
@@ -159,44 +159,77 @@ inline constexpr Slot slots[] = {
      "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
      "3-window matte-black CNC Ampex NAB reels."},
 
+    {"tape_3d_reels_vintage", "tape_3d_reels_vintage.png", "tape_3d_reels_vintage_png", 2048, 512,
+     "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
+     "3-spoke brushed champagne-gold vintage mastering NAB reels."},
+
     {"vinyl_3d_themes", "vinyl_3d_themes.png", "vinyl_3d_themes_png", 2304, 864,
      "Six 768x432 Blender Cycles OptiX 3/4 MiBoX TT-120 direct-drive turntable plinths in ThemeChoice "
      "order with 3D strobe dots, pitch fader, and unbranded charcoal slipmat."},
 
-    {"vinyl_3d_discs", "vinyl_3d_discs.png", "vinyl_3d_discs_png", 3584, 320,
-     "Seven 512x320 Cycles holdout 3D pressings matching vinyl_type order: LP, Single 45 "
-     "w/ 3D spider adapter, Shellac 78, Worn, Dubplate, Half-Speed w/ puck, Off."},
+    {"vinyl_3d_discs", "vinyl_3d_discs.png", "vinyl_3d_discs_png", 3072, 320,
+     "Six 512x320 Cycles holdout 3D pressings matching vinyl_type order: LP, Single 45 "
+     "w/ 3D spider adapter, Shellac 78, Worn, Dubplate, Half-Speed w/ puck."},
 
     {"vinyl_3d_parts", "vinyl_3d_parts.png", "vinyl_3d_parts_png", 1152, 768,
      "Six 384x384 Cycles holdout tonearm, headshell, cartridge, and turned stainless "
      "center spindle occlusion cutouts in ThemeChoice order."},
 
+    {"vinyl_3d_cartridges", "vinyl_3d_cartridges.png", "vinyl_3d_cartridges_png", 1152, 384,
+     "Three 384x384 Cycles holdout tonearm cartridge loadouts matching vinyl_cartridge: "
+     "MM green-guard, MC crimson/gold, and DJ Concorde blue/chrome."},
+
     {"valves_3d_chassis", "valves_3d_chassis.png", "valves_3d_chassis_png", 1680, 640,
      "Six 560x320 Blender Cycles OptiX 3/4 Class-A 18W stereo tube amp chassis decks "
      "in ThemeChoice order with shadow-catcher alpha, round VU meters, and empty sockets."},
 
-    {"valves_3d_models", "valves_3d_models.png", "valves_3d_models_png", 2800, 640,
-     "Ten 560x320 Cycles OptiX 5-tube perspective glass vacuum tube loadouts (5x2 grid) "
-     "mapped across all fourteen Valve, Pentode, and Triode models."},
+    {"valves_3d_models", "valves_3d_models.png", "valves_3d_models_png", 3920, 640,
+     "Fourteen 560x320 Cycles OptiX 5-tube perspective glass vacuum tube loadouts (7x2 grid) "
+     "with a unique 3D loadout for every Valve, Pentode, and Triode model."},
 
-    {"valves_3d_glow", "valves_3d_glow.png", "valves_3d_glow_png", 1400, 320,
-     "Ten 280x160 straight-alpha RGBA pure Cycles emissive filament glow passes (5x2 grid) "
-     "composited live according to drive, output level, and tone."},
+    {"valves_3d_glow", "valves_3d_glow.png", "valves_3d_glow_png", 1960, 320,
+     "Fourteen 280x160 straight-alpha RGBA pure Cycles emissive filament glow passes (7x2 grid) "
+     "composited live according to drive, bias, output level, and tone."},
 
     {"preamp_3d_themes", "preamp_3d_themes.png", "preamp_3d_themes_png", 1680, 640,
      "Six 560x320 Blender Cycles OptiX 3/4 MiBoX 1073 Class-A desktop mic preamps in ThemeChoice order."},
 
+    {"preamp_3d_controls", "preamp_3d_controls.png", "preamp_3d_controls_png", 1536, 256,
+     "Six 256x256 Cycles holdout Marconi burgundy gain knob rotation frames spanning 20..70 dB."},
+
     {"dibox_3d_themes", "dibox_3d_themes.png", "dibox_3d_themes_png", 1680, 640,
      "Six 560x320 Blender Cycles OptiX 3/4 MiBoX RN-DI active direct boxes in ThemeChoice order."},
 
+    {"dibox_3d_states", "dibox_3d_states.png", "dibox_3d_states_png", 3360, 320,
+     "Six 560x320 Cycles holdout DI Box state overlays: INPUT TRS plug, THRU TRS plug, "
+     "PAD up/down toggle, and top XFMR/GND off/on toggle."},
+
     {"xfmr_3d_themes", "xfmr_3d_themes.png", "xfmr_3d_themes_png", 1680, 640,
-     "Six 560x320 Blender Cycles OptiX 3/4 dual open-frame Permalloy/Steel transformer units in ThemeChoice order."},
+     "Six 560x320 Blender Cycles OptiX 3/4 dual transformer chassis decks in ThemeChoice order."},
+
+    {"xfmr_3d_models", "xfmr_3d_models.png", "xfmr_3d_models_png", 2800, 320,
+     "Five 560x320 Cycles holdout transformer loadouts matching transformer_type: "
+     "Jensen JT-11P, Cinemag CM-7510, Lundahl LL1544, OEP A262, and Sowter 4381."},
 
     {"transistor_3d_themes", "transistor_3d_themes.png", "transistor_3d_themes_png", 1680, 640,
-     "Six 560x320 Blender Cycles OptiX 3/4 discrete Class-A TO-3/TO-5 heatsink transistor stages in ThemeChoice order."},
+     "Six 560x320 Blender Cycles OptiX 3/4 discrete Class-A heatsink transistor decks in ThemeChoice order."},
+
+    {"transistor_3d_models", "transistor_3d_models.png", "transistor_3d_models_png", 2240, 320,
+     "Four 560x320 Cycles holdout semiconductor loadouts matching transistor_type: "
+     "AC128 TO-3/TO-5, OC71 black-glass, AF126 gold star-clip, and 2N3906 TO-220/TO-92."},
 
     {"ampcab_3d_themes", "ampcab_3d_themes.png", "ampcab_3d_themes_png", 1680, 640,
      "Six 560x320 Blender Cycles OptiX 3/4 Custom 50W tube head + 4x12 half-stack rigs in ThemeChoice order."},
+
+    {"ampcab_3d_head", "ampcab_3d_head.png", "ampcab_3d_head_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 standalone 50W tube amp heads in ThemeChoice order."},
+
+    {"ampcab_3d_combo", "ampcab_3d_combo.png", "ampcab_3d_combo_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 Custom 50W tube head + 2x12 combo rigs in ThemeChoice order."},
+
+    {"ampcab_3d_glow", "ampcab_3d_glow.png", "ampcab_3d_glow_png", 840, 160,
+     "Three 280x160 straight-alpha RGBA pure Cycles emissive power-tube & jewel glow passes "
+     "for Head-only, 2x12 Combo, and 4x12 Half-Stack rigs."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

@@ -22,7 +22,7 @@ indices live in [`asset_catalog.json`](asset_catalog.json).
 | `factory_preset_art.png` | 2240 × 64 | 35 × 64 × 64 | Current factory preset badge, ordered by CMake's preset list. |
 | `ui_icons.png` | 512 × 832 | 104 × 64 × 64 | Navigation, family and workflow glyph atlas. |
 | `parameter_glyphs.png` | 512 × 832 | 100 × 64 × 64 | Parameter glyphs in `controlSpecs` order. |
-| `machine_models.png` | 512 × 512 | 52 × 64 × 64 | Model glyphs generated from live processor name tables. |
+| `machine_models.png` | 512 × 512 | 47 × 64 × 64 | Model glyphs generated from live processor name tables. |
 | `meter_status.png` | 512 × 256 | 32 × 64 × 64 | Meter, signal and health glyphs. |
 | `preset_categories.png` | 512 × 64 | 8 × 64 × 64 | Preset browser categories. |
 | `hardware_details.png` | 256 × 256 | 16 × 64 × 64 | Small panel hardware glyphs. |
@@ -33,16 +33,16 @@ indices live in [`asset_catalog.json`](asset_catalog.json).
 | `level_scale.png` | 512 × 256 | 1 × 512 × 256 | Transparent -20 to +3 dB scale for the AVG-driven dial needle. |
 | `deck_plate.png` | 2048 × 512 | 1 × 2048 × 512 | Transparent calibration silkscreen inside the transport deck. |
 | `rack_pedals.png` | 2048 × 512 | 4 × 512 × 512 | Low-contrast backgrounds in DRIVE, SHAPE, MOTION, PITCH order. |
-| `tape_stock_swatches.png` | 1014 × 128 | 13 × 78 × 128 | Selected tape label in `tapeStockNames` order; Off is last. |
+| `tape_stock_swatches.png` | 936 × 128 | 12 × 78 × 128 | Selected tape label in `tapeStockNames` order. |
 | `tube_glow_maps.png` | 512 × 256 | 4 × 128 × 256 | Decorative heater marks on valve source knobs. Brightness follows the visible control amount. |
 | `vu_needle_profile.png` | 256 × 64 | 1 × 256 × 64 | Rotated AVG/VU needle and shadow; the vector needle is the fallback. |
 | `wear_and_patina.png` | 1024 × 1024 | 1 × 1024 × 1024 | Seamless sparse wear texture; enabled in USER THEME and remembered locally. |
 | `spindown_blur.png` | 256 × 256 | 1 × 256 × 256 | Motion streak overlay for the software reel; it fades with transport speed. |
 
-The 18 indexed atlases contain 389 named cells. `asset_catalog.json` records their
+The 18 indexed atlases contain 383 named cells. `asset_catalog.json` records their
 grid sizes, stable keys, and source ordering. The current source-derived dimensions
 are intentional: for example, eight 128 px knob caps in four columns require a
-512 × 256 image, and thirteen 78 px tape swatches require 1014 px of width.
+512 × 256 image, and twelve 78 px tape swatches require 936 px of width.
 
 ## Generation and checks
 

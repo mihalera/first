@@ -664,9 +664,10 @@ void checkTheModelLists()
             continue;
 
         const auto choices = parameter->getNumChoices();
-        check (choices >= 2, std::string (id) + " has its models and its OFF");
-        check (parameter->getChoiceName (choices - 1) == "Off",
-               std::string (id) + " ends in Off, so no existing index moved");
+        check (choices == 3, std::string (id) + " has its three models with no OFF entry");
+        for (int i = 0; i < choices; ++i)
+            check (parameter->getChoiceName (i) != "Off",
+                   std::string (id) + " contains no Off entry");
         check (parameter->getDefaultValue() == 0.0f,
                std::string (id) + " still defaults to its first model");
     }
@@ -678,13 +679,13 @@ void checkTheModelLists()
 
     const auto* tapeAg = processor.parameters.getParameter ("core_tape_autogain");
     check (tapeAg != nullptr, "per-module core_tape_autogain is in the table");
-    check (tapeAg != nullptr && tapeAg->getDefaultValue() == 0.0f,
-           "core_tape_autogain defaults to off");
+    check (tapeAg != nullptr && tapeAg->getDefaultValue() == 1.0f,
+           "core_tape_autogain defaults to on");
 
     const auto* eq1Ag = processor.parameters.getParameter ("ins_eq1_autogain");
     check (eq1Ag != nullptr, "per-module ins_eq1_autogain is in the table");
-    check (eq1Ag != nullptr && eq1Ag->getDefaultValue() == 0.0f,
-           "ins_eq1_autogain defaults to off");
+    check (eq1Ag != nullptr && eq1Ag->getDefaultValue() == 1.0f,
+           "ins_eq1_autogain defaults to on");
 }
 
 } // namespace

@@ -745,9 +745,9 @@ int main()
     saveEvidence (evidenceDir, "v4-light-ivory-valve-12AX7.png", renderComponent (*editor));
 
     probe.useTheme (j37panel::ThemeChoice::charcoal);
-    setParamRaw ("valve_type", 6.0f); // Off (empty sockets)
+    setParamRaw ("valve_type", 2.0f); // EL34
     probe.selectEntry (probe.rackEntryCount() - 1);
-    saveEvidence (evidenceDir, "v4-charcoal-valve-off.png", renderComponent (*editor));
+    saveEvidence (evidenceDir, "v4-charcoal-valve-el34.png", renderComponent (*editor));
 
     probe.useTheme (j37panel::ThemeChoice::whiteMonster);
     setParamRaw ("valve_type", 5.0f); // KT88
@@ -760,7 +760,7 @@ int main()
     setParamRaw ("sat_valve_bias", 0.50f);
     probe.removeModuleAt (probe.rackEntryCount() - 1);
 
-    // Tape across themes, stocks, tracks, wear & Off
+    // Tape across themes, stocks, tracks & wear
     probe.selectEntry (0);
     setParamRaw ("tape_type", 0.0f);
     setParamRaw ("drive", 0.30f);
@@ -782,16 +782,16 @@ int main()
     probe.selectEntry (0);
     saveEvidence (evidenceDir, "v4-metal-tape-chrome.png", renderComponent (*editor));
 
-    setParamRaw ("tape_type", 12.0f); // Off bare reels
+    setParamRaw ("tape_type", 9.0f); // 888
     probe.useTheme (j37panel::ThemeChoice::user);
     probe.selectEntry (0);
-    saveEvidence (evidenceDir, "v4-user-tape-off.png", renderComponent (*editor));
+    saveEvidence (evidenceDir, "v4-user-tape-888.png", renderComponent (*editor));
     setParamRaw ("tape_type", 0.0f);
     setParamRaw ("drive", 0.30f);
     setParamRaw ("wear", 0.0f);
     setParamRaw ("tracks", 0.0f);
 
-    // Vinyl across themes, disc models, faults & Off
+    // Vinyl across themes, disc models & faults
     setParamRaw ("vinyl", 0.65f);
     probe.useTheme (j37panel::ThemeChoice::ivory);
     setParamRaw ("vinyl_type", 1.0f); // Single 45 + yellow adapter
@@ -820,10 +820,10 @@ int main()
     saveEvidence (evidenceDir, "v4-whiteMonster-vinyl-dubplate.png", renderComponent (*editor));
 
     probe.useTheme (j37panel::ThemeChoice::metal);
-    setParamRaw ("vinyl_type", 6.0f); // Off bare slipmat
+    setParamRaw ("vinyl_type", 5.0f); // Half-Speed Master
     probe.selectEntry (3);
     probe.setSubView (3, 1);
-    saveEvidence (evidenceDir, "v4-metal-vinyl-off.png", renderComponent (*editor));
+    saveEvidence (evidenceDir, "v4-metal-vinyl-halfspeed.png", renderComponent (*editor));
 
     setParamRaw ("vinyl", 0.0f);
     setParamRaw ("vinyl_type", 0.0f);

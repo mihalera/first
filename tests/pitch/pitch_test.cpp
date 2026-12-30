@@ -294,12 +294,12 @@ void testTrackerFollowsNotes()
         const auto reading = readNote (48000.0, frequency, 1.5);
         const auto error = std::abs (cents (reading.frequency, frequency));
 
-        check (error < 20.0,
+        check (error < 3.0,
                "a " + std::to_string (frequency) + " Hz tone reads "
                    + std::to_string (reading.frequency) + " Hz ("
-                   + std::to_string (static_cast<int> (error)) + " cents off, confidence "
+                   + std::to_string (error) + " cents off, confidence "
                    + std::to_string (reading.confidence) + ")");
-        check (reading.confidence > 0.7f, "  ... and it is confident about it");
+        check (reading.confidence > 0.96f, "  ... and it is confident about it (> 0.96)");
     }
 }
 
@@ -2050,6 +2050,97 @@ void testAutoTuneDelaySurvivesAFactorSwitch()
                                        + std::to_string (cents) + " cents)");
 }
 
+void testTrackerRobustnessUpgrades()
+{
+    std::printf ("\ndominant 2nd harmonic, aliasing highs, DC offset, and octave continuity\n");
+
+    // 1. Dominant 2nd harmonic (1.4x 220 Hz + 0.7x 330 Hz over 110 Hz fundamental)
+    {
+        PitchTracker tracker;
+        tracker.prepare (48000.0);
+        for (int n = 0; n < 72000; ++n)
+        {
+            const double t = static_cast<double> (n) / 48000.0;
+            const double s = 0.25 * std::sin (kTwoPi * 110.0 * t)
+                             + 0.35 * std::sin (kTwoPi * 220.0 * t)
+                             + 0.175 * std::sin (kTwoPi * 330.0 * t);
+            tracker.push (static_cast<float> (s));
+        }
+        const double err = std::abs (cents (tracker.frequency(), 110.0));
+        check (err < 10.0 && tracker.confidence() > 0.8f,
+               "110 Hz with 1.4x 2nd & 0.7x 3rd harmonic reads "
+                   + std::to_string (tracker.frequency()) + " Hz ("
+                   + std::to_string (err) + " cents off, conf "
+                   + std::to_string (tracker.confidence()) + ")");
+    }
+
+    // 2. High-frequency aliasing rejection (220 Hz + 8500 Hz + 11000 Hz)
+    {
+        PitchTracker tracker;
+        tracker.prepare (48000.0);
+        for (int n = 0; n < 72000; ++n)
+        {
+            const double t = static_cast<double> (n) / 48000.0;
+            const double s = 0.4 * std::sin (kTwoPi * 220.0 * t)
+                             + 0.3 * std::sin (kTwoPi * 8500.0 * t)
+                             + 0.3 * std::sin (kTwoPi * 11000.0 * t);
+            tracker.push (static_cast<float> (s));
+        }
+        const double err = std::abs (cents (tracker.frequency(), 220.0));
+        check (err < 8.0 && tracker.isVoiced(),
+               "220 Hz with 8.5k/11k Hz aliasing tones reads "
+                   + std::to_string (tracker.frequency()) + " Hz ("
+                   + std::to_string (err) + " cents off, conf "
+                   + std::to_string (tracker.confidence()) + ")");
+    }
+
+    // 3. DC offset immunity (+0.35 DC on 220 Hz sine)
+    {
+        PitchTracker tracker;
+        tracker.prepare (48000.0);
+        for (int n = 0; n < 72000; ++n)
+        {
+            const double t = static_cast<double> (n) / 48000.0;
+            const double s = 0.35 + 0.35 * std::sin (kTwoPi * 220.0 * t);
+            tracker.push (static_cast<float> (s));
+        }
+        const double err = std::abs (cents (tracker.frequency(), 220.0));
+        check (err < 3.0 && tracker.isVoiced(),
+               "220 Hz with +0.35 DC offset reads "
+                   + std::to_string (tracker.frequency()) + " Hz ("
+                   + std::to_string (err) + " cents off, conf "
+                   + std::to_string (tracker.confidence()) + ")");
+    }
+
+    // 4. Octave-guard continuity: single 21 ms glitch holds 220 Hz, sustained 150 ms leap lands on 440 Hz
+    {
+        PitchTracker tracker;
+        tracker.prepare (48000.0);
+        double phase = 0.0;
+        const auto pushTone = [&] (int frames, double fundAmp, double harmAmp)
+        {
+            for (int i = 0; i < frames; ++i)
+            {
+                phase += kTwoPi * 220.0 / 48000.0;
+                const double s = fundAmp * std::sin (phase) + harmAmp * std::sin (2.0 * phase);
+                tracker.push (static_cast<float> (s));
+            }
+        };
+        pushTone (12000, 0.5, 0.0); // steady 220 Hz (250 ms)
+        pushTone (1024, 0.0, 0.5);  // single-refresh 440 Hz glitch (~21.3 ms)
+        const double afterGlitchHz = tracker.frequency();
+        check (std::abs (cents (afterGlitchHz, 220.0)) < 25.0,
+               "single-refresh octave glitch holds 220 Hz (read "
+                   + std::to_string (afterGlitchHz) + " Hz)");
+
+        pushTone (7200, 0.0, 0.5);  // sustained 150 ms leap to 440 Hz
+        const double afterLeapHz = tracker.frequency();
+        check (std::abs (cents (afterLeapHz, 440.0)) < 15.0,
+               "sustained 150 ms leap lands on 440 Hz (read "
+                   + std::to_string (afterLeapHz) + " Hz)");
+    }
+}
+
 } // namespace
 
 int main()
@@ -2060,6 +2151,7 @@ int main()
     testTrackerIsRateIndependent();
     testTrackerResolvesTheTopOfItsRange();
     testTrackerHoldsTheOctave();
+    testTrackerRobustnessUpgrades();
     testTrackerRejectsNoise();
     testTrackerFollowsThroughNoise();
     testShifterMovesThePitch();

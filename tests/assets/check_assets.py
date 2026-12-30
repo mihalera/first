@@ -230,7 +230,7 @@ def main() -> int:
             ("valve", REPO / "Source" / "DSP" / "SaturationCore.h", "valveTypeNames"),
             ("transformer", REPO / "Source" / "DSP" / "SaturationCore.h", "transformerTypeNames"),
             ("digital", REPO / "Source" / "DSP" / "SaturationCore.h", "digitalTypeNames"),
-            ("vinyl", REPO / "Source" / "PluginProcessor.h", "vinylTypeNames"),
+            ("vinyl", REPO / "Source" / "DSP" / "VinylTypes.h", "vinylTypeNames"),
         ]
         model_order = [f"model.{family}.{slug(name)}"
                        for family, source, array in model_sets
@@ -257,7 +257,7 @@ def main() -> int:
             "level_scale.png": ((512, 256), 1, 1, 1),
             "deck_plate.png": ((2048, 512), 1, 1, 1),
             "rack_pedals.png": ((2048, 512), 4, 4, 1),
-            "tape_stock_swatches.png": ((1014, 128), 13, 13, 1),
+            "tape_stock_swatches.png": ((936, 128), 12, 12, 1),
             "tube_glow_maps.png": ((512, 256), 4, 4, 1),
             "vu_needle_profile.png": ((256, 64), 1, 1, 1),
             "wear_and_patina.png": ((1024, 1024), 1, 1, 1),
@@ -280,10 +280,11 @@ def main() -> int:
         tape_names = cpp_string_array(REPO / "Source" / "PluginProcessor.h", "tapeStockNames")
         tape_atlas = atlas_by_file.get("tape_stock_swatches.png", {})
         tape_items = tape_atlas.get("items", [])
-        if (len(tape_names) != 13 or not tape_names or tape_names[-1].lower() != "off"
+        if (len(tape_names) != 12 or not tape_names
+                or any(name.lower() == "off" for name in tape_names)
                 or [item.get("label") for item in tape_items] != tape_names
                 or tape_atlas.get("tile_order") != tape_names):
-            problems.append("tape swatches must follow live tapeStockNames order with Off last")
+            problems.append("tape swatches must follow live tapeStockNames order (12 entries, no Off)")
         if tape_atlas.get("width") != len(tape_names) * 78:
             problems.append("tape swatch width must be 78 px per live tape stock")
 

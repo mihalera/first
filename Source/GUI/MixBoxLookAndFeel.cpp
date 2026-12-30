@@ -36,19 +36,19 @@ namespace
         if (selected < 0)
             return -1;
         if (id == "mibox.valve")
-            return selected < 6 ? 13 + selected : 19;
+            return juce::jlimit (0, valveTypeCount - 1, selected) + 12;
         if (id == "mibox.pentode")
-            return selected < 4 ? 41 : 12;
+            return 36;
         if (id == "mibox.triode")
-            return selected < 4 ? 42 : 12;
+            return 37;
         if (id == "mibox.transistor")
-            return selected < 4 ? 43 : 12;
+            return 38;
         if (id == "mibox.transformer")
-            return selected < 5 ? 20 + selected : 25;
+            return juce::jlimit (0, transformerTypeCount - 1, selected) + 18;
         if (id == "mibox.digital")
-            return selected < 5 ? 26 + selected : 31;
+            return juce::jlimit (0, digitalTypeCount - 1, selected) + 23;
         if (id == "mibox.vinyl")
-            return selected < 6 ? 32 + selected : 38;
+            return juce::jlimit (0, vinylTypeCount - 1, selected) + 28;
         return -1;
     }
 
@@ -878,8 +878,8 @@ void MixBoxLookAndFeel::drawComboBox (juce::Graphics& g,
     {
         const auto tile = box.getSelectedId() - 1;
         const auto& atlas = j37panel::assets::cachedImage ("tape_stock_swatches_png");
-        if (juce::isPositiveAndBelow (tile, 13) && atlas.isValid()
-            && atlas.getWidth() >= 1014 && atlas.getHeight() >= 128)
+        if (juce::isPositiveAndBelow (tile, tapeStockCount) && atlas.isValid()
+            && atlas.getWidth() >= tapeStockCount * 78 && atlas.getHeight() >= 128)
         {
             // Sleek 4 px rounded vertical studio stock stripe (sampled from the atlas tile)
             const auto sampleCol = atlas.getPixelAt (tile * 78 + 39, 64);

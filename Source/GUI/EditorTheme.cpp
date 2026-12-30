@@ -37,9 +37,9 @@ void FirstAudioProcessorEditor::applyTheme()
     {
         TapeScene::TapeHardwareState hw;
         hw.themeChoice = themeChoice;
-        hw.tapeType = juce::jlimit (0, 12, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
-        hw.speedIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
-        hw.tracksIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.tapeType = juce::jlimit (0, 11, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
         hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
         hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
         hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));

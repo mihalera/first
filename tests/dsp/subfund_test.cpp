@@ -1263,7 +1263,7 @@ bool voicingInRange (const j37voice::TapeVoicing& v)
 bool allVoicingCombinationsInRange()
 {
     bool everyCombinationInRange = true;
-    for (int type = 0; type <= j37voice::tapeModelOffIndex; ++type)
+    for (int type = 0; type < j37voice::tapeModelCount; ++type)
         for (float tone : { 0.0f, 0.5f, 1.0f })
             everyCombinationInRange = everyCombinationInRange
                 && voicingInRange (j37voice::makeTapeVoicing (tone, type));
@@ -1300,12 +1300,13 @@ void testTapeVoicing()
            && slowTone.tapeAsymmetry > fastTone.tapeAsymmetry,
            "TONE 0 is the soft slow stock and TONE 100 the hard fast one: curve and damping up, asymmetry down");
 
-    // TAPE TYPE = OFF removes the medium: no hiss, no head damping, no asymmetry.
-    const auto off = j37voice::makeTapeVoicing (kToneCentre, j37voice::tapeModelOffIndex);
-    check (off.tapeHiss == 0.0f && off.tapeAsymmetry == 0.0f
-           && std::fabs (off.headDampingHz - 26000.0f) < 1.0e-4f
-           && std::fabs (off.hysteresis - 0.10f) < 1.0e-6f,
-           "OFF removes the medium: no oxide floor, no asymmetry, an open head and lean memory");
+    // Out-of-range tape types clamp to the last valid stock (811).
+    const auto clampedHigh = j37voice::makeTapeVoicing (kToneCentre, 99);
+    const auto lastStock = j37voice::makeTapeVoicing (kToneCentre, j37voice::tapeModelCount - 1);
+    check (std::fabs (clampedHigh.tapeCurve - lastStock.tapeCurve) < 1.0e-6f
+           && std::fabs (clampedHigh.headDampingHz - lastStock.headDampingHz) < 1.0e-4f
+           && std::fabs (clampedHigh.hysteresis - lastStock.hysteresis) < 1.0e-6f,
+           "out-of-range tape type clamps to the last valid stock");
 
     // The list's own two ends: the hottest vintage stock bends harder than the
     // reference J37, and the clean mastering stock hisses less.
@@ -1670,23 +1671,29 @@ void testVinylSetup()
     check (std::fabs (scaledL.dustAmount - 0.2f) < 1.0e-6f,
            "half the noise department halves every fault: the gate and the level are one department");
 
-    j37vinyl::Setup noDisc = standard;
-    noDisc.type = 6; // VINYL TYPE = "Off" (vinylTypeCount - 1)
-    VinylStage offL, offR;
-    j37vinyl::configureStages (offL, offR, rate, noDisc, 1.0f);
-    check (offL.riaaAmount == 0.0f && offL.rumbleAmount == 0.0f && offL.crackleAmount == 0.0f,
-           "VINYL TYPE OFF removes the disc: no RIAA, no rumble and no crackle");
-    check (offL.surfaceNoise == 0.0f && offR.surfaceNoise == 0.0f,
-           "VINYL TYPE OFF silences groove surface noise");
-    check (std::fabs (offL.dustAmount - 0.4f) < 1.0e-6f,
-           "...and the five faults still work, because they describe the record and the deck");
+    j37vinyl::Setup clampedType = standard;
+    clampedType.type = 99;
+    VinylStage clampedL, clampedR;
+    j37vinyl::configureStages (clampedL, clampedR, rate, clampedType, 1.0f);
+    j37vinyl::Setup halfSpeed = standard;
+    halfSpeed.type = 5;
+    VinylStage hsL, hsR;
+    j37vinyl::configureStages (hsL, hsR, rate, halfSpeed, 1.0f);
+    check (std::fabs (clampedL.riaaAmount - hsL.riaaAmount) < 1.0e-6f
+           && std::fabs (clampedL.crackleAmount - hsL.crackleAmount) < 1.0e-6f,
+           "out-of-range VINYL TYPE clamps to Half-Speed Master");
 
-    j37vinyl::Setup platterOff = standard;
-    platterOff.speed = 3;
-    VinylStage parkedL, parkedR;
-    j37vinyl::configureStages (parkedL, parkedR, rate, platterOff, 1.0f);
-    check (parkedL.speedModulation == 0.0f,
-           "VINYL SPEED OFF leaves no wander to scale: the platter is not turning");
+    j37vinyl::Setup clampedSpeed = standard;
+    clampedSpeed.speed = 99;
+    VinylStage speedL, speedR;
+    j37vinyl::configureStages (speedL, speedR, rate, clampedSpeed, 1.0f);
+    j37vinyl::Setup rpm78 = standard;
+    rpm78.speed = 2;
+    VinylStage rpm78L, rpm78R;
+    j37vinyl::configureStages (rpm78L, rpm78R, rate, rpm78, 1.0f);
+    check (std::fabs (speedL.speedModulation - rpm78L.speedModulation) < 1.0e-6f
+           && std::fabs (speedL.vinylWowIncrement - rpm78L.vinylWowIncrement) < 1.0e-6f,
+           "out-of-range VINYL SPEED clamps to 78 RPM");
 
     j37vinyl::Setup shellac = standard;
     shellac.type = 2;
@@ -1788,9 +1795,9 @@ void testParameterSnapshot()
            "WIDTH's control travel is the matrix's 0 .. 2, so 100 % doubles SIDE");
     check (values.delayTone == 1.0f && values.delayLowCut == 20.0f,
            "a repeat tone and a low cut past their end stops clamp instead of reaching the filter");
-    check (values.tracksIndex == 3,
+    check (values.tracksIndex == 2,
            "a track layout past the geometry table clamps to its last entry");
-    check (values.vinylSpeed == 3,
+    check (values.vinylSpeed == 2,
            "a platter choice past the vinyl table clamps to its last entry before the stage sees it");
     check (j37params::diPadDb (values) == -20.0f,
            "the DI pad's index is looked up in the one table, so 2 is -20 dB");
@@ -1943,7 +1950,7 @@ void checkEngineSwitchTypeCaches()
            && typeValues.transformerType == transformerTypeCount - 1
            && typeValues.digitalType == digitalTypeCount - 1
            && typeValues.vinylType == vinylTypeCount - 1,
-           "a type past its list clamps to the last entry, OFF, rather than past the table");
+           "a type past its list clamps to the last entry rather than past the table");
     check (typeValues.triodeType == 0,
            "a negative type clamps to the first entry rather than under the table");
     check (typeValues.delayType == 8,
@@ -2103,6 +2110,94 @@ void testRiderProcessor()
     }
 }
 
+void testSubfundDetectorUpgrades()
+{
+    std::printf ("\n25. SubharmonicGenerator YIN-guided detector, noise rejection, monitor & OS rate\n");
+
+    // 1. Harmonic-rich bass (fundamental + strong 2nd/3rd/4th harmonics)
+    for (double f0 : { 55.0, 82.407 })
+    {
+        SubharmonicGenerator gen;
+        for (int n = 0; n < 24000; ++n)
+        {
+            const double t = static_cast<double> (n) / kSampleRate;
+            const double s = 0.25 * std::sin (kTwoPi * f0 * t)
+                             + 0.30 * std::sin (kTwoPi * 2.0 * f0 * t)
+                             + 0.18 * std::sin (kTwoPi * 3.0 * f0 * t)
+                             + 0.10 * std::sin (kTwoPi * 4.0 * f0 * t);
+            (void) gen.process (static_cast<float> (s), 0.3f, 0.5f, static_cast<float> (kSampleRate));
+        }
+        const float hz = gen.getTrackedFrequency (static_cast<float> (kSampleRate));
+        const float conf = gen.getCycleConfidence();
+        char label[160];
+        std::snprintf (label, sizeof label,
+                       "harmonic-rich %.1f Hz bass tracks %.2f Hz (conf %.2f)", f0, hz, conf);
+        check (std::fabs (hz - f0) / f0 < 0.03 && conf > 0.70f, label);
+    }
+
+    // 2. White noise rejection (must not report fake 100% lock)
+    {
+        SubharmonicGenerator gen;
+        std::uint32_t rng = 0x13579bdfu;
+        for (int n = 0; n < 48000; ++n)
+        {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            const float noise = 0.4f * (static_cast<float> (rng & 0xffffu) / 32768.0f - 1.0f);
+            (void) gen.process (noise, 0.3f, 0.5f, static_cast<float> (kSampleRate));
+        }
+        const float conf = gen.getCycleConfidence();
+        char label[128];
+        std::snprintf (label, sizeof label,
+                       "white noise reports low periodicity confidence (%.2f, want < 0.25)", conf);
+        check (conf < 0.25f, label);
+    }
+
+    // 3. Monitor-only mode at depth 0 tracks pitch and returns 0 audio
+    {
+        SubharmonicGenerator gen;
+        float maxOut = 0.0f;
+        for (int n = 0; n < 24000; ++n)
+        {
+            const double t = static_cast<double> (n) / kSampleRate;
+            const float s = 0.45f * static_cast<float> (std::sin (kTwoPi * 110.0 * t));
+            const float out = gen.process (s, 0.3f, 0.0f, static_cast<float> (kSampleRate), true);
+            maxOut = std::max (maxOut, std::fabs (out));
+        }
+        const float hz = gen.getTrackedFrequency (static_cast<float> (kSampleRate));
+        const float conf = gen.getCycleConfidence();
+        char label[160];
+        std::snprintf (label, sizeof label,
+                       "monitorOnly tracks 110 Hz at depth 0 (%.2f Hz, conf %.2f, out %.6f)",
+                       hz, conf, maxOut);
+        check (maxOut == 0.0f && std::fabs (hz - 110.0) / 110.0 < 0.02 && conf > 0.75f, label);
+
+        // Turning monitorOnly off decays confidence instead of freezing stale Hz.
+        for (int n = 0; n < 4000; ++n)
+            (void) gen.process (0.0f, 0.3f, 0.0f, static_cast<float> (kSampleRate), false);
+        check (gen.getCycleConfidence() < 0.01f,
+               "disengaged depth-0 decays stale confidence to near zero");
+    }
+
+    // 4. Oversampled rate readout (processed at 192 kHz, queried with 48 kHz)
+    {
+        SubharmonicGenerator gen;
+        constexpr double osRate = 192000.0;
+        for (int n = 0; n < 96000; ++n)
+        {
+            const double t = static_cast<double> (n) / osRate;
+            const float s = 0.45f * static_cast<float> (std::sin (kTwoPi * 110.0 * t));
+            (void) gen.process (s, 0.3f, 0.5f, static_cast<float> (osRate));
+        }
+        const float hz = gen.getTrackedFrequency (static_cast<float> (kSampleRate));
+        char label[160];
+        std::snprintf (label, sizeof label,
+                       "192 kHz OS session queried at 48 kHz reports %.2f Hz (want ~110 Hz)", hz);
+        check (std::fabs (hz - 110.0) / 110.0 < 0.03, label);
+    }
+}
+
 int main()
 {
     std::printf ("SUBFUND subharmonic regression harness\n");
@@ -2132,6 +2227,7 @@ int main()
     testFxTargets();
     testEngineSwitches();
     testRiderProcessor();
+    testSubfundDetectorUpgrades();
     testNumericalInputGuards();
     showOldArrangement();
     printChainSpectrum();

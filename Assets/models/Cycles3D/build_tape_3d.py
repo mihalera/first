@@ -380,18 +380,8 @@ def build_deck(theme: str):
                            rot=apron_rot, bevel=0.0006, segments=2, mat=sh["black_metal"], col=deck_col)
         sc.add_uv_plane(f"VUDial_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0046),
                         rot=apron_rot, mat=vu_mat, col=deck_col)
-        n_ang = (-0.26, -0.08, -0.18, -0.32)[vi]
+        # Pivot cap sits cleanly on VU dial; JUCE draws the live deflecting needle!
         piv_y = vy - 0.0068
-        n_len = 0.0130
-        n_rot = (apron_mat.to_4x4() @ Euler((0.0, 0.0, -n_ang)).to_matrix().to_4x4()).to_euler()
-        sc.add_beveled_box(f"VUNeedle_{vi}", (0.00075, n_len, 0.00075),
-                           apron_pt(vx + math.sin(n_ang) * n_len * 0.5, piv_y + math.cos(n_ang) * n_len * 0.5, 0.0051),
-                           rot=n_rot, bevel=0.0, mat=sh["black_metal"], col=deck_col)
-        # Tiny realistic rear counterweight stub extending past pivot pin
-        cw_len = 0.0018
-        sc.add_beveled_box(f"VUCW_{vi}", (0.0013, cw_len, 0.00075),
-                           apron_pt(vx - math.sin(n_ang) * cw_len * 0.5, piv_y - math.cos(n_ang) * cw_len * 0.5, 0.0051),
-                           rot=n_rot, bevel=0.0, mat=sh["black_metal"], col=deck_col)
         sc.add_cylinder(f"VUPivot_{vi}", 0.00135, 0.0014, apron_pt(vx, piv_y, 0.0052),
                         rot=apron_rot, segments=20, mat=sh["black_metal"], col=deck_col)
         sc.add_cylinder(f"VUPivotPin_{vi}", 0.00055, 0.0017, apron_pt(vx, piv_y, 0.0054),
@@ -484,6 +474,10 @@ def add_reels(style: str, col: bpy.types.Collection):
         flange_mat = sc.make_lathe_metal_mat("MD4_StuderFlange", (0.76, 0.78, 0.82), roughness=0.22, ring_scale=240.0, bump_strength=0.030)
         tape_mat = sc.make_coiled_tape_mat("MD4_OxideRust", (0.075, 0.024, 0.010))
         hub_mat, nwin = sh["chrome"], 6
+    elif style == "vintage":
+        flange_mat = sc.make_lathe_metal_mat("MD4_VintageFlange", (0.78, 0.62, 0.34), roughness=0.24, ring_scale=230.0, bump_strength=0.032)
+        tape_mat = sc.make_coiled_tape_mat("MD4_OxideDark", (0.040, 0.024, 0.016))
+        hub_mat, nwin = sh["brass"], 3
     else:
         flange_mat = sc.make_lathe_metal_mat("MD4_AmpexFlange", (0.13, 0.14, 0.165), roughness=0.26, ring_scale=220.0, bump_strength=0.032)
         tape_mat = sc.make_coiled_tape_mat("MD4_OxideChrome", (0.022, 0.021, 0.028))
@@ -603,12 +597,27 @@ def save_layout(scene, cam):
         round(min(1.0, max(u for u, _ in uvs) + pad), 6),
         round(min(1.0, max(v for _, v in uvs) + pad), 6),
     ]
+    vus = []
+    for vi in range(4):
+        vx = -0.006 + vi * 0.042
+        vy = 0.012
+        cu, cv = sc.world_to_uv(scene, cam, APRON_ORG + (apron_mat @ Vector((vx, vy, 0.0052))))
+        pu, pv = sc.world_to_uv(scene, cam, APRON_ORG + (apron_mat @ Vector((vx, vy - 0.0068, 0.0052))))
+        tu, tv = sc.world_to_uv(scene, cam, APRON_ORG + (apron_mat @ Vector((vx, vy + 0.0068, 0.0052))))
+        vus.append({
+            "cx": round(cu, 6),
+            "cy": round(cv, 6),
+            "r": round(max(abs(tu - pu), abs(tv - pv)) * 0.65, 6),
+            "pivX": round(pu, 6),
+            "pivY": round(pv, 6),
+        })
     layout = {
         "tileW": FULL_W, "tileH": FULL_H,
         "reelTileW": REEL_TILE_W, "reelTileH": REEL_TILE_H,
         "reelFrames": 8, "reelCols": 4,
         "reelCrop": crop,
         "keyLeds": [[round(v, 6) for v in sc.world_to_uv(scene, cam, p)] for p in btn_world],
+        "vus": vus,
     }
     (SCRIPT_DIR / "tape_layout.json").write_text(json.dumps(layout, indent=2), encoding="utf-8")
     print("  [tape] layout:", layout)
@@ -656,9 +665,10 @@ def run_full():
         sc.render_to(scene, TMP_DIR / f"deck_{i}_{theme}.png")
         print(f"  [tape] deck_{i}_{theme}.png")
 
-    for style in ("studer", "ampex"):
+    for style in ("studer", "ampex", "vintage"):
         scene, deck_col, reels_col, rib_col = build_deck("darkMetal")
-        rig, _ = setup_studio(scene, 0.14 if style == "studer" else 0.22, True, 72)
+        exp = 0.14 if style == "studer" else (0.22 if style == "ampex" else 0.10)
+        rig, _ = setup_studio(scene, exp, True, 72)
         rig["ground"].hide_render = True
         sc.set_collection_holdout(deck_col, True)
         lr, rr = add_reels(style, reels_col)
@@ -670,7 +680,11 @@ def run_full():
             sc.render_to(scene, TMP_DIR / f"reel_{style}_{fi}_raw.png")
             print(f"  [tape] reel_{style}_{fi}_raw.png")
 
-    for rname, rgb in (("ribbon_rust.png", (0.085, 0.028, 0.012)), ("ribbon_chrome.png", (0.024, 0.024, 0.030))):
+    for rname, rgb in (
+        ("ribbon_rust.png", (0.085, 0.028, 0.012)),
+        ("ribbon_dark.png", (0.042, 0.022, 0.014)),
+        ("ribbon_chrome.png", (0.024, 0.024, 0.030)),
+    ):
         scene, deck_col, reels_col, rib_col = build_deck("darkMetal")
         rig, _ = setup_studio(scene, 0.18, True, 40)
         rig["ground"].hide_render = True

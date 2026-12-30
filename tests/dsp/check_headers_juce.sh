@@ -346,7 +346,7 @@ TU="${BUILD}/header_check.cpp"
     const auto voicing = j37voice::makeTapeVoicing (0.5f, 0);
     x += voicing.tapeCurve + voicing.tapeAsymmetry + voicing.tapeHiss
        + voicing.headDampingHz + voicing.hysteresis + voicing.instrumentTransportScale
-       + static_cast<float> (j37voice::tapeModelOffIndex);
+       + static_cast<float> (j37voice::tapeModelCount);
 
     const auto couplings = j37coupling::makeTapeCouplings (0.2f, 0.1f, 0.5f, 0.5f, 0.3f, 0.3f);
     x += couplings.wearWowCoupling + couplings.driveHissCoupling + couplings.headGapModulationMask

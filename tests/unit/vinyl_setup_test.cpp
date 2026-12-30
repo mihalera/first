@@ -54,44 +54,50 @@ TEST_CASE("VinylSetup: selecting a type changes disc voicing") {
     CHECK(shellacRight.surfaceNoise == shellacLeft.surfaceNoise);
 }
 
-TEST_CASE("VinylSetup: type OFF removes the disc while retaining fault controls") {
-    VinylStage left;
-    VinylStage right;
-    j37vinyl::Setup setup;
-    setup.type = j37voice::tapeModelOffIndex;
-    setup.dust = 0.4f;
+TEST_CASE("VinylSetup: out-of-range type clamps to Half-Speed Master") {
+    VinylStage clampedLeft;
+    VinylStage clampedRight;
+    VinylStage halfLeft;
+    VinylStage halfRight;
+    j37vinyl::Setup clamped;
+    clamped.type = 99;
+    clamped.dust = 0.4f;
+    j37vinyl::Setup half;
+    half.type = 5;
+    half.dust = 0.4f;
 
-    j37vinyl::configureStages(left, right, 48000.0f, setup, 1.0f);
+    j37vinyl::configureStages(clampedLeft, clampedRight, 48000.0f, clamped, 1.0f);
+    j37vinyl::configureStages(halfLeft, halfRight, 48000.0f, half, 1.0f);
 
-    CHECK(left.riaaAmount == 0.0f);
-    CHECK(left.rumbleAmount == 0.0f);
-    CHECK(left.crackleAmount == 0.0f);
-    CHECK(left.dustAmount == Catch::Approx(0.4f));
-    CHECK(right.dustAmount == Catch::Approx(0.4f));
+    CHECK(clampedLeft.riaaAmount == Catch::Approx(halfLeft.riaaAmount));
+    CHECK(clampedLeft.rumbleAmount == Catch::Approx(halfLeft.rumbleAmount));
+    CHECK(clampedLeft.crackleAmount == Catch::Approx(halfLeft.crackleAmount));
+    CHECK(clampedLeft.dustAmount == Catch::Approx(0.4f));
+    CHECK(clampedRight.dustAmount == Catch::Approx(0.4f));
 }
 
-TEST_CASE("VinylSetup: platter speed selects depth and rate, while OFF parks modulation") {
+TEST_CASE("VinylSetup: platter speed selects depth and rate and clamps out-of-range") {
     VinylStage slowLeft;
     VinylStage slowRight;
     VinylStage fastLeft;
     VinylStage fastRight;
-    VinylStage parkedLeft;
-    VinylStage parkedRight;
+    VinylStage clampedLeft;
+    VinylStage clampedRight;
     j37vinyl::Setup slow;
     slow.speed = 0;
     j37vinyl::Setup fast;
     fast.speed = 2;
-    j37vinyl::Setup parked;
-    parked.speed = 3;
+    j37vinyl::Setup clamped;
+    clamped.speed = 99;
 
     j37vinyl::configureStages(slowLeft, slowRight, 48000.0f, slow, 1.0f);
     j37vinyl::configureStages(fastLeft, fastRight, 48000.0f, fast, 1.0f);
-    j37vinyl::configureStages(parkedLeft, parkedRight, 48000.0f, parked, 1.0f);
+    j37vinyl::configureStages(clampedLeft, clampedRight, 48000.0f, clamped, 1.0f);
 
     CHECK(fastLeft.speedModulation > slowLeft.speedModulation);
     CHECK(fastLeft.vinylWowIncrement > slowLeft.vinylWowIncrement);
-    CHECK(parkedLeft.speedModulation == 0.0f);
-    CHECK(parkedLeft.vinylWowIncrement == Catch::Approx(0.62f * 1.10f / 48000.0f));
+    CHECK(clampedLeft.speedModulation == Catch::Approx(fastLeft.speedModulation));
+    CHECK(clampedLeft.vinylWowIncrement == Catch::Approx(fastLeft.vinylWowIncrement));
 }
 
 TEST_CASE("VinylSetup: generation and cartridge voices feed independent scales") {

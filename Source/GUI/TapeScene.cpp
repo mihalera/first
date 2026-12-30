@@ -477,10 +477,9 @@ void TapeScene::setAudioState(float newOutputLevel,
     lastCpuTickSeconds = nowSeconds;
 
     const float speedMul = (hwState.speedIndex == 0) ? 0.55f
-                           : (hwState.speedIndex == 2 ? 1.95f
-                                                      : (hwState.speedIndex == 3 ? 0.0f : 1.0f));
+                           : (hwState.speedIndex == 2 ? 1.95f : 1.0f);
     const float wobbleMul = 1.0f + nextFlutter * (0.04f + 0.12f * hwState.mechanics);
-    const bool reelsMoving = ! reduced && nextSpeed > 0.001f && speedMul > 0.0f && hwState.tapeType != 12;
+    const bool reelsMoving = ! reduced && nextSpeed > 0.001f && speedMul > 0.0f;
     if (reelsMoving) {
         cpuReelAngle = std::fmod(cpuReelAngle + dt * 2.15f * nextSpeed * speedMul * wobbleMul,
                                  juce::MathConstants<float>::twoPi);
@@ -580,11 +579,12 @@ void TapeScene::paint(juce::Graphics &g) {
     const float hudReserve = showHud ? 28.0f : 4.0f;
     const float stageH = height - hudReserve;
 
-    // 2. Pure Blender Cycles OptiX 3/4 mastering tape deck (6 themes + true 3D rotating reel filmstrips + wrapped ribbon)
+    // 2. Pure Blender Cycles OptiX 3/4 mastering tape deck (6 themes + 3 reel styles + 3 oxide ribbons + 4 live VU needles)
     const auto themesAtlas = j37panel::assets::cachedImage ("tape_3d_themes_png");
     const auto ribbonAtlas = j37panel::assets::cachedImage ("tape_3d_ribbon_png");
     const auto studerReels = j37panel::assets::cachedImage ("tape_3d_reels_studer_png");
     const auto ampexReels = j37panel::assets::cachedImage ("tape_3d_reels_ampex_png");
+    const auto vintageReels = j37panel::assets::cachedImage ("tape_3d_reels_vintage_png");
     bool drewHeroArt = false;
 
     if (themesAtlas.isValid() && studerReels.isValid() && ampexReels.isValid()) {
@@ -628,39 +628,66 @@ void TapeScene::paint(juce::Graphics &g) {
                      tCol * hw::kTapeTileW, tRow * hw::kTapeTileH,
                      hw::kTapeTileW, hw::kTapeTileH, false);
 
-        const bool tapeOn = (hwState.tapeType >= 0 && hwState.tapeType < 12);
         const int stockIdx = juce::jlimit (0, 11, hwState.tapeType);
-        const bool useAmpex = (stockIdx == 1 || stockIdx == 3 || stockIdx == 4
-                               || stockIdx == 8 || stockIdx == 10);
+        // 0 = Studer 6-window silver, 1 = Ampex 3-window black, 2 = Vintage 3-spoke champagne-gold
+        const int reelStyle = (stockIdx == 1 || stockIdx == 4 || stockIdx == 8 || stockIdx == 10) ? 1
+                              : ((stockIdx == 2 || stockIdx == 5 || stockIdx == 6 || stockIdx == 9) ? 2 : 0);
+        const int ribIdx = (ribbonAtlas.getWidth() >= hw::kTapeTileW * 3)
+                               ? ((reelStyle == 1) ? 2 : ((reelStyle == 2) ? 1 : 0))
+                               : ((reelStyle == 1) ? 1 : 0);
 
-        if (tapeOn) {
-            // Layer 2: Real 3D Cycles holdout magnetic tape ribbon wrapped around rollers & 3 heads
-            if (ribbonAtlas.isValid()) {
-                const int ribIdx = useAmpex ? 1 : 0; // 0 = ferric rust, 1 = chrome slate
-                g.drawImage (ribbonAtlas, dstX, dstY, dstW, dstH,
-                             ribIdx * hw::kTapeTileW, 0,
-                             hw::kTapeTileW, hw::kTapeTileH, false);
+        // Layer 2: Real 3D Cycles holdout magnetic tape ribbon wrapped around rollers & 3 heads
+        if (ribbonAtlas.isValid()) {
+            g.drawImage (ribbonAtlas, dstX, dstY, dstW, dstH,
+                         ribIdx * hw::kTapeTileW, 0,
+                         hw::kTapeTileW, hw::kTapeTileH, false);
+        }
+
+        // Layer 3: True 3D perspective Cycles 8-frame rotating NAB reel filmstrip (zero 2D affine distortion!)
+        const float symRad = (reelStyle == 0) ? (juce::MathConstants<float>::twoPi / 6.0f)
+                                              : (juce::MathConstants<float>::twoPi / 3.0f);
+        const float phase = std::fmod (std::fmod (angle, symRad) + symRad, symRad) / symRad;
+        const int frameIdx = juce::jlimit (0, hw::kTapeReelFrames - 1,
+                                           static_cast<int> (std::floor (phase * static_cast<float> (hw::kTapeReelFrames))));
+        const int rCol = frameIdx % hw::kTapeReelCols;
+        const int rRow = frameIdx / hw::kTapeReelCols;
+        const auto& reelsAtlas = (reelStyle == 1) ? ampexReels
+                                 : ((reelStyle == 2 && vintageReels.isValid()) ? vintageReels : studerReels);
+        const auto reelDst = juce::Rectangle<float> (
+            dst.getX() + hw::kTapeReelCrop.u0 * dw,
+            dst.getY() + hw::kTapeReelCrop.v0 * dh,
+            (hw::kTapeReelCrop.u1 - hw::kTapeReelCrop.u0) * dw,
+            (hw::kTapeReelCrop.v1 - hw::kTapeReelCrop.v0) * dh);
+        g.drawImage (reelsAtlas,
+                     juce::roundToInt (reelDst.getX()), juce::roundToInt (reelDst.getY()),
+                     juce::roundToInt (reelDst.getWidth()), juce::roundToInt (reelDst.getHeight()),
+                     rCol * hw::kTapeReelTileW, rRow * hw::kTapeReelTileH,
+                     hw::kTapeReelTileW, hw::kTapeReelTileH, false);
+
+        // Layer 3b: 4 live deflecting analog VU galvanometer needles driven by level/drive/flux
+        const float vuDrive = juce::jlimit (0.0f, 1.0f, level * 0.85f + hwState.drive * 0.35f);
+        const float vuVals[4] = {
+            juce::jlimit (0.0f, 1.0f, vuDrive * 0.92f + 0.04f * std::sin (angle * 2.0f)),
+            juce::jlimit (0.0f, 1.0f, vuDrive * 1.00f - 0.03f * std::sin (angle * 2.0f)),
+            juce::jlimit (0.0f, 1.0f, hwState.flux * 0.65f + vuDrive * 0.35f),
+            juce::jlimit (0.0f, 1.0f, hwState.bias * 0.55f + vuDrive * 0.45f)
+        };
+        for (std::size_t vi = 0; vi < 4; ++vi) {
+            const auto& vn = hw::kTapeVus[vi];
+            if (vn.r > 0.004f) {
+                const float cx = dst.getX() + vn.cx * dw;
+                const float cy = dst.getY() + vn.cy * dh;
+                const float rad = vn.r * dh;
+                const float pivY = cy + rad * 0.72f;
+                const float needleAng = juce::jmap (vuVals[vi], 0.0f, 1.0f, -0.68f, 0.68f);
+                const float len = rad * 1.18f;
+                const float tipX = cx + std::sin (needleAng) * len;
+                const float tipY = pivY - std::cos (needleAng) * len;
+                g.setColour (juce::Colours::black.withAlpha (0.28f));
+                g.drawLine (cx + 0.8f, pivY + 0.8f, tipX + 0.8f, tipY + 0.8f, juce::jmax (0.9f, rad * 0.06f));
+                g.setColour (vuVals[vi] > 0.86f ? juce::Colour (0xffd92d20) : juce::Colour (0xff14161a));
+                g.drawLine (cx, pivY, tipX, tipY, juce::jmax (0.9f, rad * 0.06f));
             }
-
-            // Layer 3: True 3D perspective Cycles 8-frame rotating NAB reel filmstrip (zero 2D affine distortion!)
-            const float symRad = useAmpex ? (juce::MathConstants<float>::twoPi / 3.0f)
-                                          : (juce::MathConstants<float>::twoPi / 6.0f);
-            const float phase = std::fmod (std::fmod (angle, symRad) + symRad, symRad) / symRad;
-            const int frameIdx = juce::jlimit (0, hw::kTapeReelFrames - 1,
-                                               static_cast<int> (std::floor (phase * static_cast<float> (hw::kTapeReelFrames))));
-            const int rCol = frameIdx % hw::kTapeReelCols;
-            const int rRow = frameIdx / hw::kTapeReelCols;
-            const auto& reelsAtlas = useAmpex ? ampexReels : studerReels;
-            const auto reelDst = juce::Rectangle<float> (
-                dst.getX() + hw::kTapeReelCrop.u0 * dw,
-                dst.getY() + hw::kTapeReelCrop.v0 * dh,
-                (hw::kTapeReelCrop.u1 - hw::kTapeReelCrop.u0) * dw,
-                (hw::kTapeReelCrop.v1 - hw::kTapeReelCrop.v0) * dh);
-            g.drawImage (reelsAtlas,
-                         juce::roundToInt (reelDst.getX()), juce::roundToInt (reelDst.getY()),
-                         juce::roundToInt (reelDst.getWidth()), juce::roundToInt (reelDst.getHeight()),
-                         rCol * hw::kTapeReelTileW, rRow * hw::kTapeReelTileH,
-                         hw::kTapeReelTileW, hw::kTapeReelTileH, false);
         }
 
         // Layer 4: Tiny restrained optical LED bar strictly inside the active sculpted transport button slot

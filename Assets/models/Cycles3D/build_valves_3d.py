@@ -38,7 +38,11 @@ MASTER_BLEND = SCRIPT_DIR / "valves_master.blend"
 TILE_W, TILE_H = 560, 320
 GLOW_W, GLOW_H = 280, 160
 
-VALVE_NAMES = ("12AX7", "ECC82", "EL34", "6L6", "300B", "KT88", "EF86", "6SJ7", "6SN7", "2A3")
+VALVE_NAMES = (
+    "12AX7", "ECC82", "EL34", "6L6", "300B", "KT88",
+    "EF86", "6SJ7", "12BY7", "6AU6",
+    "12AT7", "12AU7", "6SN7", "2A3",
+)
 
 CW, CD, FOOT_H, BODY_H = 0.382, 0.348, 0.018, 0.072
 TOP_Z = FOOT_H + BODY_H  # 0.090 m
@@ -341,14 +345,9 @@ def build_chassis(theme: str):
         bm.free()
         vud.data.materials.append(vu_mat)
         sc.link_obj(vud, chassis_col)
-        # Needle originates EXACTLY at amp_vu_dial.png's arc center (-0.72 * r) with stepped machined pivot cap!
+        # Pivot cap sits cleanly at amp_vu_dial.png's arc center (-0.72 * r); JUCE draws live needle!
         r_vu = 0.0156
         piv_z = vz - r_vu * 0.72
-        ang = -0.20
-        n_len = r_vu * 1.18
-        sc.add_beveled_box(f"VUNeedle_{mx:.2f}", (0.0009, 0.0006, n_len),
-                           (mx + math.sin(ang) * n_len * 0.5, fy - 0.0049, piv_z + math.cos(ang) * n_len * 0.5),
-                           rot=(0.0, ang, 0.0), bevel=0.0, mat=sh["black_metal"], col=chassis_col)
         sc.add_cylinder(f"VUPivotOuter_{mx:.2f}", r_vu * 0.16, 0.0014, (mx, fy - 0.0051, piv_z),
                         rot=(math.pi * 0.5, 0.0, 0.0), segments=24, bevel=0.0003, mat=sh["black_metal"], col=chassis_col)
         sc.add_cylinder(f"VUPivotPin_{mx:.2f}", r_vu * 0.06, 0.0018, (mx, fy - 0.0053, piv_z),
@@ -736,6 +735,10 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
         "2A3":   (0.0188, 0.022, [(0.0185, 0.022), (0.0240, 0.048), (0.0272, 0.078), (0.0262, 0.098), (0.0150, 0.112), (0.0108, 0.120)], 0.0132, 0.054, 0.0080, 0.044, (0.14, 0.055, 0.024), "tube_band_2a3.png", False),
         "EF86":  (0.0155, 0.000, [(0.0155, 0.000), (0.0158, 0.072), (0.0142, 0.078), (0.0060, 0.080)], 0.0, 0.0, 0.0, 0.0, (0.64, 0.66, 0.70), None, True),
         "6SJ7":  (0.0175, 0.000, [(0.0185, 0.000), (0.0185, 0.014), (0.0160, 0.016), (0.0160, 0.070), (0.0140, 0.074), (0.0050, 0.076)], 0.0, 0.0, 0.0, 0.0, (0.045, 0.048, 0.056), None, True),
+        "12BY7": (0.0124, 0.000, [(0.0122, 0.0), (0.0128, 0.060), (0.0114, 0.070), (0.0056, 0.076), (0.0018, 0.080)], 0.0074, 0.040, 0.0038, 0.030, None, "tube_band_12ax7.png", False),
+        "6AU6":  (0.0098, 0.000, [(0.0098, 0.0), (0.0102, 0.034), (0.0092, 0.042), (0.0044, 0.048), (0.0015, 0.051)], 0.0054, 0.020, 0.0028, 0.014, None, "tube_band_12ax7.png", False),
+        "12AT7": (0.0114, 0.000, [(0.0116, 0.0), (0.0122, 0.039), (0.0112, 0.049), (0.0054, 0.056), (0.0018, 0.061)], 0.0066, 0.024, 0.0034, 0.017, None, "tube_band_12ax7.png", False),
+        "12AU7": (0.0112, 0.000, [(0.0114, 0.0), (0.0119, 0.044), (0.0108, 0.053), (0.0050, 0.060), (0.0018, 0.064)], 0.0062, 0.025, 0.0033, 0.018, None, "tube_band_12ax7.png", False),
     }
     rbase, hbase, prof, pr, ph, fr, fh, base_rgb, lbl_tex, is_metal = profiles[kind]
 
@@ -868,6 +871,19 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
         (x, y + pr * 0.36, gz + 0.001),
     ], 0.00038, sh["steel"], col)
 
+    if kind == "12BY7":
+        # Distinctive tall video-pentode chrome base shield collar band
+        sc.add_knurled_cylinder(f"ShieldBand_{tag}", 0.0132, 0.010, ribs=22, rib_depth=0.0003,
+                                location=(x, y, z0 + 0.005), mat=sh["chrome"], col=col)
+    elif kind == "12AT7":
+        # Signature brass/gold collar band for ribbed grey-plate twin triode
+        sc.add_cylinder(f"GoldCollar_{tag}", 0.0124, 0.005, (x, y, z0 + 0.0025),
+                        segments=36, mat=sh["brass"], col=col)
+    elif kind == "12AU7":
+        # Prominent angled side chrome getter halo visible through clear top
+        sc.add_cylinder(f"ClearTopRing_{tag}", 0.0086, 0.0014, (x, y, z0 + 0.048),
+                        rot=(0.48, 0.16, 0.0), segments=32, mat=sh["chrome"], col=col)
+
     def _smooth_prof(pts, steps=4):
         if len(pts) < 3:
             return pts
@@ -914,6 +930,10 @@ def populate_tubes(model_name: str, col: bpy.types.Collection, glow_only: bool =
         "KT88":  ("KT88",  "EL34",  "6SN7"),
         "EF86":  ("EF86",  "6L6",   "12AX7"),
         "6SJ7":  ("6SJ7",  "6SJ7",  "12AX7"),
+        "12BY7": ("12BY7", "12BY7", "6AU6"),
+        "6AU6":  ("6AU6",  "6AU6",  "6AU6"),
+        "12AT7": ("12AT7", "12AT7", "12AX7"),
+        "12AU7": ("12AU7", "12AU7", "ECC82"),
         "6SN7":  ("6SN7",  "6SN7",  "12AX7"),
         "2A3":   ("2A3",   "2A3",   "12AX7"),
     }
@@ -937,12 +957,22 @@ def save_layout(scene, cam):
                (SOCKETS["M"][0], SOCKETS["M"][1], TOP_Z + 0.004),
                (SOCKETS["R"][0], SOCKETS["R"][1], TOP_Z + 0.004)]
     pilot = (-0.146, FRONT_Y - 0.0045, FOOT_H + BODY_H * 0.5)
+    fy_v = FRONT_Y - 0.0046
+    vz = FOOT_H + BODY_H * 0.5 - 0.002
+    r_vu = 0.0156
+    vus = []
+    for mx in (-0.022, 0.078):
+        cu, cv = sc.world_to_uv(scene, cam, (mx, fy_v, vz))
+        pu, pv = sc.world_to_uv(scene, cam, (mx + r_vu, fy_v, vz))
+        qu, qv = sc.world_to_uv(scene, cam, (mx, fy_v, vz + r_vu))
+        vus.append({"cx": round(cu, 6), "cy": round(cv, 6), "r": round(max(abs(pu - cu), abs(qv - cv)), 6)})
     layout = {
         "tileW": TILE_W, "tileH": TILE_H,
         "glowW": GLOW_W, "glowH": GLOW_H,
-        "cols": 5, "count": len(VALVE_NAMES),
+        "cols": 7, "count": len(VALVE_NAMES),
         "sockets": [[round(v, 6) for v in sc.world_to_uv(scene, cam, p)] for p in sockets],
         "pilot": [round(v, 6) for v in sc.world_to_uv(scene, cam, pilot)],
+        "vus": vus,
     }
     (SCRIPT_DIR / "valves_layout.json").write_text(json.dumps(layout, indent=2), encoding="utf-8")
     print("  [valves] layout:", layout)

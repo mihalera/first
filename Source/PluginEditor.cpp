@@ -559,6 +559,8 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
 
     audioProcessor.setOscBallState (oscRing.ballState());
     audioProcessor.setOscPanelOpen (false);
+    audioProcessor.setAutoTuneMonitorActive (false);
+    audioProcessor.setSubfundMonitorActive (false);
 
     guard.phase ("editor dtor: stop the timer");
     stopTimer();

@@ -1155,7 +1155,7 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
                 "thresh", "ratio", "attack", "release", "makeup", "upward", "mode",
                 "knee", "sc_hpf", "lookahead", "input", "peak_red", "emphasis",
                 "opto_limit", "fet_ratio", "tube_tc", "bus_ratio", "bus_attack",
-                "bus_release", "ch_mode", "auto_rel", "mb_range", "ott_time",
+                "bus_release", "auto_rel", "mb_range", "ott_time",
                 "ott_down", "ott_low", "ott_mid", "ott_high"
             };
             for (const char* sfx : compSuffixes)
@@ -1508,7 +1508,6 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
             v4CompModeButtons[m].setToggleState (static_cast<int> (m) == activeMode,
                                                  juce::dontSendNotification);
 
-        const juce::StringArray chItems { "Linked", "Dual Mono", "Mid-Side" };
         switch (activeMode)
         {
             case 0: // VCA (dbx 160 / API 2500)
@@ -1521,7 +1520,6 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
                     { "SC HPF",  p + "sc_hpf",  0.0,   400.0,  1.0, " Hz", 0, 0.0,   FieldFmt::scHpf },
                     { "MAKEUP",  p + "makeup",  -12.0, 24.0,   0.1, " dB", 1, 0.0,   FieldFmt::plain }
                 };
-                setChoice (0, "STEREO", p + "ch_mode", chItems, 0);
                 break;
             case 1: // FET (1176 LN)
                 fields = {
@@ -1557,8 +1555,6 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
                 setChoice (0, "TIME CONST", p + "tube_tc",
                            { "1 (0.2ms/0.3s)", "2 (0.2ms/0.8s)", "3 (0.4ms/2.0s)",
                              "4 (0.8ms/5.0s)", "5 (Auto Fast)", "6 (Auto Slow)" }, 0);
-                setChoice (1, "STEREO", p + "ch_mode",
-                           { "Linked", "Dual Mono", "Lat/Vert M/S" }, 0);
                 break;
             case 4: // BUS (SSL 4000 G-Bus)
                 fields = {
@@ -1583,7 +1579,6 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
                     { "SC HPF",    p + "sc_hpf",    0.0,   400.0,  1.0, " Hz", 0, 0.0,   FieldFmt::scHpf },
                     { "MAKEUP",    p + "makeup",    -12.0, 24.0,   0.1, " dB", 1, 0.0,   FieldFmt::plain }
                 };
-                setChoice (0, "STEREO", p + "ch_mode", chItems, 0);
                 v4InsertToggleParamId = p + "auto_rel";
                 v4InsertToggleButton.setButtonText (xlat ("AUTO REL"));
                 v4InsertToggleButton.setToggleState (
@@ -1601,7 +1596,6 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
                     { "UPWARD",  p + "upward",   0.0,   1.0,    0.001, "",    0, 0.0,   FieldFmt::percent01 },
                     { "MAKEUP",  p + "makeup",   -12.0, 24.0,   0.1,   " dB", 1, 0.0,   FieldFmt::plain }
                 };
-                setChoice (0, "STEREO", p + "ch_mode", chItems, 0);
                 break;
             case 7: // OTT (Xfer OTT 3-Band)
             default:
@@ -1721,22 +1715,28 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
     }
 }
 
-void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
+void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
+    const FirstAudioProcessor::TelemetryFrame* preDrainedTelemetry)
 {
     if (v4ModuleVisualStage == nullptr
         || v4SelectedIndex < 0
         || v4SelectedIndex >= static_cast<int> (v4RackEntries.size()))
     {
+        audioProcessor.setAutoTuneMonitorActive (false);
+        audioProcessor.setSubfundMonitorActive (false);
         return;
     }
 
     const auto& item = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)];
     const auto kind = item.entry.kind;
+    audioProcessor.setAutoTuneMonitorActive (kind == mibox::ModuleKind::autotune);
+    audioProcessor.setSubfundMonitorActive (kind == mibox::ModuleKind::subfund);
     if (kind == mibox::ModuleKind::tape || kind == mibox::ModuleKind::insertEq)
         return;
 
     const auto& pal = j37panel::paletteFor (darkTheme);
-    const auto telem = audioProcessor.getTelemetry();
+    const auto telem = preDrainedTelemetry != nullptr ? *preDrainedTelemetry
+                                                      : audioProcessor.getTelemetry();
 
     mibox::ui::ModuleStageState st {};
     st.kind = kind;
@@ -1903,18 +1903,36 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     if (kind == mibox::ModuleKind::preamp)
     {
         st.drive = v4ReadApvtsDenorm ("preamp", 0.0f);
-        st.bias = (v4ReadApvtsDenorm ("distortion", 0.0f) - 0.5f) * 2.0f;
+        st.preampDistortion = v4ReadApvtsDenorm ("distortion", 0.0f);
+        st.bias = (st.preampDistortion - 0.5f) * 2.0f;
         st.hudLeft = "PREAMP " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%";
-        st.hudRight = "DISTORT " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("distortion", 0.0f) * 100.0f)) + "%";
+        st.hudRight = "DISTORT " + juce::String (juce::roundToInt (st.preampDistortion * 100.0f)) + "%";
     }
     else if (kind == mibox::ModuleKind::diBox)
     {
         st.drive = v4ReadApvtsDenorm ("di", 0.0f);
-        st.bias = (v4ReadApvtsDenorm ("di_transformer", 0.0f) - 0.5f) * 2.0f;
+        st.diLoad = v4ReadApvtsDenorm ("di_load", 0.0f);
+        st.diXfmr = v4ReadApvtsDenorm ("di_transformer", 0.0f);
+        st.diPad = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("di_pad", 0.0f))));
+        st.bias = (st.diXfmr - 0.5f) * 2.0f;
         st.hudLeft = "DI " + juce::String (juce::roundToInt (st.drive * 100.0f)) + "%" + sep
-                     + "LOAD " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("di_load", 0.0f) * 100.0f)) + "%";
-        st.hudRight = "XFMR " + juce::String (juce::roundToInt (v4ReadApvtsDenorm ("di_transformer", 0.0f) * 100.0f)) + "%" + sep
-                      + (diPadBox.getText().isNotEmpty() ? diPadBox.getText().toUpperCase() : juce::String ("LINE"));
+                     + "LOAD " + juce::String (juce::roundToInt (st.diLoad * 100.0f)) + "%";
+        st.hudRight = "XFMR " + juce::String (juce::roundToInt (st.diXfmr * 100.0f)) + "%" + sep
+                      + (diPadBox.getText().isNotEmpty() ? diPadBox.getText().toUpperCase() : juce::String ("0 DB"));
+    }
+    else if (kind == mibox::ModuleKind::ampCab)
+    {
+        st.ampDrive = v4ReadApvtsDenorm ("amp", 0.0f);
+        st.ampPresence = v4ReadApvtsDenorm ("presence", 0.5f);
+        st.ampCabinet = v4ReadApvtsDenorm ("cabinet", 0.0f);
+        st.ampBias = v4ReadApvtsDenorm ("amp_bias", 0.5f);
+        st.drive = st.ampDrive;
+        st.bias = (st.ampBias - 0.5f) * 2.0f;
+        const juce::String rigLabel = (st.ampCabinet < 0.05f) ? "HEAD ONLY"
+                                      : (st.ampCabinet < 0.55f ? "2x12 CAB" : "4x12 STACK");
+        st.hudLeft = rigLabel + sep + "AMP " + juce::String (juce::roundToInt (st.ampDrive * 100.0f)) + "%";
+        st.hudRight = "BIAS " + juce::String (juce::roundToInt (st.ampBias * 100.0f)) + "%" + sep
+                      + "PRES " + juce::String (juce::roundToInt (st.ampPresence * 100.0f)) + "%";
     }
     else if (kind == mibox::ModuleKind::tape)
     {
@@ -1934,18 +1952,28 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
         st.tone = toneRaw;
         if (kind == mibox::ModuleKind::satValve)
         {
-            st.tubeModelIndex = juce::jlimit (0, 6, static_cast<int> (std::lround (v4ReadApvtsDenorm ("valve_type", 0.0f))));
+            st.tubeModelIndex = juce::jlimit (0, 5, static_cast<int> (std::lround (v4ReadApvtsDenorm ("valve_type", 0.0f))));
             st.tubeModelName = valveTypeBox.getText().isNotEmpty() ? valveTypeBox.getText().toUpperCase() : juce::String ("12AX7");
         }
         else if (kind == mibox::ModuleKind::satPentode)
         {
-            st.tubeModelIndex = juce::jlimit (0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm ("pentode_type", 0.0f))));
+            st.tubeModelIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("pentode_type", 0.0f))));
             st.tubeModelName = pentodeTypeBox.getText().isNotEmpty() ? pentodeTypeBox.getText().toUpperCase() : juce::String ("EF86");
         }
         else if (kind == mibox::ModuleKind::satTriode)
         {
-            st.tubeModelIndex = juce::jlimit (0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm ("triode_type", 0.0f))));
+            st.tubeModelIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("triode_type", 0.0f))));
             st.tubeModelName = triodeTypeBox.getText().isNotEmpty() ? triodeTypeBox.getText().toUpperCase() : juce::String ("12AT7");
+        }
+        else if (kind == mibox::ModuleKind::satTransistor)
+        {
+            st.hwModelIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transistor_type", 0.0f))));
+            st.tubeModelName = transistorTypeBox.getText().isNotEmpty() ? transistorTypeBox.getText().toUpperCase() : juce::String ("AC128");
+        }
+        else if (kind == mibox::ModuleKind::satTransformer)
+        {
+            st.hwModelIndex = juce::jlimit (0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transformer_type", 0.0f))));
+            st.tubeModelName = transformerTypeBox.getText().isNotEmpty() ? transformerTypeBox.getText().toUpperCase() : juce::String ("JENSEN JT-11P");
         }
         st.hudLeft = (st.tubeModelName.isNotEmpty() ? (st.tubeModelName + sep) : juce::String {})
                      + "DRIVE " + juce::String (juce::roundToInt (st.drive * 100.0f))
@@ -1974,9 +2002,21 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
         st.subfundTrackedHz = telem.subfundTrackedHz;
         st.subfundConfidence = telem.subfundConfidence;
         st.subfundAmount = v4ReadApvtsDenorm ("subfund", 0.0f);
-        st.hudLeft = (st.subfundTrackedHz > 20.0f && st.subfundConfidence > 0.25f)
-                         ? ("TRACKED " + juce::String (st.subfundTrackedHz, 1) + " Hz")
-                         : juce::String ("WAITING FOR FUNDAMENTAL");
+        if (st.subfundTrackedHz > 16.0f && st.subfundConfidence > 0.25f)
+        {
+            static constexpr const char* noteNames[12] {
+                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+            };
+            const float midi = 69.0f + 12.0f * std::log2 (st.subfundTrackedHz / 440.0f);
+            const int midiInt = juce::jlimit (0, 127, juce::roundToInt (midi));
+            st.subfundNote = juce::String (noteNames[midiInt % 12]) + juce::String (midiInt / 12 - 1);
+            st.hudLeft = "TRACKED " + st.subfundNote + " (" + juce::String (st.subfundTrackedHz, 1) + " Hz)";
+        }
+        else
+        {
+            st.subfundNote = "--";
+            st.hudLeft = juce::String ("WAITING FOR FUNDAMENTAL");
+        }
         st.hudRight = "DEPTH " + juce::String (juce::roundToInt (st.subfundAmount * 100.0f)) + "%";
     }
     else if (kind == mibox::ModuleKind::antiResonant)
@@ -2161,18 +2201,18 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
         st.vinylWear = v4ReadApvtsDenorm ("vinyl", 0.0f);
         st.vinylCrackle = v4ReadApvtsDenorm ("vinyl_crackle", 0.50f);
         st.vinylWarp = v4ReadApvtsDenorm ("vinyl_warp", 0.0f);
-        st.vinylType = juce::jlimit (0, 6, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_type", 0.0f))));
-        st.vinylSpeed = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_speed", 0.0f))));
-        st.vinylGeneration = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_generation", 0.0f))));
-        st.vinylTurntable = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_turntable", 0.0f))));
-        st.vinylCartridge = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_cartridge", 0.0f))));
+        st.vinylType = juce::jlimit (0, 5, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_type", 0.0f))));
+        st.vinylSpeed = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_speed", 0.0f))));
+        st.vinylGeneration = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_generation", 0.0f))));
+        st.vinylTurntable = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_turntable", 0.0f))));
+        st.vinylCartridge = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("vinyl_cartridge", 0.0f))));
         st.vinylDust = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vinyl_dust", 0.0f));
         st.vinylScratch = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vinyl_scratch", 0.0f));
         st.vinylElectrical = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vinyl_electrical", 0.0f));
         st.vinylClicks = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vinyl_clicks", 0.0f));
         st.vinylRumble = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("vinyl_rumble", 0.35f));
-        static constexpr const char* kCartNames[4] { "MM", "MC", "DJ", "OFF" };
-        static constexpr const char* kDriveNames[4] { "BELT", "DIRECT", "IDLER", "OFF" };
+        static constexpr const char* kCartNames[3] { "MM", "MC", "DJ" };
+        static constexpr const char* kDriveNames[3] { "BELT", "DIRECT", "IDLER" };
         st.vinylSpeedText = vinylSpeedBox.getText().isNotEmpty() ? vinylSpeedBox.getText().toUpperCase() : juce::String ("33 RPM");
         st.hudLeft = st.vinylSpeedText + (vinylTypeBox.getText().isNotEmpty()
                                               ? (sep + vinylTypeBox.getText().toUpperCase())
@@ -2329,25 +2369,51 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage()
     {
         st.tonicIndex = juce::jmax (0, tuningTonicBox.getSelectedId() - 1);
         st.modeIndex = juce::jmax (0, tuningModeBox.getSelectedId() - 1);
+        st.autoTuneDetectedHz = telem.autoTuneDetectedHz;
+        st.autoTuneTargetHz = telem.autoTuneTargetHz;
+        st.autoTuneConfidence = telem.autoTuneConfidence;
+        st.autoTuneEngaged = telem.autoTuneEngaged;
+        st.autoTuneToleranceCents = v4ReadApvtsDenorm ("autotune_tolerance", 10.0f);
+
+        static constexpr const char* noteNames[12] {
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+        };
         if (telem.autoTuneDetectedHz > 20.0f)
         {
-            static constexpr const char* noteNames[12] {
-                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
-            };
             const float midi = 69.0f + 12.0f * std::log2 (telem.autoTuneDetectedHz / 440.0f);
             const int midiInt = juce::jlimit (0, 127, juce::roundToInt (midi));
-            st.detectedNote = juce::String (noteNames[midiInt % 12]) + juce::String (midiInt / 12 - 1);
-            st.centsOffset = juce::jlimit (-50.0f, 50.0f, telem.autoTuneCentsOffset);
+            st.detectedPitchClass = midiInt % 12;
+            st.detectedNote = juce::String (noteNames[st.detectedPitchClass]) + juce::String (midiInt / 12 - 1);
+            // Chromatic cents relative to detectedNote so needle and note name always agree.
+            st.centsOffset = juce::jlimit (-50.0f, 50.0f, (midi - static_cast<float> (midiInt)) * 100.0f);
         }
         else
         {
             st.detectedNote = "--";
+            st.detectedPitchClass = -1;
             st.centsOffset = 0.0f;
+        }
+        if (telem.autoTuneTargetHz > 20.0f)
+        {
+            const float targetMidi = 69.0f + 12.0f * std::log2 (telem.autoTuneTargetHz / 440.0f);
+            const int targetInt = juce::jlimit (0, 127, juce::roundToInt (targetMidi));
+            st.targetPitchClass = targetInt % 12;
+            st.targetNote = juce::String (noteNames[st.targetPitchClass]) + juce::String (targetInt / 12 - 1);
+        }
+        else
+        {
+            st.targetPitchClass = -1;
+            st.targetNote = {};
         }
         st.hudLeft = (tuningTonicBox.getText().isNotEmpty() ? tuningTonicBox.getText() : juce::String ("C"))
                      + sep
                      + (tuningModeBox.getText().isNotEmpty() ? tuningModeBox.getText().toUpperCase() : juce::String ("CHROMATIC"));
-        st.hudRight = "REAL-TIME PITCH TRACKER";
+        const int lockPct = juce::roundToInt (juce::jlimit (0.0f, 1.0f, telem.autoTuneConfidence) * 100.0f);
+        st.hudRight = telem.autoTuneEngaged
+                          ? ("CORRECTING" + sep + "LOCK " + juce::String (lockPct) + "%")
+                          : (telem.autoTuneDetectedHz > 20.0f
+                                 ? ("MONITOR" + sep + "LOCK " + juce::String (lockPct) + "%")
+                                 : juce::String ("MONITOR" + sep + "IDLE"));
     }
 
     v4ModuleVisualStage->setState (st);
@@ -2370,7 +2436,7 @@ void FirstAudioProcessorEditor::syncV4ActiveControlsFromApvts()
     const auto agId = v4SelectedAutoGainParamId();
     if (agId.isNotEmpty() && ! v4ModuleAutoGainButton.isMouseButtonDown())
     {
-        const bool liveAg = v4ReadApvtsDenorm (agId, 0.0f) >= 0.5f;
+        const bool liveAg = v4ReadApvtsDenorm (agId, 1.0f) >= 0.5f;
         if (v4ModuleAutoGainButton.getToggleState() != liveAg)
             v4ModuleAutoGainButton.setToggleState (liveAg, juce::dontSendNotification);
     }
@@ -2516,7 +2582,7 @@ void FirstAudioProcessorEditor::updateV4SelectionWidgets()
     v4ModuleStLinkSlider.setValue (
         v4ReadApvtsDenorm (v4SelectedStLinkParamId(), 100.0f), juce::dontSendNotification);
     v4ModuleAutoGainButton.setToggleState (
-        v4ReadApvtsDenorm (v4SelectedAutoGainParamId(), 0.0f) >= 0.5f, juce::dontSendNotification);
+        v4ReadApvtsDenorm (v4SelectedAutoGainParamId(), 1.0f) >= 0.5f, juce::dontSendNotification);
 
     const bool hasSelection = v4SelectedIndex >= 0
                               && v4SelectedIndex < static_cast<int> (v4RackEntries.size());

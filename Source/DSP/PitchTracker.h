@@ -8,6 +8,7 @@
 // =============================================================================
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -110,6 +111,37 @@ struct PitchTracker
         maxLag = refreshFramesFor (analysisRate);
         analysisFrames = juce::jmax (analysisFramesFor (analysisRate), maxLag + 1);
         differenceFrames = analysisFrames - maxLag;
+
+        // 25 Hz one-pole DC blocker before decimation/ZCR so asymmetric waves
+        // or DC offsets cannot bias the difference function or zero crossings.
+        dcBlockR = juce::jlimit (
+            0.5f, 0.9999f,
+            1.0f - (juce::MathConstants<float>::twoPi * 25.0f) / static_cast<float> (sampleRate));
+
+        // 2-pole Butterworth anti-aliasing low-pass before decimation.
+        useAntiAlias = (decimation > 1);
+        if (useAntiAlias)
+        {
+            const double fc = std::min (0.38 * static_cast<double> (analysisRate), 4500.0);
+            const double k = std::tan (static_cast<double> (juce::MathConstants<float>::pi) * fc / sampleRate);
+            const double k2 = k * k;
+            const double sqrt2 = 1.4142135623730950488;
+            const double norm = 1.0 / (1.0 + sqrt2 * k + k2);
+            aaB0 = static_cast<float> (k2 * norm);
+            aaB1 = static_cast<float> (2.0 * k2 * norm);
+            aaB2 = aaB0;
+            aaA1 = static_cast<float> (2.0 * (k2 - 1.0) * norm);
+            aaA2 = static_cast<float> ((1.0 - sqrt2 * k + k2) * norm);
+        }
+        else
+        {
+            aaB0 = 1.0f;
+            aaB1 = 0.0f;
+            aaB2 = 0.0f;
+            aaA1 = 0.0f;
+            aaA2 = 0.0f;
+        }
+
         reset();
     }
 
@@ -138,6 +170,13 @@ struct PitchTracker
         framesSinceReset = 0;
         decimationCounter = 0;
         decimationSum = 0.0f;
+        dcX = 0.0f;
+        dcY = 0.0f;
+        aaZ1 = 0.0f;
+        aaZ2 = 0.0f;
+        pendingOctaveCount = 0;
+        lastZcr = 0.0f;
+        lastUnvoicedSibilant = false;
         frequencyValue = 0.0f;
         periodValue = 0.0f;
         confidenceValue = 0.0f;
@@ -150,11 +189,23 @@ struct PitchTracker
     /** One input frame of the signal to be tracked (the mono sum of the pair). */
     void push (float sample) noexcept
     {
-        // The decimation is a box average: a cheap low-pass whose passband
-        // covers everything the analysis cares about and whose stopband is what
-        // keeps the lag search from confusing the top octave. Invalid samples
-        // contribute silence rather than contaminating later analysis windows.
-        decimationSum += std::isfinite (sample) ? sample : 0.0f;
+        // Sanitize non-finite inputs, remove DC, and apply the anti-aliasing
+        // Butterworth LPF before boxcar decimation so high harmonics cannot
+        // alias back into the pitch band.
+        const float clean = std::isfinite (sample) ? sample : 0.0f;
+        const float ac = clean - dcX + dcBlockR * dcY;
+        dcX = clean;
+        dcY = ac;
+
+        float filtered = ac;
+        if (useAntiAlias)
+        {
+            filtered = aaB0 * ac + aaZ1;
+            aaZ1 = aaB1 * ac - aaA1 * filtered + aaZ2;
+            aaZ2 = aaB2 * ac - aaA2 * filtered;
+        }
+
+        decimationSum += filtered;
 
         if (++decimationCounter < decimation)
             return;
@@ -207,6 +258,7 @@ private:
         confidenceValue = 0.0f;
         lastFrequency = 0.0f;
         lastConfidence = 0.0f;
+        pendingOctaveCount = 0;
     }
 
     void analyse() noexcept
@@ -237,6 +289,7 @@ private:
         {
             lastZcr = 0.0f;
             lastUnvoicedSibilant = false;
+            pendingOctaveCount = 0;
             clearReading();
             return;
         }
@@ -283,77 +336,141 @@ private:
                                     : 1.0f;
         }
 
-        // The first lag under the threshold, walked on to its own minimum: that
-        // is YIN's rule, and the walking is what keeps the estimate on the true
-        // period rather than on the first lag that squeaked under the line.
-        auto tau = -1;
+        const auto findLocalMinNear = [this] (int center, int radius) noexcept
+        {
+            const int lo = std::max (minTau, center - radius);
+            const int hi = std::min (maxLag, center + radius);
+            int bestLag = lo;
+            float bestVal = normalised[static_cast<std::size_t> (lo - 1)];
+            for (int t = lo + 1; t <= hi; ++t)
+            {
+                const float v = normalised[static_cast<std::size_t> (t - 1)];
+                if (v < bestVal)
+                {
+                    bestVal = v;
+                    bestLag = t;
+                }
+            }
+            return bestLag;
+        };
 
+        const auto refineLag = [this] (int t, float& outMinVal) noexcept
+        {
+            float refined = static_cast<float> (t);
+            outMinVal = normalised[static_cast<std::size_t> (t - 1)];
+            if (t > minTau && t < maxLag)
+            {
+                const float before = normalised[static_cast<std::size_t> (t - 2)];
+                const float here = normalised[static_cast<std::size_t> (t - 1)];
+                const float after = normalised[static_cast<std::size_t> (t)];
+                const float curv = before + after - 2.0f * here;
+                if (curv > 1.0e-9f)
+                {
+                    const float delta = juce::jlimit (-0.5f, 0.5f, 0.5f * (before - after) / curv);
+                    refined += delta;
+                    outMinVal = juce::jlimit (
+                        0.0f, here,
+                        here - 0.125f * (after - before) * (after - before) / curv);
+                }
+            }
+            return juce::jlimit (static_cast<float> (minTau),
+                                 static_cast<float> (maxLag), refined);
+        };
+
+        // Find the global deepest minimum across [minTau, maxLag] to derive an
+        // adaptive YIN threshold and reject non-periodic frames.
+        int deepestTau = minTau;
+        float deepestVal = normalised[static_cast<std::size_t> (minTau - 1)];
+        for (int candidate = minTau + 1; candidate <= maxLag; ++candidate)
+        {
+            const float val = normalised[static_cast<std::size_t> (candidate - 1)];
+            if (val < deepestVal)
+            {
+                deepestVal = val;
+                deepestTau = candidate;
+            }
+        }
+
+        if (deepestVal >= 0.45f)
+        {
+            pendingOctaveCount = 0;
+            clearReading();
+            return;
+        }
+
+        const float effThreshold = juce::jlimit (threshold, 0.22f, deepestVal + 0.05f);
+
+        // The first lag under the threshold, walked to the ACTUAL local valley
+        // bottom (comparing against candidate - 1, not a stale index outside the
+        // loop).
+        int tau = -1;
         for (int candidate = minTau; candidate <= maxLag; ++candidate)
         {
-            const auto index = static_cast<std::size_t> (candidate - 1);
-
-            if (normalised[index] < threshold)
+            if (normalised[static_cast<std::size_t> (candidate - 1)] < effThreshold)
             {
                 while (candidate < maxLag
-                       && normalised[static_cast<std::size_t> (candidate)] < normalised[index])
+                       && normalised[static_cast<std::size_t> (candidate)]
+                              < normalised[static_cast<std::size_t> (candidate - 1)])
+                {
                     ++candidate;
+                }
 
                 tau = candidate;
                 break;
             }
         }
 
-        auto confidence = 0.0f;
-
         if (tau < 0)
+            tau = deepestTau;
+
+        // Harmonic / octave disambiguation on the CMNDF curve.
+        float d1 = normalised[static_cast<std::size_t> (tau - 1)];
+
+        // Octave-up guard: when the 2nd or 3rd harmonic dominates, d'(tau) dips
+        // below threshold at T/2 or T/3, but the true period T (2*tau or 3*tau)
+        // has a dramatically deeper CMNDF valley.
+        if (2 * tau <= maxLag)
         {
-            // Nothing under the threshold: the deepest minimum is the only
-            // candidate left, and it is only a pitch if it is deep at all.
-            auto deepest = minTau;
-
-            for (int candidate = minTau; candidate <= maxLag; ++candidate)
-                if (normalised[static_cast<std::size_t> (candidate - 1)]
-                        < normalised[static_cast<std::size_t> (deepest - 1)])
-                    deepest = candidate;
-
-            if (normalised[static_cast<std::size_t> (deepest - 1)] < 0.5f)
-                tau = deepest;
+            const int tau2 = findLocalMinNear (2 * tau, 2);
+            const float d2 = normalised[static_cast<std::size_t> (tau2 - 1)];
+            if (d2 < 0.50f * d1 && (d1 - d2) > 0.045f && d2 < 0.12f)
+            {
+                tau = tau2;
+                d1 = d2;
+            }
+        }
+        else if (3 * tau <= maxLag)
+        {
+            const int tau3 = findLocalMinNear (3 * tau, 2);
+            const float d3 = normalised[static_cast<std::size_t> (tau3 - 1)];
+            if (d3 < 0.35f * d1 && (d1 - d3) > 0.06f && d3 < 0.08f)
+            {
+                tau = tau3;
+                d1 = d3;
+            }
         }
 
-        if (tau < 0)
+        // Octave-down guard: if threshold selection jumped past a valid T/2 dip
+        // to the double period 2T, promote back to T/2 unless we are already
+        // locked near the lower octave.
+        if (tau >= 2 * minTau)
         {
-            clearReading();
-            return;
+            const int tauHalf = findLocalMinNear (tau / 2, 1);
+            const float dHalf = normalised[static_cast<std::size_t> (tauHalf - 1)];
+            const float candHz = analysisRate / static_cast<float> (tauHalf);
+            const float currHz = analysisRate / static_cast<float> (tau);
+            const bool alreadyOnLower = (lastFrequency > 0.0f)
+                                        && (std::abs (std::log2 (currHz / lastFrequency)) < 0.20f)
+                                        && (std::abs (std::log2 (candHz / lastFrequency)) > 0.50f);
+            if (! alreadyOnLower && dHalf < 0.16f && dHalf <= d1 + 0.025f)
+            {
+                tau = tauHalf;
+                d1 = dHalf;
+            }
         }
 
-        confidence = juce::jlimit (0.0f, 1.0f, 1.0f - normalised[static_cast<std::size_t> (tau - 1)]);
-
-        // Unvoiced sibilant guard: high ZCR with weak periodicity should not
-        // pull unvoiced consonants off pitch.
-        if (lastZcr > 0.38f && confidence < 0.82f)
-        {
-            lastUnvoicedSibilant = true;
-            clearReading();
-            return;
-        }
-        lastUnvoicedSibilant = false;
-
-        // Parabolic interpolation between the chosen lag and its neighbours, on
-        // the NORMALISED difference: the refinement is what makes the estimate
-        // accurate enough to hear, and using d' rather than d keeps it on the
-        // same curve the choice was made on.
-        auto refined = static_cast<float> (tau);
-
-        if (tau > minTau && tau < maxLag)
-        {
-            const auto before = normalised[static_cast<std::size_t> (tau - 2)];
-            const auto here = normalised[static_cast<std::size_t> (tau - 1)];
-            const auto after = normalised[static_cast<std::size_t> (tau)];
-            const auto denominator = 2.0f * (2.0f * here - before - after);
-
-            if (std::abs (denominator) > 1.0e-9f)
-                refined += (after - before) / denominator;
-        }
+        float dMinInterp = d1;
+        float refined = refineLag (tau, dMinInterp);
 
         if (! std::isfinite (refined) || refined <= 0.0f)
         {
@@ -361,9 +478,20 @@ private:
             return;
         }
 
-        refined = juce::jlimit (static_cast<float> (minTau),
-                                static_cast<float> (maxLag), refined);
-        auto hz = analysisRate / refined;
+        float confidence = juce::jlimit (0.0f, 1.0f, 1.0f - dMinInterp);
+
+        // Unvoiced sibilant guard: high ZCR with weak periodicity should not
+        // pull unvoiced consonants off pitch.
+        if (lastZcr > 0.38f && confidence < 0.82f)
+        {
+            lastUnvoicedSibilant = true;
+            pendingOctaveCount = 0;
+            clearReading();
+            return;
+        }
+        lastUnvoicedSibilant = false;
+
+        float hz = analysisRate / refined;
 
         if (! std::isfinite (hz) || hz <= 0.0f)
         {
@@ -371,38 +499,50 @@ private:
             return;
         }
 
-        // The octave guard. A period detector's one characteristic failure is a
-        // strong second harmonic reading an octave high, and it is recognisable:
-        // the reading is near-exactly an octave away AND less confident than the
-        // note it is replacing. Staying on the note the voice was singing is
-        // right in that case, and one refresh of latency on a genuine octave jump
-        // is not something a corrector can be heard to have.
-        if (lastFrequency > 0.0f && confidence < lastConfidence - 0.2f)
+        // Fixed temporal octave continuity guard. Suppresses single-frame
+        // octave flips while allowing genuine sustained octave leaps to land
+        // after two consecutive frames.
+        if (lastFrequency > 0.0f)
         {
-            auto best = hz;
-            auto bestError = std::abs (std::log2 (hz / lastFrequency));
-
-            for (const auto candidate : { hz * 0.5f, hz * 2.0f })
+            const float logRatio = std::log2 (hz / lastFrequency);
+            const float absOctaveErr = std::abs (std::abs (logRatio) - 1.0f);
+            if (std::isfinite (absOctaveErr) && absOctaveErr < octaveGuardLog2)
             {
-                if (! std::isfinite (candidate) || candidate <= 0.0f
-                    || candidate < analysisRate / static_cast<float> (maxLag)
-                    || candidate > analysisRate / static_cast<float> (minTau))
-                    continue;
-
-                const auto error = std::abs (std::log2 (candidate / lastFrequency));
-
-                // Only an octave move is a candidate, and only if it actually
-                // lands closer to what was last heard - so a genuine leap to a
-                // fifth is left alone, and a wrong octave is not.
-                if (std::isfinite (error)
-                    && std::abs (error - 1.0f) < octaveGuardLog2 && error < bestError)
+                const float altHz = logRatio > 0.0f ? (hz * 0.5f) : (hz * 2.0f);
+                const float minHz = analysisRate / static_cast<float> (maxLag);
+                const float maxHz = analysisRate / static_cast<float> (minTau);
+                if (std::isfinite (altHz) && altHz >= minHz && altHz <= maxHz)
                 {
-                    best = candidate;
-                    bestError = error;
+                    const int altTauGuess = juce::jlimit (
+                        minTau, maxLag, juce::roundToInt (analysisRate / altHz));
+                    const int altTau = findLocalMinNear (altTauGuess, 2);
+                    float altD = 1.0f;
+                    const float altRefined = refineLag (altTau, altD);
+                    if (altD < 0.28f && altD < dMinInterp + 0.16f
+                        && (confidence < lastConfidence - 0.05f || pendingOctaveCount < 2))
+                    {
+                        ++pendingOctaveCount;
+                        hz = analysisRate / altRefined;
+                        confidence = juce::jlimit (0.0f, 1.0f, 1.0f - altD);
+                    }
+                    else
+                    {
+                        pendingOctaveCount = 0;
+                    }
+                }
+                else
+                {
+                    pendingOctaveCount = 0;
                 }
             }
-
-            hz = best;
+            else
+            {
+                pendingOctaveCount = 0;
+            }
+        }
+        else
+        {
+            pendingOctaveCount = 0;
         }
 
         if (! std::isfinite (hz) || hz <= 0.0f
@@ -430,7 +570,19 @@ private:
     int framesSinceReset = 0;
     int decimation = 4;
     int decimationCounter = 0;
+    int pendingOctaveCount = 0;
     float decimationSum = 0.0f;
+    float dcBlockR = 0.9967f;
+    float dcX = 0.0f;
+    float dcY = 0.0f;
+    float aaB0 = 1.0f;
+    float aaB1 = 0.0f;
+    float aaB2 = 0.0f;
+    float aaA1 = 0.0f;
+    float aaA2 = 0.0f;
+    float aaZ1 = 0.0f;
+    float aaZ2 = 0.0f;
+    bool useAntiAlias = false;
     float analysisRate = 12000.0f;
     float frequencyValue = 0.0f;
     float periodValue = 0.0f;

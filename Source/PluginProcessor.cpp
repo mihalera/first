@@ -200,14 +200,14 @@ namespace
             "ins_comp1_knee", "ins_comp1_sc_hpf", "ins_comp1_lookahead", "ins_comp1_input",
             "ins_comp1_peak_red", "ins_comp1_emphasis", "ins_comp1_opto_limit", "ins_comp1_fet_ratio",
             "ins_comp1_tube_tc", "ins_comp1_bus_ratio", "ins_comp1_bus_attack", "ins_comp1_bus_release",
-            "ins_comp1_ch_mode", "ins_comp1_auto_rel", "ins_comp1_mb_range", "ins_comp1_ott_time",
+            "ins_comp1_auto_rel", "ins_comp1_mb_range", "ins_comp1_ott_time",
             "ins_comp1_ott_down", "ins_comp1_ott_low", "ins_comp1_ott_mid", "ins_comp1_ott_high",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
             "ins_comp2_makeup", "ins_comp2_upward", "ins_comp2_mode", "ins_comp2_mix",
             "ins_comp2_knee", "ins_comp2_sc_hpf", "ins_comp2_lookahead", "ins_comp2_input",
             "ins_comp2_peak_red", "ins_comp2_emphasis", "ins_comp2_opto_limit", "ins_comp2_fet_ratio",
             "ins_comp2_tube_tc", "ins_comp2_bus_ratio", "ins_comp2_bus_attack", "ins_comp2_bus_release",
-            "ins_comp2_ch_mode", "ins_comp2_auto_rel", "ins_comp2_mb_range", "ins_comp2_ott_time",
+            "ins_comp2_auto_rel", "ins_comp2_mb_range", "ins_comp2_ott_time",
             "ins_comp2_ott_down", "ins_comp2_ott_low", "ins_comp2_ott_mid", "ins_comp2_ott_high",
             "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
             "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
@@ -1029,14 +1029,14 @@ void FirstAudioProcessor::auditFactoryPresets()
             "ins_comp1_knee", "ins_comp1_sc_hpf", "ins_comp1_lookahead", "ins_comp1_input",
             "ins_comp1_peak_red", "ins_comp1_emphasis", "ins_comp1_opto_limit", "ins_comp1_fet_ratio",
             "ins_comp1_tube_tc", "ins_comp1_bus_ratio", "ins_comp1_bus_attack", "ins_comp1_bus_release",
-            "ins_comp1_ch_mode", "ins_comp1_auto_rel", "ins_comp1_mb_range", "ins_comp1_ott_time",
+            "ins_comp1_auto_rel", "ins_comp1_mb_range", "ins_comp1_ott_time",
             "ins_comp1_ott_down", "ins_comp1_ott_low", "ins_comp1_ott_mid", "ins_comp1_ott_high",
             "ins_comp2_thresh", "ins_comp2_ratio", "ins_comp2_attack", "ins_comp2_release",
             "ins_comp2_makeup", "ins_comp2_upward", "ins_comp2_mode", "ins_comp2_mix",
             "ins_comp2_knee", "ins_comp2_sc_hpf", "ins_comp2_lookahead", "ins_comp2_input",
             "ins_comp2_peak_red", "ins_comp2_emphasis", "ins_comp2_opto_limit", "ins_comp2_fet_ratio",
             "ins_comp2_tube_tc", "ins_comp2_bus_ratio", "ins_comp2_bus_attack", "ins_comp2_bus_release",
-            "ins_comp2_ch_mode", "ins_comp2_auto_rel", "ins_comp2_mb_range", "ins_comp2_ott_time",
+            "ins_comp2_auto_rel", "ins_comp2_mb_range", "ins_comp2_ott_time",
             "ins_comp2_ott_down", "ins_comp2_ott_low", "ins_comp2_ott_mid", "ins_comp2_ott_high",
             "ins_filter1_cutoff", "ins_filter1_resonance", "ins_filter1_mode", "ins_filter1_mix",
             "ins_filter2_cutoff", "ins_filter2_resonance", "ins_filter2_mode", "ins_filter2_mix",
@@ -2391,19 +2391,36 @@ FirstAudioProcessor::TelemetryFrame FirstAudioProcessor::getTelemetry() const
     }
 
     if (got)
+    {
+        lastTelemetrySnapshot = frame;
         return frame;
+    }
 #endif
 
-    // Either the library is absent or nothing has been pushed yet (the very first
-    // UI frame, before the first block). Fall back to the atomics, which processBlock
-    // keeps current on every path including the bypass return.
-    TelemetryFrame fallback;
+    // Either the library is absent or nothing has been pushed since the last drain
+    // (for example, a second reader on the same UI tick). Start from the cached
+    // frame so spectrum bands are preserved, and refresh every live atomic mirror.
+    TelemetryFrame fallback = lastTelemetrySnapshot;
     fallback.inputPeakDb = telemetryInputPeakDb.load (std::memory_order_relaxed);
     fallback.outputPeakDb = telemetryOutputPeakDb.load (std::memory_order_relaxed);
     fallback.inputRmsDb = telemetryInputRmsDb.load (std::memory_order_relaxed);
     fallback.outputRmsDb = telemetryOutputRmsDb.load (std::memory_order_relaxed);
+    fallback.inputCombinedDb = inputCombinedDb.load (std::memory_order_relaxed);
+    fallback.outputCombinedDb = outputCombinedDb.load (std::memory_order_relaxed);
+    fallback.evenHarmonicRatio = evenHarmonicRatio.load (std::memory_order_relaxed);
+    fallback.oddHarmonicRatio = oddHarmonicRatio.load (std::memory_order_relaxed);
+    fallback.subfundTrackedHz = subfundTrackedHz.load (std::memory_order_relaxed);
+    fallback.subfundConfidence = subfundConfidence.load (std::memory_order_relaxed);
     fallback.antiPhaseAmount = telemetryAntiPhase.load (std::memory_order_relaxed);
     fallback.transportRamp = telemetryPlatter.load (std::memory_order_relaxed);
+    fallback.spindownRamp = spindownRampPublished.load (std::memory_order_relaxed);
+    fallback.autoTuneDetectedHz = autoTuneDetectedHzPublished.load (std::memory_order_relaxed);
+    fallback.autoTuneTargetHz = autoTuneTargetHzPublished.load (std::memory_order_relaxed);
+    fallback.autoTuneCentsOffset = autoTuneCentsPublished.load (std::memory_order_relaxed);
+    fallback.autoTuneConfidence = autoTuneConfidencePublished.load (std::memory_order_relaxed);
+    fallback.autoTuneEngaged = autoTuneEngagedPublished.load (std::memory_order_relaxed);
+    fallback.bypassActive = bypassActive.load (std::memory_order_relaxed);
+    lastTelemetrySnapshot = fallback;
     return fallback;
 }
 

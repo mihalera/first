@@ -1010,9 +1010,9 @@ void FirstAudioProcessorEditor::setUpDeckSelectors() {
     vinylTypeBox.addItemList(vinylTypeNameList(), 1);
     vinylTypeBox.setComponentID("mibox.vinyl");
     //  The lists carry the same entries, in the same order, as the choice
-    //  parameters beside them - OFF last, because the index is the preset ABI.
-    vinylSpeedBox.addItemList(juce::StringArray{"33 RPM", "45 RPM", "78 RPM", "Off"}, 1);
-    speedBox.addItemList(juce::StringArray{"7.5 ips", "15 ips", "30 ips", "Off"}, 1);
+    //  parameters beside them.
+    vinylSpeedBox.addItemList(juce::StringArray{"33 RPM", "45 RPM", "78 RPM"}, 1);
+    speedBox.addItemList(juce::StringArray{"7.5 ips", "15 ips", "30 ips"}, 1);
     tapeTypeBox.setTextWhenNothingSelected("Select tape");
     speedBox.setTextWhenNothingSelected("Select speed");
     setTip(tapeTypeBox, "Tape formula. Each stock bends the sound differently: "
@@ -1025,10 +1025,7 @@ void FirstAudioProcessorEditor::setUpDeckSelectors() {
                         "compressors' timing.");
     setTip(speedBox, "Transport speed. 7.5 ips is dark and loose, 15 ips is the "
                      "classic studio speed, 30 ips keeps the most top end and "
-                     "the tightest glue. Speed also shapes the glue timing. OFF "
-                     "models no speed at all: the machine keeps its reference "
-                     "response whatever the capstan is doing, so this is the "
-                     "neutral the three speeds are heard against.");
+                     "the tightest glue. Speed also shapes the glue timing.");
     setTip(valveTypeBox, "VALVE TYPE - the voice of the VALVE principle. Only "
                          "audible in proportion to how much VALVE is in the "
                          "BLEND: a 12AX7 runs cold and tight, an EL34 or 6L6 "
@@ -1057,25 +1054,21 @@ void FirstAudioProcessorEditor::setUpDeckSelectors() {
                           "describes what drives it. Each speed carries its own "
                           "wow rate and depth, so the same record wanders "
                           "differently at 33 and 45, and a 78's wind-up motor "
-                          "wobbles hardest. OFF models no rotation at all: the "
-                          "disc's own faults are heard without the motor's "
-                          "wander on top of them. 33 RPM is the default.");
+                          "wobbles hardest. 33 RPM is the default.");
     setTip(pentodeTypeBox, "PENTODE TYPE - the voice of the PENTODE principle. "
                            "Only audible in proportion to how much PENTODE is "
                            "in the mix: an EF86 arrives at its knee soonest and "
                            "stays the most odd-dominant, a 6SJ7 is the softest, "
-                           "a 6AU6 the sharpest. OFF removes the principle.");
+                           "a 6AU6 the sharpest.");
     setTip(triodeTypeBox, "TRIODE TYPE - the voice of the TRIODE principle. "
                           "Only audible in proportion to how much TRIODE is in "
                           "the mix: a 12AT7 bends earlier and cooler, a 6SN7 is "
-                          "the warmest and most even, a 2A3 bends latest of all. "
-                          "OFF removes the principle.");
+                          "the warmest and most even, a 2A3 bends latest of all.");
     setTip(transistorTypeBox, "TRANSISTOR TYPE - the voice of the TRANSISTOR "
                               "principle. Only audible in proportion to how much "
                               "TRANSISTOR is in the mix: the germanium types "
                               "(AC128, OC71, AF126) cross the notch late and "
-                              "gritty, the silicon 2N3906 crosses it cleanly. "
-                              "OFF removes the principle.");
+                              "gritty, the silicon 2N3906 crosses it cleanly.");
 
     setTip(subfundLabel, "SUBFUND TRACK - the pitch the subharmonic generator is "
                          "currently locked to. It only tracks while the machine "
@@ -1340,7 +1333,7 @@ void FirstAudioProcessorEditor::setUpVinylSelectors() {
     };
 
     setUpVinylSelector(vinylGenerationLabel, vinylGenerationBox, "GENERATION",
-                       juce::StringArray{"Lacquer", "Direct", "Printed", "Off"},
+                       juce::StringArray{"Lacquer", "Direct", "Printed"},
                        "How the record was cut and pressed. LAQUER is the reference "
                        "cut - almost none of the cutter head's own colour, loud and "
                        "clean. DIRECT is a direct-metal master, cleaner still, with "
@@ -1352,7 +1345,7 @@ void FirstAudioProcessorEditor::setUpVinylSelectors() {
                        "vinyl_generation");
 
     setUpVinylSelector(vinylTurntableLabel, vinylTurntableBox, "TURNTABLE",
-                       juce::StringArray{"Belt", "Direct", "Idler", "Off"},
+                       juce::StringArray{"Belt", "Direct", "Idler"},
                        "What drives the platter. BELT is an audiophile belt-drive: "
                        "the elastic belt isolates the motor, so the drive is smooth "
                        "and quiet but marginally less steady. DIRECT is a high-torque "
@@ -1365,7 +1358,7 @@ void FirstAudioProcessorEditor::setUpVinylSelectors() {
                        "vinyl_turntable");
 
     setUpVinylSelector(vinylCartridgeLabel, vinylCartridgeBox, "CARTRIDGE",
-                       juce::StringArray{"MM", "MC", "DJ", "Off"},
+                       juce::StringArray{"MM", "MC", "DJ"},
                        "What reads the groove, and the largest single difference of "
                        "the three selectors. MM is a moving magnet: warm, soft on "
                        "top, broad. MC is a moving coil: more detail, a brighter and "
@@ -2210,11 +2203,7 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
                     "pedal) can be plugged in without driving the box's own core "
                     "into saturation. 0 dB is no pad.");
 
-    //  OFF is the last entry of the list rather than the first, for the reason the
-    //  parameter's own note gives: the choice index is what a saved session and a
-    //  factory preset store, so an entry inserted at the front would renumber
-    //  every layout that already exists.
-    setUpInlineList(tracksLabel, tracksBox, "TRACKS", juce::StringArray{"2", "2+3", "3", "Off"},
+    setUpInlineList(tracksLabel, tracksBox, "TRACKS", juce::StringArray{"2", "2+3", "3"},
                     "The machine's track layout, which is geometry rather than "
                     "taste. 2 is a stereo deck: two tracks each with half the "
                     "tape, the most low end per channel and no adjacent track to "
@@ -2223,8 +2212,7 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
                     "so the widest spacing and the least crosstalk. 3 is a "
                     "three-track deck: narrower tracks, so less low end and a "
                     "higher noise floor for the same tape, with the most bleed "
-                    "between the heads. OFF does not model the geometry at all - "
-                    "the reference state for hearing what it contributes.");
+                    "between the heads.");
 
 
     diPadAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(

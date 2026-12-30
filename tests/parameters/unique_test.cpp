@@ -127,7 +127,7 @@ std::string idOf (const juce::RangedAudioParameter& parameter)
 constexpr const char* const* noOptions = nullptr;
 
 // The option lists the table spells out, pinned exactly as written there.
-const char* const speedOptions[] = { "7.5 ips", "15 ips", "30 ips", "Off" };
+const char* const speedOptions[] = { "7.5 ips", "15 ips", "30 ips" };
 const char* const insertFilterModeOptions[] = { "LP", "HP", "BP" };
 const char* const insertEqBandTypeOptions[] = { "BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH" };
 const char* const riderModeOptions[] = { "RMS", "LUFS", "Peak", "VU" };
@@ -140,14 +140,13 @@ const char* const compTubeTcOptions[] = { "1 (0.2ms/0.3s)", "2 (0.2ms/0.8s)", "3
 const char* const compBusRatioOptions[] = { "2:1", "4:1", "10:1" };
 const char* const compBusAttackOptions[] = { "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" };
 const char* const compBusReleaseOptions[] = { "0.1 s", "0.3 s", "0.6 s", "1.2 s", "AUTO" };
-const char* const compChModeOptions[] = { "Linked", "Dual Mono", "Mid-Side" };
 const char* const antiResModeOptions[] = { "Soft", "Hard" };
 const char* const gateModeOptions[] = { "Gate", "Expander", "Duck" };
 const char* const utilMsModeOptions[] = { "Normal", "L/R -> M/S", "M/S -> L/R" };
 const char* const ditherBitsOptions[] = { "16-bit", "24-bit" };
 const char* const ditherShapingOptions[] = { "None", "TPDF", "HP-TPDF", "Lipshitz", "F-Weighted" };
 const char* const oversamplingOptions[] = { "Off", "2x", "4x", "8x" };
-const char* const tracksOptions[] = { "2", "2+3", "3", "Off" };
+const char* const tracksOptions[] = { "2", "2+3", "3" };
 const char* const transportOptions[] = { "Stop", "Play", "Start" };
 const char* const tonicOptions[] = { "C", "C#", "D", "D#", "E", "F",
                                      "F#", "G", "G#", "A", "A#", "B" };
@@ -162,10 +161,10 @@ const char* const languageOptions[] = { "English",
                                         "\xd1\x81\xd1\x8c\xd0\xba\xd0\xb0" };
 const char* const padOptions[] = { "0 dB", "-10 dB", "-20 dB", "-30 dB" };
 const char* const delayTypeOptions[] = { "Tape", "BBD", "Modern" };
-const char* const vinylSpeedOptions[] = { "33 RPM", "45 RPM", "78 RPM", "Off" };
-const char* const generationOptions[] = { "Lacquer", "Direct", "Printed", "Off" };
-const char* const turntableOptions[] = { "Belt", "Direct", "Idler", "Off" };
-const char* const cartridgeOptions[] = { "MM", "MC", "DJ", "Off" };
+const char* const vinylSpeedOptions[] = { "33 RPM", "45 RPM", "78 RPM" };
+const char* const generationOptions[] = { "Lacquer", "Direct", "Printed" };
+const char* const turntableOptions[] = { "Belt", "Direct", "Idler" };
+const char* const cartridgeOptions[] = { "MM", "MC", "DJ" };
 const char* const exciterOsOptions[] = { "1x", "2x", "4x" };
 const char* const unmaskScOptions[] = { "Ext SC", "Self" };
 const char* const doublerVoicesOptions[] = { "2 Voices", "4 Voices" };
@@ -209,8 +208,8 @@ constexpr Expect uniqueExpectations[] =
     { "anti_phase_guard", 'B', "Anti-Phase Guard", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
 
     // -- addDeckControls: the deck itself ---------------------------------------
-    { "tape_type", 'C', "Tape Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 13, noOptions },
-    { "speed", 'C', "Speed", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, speedOptions },
+    { "tape_type", 'C', "Tape Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 12, noOptions },
+    { "speed", 'C', "Speed", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, speedOptions },
     { "drive", 'F', "Drive", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "bias", 'F', "Bias", 0.42f, 0.0f, 1.0f, 0.001f, 0.40f, "%", 0, noOptions },
     { "oversampling", 'C', "Oversampling", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4,
@@ -219,7 +218,7 @@ constexpr Expect uniqueExpectations[] =
     { "wow", 'F', "Wow", 0.0f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
     { "flutter", 'F', "Flutter", 0.0f, 0.0f, 1.0f, 0.001f, 0.35f, "%", 0, noOptions },
     { "mix", 'F', "Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "tracks", 'C', "Modeled Tracks", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, tracksOptions },
+    { "tracks", 'C', "Modeled Tracks", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, tracksOptions },
     { "character", 'F', "Tone", 0.50f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
 
     // -- addTapeDelayControls: the second playback head -------------------------
@@ -326,27 +325,27 @@ constexpr Expect uniqueExpectations[] =
     { "vinyl", 'F', "Vinyl", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "vinyl_crackle", 'F', "Crackle", 0.5f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "vinyl_rumble", 'F', "Rumble", 0.35f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
-    { "vinyl_speed", 'C', "Vinyl Speed", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, vinylSpeedOptions },
+    { "vinyl_speed", 'C', "Vinyl Speed", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, vinylSpeedOptions },
     { "vinyl_dust", 'F', "Dust", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "vinyl_scratch", 'F', "Scratch", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "vinyl_warp", 'F', "Warp", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "vinyl_electrical", 'F', "Electrical", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
     { "vinyl_clicks", 'F', "Clicks", 0.0f, 0.0f, 1.0f, 0.001f, 0.45f, "%", 0, noOptions },
-    { "vinyl_generation", 'C', "Generation", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4,
+    { "vinyl_generation", 'C', "Generation", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3,
       generationOptions },
-    { "vinyl_turntable", 'C', "Turntable", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4,
+    { "vinyl_turntable", 'C', "Turntable", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3,
       turntableOptions },
-    { "vinyl_cartridge", 'C', "Cartridge", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4,
+    { "vinyl_cartridge", 'C', "Cartridge", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3,
       cartridgeOptions },
 
     // -- addTypeSwitchControls: the five model lists ----------------------------
-    { "valve_type", 'C', "Valve Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 7, noOptions },
-    { "pentode_type", 'C', "Pentode Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, noOptions },
-    { "triode_type", 'C', "Triode Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, noOptions },
-    { "transistor_type", 'C', "Transistor Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, noOptions },
-    { "transformer_type", 'C', "Transformer Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, noOptions },
-    { "digital_type", 'C', "Digital Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, noOptions },
-    { "vinyl_type", 'C', "Vinyl Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 7, noOptions },
+    { "valve_type", 'C', "Valve Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, noOptions },
+    { "pentode_type", 'C', "Pentode Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, noOptions },
+    { "triode_type", 'C', "Triode Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, noOptions },
+    { "transistor_type", 'C', "Transistor Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 4, noOptions },
+    { "transformer_type", 'C', "Transformer Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, noOptions },
+    { "digital_type", 'C', "Digital Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, noOptions },
+    { "vinyl_type", 'C', "Vinyl Type", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, noOptions },
 
     // -- addDelaySyncControls ---------------------------------------------------
     { "delay_sync", 'B', "Delay Sync", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
@@ -555,51 +554,51 @@ constexpr Expect uniqueExpectations[] =
     { "core_unmask_mix", 'F', "Core Unmask Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_vocal_voices_mix", 'F', "Core Voices Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_master_autoeq_mix", 'F', "Core AutoEQ Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "core_tape_autogain", 'B', "Core Tape Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_delay_autogain", 'B', "Core Delay Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_dynamics_autogain", 'B', "Core Dynamics Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_autotune_autogain", 'B', "Core Autotune Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_space_autogain", 'B', "Core Space Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_vinyl_autogain", 'B', "Core Vinyl Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_preamp_autogain", 'B', "Core Preamp Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_di_box_autogain", 'B', "Core DI Box Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_valve_autogain", 'B', "Core Valve Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_pentode_autogain", 'B', "Core Pentode Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_triode_autogain", 'B', "Core Triode Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_transistor_autogain", 'B', "Core Transistor Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_transformer_autogain", 'B', "Core Transformer Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_fold_autogain", 'B', "Core Fold Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_glass_autogain", 'B', "Core Glass Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_sat_digital_autogain", 'B', "Core Digital Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_amp_cab_autogain", 'B', "Core Amp / Neural Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_chorus_autogain", 'B', "Core Chorus Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_flanger_autogain", 'B', "Core Flanger Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_phaser_autogain", 'B', "Core Phaser Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_tremolo_autogain", 'B', "Core Tremolo Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_vibrato_autogain", 'B', "Core Vibrato Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_rotary_autogain", 'B', "Core Rotary Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_wah_autogain", 'B', "Core Wah Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_comb_autogain", 'B', "Core Comb Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_formant_autogain", 'B', "Core Formant Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_spectral_autogain", 'B', "Core Spectral Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_crusher_autogain", 'B', "Core Crusher Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_ring_mod_autogain", 'B', "Core Ring Mod Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_pitch_autogain", 'B', "Core Pitch Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_vocoder_autogain", 'B', "Core Vocoder Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_fx_granular_autogain", 'B', "Core Granular Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_rider_autogain", 'B', "Core Rider Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_cleanup_autogain", 'B', "Core Cleanup Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_limiter_autogain", 'B', "Core Limiter Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_clipper_autogain", 'B', "Core Clipper Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_subfund_autogain", 'B', "Core Subfund Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_anti_resonant_autogain", 'B', "Core Anti-Resonant Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_gate_autogain", 'B', "Core Gate Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_utility_autogain", 'B', "Core Utility Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_stereo_control_autogain", 'B', "Core Stereo Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_exciter_autogain", 'B', "Core Exciter Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_unmask_autogain", 'B', "Core Unmask Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_vocal_voices_autogain", 'B', "Core Voices Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
-    { "core_master_autoeq_autogain", 'B', "Core AutoEQ Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_tape_autogain", 'B', "Core Tape Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_delay_autogain", 'B', "Core Delay Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_dynamics_autogain", 'B', "Core Dynamics Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_autotune_autogain", 'B', "Core Autotune Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_space_autogain", 'B', "Core Space Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_vinyl_autogain", 'B', "Core Vinyl Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_preamp_autogain", 'B', "Core Preamp Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_di_box_autogain", 'B', "Core DI Box Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_valve_autogain", 'B', "Core Valve Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_pentode_autogain", 'B', "Core Pentode Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_triode_autogain", 'B', "Core Triode Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_transistor_autogain", 'B', "Core Transistor Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_transformer_autogain", 'B', "Core Transformer Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_fold_autogain", 'B', "Core Fold Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_glass_autogain", 'B', "Core Glass Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_sat_digital_autogain", 'B', "Core Digital Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_amp_cab_autogain", 'B', "Core Amp / Neural Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_chorus_autogain", 'B', "Core Chorus Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_flanger_autogain", 'B', "Core Flanger Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_phaser_autogain", 'B', "Core Phaser Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_tremolo_autogain", 'B', "Core Tremolo Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_vibrato_autogain", 'B', "Core Vibrato Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_rotary_autogain", 'B', "Core Rotary Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_wah_autogain", 'B', "Core Wah Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_comb_autogain", 'B', "Core Comb Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_formant_autogain", 'B', "Core Formant Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_spectral_autogain", 'B', "Core Spectral Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_crusher_autogain", 'B', "Core Crusher Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_ring_mod_autogain", 'B', "Core Ring Mod Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_pitch_autogain", 'B', "Core Pitch Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_vocoder_autogain", 'B', "Core Vocoder Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_fx_granular_autogain", 'B', "Core Granular Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_rider_autogain", 'B', "Core Rider Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_cleanup_autogain", 'B', "Core Cleanup Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_limiter_autogain", 'B', "Core Limiter Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_clipper_autogain", 'B', "Core Clipper Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_subfund_autogain", 'B', "Core Subfund Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_anti_resonant_autogain", 'B', "Core Anti-Resonant Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_gate_autogain", 'B', "Core Gate Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_utility_autogain", 'B', "Core Utility Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_stereo_control_autogain", 'B', "Core Stereo Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_exciter_autogain", 'B', "Core Exciter Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_unmask_autogain", 'B', "Core Unmask Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_vocal_voices_autogain", 'B', "Core Voices Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "core_master_autoeq_autogain", 'B', "Core AutoEQ Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "core_tape_st_link", 'F', "Core Tape ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_delay_st_link", 'F', "Core Delay ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "core_dynamics_st_link", 'F', "Core Dynamics ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
@@ -654,7 +653,7 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp1_upward", 'F', "Insert Comp 1 Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "ins_comp1_mode", 'C', "Insert Comp 1 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, insertCompModeOptions },
     { "ins_comp1_mix", 'F', "Insert Comp 1 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "ins_comp1_autogain", 'B', "Insert Comp 1 Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp1_autogain", 'B', "Insert Comp 1 Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_comp1_st_link", 'F', "Insert Comp 1 ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_comp1_knee", 'F', "Insert Comp 1 Knee", 3.0f, 0.0f, 24.0f, 0.5f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_sc_hpf", 'F', "Insert Comp 1 SC HPF", 0.0f, 0.0f, 400.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
@@ -668,7 +667,6 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp1_bus_ratio", 'C', "Insert Comp 1 Bus Ratio", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compBusRatioOptions },
     { "ins_comp1_bus_attack", 'C', "Insert Comp 1 Bus Attack", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, compBusAttackOptions },
     { "ins_comp1_bus_release", 'C', "Insert Comp 1 Bus Release", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, compBusReleaseOptions },
-    { "ins_comp1_ch_mode", 'C', "Insert Comp 1 Channel Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compChModeOptions },
     { "ins_comp1_auto_rel", 'B', "Insert Comp 1 Auto Release", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_comp1_mb_range", 'F', "Insert Comp 1 MB Range", 24.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp1_ott_time", 'F', "Insert Comp 1 OTT Time", 100.0f, 25.0f, 400.0f, 1.0f, 0.0f, "%", 0, noOptions },
@@ -684,7 +682,7 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp2_upward", 'F', "Insert Comp 2 Upward", 0.0f, 0.0f, 1.0f, 0.001f, 0.50f, "%", 0, noOptions },
     { "ins_comp2_mode", 'C', "Insert Comp 2 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 8, insertCompModeOptions },
     { "ins_comp2_mix", 'F', "Insert Comp 2 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "ins_comp2_autogain", 'B', "Insert Comp 2 Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_comp2_autogain", 'B', "Insert Comp 2 Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_comp2_st_link", 'F', "Insert Comp 2 ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_comp2_knee", 'F', "Insert Comp 2 Knee", 3.0f, 0.0f, 24.0f, 0.5f, 0.0f, "dB", 0, noOptions },
     { "ins_comp2_sc_hpf", 'F', "Insert Comp 2 SC HPF", 0.0f, 0.0f, 400.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
@@ -698,7 +696,6 @@ constexpr Expect uniqueExpectations[] =
     { "ins_comp2_bus_ratio", 'C', "Insert Comp 2 Bus Ratio", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compBusRatioOptions },
     { "ins_comp2_bus_attack", 'C', "Insert Comp 2 Bus Attack", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 6, compBusAttackOptions },
     { "ins_comp2_bus_release", 'C', "Insert Comp 2 Bus Release", 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 5, compBusReleaseOptions },
-    { "ins_comp2_ch_mode", 'C', "Insert Comp 2 Channel Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, compChModeOptions },
     { "ins_comp2_auto_rel", 'B', "Insert Comp 2 Auto Release", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_comp2_mb_range", 'F', "Insert Comp 2 MB Range", 24.0f, 0.0f, 24.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_comp2_ott_time", 'F', "Insert Comp 2 OTT Time", 100.0f, 25.0f, 400.0f, 1.0f, 0.0f, "%", 0, noOptions },
@@ -710,13 +707,13 @@ constexpr Expect uniqueExpectations[] =
     { "ins_filter1_resonance", 'F', "Insert Filter 1 Resonance", 0.71f, 0.5f, 10.0f, 0.01f, 0.0f, "Q", 0, noOptions },
     { "ins_filter1_mode", 'C', "Insert Filter 1 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, insertFilterModeOptions },
     { "ins_filter1_mix", 'F', "Insert Filter 1 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "ins_filter1_autogain", 'B', "Insert Filter 1 Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_filter1_autogain", 'B', "Insert Filter 1 Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_filter1_st_link", 'F', "Insert Filter 1 ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_filter2_cutoff", 'F', "Insert Filter 2 Cutoff", 18000.0f, 20.0f, 20000.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
     { "ins_filter2_resonance", 'F', "Insert Filter 2 Resonance", 0.71f, 0.5f, 10.0f, 0.01f, 0.0f, "Q", 0, noOptions },
     { "ins_filter2_mode", 'C', "Insert Filter 2 Mode", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 3, insertFilterModeOptions },
     { "ins_filter2_mix", 'F', "Insert Filter 2 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "ins_filter2_autogain", 'B', "Insert Filter 2 Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_filter2_autogain", 'B', "Insert Filter 2 Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_filter2_st_link", 'F', "Insert Filter 2 ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     // -- addInsertEqControls ---------------------------------------------------
     { "ins_eq1_b1_freq", 'F', "Insert EQ 1 B1 Freq", 30.0f, 20.0f, 20000.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
@@ -792,7 +789,7 @@ constexpr Expect uniqueExpectations[] =
     { "ins_eq1_b12_dyn_range", 'F', "Insert EQ 1 B12 Dyn Range", 0.0f, -18.0f, 18.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_eq1_b12_dyn_thresh", 'F', "Insert EQ 1 B12 Dyn Thresh", -18.0f, -60.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
     { "ins_eq1_mix", 'F', "Insert EQ 1 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "ins_eq1_autogain", 'B', "Insert EQ 1 Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_eq1_autogain", 'B', "Insert EQ 1 Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_eq1_st_link", 'F', "Insert EQ 1 ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_eq1_out_gain", 'F', "Insert EQ 1 Out Gain", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_eq2_b1_freq", 'F', "Insert EQ 2 B1 Freq", 30.0f, 20.0f, 20000.0f, 1.0f, 0.0f, "Hz", 0, noOptions },
@@ -868,7 +865,7 @@ constexpr Expect uniqueExpectations[] =
     { "ins_eq2_b12_dyn_range", 'F', "Insert EQ 2 B12 Dyn Range", 0.0f, -18.0f, 18.0f, 0.1f, 0.0f, "dB", 0, noOptions },
     { "ins_eq2_b12_dyn_thresh", 'F', "Insert EQ 2 B12 Dyn Thresh", -18.0f, -60.0f, 0.0f, 0.5f, 0.0f, "dB", 0, noOptions },
     { "ins_eq2_mix", 'F', "Insert EQ 2 Mix", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
-    { "ins_eq2_autogain", 'B', "Insert EQ 2 Auto Gain", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
+    { "ins_eq2_autogain", 'B', "Insert EQ 2 Auto Gain", 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, "", 0, noOptions },
     { "ins_eq2_st_link", 'F', "Insert EQ 2 ST Link", 100.0f, 0.0f, 100.0f, 0.1f, 0.0f, "%", 0, noOptions },
     { "ins_eq2_out_gain", 'F', "Insert EQ 2 Out Gain", 0.0f, -12.0f, 12.0f, 0.1f, 0.0f, "dB", 0, noOptions },
 };

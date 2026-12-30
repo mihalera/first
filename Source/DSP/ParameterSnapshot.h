@@ -217,8 +217,8 @@ inline Values read (const Handles& handles) noexcept
                                  : fallback;
     };
 
-    values.tapeType = static_cast<int> (load (handles.tapeType, 0.0f));
-    values.speed = static_cast<int> (load (handles.speed, 0.0f));
+    values.tapeType = clampedIndex (handles.tapeType, 11, 0);
+    values.speed = clampedIndex (handles.speed, 2, 0);
 
     values.drive = load (handles.drive, 0.0f);
     values.bias = load (handles.bias, 0.0f);
@@ -242,7 +242,7 @@ inline Values read (const Handles& handles) noexcept
     values.autoTuneStrength = juce::jlimit (0.0f, 1.0f, load (handles.autoTuneAmount, 0.0f));
 
     values.antiPhaseGuardOn = switched (handles.antiPhaseGuard, true);
-    values.tracksIndex = clampedIndex (handles.tracks, 3, 0);
+    values.tracksIndex = clampedIndex (handles.tracks, 2, 0);
     values.polaritySign = switched (handles.polarity, false) ? -1.0f : 1.0f;
     values.bypassRequested = switched (handles.bypass, false);
     values.deltaRequested = switched (handles.delta, false);
@@ -261,11 +261,11 @@ inline Values read (const Handles& handles) noexcept
 
     values.cabinetAmount = load (handles.cabinet, 0.0f);
 
-    values.vinylSpeedChoice = static_cast<int> (load (handles.vinylSpeed, 0.0f));
-    values.vinylSpeed = clampedIndex (handles.vinylSpeed, 3, 0);
-    values.vinylGeneration = clampedIndex (handles.vinylGeneration, 3, 0);
-    values.vinylTurntable = clampedIndex (handles.vinylTurntable, 3, 0);
-    values.vinylCartridge = clampedIndex (handles.vinylCartridge, 3, 0);
+    values.vinylSpeedChoice = clampedIndex (handles.vinylSpeed, 2, 0);
+    values.vinylSpeed = clampedIndex (handles.vinylSpeed, 2, 0);
+    values.vinylGeneration = clampedIndex (handles.vinylGeneration, 2, 0);
+    values.vinylTurntable = clampedIndex (handles.vinylTurntable, 2, 0);
+    values.vinylCartridge = clampedIndex (handles.vinylCartridge, 2, 0);
     values.vinylDust = load (handles.vinylDust, 0.0f);
     values.vinylScratch = load (handles.vinylScratch, 0.0f);
     values.vinylWarp = load (handles.vinylWarp, 0.0f);

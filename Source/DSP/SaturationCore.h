@@ -38,12 +38,11 @@
 */
 
 // -- VALVE ------------------------------------------------------------------
-inline constexpr int valveTypeCount = 7;
+inline constexpr int valveTypeCount = 6;
 
 inline constexpr std::array<const char*, valveTypeCount> valveTypeNames
 {
-    "12AX7", "ECC82", "EL34", "6L6", "300B", "KT88",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "12AX7", "ECC82", "EL34", "6L6", "300B", "KT88"
 };
 
 static_assert (j37model::namesAreComplete (valveTypeNames),
@@ -52,12 +51,11 @@ static_assert (j37model::namesAreComplete (valveTypeNames),
 inline juce::StringArray valveTypeNameList() { return j37model::toStringArray (valveTypeNames); }
 
 // -- TRANSFORMER ---------------------------------------------------------------
-inline constexpr int transformerTypeCount = 6;
+inline constexpr int transformerTypeCount = 5;
 
 inline constexpr std::array<const char*, transformerTypeCount> transformerTypeNames
 {
-    "Jensen JT-11P", "Cinemag CM-7510", "Lundahl LL1544", "OEP A262", "Sowter 4381",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "Jensen JT-11P", "Cinemag CM-7510", "Lundahl LL1544", "OEP A262", "Sowter 4381"
 };
 
 static_assert (j37model::namesAreComplete (transformerTypeNames),
@@ -66,12 +64,11 @@ static_assert (j37model::namesAreComplete (transformerTypeNames),
 inline juce::StringArray transformerTypeNameList() { return j37model::toStringArray (transformerTypeNames); }
 
 // -- DIGITAL -------------------------------------------------------------------
-inline constexpr int digitalTypeCount = 6;
+inline constexpr int digitalTypeCount = 5;
 
 inline constexpr std::array<const char*, digitalTypeCount> digitalTypeNames
 {
-    "16-bit", "12-bit", "8-bit", "Bit Crush", "Sample Hold",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "16-bit", "12-bit", "8-bit", "Bit Crush", "Sample Hold"
 };
 
 static_assert (j37model::namesAreComplete (digitalTypeNames),
@@ -83,12 +80,11 @@ inline juce::StringArray digitalTypeNameList() { return j37model::toStringArray 
 //  The small-signal pentodes a guitar stage is built around. Each one sets how
 //  early its knee arrives (the slope) and how much even content it leaves: an
 //  EF86 is the tightest and most odd-dominant, a 6SJ7 is the softest.
-inline constexpr int pentodeTypeCount = 5;
+inline constexpr int pentodeTypeCount = 4;
 
 inline constexpr std::array<const char*, pentodeTypeCount> pentodeTypeNames
 {
-    "EF86", "6SJ7", "12BY7", "6AU6",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "EF86", "6SJ7", "12BY7", "6AU6"
 };
 
 static_assert (j37model::namesAreComplete (pentodeTypeNames),
@@ -100,12 +96,11 @@ inline juce::StringArray pentodeTypeNameList() { return j37model::toStringArray 
 //  The low-mu triodes and driver valves. Each sets its operating point's drift
 //  (coldness and sag), how late it bends (the slope) and how much even content it
 //  carries.
-inline constexpr int triodeTypeCount = 5;
+inline constexpr int triodeTypeCount = 4;
 
 inline constexpr std::array<const char*, triodeTypeCount> triodeTypeNames
 {
-    "12AT7", "12AU7", "6SN7", "2A3",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "12AT7", "12AU7", "6SN7", "2A3"
 };
 
 static_assert (j37model::namesAreComplete (triodeTypeNames),
@@ -117,12 +112,11 @@ inline juce::StringArray triodeTypeNameList() { return j37model::toStringArray (
 //  Germanium and silicon stages. The type sets the crossover notch's width, the
 //  two halves' slopes and the even content - the three things that separate one
 //  transistor stage's grain from another's.
-inline constexpr int transistorTypeCount = 5;
+inline constexpr int transistorTypeCount = 4;
 
 inline constexpr std::array<const char*, transistorTypeCount> transistorTypeNames
 {
-    "AC128", "OC71", "AF126", "2N3906",
-    "Off"   // see the note on tapeStockNames: OFF is appended, never inserted
+    "AC128", "OC71", "AF126", "2N3906"
 };
 
 static_assert (j37model::namesAreComplete (transistorTypeNames),
@@ -254,18 +248,6 @@ struct SaturationCore
         glassWeight       = juce::jlimit (0.0f, 1.0f, glassAmount);
         transformerWeight = juce::jlimit (0.0f, 1.0f, transformerAmount);
         digitalWeight     = juce::jlimit (0.0f, 1.0f, digitalAmount);
-
-        // A principle whose own model list is OFF contributes nothing, and its
-        // share is REDISTRIBUTED by the normalisation below rather than dropped:
-        // switching a machine off re-weights the rest to cover it, so the mix
-        // holds its degree of saturation and only the character changes.
-        if (valveOff)       valveWeight = 0.0f;
-        if (pentodeOff)     pentodeWeight = 0.0f;
-        if (triodeOff)      triodeWeight = 0.0f;
-        if (transistorOff)  transistorWeight = 0.0f;
-        if (transformerOff) transformerWeight = 0.0f;
-        if (digitalOff)     digitalWeight = 0.0f;
-        if (tapeOff)        tapeWeight = 0.0f;
 
         const auto sum = tapeWeight + valveWeight + pentodeWeight + triodeWeight
                                + transistorWeight + foldWeight + glassWeight
@@ -447,23 +429,13 @@ struct SaturationCore
 
     void setValveVoice (int type) noexcept
     {
-        // OFF: the valve principle is not present, so its curve becomes an exact
-        // pass-through. This is what OFF means for every one of these voice
-        // selectors - the PRINCIPLE is removed, and the blend then distributes
-        // whatever it would have contributed to the remaining principles.
-        // Returning the input unchanged is what makes that true rather than
-        // merely quiet: a scaled-down curve would still add its own harmonics.
-        valveOff = (type < 0 || type >= valveTypeCount - 1);
-        if (valveOff)
-            return;
+        type = juce::jlimit (0, valveTypeCount - 1, type);
 
         static constexpr float cold[6] = { 0.30f, 0.40f, 0.55f, 0.65f, 0.80f, 0.45f };
         static constexpr float sag [6] = { 0.35f, 0.50f, 0.45f, 0.65f, 0.30f, 0.75f };
         valveColdness = cold[type];
         valveSag      = sag [type];
     }
-
-    bool valveOff = false;
 
     // The PENTODE family's voice, from PENTODE TYPE: how early the knee arrives
     // (the slope) and how much even content the stage leaves (the asymmetry
@@ -473,23 +445,13 @@ struct SaturationCore
 
     void setPentodeVoice (int type) noexcept
     {
-        // OFF: see setValveVoice for what OFF means on a principle's own model
-        // list - the principle is removed, not merely turned down.
-        pentodeOff = (type < 0 || type >= pentodeTypeCount - 1);
-        if (pentodeOff)
-            return;
+        type = juce::jlimit (0, pentodeTypeCount - 1, type);
 
         static constexpr float slope[4] = { 3.60f, 2.80f, 3.20f, 4.00f };
         static constexpr float even [4] = { 0.06f, 0.14f, 0.10f, 0.04f };
         pentodeSlope = slope[type];
         pentodeEven  = even [type];
     }
-
-    bool pentodeOff = false;
-    /** True when the TAPE principle's own model list is OFF. Set from the TAPE
-        TYPE switch by the engine; see the note in setBlend for what an OFF
-        principle does and, more importantly, what it does NOT do. */
-    bool tapeOff = false;
 
     float shapeValve (float x, float drive, float asymmetry) noexcept
     {
@@ -579,11 +541,7 @@ struct SaturationCore
 
     void setTriodeVoice (int type) noexcept
     {
-        // OFF: see setValveVoice for what OFF means on a principle's own model
-        // list - the principle is removed, not merely turned down.
-        triodeOff = (type < 0 || type >= triodeTypeCount - 1);
-        if (triodeOff)
-            return;
+        type = juce::jlimit (0, triodeTypeCount - 1, type);
 
         static constexpr float cold [4] = { 0.45f, 0.55f, 0.60f, 0.70f };
         static constexpr float sag  [4] = { 0.45f, 0.60f, 0.70f, 0.35f };
@@ -594,8 +552,6 @@ struct SaturationCore
         triodeSlope    = slope[type];
         triodeEven     = even [type];
     }
-
-    bool triodeOff = false;
 
     float shapeTriode (float x, float drive, float asymmetry) noexcept
     {
@@ -645,11 +601,7 @@ struct SaturationCore
 
     void setTransistorVoice (int type) noexcept
     {
-        // OFF: see setValveVoice for what OFF means on a principle's own model
-        // list - the principle is removed, not merely turned down.
-        transistorOff = (type < 0 || type >= transistorTypeCount - 1);
-        if (transistorOff)
-            return;
+        type = juce::jlimit (0, transistorTypeCount - 1, type);
 
         static constexpr float notch[4] = { 0.060f, 0.085f, 0.070f, 0.030f };
         static constexpr float pos  [4] = { 2.00f, 1.90f, 2.10f, 2.40f };
@@ -660,8 +612,6 @@ struct SaturationCore
         transistorSlopeNeg = neg  [type];
         transistorEven     = even [type];
     }
-
-    bool transistorOff = false;
 
     // The germanium stage's bias servo, as a COEFFICIENT: a fixed per-sample 0.002
     // is a time constant that halves at 96 kHz. Measured before prepare(), it
@@ -784,19 +734,13 @@ struct SaturationCore
 
     void setTransformerVoice (int type) noexcept
     {
-        // OFF: see setValveVoice for what OFF means on a principle's own model
-        // list - the principle is removed, not merely turned down.
-        transformerOff = (type < 0 || type >= transformerTypeCount - 1);
-        if (transformerOff)
-            return;
+        type = juce::jlimit (0, transformerTypeCount - 1, type);
 
         static constexpr float spd[5] = { 0.016f, 0.020f, 0.024f, 0.014f, 0.022f };
         static constexpr float sft[5] = { 1.15f, 1.05f, 0.95f, 1.25f, 0.90f };
         transformerSpeed    = spd[type];
         transformerSoftness = sft[type];
     }
-
-    bool transformerOff = false;
 
     /**
         TRANSFORMER - a passive input transformer, driven into its core.
@@ -932,19 +876,13 @@ struct SaturationCore
 
     void setDigitalVoice (int type) noexcept
     {
-        // OFF: see setValveVoice for what OFF means on a principle's own model
-        // list - the principle is removed, not merely turned down.
-        digitalOff = (type < 0 || type >= digitalTypeCount - 1);
-        if (digitalOff)
-            return;
+        type = juce::jlimit (0, digitalTypeCount - 1, type);
 
         static constexpr float dep[5] = { 0.00f, 0.35f, 0.80f, 1.00f, 0.60f };
         static constexpr float hld[5] = { 0.00f, 0.10f, 0.30f, 0.20f, 1.00f };
         digitalDepth      = dep[type];
         digitalHoldAmount = hld[type];
     }
-
-    bool digitalOff = false;
 
     /**
         DIGITAL - a converter's ceiling.

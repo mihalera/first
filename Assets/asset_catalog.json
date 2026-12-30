@@ -2096,20 +2096,12 @@
           "tile": 11
         },
         {
-          "key": "model.tape.off",
-          "label": "Off",
-          "family": "tape",
-          "shape": "off",
-          "variant": 12,
-          "tile": 12
-        },
-        {
           "key": "model.valve.12ax7",
           "label": "12AX7",
           "family": "valve",
           "shape": "valve",
           "variant": 0,
-          "tile": 13
+          "tile": 12
         },
         {
           "key": "model.valve.ecc82",
@@ -2117,7 +2109,7 @@
           "family": "valve",
           "shape": "valve",
           "variant": 1,
-          "tile": 14
+          "tile": 13
         },
         {
           "key": "model.valve.el34",
@@ -2125,7 +2117,7 @@
           "family": "valve",
           "shape": "valve",
           "variant": 2,
-          "tile": 15
+          "tile": 14
         },
         {
           "key": "model.valve.6l6",
@@ -2133,7 +2125,7 @@
           "family": "valve",
           "shape": "valve",
           "variant": 3,
-          "tile": 16
+          "tile": 15
         },
         {
           "key": "model.valve.300b",
@@ -2141,7 +2133,7 @@
           "family": "valve",
           "shape": "valve",
           "variant": 4,
-          "tile": 17
+          "tile": 16
         },
         {
           "key": "model.valve.kt88",
@@ -2149,15 +2141,7 @@
           "family": "valve",
           "shape": "valve",
           "variant": 5,
-          "tile": 18
-        },
-        {
-          "key": "model.valve.off",
-          "label": "Off",
-          "family": "valve",
-          "shape": "off",
-          "variant": 6,
-          "tile": 19
+          "tile": 17
         },
         {
           "key": "model.transformer.jensen_jt_11p",
@@ -2165,7 +2149,7 @@
           "family": "transformer",
           "shape": "transformer",
           "variant": 0,
-          "tile": 20
+          "tile": 18
         },
         {
           "key": "model.transformer.cinemag_cm_7510",
@@ -2173,7 +2157,7 @@
           "family": "transformer",
           "shape": "transformer",
           "variant": 1,
-          "tile": 21
+          "tile": 19
         },
         {
           "key": "model.transformer.lundahl_ll1544",
@@ -2181,7 +2165,7 @@
           "family": "transformer",
           "shape": "transformer",
           "variant": 2,
-          "tile": 22
+          "tile": 20
         },
         {
           "key": "model.transformer.oep_a262",
@@ -2189,7 +2173,7 @@
           "family": "transformer",
           "shape": "transformer",
           "variant": 3,
-          "tile": 23
+          "tile": 21
         },
         {
           "key": "model.transformer.sowter_4381",
@@ -2197,15 +2181,7 @@
           "family": "transformer",
           "shape": "transformer",
           "variant": 4,
-          "tile": 24
-        },
-        {
-          "key": "model.transformer.off",
-          "label": "Off",
-          "family": "transformer",
-          "shape": "off",
-          "variant": 5,
-          "tile": 25
+          "tile": 22
         },
         {
           "key": "model.digital.16_bit",
@@ -2213,7 +2189,7 @@
           "family": "digital",
           "shape": "digital",
           "variant": 0,
-          "tile": 26
+          "tile": 23
         },
         {
           "key": "model.digital.12_bit",
@@ -2221,7 +2197,7 @@
           "family": "digital",
           "shape": "digital",
           "variant": 1,
-          "tile": 27
+          "tile": 24
         },
         {
           "key": "model.digital.8_bit",
@@ -2229,7 +2205,7 @@
           "family": "digital",
           "shape": "digital",
           "variant": 2,
-          "tile": 28
+          "tile": 25
         },
         {
           "key": "model.digital.bit_crush",
@@ -2237,7 +2213,7 @@
           "family": "digital",
           "shape": "digital",
           "variant": 3,
-          "tile": 29
+          "tile": 26
         },
         {
           "key": "model.digital.sample_hold",
@@ -2245,15 +2221,7 @@
           "family": "digital",
           "shape": "digital",
           "variant": 4,
-          "tile": 30
-        },
-        {
-          "key": "model.digital.off",
-          "label": "Off",
-          "family": "digital",
-          "shape": "off",
-          "variant": 5,
-          "tile": 31
+          "tile": 27
         },
         {
           "key": "model.vinyl.standard_lp",
@@ -2261,7 +2229,7 @@
           "family": "vinyl",
           "shape": "vinyl",
           "variant": 0,
-          "tile": 32
+          "tile": 28
         },
         {
           "key": "model.vinyl.single",
@@ -2269,7 +2237,7 @@
           "family": "vinyl",
           "shape": "vinyl",
           "variant": 1,
-          "tile": 33
+          "tile": 29
         },
         {
           "key": "model.vinyl.shellac_78",
@@ -2277,7 +2245,7 @@
           "family": "vinyl",
           "shape": "vinyl",
           "variant": 2,
-          "tile": 34
+          "tile": 30
         },
         {
           "key": "model.vinyl.worn_classic",
@@ -2285,7 +2253,7 @@
           "family": "vinyl",
           "shape": "vinyl",
           "variant": 3,
-          "tile": 35
+          "tile": 31
         },
         {
           "key": "model.vinyl.dubplate",
@@ -2293,7 +2261,7 @@
           "family": "vinyl",
           "shape": "vinyl",
           "variant": 4,
-          "tile": 36
+          "tile": 32
         },
         {
           "key": "model.vinyl.half_speed_master",
@@ -2301,106 +2269,98 @@
           "family": "vinyl",
           "shape": "vinyl",
           "variant": 5,
-          "tile": 37
-        },
-        {
-          "key": "model.vinyl.off",
-          "label": "Off",
-          "family": "vinyl",
-          "shape": "off",
-          "variant": 6,
-          "tile": 38
+          "tile": 33
         },
         {
           "key": "model.principle.tape",
           "label": "Tape",
           "family": "model",
           "shape": "reel",
-          "tile": 39
+          "tile": 34
         },
         {
           "key": "model.principle.valve",
           "label": "Valve",
           "family": "model",
           "shape": "valve",
-          "tile": 40
+          "tile": 35
         },
         {
           "key": "model.principle.pentode",
           "label": "Pentode",
           "family": "model",
           "shape": "valve",
-          "tile": 41
+          "tile": 36
         },
         {
           "key": "model.principle.triode",
           "label": "Triode",
           "family": "model",
           "shape": "valve",
-          "tile": 42
+          "tile": 37
         },
         {
           "key": "model.principle.transistor",
           "label": "Transistor",
           "family": "model",
           "shape": "chip",
-          "tile": 43
+          "tile": 38
         },
         {
           "key": "model.principle.fold",
           "label": "Fold",
           "family": "model",
           "shape": "wave",
-          "tile": 44
+          "tile": 39
         },
         {
           "key": "model.principle.glass",
           "label": "Glass",
           "family": "model",
           "shape": "spark",
-          "tile": 45
+          "tile": 40
         },
         {
           "key": "model.principle.transformer",
           "label": "Transformer",
           "family": "model",
           "shape": "transformer",
-          "tile": 46
+          "tile": 41
         },
         {
           "key": "model.principle.digital",
           "label": "Digital",
           "family": "model",
           "shape": "digital",
-          "tile": 47
+          "tile": 42
         },
         {
           "key": "model.neural",
           "label": "Neural model",
           "family": "model",
           "shape": "chip",
-          "tile": 48
+          "tile": 43
         },
         {
           "key": "model.impulse_response",
           "label": "Impulse response",
           "family": "model",
           "shape": "wave_file",
-          "tile": 49
+          "tile": 44
         },
         {
           "key": "model.cabinet",
           "label": "Cabinet",
           "family": "model",
           "shape": "speaker",
-          "tile": 50
+          "tile": 45
         },
         {
           "key": "model.room",
           "label": "Room",
           "family": "model",
           "shape": "room",
-          "tile": 51
+          "tile": 46
         }
       ],
       "tintable": true
@@ -3299,13 +3259,13 @@
     },
     {
       "file": "tape_stock_swatches.png",
-      "columns": 13,
+      "columns": 12,
       "rows": 1,
       "tile_size": [
         78,
         128
       ],
-      "width": 1014,
+      "width": 936,
       "height": 128,
       "items": [
         {
@@ -3367,11 +3327,6 @@
           "key": "tape_stock.811",
           "label": "811",
           "tile": 11
-        },
-        {
-          "key": "tape_stock.off",
-          "label": "Off",
-          "tile": 12
         }
       ],
       "tintable": false,
@@ -3387,8 +3342,7 @@
         "SM 468",
         "888",
         "815",
-        "811",
-        "Off"
+        "811"
       ]
     },
     {

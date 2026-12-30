@@ -135,31 +135,13 @@ using namespace juce;
     The third list, the engine's switch, is checked at run time instead: C++ cannot
     count case labels. See the jassert that guards it.
 */
-inline constexpr int tapeStockCount = 13;
+inline constexpr int tapeStockCount = 12;
 
 inline constexpr std::array<const char*, tapeStockCount> tapeStockNames
 {
     "J37", "Ampex 456", "Studer A800", "Chrome", "Type 111", "GP9",
-    "Quantegy 499", "RTM SM911", "SM 468", "888", "815", "811",
-    // The OFF entry, and it is deliberately LAST rather than first.
-    //
-    // A model list is indexed by NUMBER everywhere - the parameter, the
-    // presets, the saved sessions, the engine's switch - so inserting an entry
-    // at the front would renumber all twelve real stocks and silently load a
-    // different tape into every existing session and factory preset. Appending
-    // costs nothing but a scroll to the bottom of the list, and it is the only
-    // ordering that keeps the existing twelve where they were.
-    //
-    // What OFF means is per-family, but it is always the same idea: the stage
-    // does not exist. On a TAPE model list it makes the machine a pure
-    // solid-state amplifier with no magnetic medium in it at all.
-    "Off"
+    "Quantegy 499", "RTM SM911", "SM 468", "888", "815", "811"
 };
-
-/** The index of the OFF entry in every model list. Named, because the engine
-    tests for it in six different switches and a bare 12 would be a magic number
-    that silently stops being right the moment a model is appended. */
-inline constexpr int modelOffIndex = tapeStockCount - 1;
 
 static_assert (j37model::namesAreComplete (tapeStockNames),
                "tapeStockCount and tapeStockNames must describe the same number of tape stocks");
@@ -1074,6 +1056,18 @@ public:
     /** How solidly the detector is tracking, 0..1. Zero means nothing is being generated. */
     float getSubfundConfidence() const noexcept { return subfundConfidence.load (std::memory_order_relaxed); }
 
+    /** Enables zero-latency monitor-only pitch tracking when the corresponding
+        module view is open in the editor even at 0% effect amount/depth. */
+    void setAutoTuneMonitorActive (bool active) noexcept
+    {
+        autoTuneMonitorRequested.store (active, std::memory_order_relaxed);
+    }
+
+    void setSubfundMonitorActive (bool active) noexcept
+    {
+        subfundMonitorRequested.store (active, std::memory_order_relaxed);
+    }
+
     //==============================================================================
     //  Transport control, from the editor.
     //
@@ -1528,7 +1522,10 @@ public:
         float transportRamp = 1.0f;
         float spindownRamp = 1.0f;
         float autoTuneDetectedHz = 0.0f;
+        float autoTuneTargetHz = 0.0f;
         float autoTuneCentsOffset = 0.0f;
+        float autoTuneConfidence = 0.0f;
+        bool  autoTuneEngaged = false;
         bool  bypassActive = false;
     };
 
@@ -2520,7 +2517,15 @@ private:
     juce::LinearSmoothedValue<float> bypassPostSmoothed { 1.0f };
     juce::LinearSmoothedValue<float> deltaPostSmoothed { 0.0f };
     std::atomic<float> autoTuneDetectedHzPublished { 0.0f };
+    std::atomic<float> autoTuneTargetHzPublished { 0.0f };
     std::atomic<float> autoTuneCentsPublished { 0.0f };
+    std::atomic<float> autoTuneConfidencePublished { 0.0f };
+    std::atomic<bool>  autoTuneEngagedPublished { false };
+    std::atomic<bool>  autoTuneMonitorRequested { false };
+    std::atomic<bool>  subfundMonitorRequested { false };
+    // Message-thread cache so calling getTelemetry() more than once between
+    // audio blocks never loses spectrum or pitch telemetry.
+    mutable TelemetryFrame lastTelemetrySnapshot {};
 
     // P11: lock-free atomic core order snapshot for custom free-chain routing.
     std::array<std::atomic<int>, mibox::coreKindCount> coreOrderKinds {};
