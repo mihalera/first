@@ -931,6 +931,26 @@ public:
         return insertRackEngine.getCompBandGrDb (instance);
     }
 
+    /** Per-band input level (dB) for modular COMP insert 1 or 2 in Multiband / OTT modes. */
+    std::array<float, j37dsp::MultibandDynamics::maxBands> getInsertCompBandInputDb (int instance) const noexcept
+    {
+        return insertRackEngine.getCompBandInputDb (instance);
+    }
+
+    j37dsp::MultibandDynamics::ExtendedConfig getInsertCompMultibandConfig (int instance) const noexcept
+    {
+        return insertRackEngine.getCompMultibandConfig (instance);
+    }
+
+    void setInsertCompMultibandConfig (int instance,
+                                       const j37dsp::MultibandDynamics::ExtendedConfig& next) noexcept
+    {
+        insertRackEngine.setCompMultibandConfig (instance, next);
+    }
+
+    void attachMultibandConfigToTree (juce::ValueTree& state) const;
+    void restoreMultibandConfigFromTree (const juce::ValueTree& tree);
+
     /** Live 24-band resonance reduction curve (dB, <= 0) from Anti-Resonant module. */
     std::array<float, j37dsp::AntiResonantProcessor::numVisualBands> getAntiResReductionBandsDb() const noexcept
     {

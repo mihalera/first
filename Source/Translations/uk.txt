@@ -1241,3 +1241,4 @@
 "Insert Filter 2 ST Link" = "Інсерт Фільтр 2 — ST Link";
 "Insert EQ 1 ST Link" = "Інсерт EQ 1 — ST Link";
 "Insert EQ 2 ST Link" = "Інсерт EQ 2 — ST Link";
+"BAND GAIN" = "ПІДС. СМУГИ";

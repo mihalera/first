@@ -108,6 +108,59 @@ struct MixBoxRenderProbe
         editor.repaint();
     }
     bool isTapeSceneVisible() const { return editor.tapeScene.isVisible(); }
+    juce::Component* stageComponent() const { return editor.v4ModuleVisualStage.get(); }
+    TapeScene& tapeSceneComponent() { return editor.tapeScene; }
+    void sendStageClick (juce::Point<float> pos, bool rightClick = false)
+    {
+        auto* c = editor.v4ModuleVisualStage.get();
+        if (c == nullptr)
+            return;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const juce::ModifierKeys mods (rightClick ? juce::ModifierKeys::rightButtonModifier
+                                                  : juce::ModifierKeys::leftButtonModifier);
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent down (src, pos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, pos, now, 1, false);
+        c->mouseDown (down);
+        c->mouseUp (down);
+    }
+    void sendStageDrag (juce::Point<float> startPos, juce::Point<float> endPos)
+    {
+        auto* c = editor.v4ModuleVisualStage.get();
+        if (c == nullptr)
+            return;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const juce::ModifierKeys mods (juce::ModifierKeys::leftButtonModifier);
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent down (src, startPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, startPos, now, 1, false);
+        const juce::MouseEvent drag (src, endPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, startPos, now, 1, true);
+        const juce::MouseEvent up (src, endPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, startPos, now, 1, true);
+        c->mouseDown (down);
+        c->mouseDrag (drag);
+        c->mouseUp (up);
+    }
+    void sendDeckClick (juce::Point<float> pos)
+    {
+        auto& c = editor.tapeScene;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const juce::ModifierKeys mods (juce::ModifierKeys::leftButtonModifier);
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent down (src, pos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 1, false);
+        c.mouseDown (down);
+        c.mouseUp (down);
+    }
+    void sendDeckDrag (juce::Point<float> startPos, juce::Point<float> endPos)
+    {
+        auto& c = editor.tapeScene;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const juce::ModifierKeys mods (juce::ModifierKeys::leftButtonModifier);
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent down (src, startPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, startPos, now, 1, false);
+        const juce::MouseEvent drag (src, endPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, startPos, now, 1, true);
+        const juce::MouseEvent up (src, endPos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, startPos, now, 1, true);
+        c.mouseDown (down);
+        c.mouseDrag (drag);
+        c.mouseUp (up);
+    }
     bool isEqViewVisible() const { return editor.v4EqView != nullptr && editor.v4EqView->isVisible(); }
     bool isEqDockedVisible() const { return editor.v4EqTypeBox.isVisible(); }
     int rackEntryCount() const noexcept { return static_cast<int> (editor.v4RackEntries.size()); }
@@ -616,7 +669,7 @@ int main()
         static constexpr const char* modeFiles[8] {
             "vca", "fet", "opto", "tube", "bus", "clean", "mb", "ott"
         };
-        static constexpr int expectedKnobs[8] { 7, 5, 4, 4, 3, 8, 8, 8 };
+        static constexpr int expectedKnobs[8] { 7, 5, 4, 4, 3, 8, 8, 5 };
         for (int m = 0; m < 8; ++m)
         {
             probe.clickCompMode (m);
@@ -942,6 +995,287 @@ int main()
     probe.useTheme (originalTheme);
     probe.useUserPalette (originalUserPalette);
     editor->setSize (originalW, originalH);
+
+    // 7. Interactive direct-manipulation smoke checks (ModuleVisualStage + TapeScene)
+    {
+        auto readDenorm = [&] (const char* id) -> float
+        {
+            if (auto* raw = processor.parameters.getRawParameterValue (id))
+                return raw->load();
+            return 0.0f;
+        };
+
+        // 7a. TapeScene: clicking reels cycles tape_type; dragging reels updates drive; clicking STOP key updates transport
+        probe.selectEntry (0);
+        {
+            const auto& deck = probe.tapeSceneComponent();
+            const float dw = static_cast<float> (deck.getWidth());
+            const float dh = static_cast<float> (deck.getHeight());
+            const float showHudH = (dh >= 112.0f && dw >= 340.0f) ? 28.0f : 4.0f;
+            const auto box = juce::Rectangle<float> (2.0f, 0.0f, juce::jmax (64.0f, dw - 4.0f), juce::jmax (44.0f, dh - showHudH + 8.0f));
+            const float aspect = static_cast<float> (j37::hw3d::kTapeTileW) / static_cast<float> (j37::hw3d::kTapeTileH);
+            float aw = box.getWidth(), ah = aw / aspect;
+            if (ah > box.getHeight()) { ah = box.getHeight(); aw = ah * aspect; }
+            const auto dst = juce::Rectangle<float> (box.getCentreX() - aw * 0.5f, box.getCentreY() - ah * 0.5f, aw, ah);
+            const juce::Point<float> reelPt (
+                dst.getX() + 0.5f * (j37::hw3d::kTapeReelCrop.u0 + j37::hw3d::kTapeReelCrop.u1) * aw,
+                dst.getY() + 0.5f * (j37::hw3d::kTapeReelCrop.v0 + j37::hw3d::kTapeReelCrop.v1) * ah);
+            const int tapeBefore = static_cast<int> (std::lround (readDenorm ("tape_type")));
+            probe.sendDeckClick (reelPt);
+            const int tapeAfter = static_cast<int> (std::lround (readDenorm ("tape_type")));
+            expect (tapeAfter == (tapeBefore + 1) % 12, "TapeScene reel click cycles tape_type");
+
+            const float driveBefore = readDenorm ("drive");
+            probe.sendDeckDrag (reelPt, reelPt + juce::Point<float> (0.0f, -60.0f));
+            expect (readDenorm ("drive") > driveBefore + 0.1f, "TapeScene reel vertical drag raises drive");
+
+            const auto k0 = j37::hw3d::kTapeKeyLeds[0];
+            probe.sendDeckClick ({ dst.getX() + k0.x * aw, dst.getY() + k0.y * ah });
+            expect (static_cast<int> (std::lround (readDenorm ("transport"))) == 0,
+                    "TapeScene STOP key click sets transport=0");
+            probe.setTransportChoice (1);
+        }
+
+        // 7b. insertFilter: drag updates cutoff & resonance
+        probe.addInsert (mibox::ModuleKind::insertFilter);
+        if (auto* st = probe.stageComponent())
+        {
+            const float sw = static_cast<float> (st->getWidth());
+            const float sh = static_cast<float> (st->getHeight());
+            const float cutBefore = readDenorm ("ins_filter1_cutoff");
+            const float resBefore = readDenorm ("ins_filter1_resonance");
+            probe.sendStageDrag ({ sw * 0.25f, sh * 0.65f }, { sw * 0.72f, sh * 0.25f });
+            const float cutAfter = readDenorm ("ins_filter1_cutoff");
+            expect (cutAfter < cutBefore && cutAfter > 500.0f && cutAfter < 6000.0f,
+                    "insertFilter drag updates cutoff");
+            expect (readDenorm ("ins_filter1_resonance") > resBefore, "insertFilter drag updates resonance");
+        }
+        probe.removeSelectedInsert();
+
+        // 7c. limiter: vertical drag updates limiter_gain
+        {
+            probe.restoreCoreModule (mibox::ModuleKind::limiter);
+            const int idx = probe.rackEntryCount() - 1;
+            probe.selectEntry (idx);
+            if (auto* st = probe.stageComponent())
+            {
+                const float gBefore = readDenorm ("limiter_gain");
+                const float cx = static_cast<float> (st->getWidth()) * 0.45f;
+                const float cy = static_cast<float> (st->getHeight()) * 0.55f;
+                probe.sendStageDrag ({ cx, cy }, { cx, cy - 45.0f });
+                expect (readDenorm ("limiter_gain") > gBefore + 1.0f, "limiter drag updates limiter_gain");
+            }
+            probe.removeModuleAt (idx);
+        }
+
+        // 7d. utility: clicking MONO pill toggles util_mono
+        {
+            probe.restoreCoreModule (mibox::ModuleKind::utility);
+            const int idx = probe.rackEntryCount() - 1;
+            probe.selectEntry (idx);
+            if (auto* st = probe.stageComponent())
+            {
+                const auto frame = st->getLocalBounds().toFloat().reduced (0.5f);
+                const auto plot = frame.reduced (12.0f, 10.0f);
+                const auto area = plot.withTrimmedBottom (24.0f).reduced (16.0f, 10.0f);
+                const float barH = juce::jlimit (10.0f, 16.0f, area.getHeight() * 0.22f);
+                const float pillY = juce::jmin (area.getBottom() - 18.0f, area.getY() + 2.0f + barH * 3.0f + 24.0f);
+                const float pw = (area.getWidth() - 30.0f) / 6.0f;
+                const float monoX = area.getX() + 2.0f * (pw + 6.0f) + pw * 0.5f;
+                const float monoBefore = readDenorm ("util_mono");
+                probe.sendStageClick ({ monoX, pillY + 8.0f });
+                expect (std::abs (readDenorm ("util_mono") - monoBefore) > 0.5f,
+                        "utility MONO pill click toggles util_mono");
+            }
+            probe.removeModuleAt (idx);
+        }
+
+        // 7e. autotune: clicking a chromatic key sets tuning_tonic
+        {
+            probe.restoreCoreModule (mibox::ModuleKind::autotune);
+            const int idx = probe.rackEntryCount() - 1;
+            probe.selectEntry (idx);
+            if (auto* st = probe.stageComponent())
+            {
+                const auto frame = st->getLocalBounds().toFloat().reduced (0.5f);
+                const auto plot = frame.reduced (12.0f, 10.0f);
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (8.0f, 4.0f);
+                const auto topRow = area.withHeight (juce::jmin (56.0f, area.getHeight() * 0.56f));
+                const auto keys = area.withTrimmedTop (topRow.getHeight() + 6.0f)
+                                      .withHeight (juce::jmin (30.0f, area.getHeight() * 0.36f));
+                const float kw = (keys.getWidth() - 33.0f) / 12.0f;
+                const float gKeyX = keys.getX() + 7.0f * (kw + 3.0f) + kw * 0.5f;
+                probe.sendStageClick ({ gKeyX, keys.getCentreY() });
+                expect (static_cast<int> (std::lround (readDenorm ("tuning_tonic"))) == 7,
+                        "autotune key click sets tuning_tonic=G (7)");
+            }
+            probe.removeModuleAt (idx);
+        }
+
+        // 7f. vinyl: clicking speed LED #2 sets vinyl_speed=2 (78 RPM)
+        {
+            probe.selectEntry (3); // VINYL is base module index 3
+            if (auto* st = probe.stageComponent())
+            {
+                const auto frame = st->getLocalBounds().toFloat().reduced (0.5f);
+                const auto artBox = frame.withTrimmedBottom (14.0f).reduced (2.0f, 0.0f);
+                const float aspect = static_cast<float> (j37::hw3d::kVinylTileW) / static_cast<float> (j37::hw3d::kVinylTileH);
+                float dw = artBox.getWidth(), dh = dw / aspect;
+                if (dh > artBox.getHeight()) { dh = artBox.getHeight(); dw = dh * aspect; }
+                const auto dst = juce::Rectangle<float> (artBox.getCentreX() - dw * 0.5f, artBox.getCentreY() - dh * 0.5f, dw, dh);
+                const auto lp = j37::hw3d::kVinylSpeedLeds[2];
+                probe.sendStageClick ({ dst.getX() + lp.x * dw, dst.getY() + lp.y * dh });
+                expect (static_cast<int> (std::lround (readDenorm ("vinyl_speed"))) == 2,
+                        "vinyl 78 RPM LED click sets vinyl_speed=2");
+            }
+        }
+
+        // 7g. satValve: clicking 3D tubes swaps valve_type & dragging updates sat_valve_drive
+        {
+            probe.restoreCoreModule (mibox::ModuleKind::satValve);
+            const int idx = probe.rackEntryCount() - 1;
+            probe.selectEntry (idx);
+            if (auto* st = probe.stageComponent())
+            {
+                const auto frame = st->getLocalBounds().toFloat().reduced (0.5f);
+                const auto stageRow = frame.withTrimmedBottom (14.0f).reduced (4.0f, 0.0f);
+                const float curveW = juce::jlimit (100.0f, 152.0f, stageRow.getWidth() * 0.22f);
+                const float aspect = static_cast<float> (j37::hw3d::kValveTileW) / static_cast<float> (j37::hw3d::kValveTileH);
+                float artH = stageRow.getHeight(), artW = artH * aspect;
+                if (artW > stageRow.getWidth() - curveW - 14.0f) { artW = stageRow.getWidth() - curveW - 14.0f; artH = artW / aspect; }
+                const float startX = stageRow.getCentreX() - (artW + 14.0f + curveW) * 0.5f;
+                const juce::Point<float> tubePt (startX + artW * 0.5f, stageRow.getCentreY());
+                const int vBefore = static_cast<int> (std::lround (readDenorm ("valve_type")));
+                probe.sendStageClick (tubePt);
+                expect (static_cast<int> (std::lround (readDenorm ("valve_type"))) == (vBefore + 1) % 6,
+                        "satValve tube click cycles valve_type");
+                const float dBefore = readDenorm ("sat_valve_drive");
+                probe.sendStageDrag (tubePt, tubePt + juce::Point<float> (0.0f, -50.0f));
+                expect (readDenorm ("sat_valve_drive") > dBefore + 0.1f,
+                        "satValve tube drag raises sat_valve_drive");
+            }
+            probe.removeModuleAt (idx);
+        }
+
+        // 7h. insertComp MB & OTT direct-manipulation + dark/light visual captures
+        {
+            editor->setSize (1160, 720);
+            probe.useTheme (j37panel::ThemeChoice::darkMetal);
+            probe.addInsert (mibox::ModuleKind::insertComp);
+
+            // Seed lively MB state so visual evidence clearly shows bands, curves & thresholds
+            setParamRaw ("ins_comp1_mode", 6.0f);
+            auto mbCfg = j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+            mbCfg.mb.numBands = 4;
+            mbCfg.mb.customPerBand = true;
+            mbCfg.mb.bands[0].thresholdDb = -20.0f;
+            mbCfg.mb.bands[1].thresholdDb = -26.0f;
+            mbCfg.mb.bands[1].makeupDb = 2.5f;
+            mbCfg.mb.bands[2].thresholdDb = -18.0f;
+            mbCfg.mb.bands[3].thresholdDb = -24.0f;
+            mbCfg.mb.bands[3].makeupDb = -1.5f;
+            processor.setInsertCompMultibandConfig (1, mbCfg);
+            probe.selectEntry (probe.selectedRackIndex());
+            saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-comp-mb.png", renderComponent (*editor));
+
+            probe.useTheme (j37panel::ThemeChoice::ivory);
+            saveEvidence (evidenceDir, "v4-light-ivory-comp-mb.png", renderComponent (*editor));
+            probe.useTheme (j37panel::ThemeChoice::darkMetal);
+
+            if (auto* st = probe.stageComponent())
+            {
+                const auto plot = st->getLocalBounds().toFloat().reduced (0.5f).reduced (12.0f, 10.0f);
+                const auto area = plot.withTrimmedBottom (22.0f).reduced (2.0f, 0.0f);
+                const auto canvas = juce::Rectangle<float> (area.getX(), area.getY() + 23.0f,
+                                                            area.getWidth(), area.getHeight() - 23.0f);
+                // Click band count "6" pill on top bar (RST=30, gap 4, LINK=38, gap 4, M/S=32, gap 6, then 6..3)
+                const float cnt6X = area.getRight() - 34.0f - 42.0f - 38.0f - 9.5f;
+                probe.sendStageClick ({ cnt6X, area.getY() + 9.0f });
+                expect (processor.getInsertCompMultibandConfig (1).mb.numBands == 6,
+                        "MB clicking band-count '6' pill switches to 6 bands");
+                // Click M/S pill on top bar
+                const float msX = area.getRight() - 34.0f - 42.0f - 16.0f;
+                probe.sendStageClick ({ msX, area.getY() + 9.0f });
+                expect (processor.getInsertCompMultibandConfig (1).mb.bands[0].midSide,
+                        "MB clicking 'M/S' pill toggles band mid/side");
+                // Click B1 Solo badge inside first band
+                probe.sendStageClick ({ canvas.getX() + 11.0f, canvas.getY() + 11.0f });
+                expect (processor.getInsertCompMultibandConfig (1).mb.bands[0].solo,
+                        "MB clicking B1 'S' badge toggles band solo");
+                // Drag inside band 1 to adjust its threshold
+                const float thrBefore = processor.getInsertCompMultibandConfig (1).mb.bands[0].thresholdDb;
+                probe.sendStageDrag ({ canvas.getX() + 28.0f, canvas.getCentreY() },
+                                     { canvas.getX() + 28.0f, canvas.getY() + canvas.getHeight() * 0.25f });
+                expect (processor.getInsertCompMultibandConfig (1).mb.bands[0].thresholdDb > thrBefore + 2.0f,
+                        "MB vertical drag raises band threshold");
+            }
+
+            // Switch to OTT (mode 7) — 3-band streamlined 5-knob layout
+            setParamRaw ("ins_comp1_mode", 7.0f);
+            setParamRaw ("ins_comp1_upward", 0.65f);
+            setParamRaw ("ins_comp1_ott_down", 70.0f);
+            setParamRaw ("ins_comp1_ott_low", 3.5f);
+            setParamRaw ("ins_comp1_ott_mid", -1.5f);
+            setParamRaw ("ins_comp1_ott_high", 4.0f);
+            probe.selectEntry (probe.selectedRackIndex());
+            saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-comp-ott.png", renderComponent (*editor));
+
+            probe.useTheme (j37panel::ThemeChoice::ivory);
+            saveEvidence (evidenceDir, "v4-light-ivory-comp-ott.png", renderComponent (*editor));
+            probe.useTheme (j37panel::ThemeChoice::darkMetal);
+
+            if (auto* st = probe.stageComponent())
+            {
+                const auto plot = st->getLocalBounds().toFloat().reduced (0.5f).reduced (12.0f, 10.0f);
+                const auto area = plot.withTrimmedBottom (22.0f).reduced (2.0f, 0.0f);
+                const float lx = area.getX() + 36.0f + 5.0f;
+                const float pillsEnd = lx + 4.0f * 21.0f;
+                const float xoZoneL = pillsEnd + 8.0f;
+                const float xoZoneR = area.getRight() - 32.0f - 8.0f;
+                const float availW = xoZoneR - xoZoneL;
+                const float pillW = juce::jlimit (28.0f, 56.0f, (availW - 5.0f) * 0.5f);
+                const float xo0X = xoZoneL + (availW - (pillW * 2.0f + 5.0f)) * 0.5f + pillW * 0.5f;
+
+                const auto body = juce::Rectangle<float> (area.getX(), area.getY() + 24.0f,
+                                                          area.getWidth(), area.getHeight() - 24.0f);
+                const float rowH = (body.getHeight() - 10.0f) / 3.0f;
+                const float leftW = juce::jlimit (76.0f, 102.0f, body.getWidth() * 0.16f);
+                const float rightW = juce::jlimit (80.0f, 130.0f, body.getWidth() * 0.21f);
+                // Drag LOW/MID crossover pill right
+                const float xo0Before = processor.getInsertCompMultibandConfig (1).ott.crossoversHz[0];
+                const juce::Point<float> xo0Pt (xo0X, area.getY() + 9.0f);
+                probe.sendStageDrag (xo0Pt, xo0Pt + juce::Point<float> (45.0f, 0.0f));
+                expect (processor.getInsertCompMultibandConfig (1).ott.crossoversHz[0] > xo0Before * 1.2f,
+                        "OTT dragging LOW/MID crossover pill raises frequency");
+                // Click MID row (vr=1) Solo badge
+                const float midY = body.getY() + rowH + 5.0f + rowH * 0.5f;
+                probe.sendStageClick ({ body.getX() + leftW - 27.0f, midY });
+                expect (processor.getInsertCompMultibandConfig (1).ott.bands[1].solo,
+                        "OTT clicking MID 'S' badge toggles solo");
+                // Click MID band output gain fader right
+                const float midGainX = body.getRight() - rightW * 0.22f;
+                probe.sendStageClick ({ midGainX, midY });
+                expect (readDenorm ("ins_comp1_ott_mid") > 3.0f,
+                        "OTT clicking MID band gain fader sets positive gain");
+
+                // Click OTT '6' band-count pill to expand to 6 bands & save evidence
+                const float cnt6X = lx + 3.0f * 21.0f + 9.5f;
+                probe.sendStageClick ({ cnt6X, area.getY() + 9.0f });
+                expect (processor.getInsertCompMultibandConfig (1).ott.numBands == 6,
+                        "OTT clicking band-count '6' pill switches to 6 bands");
+                saveEvidence (evidenceDir, "v4-desktopStandard-darkMetal-comp-ott-6band.png", renderComponent (*editor));
+                probe.useTheme (j37panel::ThemeChoice::ivory);
+                saveEvidence (evidenceDir, "v4-light-ivory-comp-ott-6band.png", renderComponent (*editor));
+                probe.useTheme (j37panel::ThemeChoice::darkMetal);
+            }
+
+            probe.removeSelectedInsert();
+            probe.useTheme (originalTheme);
+            editor->setSize (originalW, originalH);
+        }
+
+        probe.selectEntry (0);
+    }
 
     std::printf ("\nV4 MIX BOX RENDER  %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

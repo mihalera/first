@@ -763,6 +763,43 @@ namespace
             const double ottLo0 = runCompBlock ({ { "ins_comp1_mode", 7.0f }, { "ins_comp1_ott_low", 0.0f } }, 4096, 55.0f);
             const double ottLoUp = runCompBlock ({ { "ins_comp1_mode", 7.0f }, { "ins_comp1_ott_low", 9.0f } }, 4096, 55.0f);
             expect (ottLoUp > ottLo0 * 1.4, "OTT Low band gain boosts low-end signal");
+
+            // ExtendedConfig per-band solo, threshold & full state round-trip
+            auto mbCfg = j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+            mbCfg.mb.numBands = 5;
+            mbCfg.mb.customPerBand = true;
+            mbCfg.mb.crossoversHz = { 100.0f, 350.0f, 1400.0f, 5000.0f, 12000.0f };
+            mbCfg.mb.bands[0].solo = true;
+            mbCfg.mb.bands[2].thresholdDb = -32.5f;
+            mbCfg.mb.bands[2].makeupDb = 4.2f;
+            mbCfg.ott.numBands = 6;
+            mbCfg.ott.crossoversHz = { 140.0f, 400.0f, 1200.0f, 3100.0f, 8200.0f };
+            mbCfg.ott.bands[2].downThreshDb = -19.0f;
+            mbCfg.ott.bands[2].upThreshDb = -35.0f;
+            mbCfg.ott.bands[5].gainDb = 4.5f;
+            proc.setInsertCompMultibandConfig (1, mbCfg);
+            const double solo200 = runCompBlock ({ { "ins_comp1_mode", 6.0f } }, 4096, 1200.0f);
+            expect (solo200 < 0.05, "MB ExtendedConfig band 0 solo attenuates 1.2 kHz");
+            const auto mbIn = proc.getInsertCompBandInputDb (1);
+            expect (mbIn[2] > -20.0f, "MB publishes live per-band input level telemetry");
+
+            juce::MemoryBlock saved;
+            proc.getStateInformation (saved);
+            auto proc2Ptr = std::make_unique<FirstAudioProcessor>();
+            proc2Ptr->setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+            const auto restoredCfg = proc2Ptr->getInsertCompMultibandConfig (1);
+            expect (restoredCfg.mb.numBands == 5 && restoredCfg.mb.customPerBand,
+                    "MB ExtendedConfig numBands & customPerBand round-trip");
+            expect (std::abs (restoredCfg.mb.bands[2].thresholdDb - (-32.5f)) < 0.05f
+                        && std::abs (restoredCfg.mb.bands[2].makeupDb - 4.2f) < 0.05f
+                        && restoredCfg.mb.bands[0].solo,
+                    "MB per-band settings round-trip");
+            expect (restoredCfg.ott.numBands == 6
+                        && std::abs (restoredCfg.ott.crossoversHz[0] - 140.0f) < 0.2f
+                        && std::abs (restoredCfg.ott.crossoversHz[4] - 8200.0f) < 0.5f
+                        && std::abs (restoredCfg.ott.bands[2].upThreshDb - (-35.0f)) < 0.05f
+                        && std::abs (restoredCfg.ott.bands[5].gainDb - 4.5f) < 0.05f,
+                    "OTT 6-band crossovers, thresholds, and band gains round-trip");
         }
 
         // Anti-Resonant module stays finite and reports latency when active vs 0 when depth == 0.

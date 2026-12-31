@@ -1,0 +1,1755 @@
+[
+  {
+    "device": "valves",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\valves_master.blend",
+    "mesh_count": 510,
+    "duration_s": 19.14,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 3,
+    "passed": true,
+    "issues": [
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.40 mm) between OctalBore_L and TubeBase_L",
+        "objects": [
+          "OctalBore_L",
+          "TubeBase_L"
+        ],
+        "metrics": {
+          "depth_mm": 2.4,
+          "overlap_tris": 116
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.1076,
+          -0.0992,
+          0.0904
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.40 mm) between OctalBore_R and TubeBase_R",
+        "objects": [
+          "OctalBore_R",
+          "TubeBase_R"
+        ],
+        "metrics": {
+          "depth_mm": 2.4,
+          "overlap_tris": 116
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.1157,
+          -0.1014,
+          0.0904
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.40 mm) between OctalBore_M and TubeBase_M",
+        "objects": [
+          "OctalBore_M",
+          "TubeBase_M"
+        ],
+        "metrics": {
+          "depth_mm": 2.4,
+          "overlap_tris": 116
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0016,
+          -0.0723,
+          0.0904
+        ]
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 13,
+        "label_clusters_tested": 125
+      },
+      "interpenetration": {
+        "pairs_overlapping": 639,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 218,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 0,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 14.33,
+        "margin_right_pct": 19.49,
+        "margin_bottom_pct": 9.74,
+        "margin_top_pct": 8.72
+      },
+      "materials": {
+        "materials_checked": 72,
+        "images_checked": 12
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      }
+    }
+  },
+  {
+    "device": "tape",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\tape_master.blend",
+    "mesh_count": 266,
+    "duration_s": 11.62,
+    "critical_count": 0,
+    "warning_count": 1,
+    "info_count": 21,
+    "passed": true,
+    "issues": [
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on FrontFaceplate (tape_front_dark.png) UV=[0.44..0.45,0.16..0.20] is 22% hidden behind KnobBody_0(2/9) in hero view",
+        "objects": [
+          "FrontFaceplate",
+          "KnobBody_0"
+        ],
+        "metrics": {
+          "image": "tape_front_dark.png",
+          "occluded_pct": 22.2,
+          "view": "hero",
+          "uv_box": [
+            0.441,
+            0.158,
+            0.451,
+            0.197
+          ]
+        },
+        "screen_box_hero": [
+          0.380409836769104,
+          0.7507116496562958,
+          0.38519492745399475,
+          0.754915788769722
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0182,
+          -0.1357,
+          0.0285
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (6.00 mm) between PlinthBase and SideCheek_-1",
+        "objects": [
+          "PlinthBase",
+          "SideCheek_-1"
+        ],
+        "metrics": {
+          "depth_mm": 6.0,
+          "overlap_tris": 37
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.1174,
+          0.0889,
+          0.0366
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (6.00 mm) between PlinthBase and SideCheek_1",
+        "objects": [
+          "PlinthBase",
+          "SideCheek_1"
+        ],
+        "metrics": {
+          "depth_mm": 6.0,
+          "overlap_tris": 37
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.1871,
+          0.0886,
+          0.0365
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.00 mm) between WaistGroove and ChassisWedge",
+        "objects": [
+          "WaistGroove",
+          "ChassisWedge"
+        ],
+        "metrics": {
+          "depth_mm": 2.0,
+          "overlap_tris": 38
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.116,
+          0.0896,
+          0.0678
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (8.00 mm) between WaistGroove and SideCheek_-1",
+        "objects": [
+          "WaistGroove",
+          "SideCheek_-1"
+        ],
+        "metrics": {
+          "depth_mm": 8.0,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.116,
+          -0.0788,
+          0.0511
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (8.00 mm) between WaistGroove and SideCheek_1",
+        "objects": [
+          "WaistGroove",
+          "SideCheek_1"
+        ],
+        "metrics": {
+          "depth_mm": 8.0,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.056,
+          -0.0788,
+          0.0511
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.00 mm) between SideCheek_-1 and FrontApronBody",
+        "objects": [
+          "SideCheek_-1",
+          "FrontApronBody"
+        ],
+        "metrics": {
+          "depth_mm": 2.0,
+          "overlap_tris": 37
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.1151,
+          -0.0359,
+          0.0472
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.00 mm) between SideCheek_1 and FrontApronBody",
+        "objects": [
+          "SideCheek_1",
+          "FrontApronBody"
+        ],
+        "metrics": {
+          "depth_mm": 2.0,
+          "overlap_tris": 35
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.1151,
+          -0.0824,
+          0.0383
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.00 mm) between MotorWellLip_L and HubSpindle_L",
+        "objects": [
+          "MotorWellLip_L",
+          "HubSpindle_L"
+        ],
+        "metrics": {
+          "depth_mm": 2.0,
+          "overlap_tris": 96
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0881,
+          0.0468,
+          0.1118
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (3.39 mm) between BrakeDrum_L and ReelL_studer_BackFlange",
+        "objects": [
+          "BrakeDrum_L",
+          "ReelL_studer_BackFlange"
+        ],
+        "metrics": {
+          "depth_mm": 3.39,
+          "overlap_tris": 690
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0555,
+          0.043,
+          0.1059
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.00 mm) between MotorWellLip_R and HubSpindle_R",
+        "objects": [
+          "MotorWellLip_R",
+          "HubSpindle_R"
+        ],
+        "metrics": {
+          "depth_mm": 2.0,
+          "overlap_tris": 96
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0879,
+          0.0468,
+          0.1118
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (3.39 mm) between BrakeDrum_R and ReelR_studer_BackFlange",
+        "objects": [
+          "BrakeDrum_R",
+          "ReelR_studer_BackFlange"
+        ],
+        "metrics": {
+          "depth_mm": 3.39,
+          "overlap_tris": 687
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.1292,
+          0.0479,
+          0.1071
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (5.00 mm) between HeadBase and HeadBracket_0",
+        "objects": [
+          "HeadBase",
+          "HeadBracket_0"
+        ],
+        "metrics": {
+          "depth_mm": 5.0,
+          "overlap_tris": 32
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0208,
+          -0.0408,
+          0.083
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (3.20 mm) between HeadBase and HeadPole_0",
+        "objects": [
+          "HeadBase",
+          "HeadPole_0"
+        ],
+        "metrics": {
+          "depth_mm": 3.2,
+          "overlap_tris": 42
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0213,
+          -0.0412,
+          0.0857
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.20 mm) between HeadBase and HeadCrown_0",
+        "objects": [
+          "HeadBase",
+          "HeadCrown_0"
+        ],
+        "metrics": {
+          "depth_mm": 2.2,
+          "overlap_tris": 65
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0233,
+          -0.0389,
+          0.0835
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (5.00 mm) between HeadBase and HeadBracket_1",
+        "objects": [
+          "HeadBase",
+          "HeadBracket_1"
+        ],
+        "metrics": {
+          "depth_mm": 5.0,
+          "overlap_tris": 34
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0048,
+          -0.0391,
+          0.0834
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (3.20 mm) between HeadBase and HeadPole_1",
+        "objects": [
+          "HeadBase",
+          "HeadPole_1"
+        ],
+        "metrics": {
+          "depth_mm": 3.2,
+          "overlap_tris": 42
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0053,
+          -0.0412,
+          0.0857
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.20 mm) between HeadBase and HeadCrown_1",
+        "objects": [
+          "HeadBase",
+          "HeadCrown_1"
+        ],
+        "metrics": {
+          "depth_mm": 2.2,
+          "overlap_tris": 66
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0074,
+          -0.0383,
+          0.0837
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (5.00 mm) between HeadBase and HeadBracket_2",
+        "objects": [
+          "HeadBase",
+          "HeadBracket_2"
+        ],
+        "metrics": {
+          "depth_mm": 5.0,
+          "overlap_tris": 34
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0112,
+          -0.0392,
+          0.0835
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (3.20 mm) between HeadBase and HeadPole_2",
+        "objects": [
+          "HeadBase",
+          "HeadPole_2"
+        ],
+        "metrics": {
+          "depth_mm": 3.2,
+          "overlap_tris": 42
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0104,
+          -0.0406,
+          0.0833
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.20 mm) between HeadBase and HeadCrown_2",
+        "objects": [
+          "HeadBase",
+          "HeadCrown_2"
+        ],
+        "metrics": {
+          "depth_mm": 2.2,
+          "overlap_tris": 69
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0086,
+          -0.0383,
+          0.0837
+        ]
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "TapeRemote_Nut has 12 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "TapeRemote_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 12
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 10,
+        "label_clusters_tested": 127
+      },
+      "interpenetration": {
+        "pairs_overlapping": 313,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 89,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 12,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 7.63,
+        "margin_right_pct": 11.97,
+        "margin_bottom_pct": 7.44,
+        "margin_top_pct": 6.55
+      },
+      "materials": {
+        "materials_checked": 38,
+        "images_checked": 10
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      },
+      "debug_hero_png": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_report\\tape_debug_hero.png"
+    }
+  },
+  {
+    "device": "vinyl",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\vinyl_master.blend",
+    "mesh_count": 154,
+    "duration_s": 3.29,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "passed": true,
+    "issues": [],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 10,
+        "label_clusters_tested": 94
+      },
+      "interpenetration": {
+        "pairs_overlapping": 180,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 63,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 0,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 8.48,
+        "margin_right_pct": 14.6,
+        "margin_bottom_pct": 7.86,
+        "margin_top_pct": 15.47
+      },
+      "materials": {
+        "materials_checked": 35,
+        "images_checked": 14
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      }
+    }
+  },
+  {
+    "device": "preamp",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\preamp_master.blend",
+    "mesh_count": 147,
+    "duration_s": 2.76,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 2,
+    "passed": true,
+    "issues": [
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.05 mm) between PreCore and PreRearInBezel",
+        "objects": [
+          "PreCore",
+          "PreRearInBezel"
+        ],
+        "metrics": {
+          "depth_mm": 2.05,
+          "overlap_tris": 370
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0874,
+          0.1025,
+          0.0746
+        ]
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "PreRearTRS_Nut has 8 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "PreRearTRS_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 8
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 5,
+        "label_clusters_tested": 66
+      },
+      "interpenetration": {
+        "pairs_overlapping": 161,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 37,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 8,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 10.89,
+        "margin_right_pct": 13.98,
+        "margin_bottom_pct": 15.34,
+        "margin_top_pct": 22.69
+      },
+      "materials": {
+        "materials_checked": 20,
+        "images_checked": 8
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      }
+    }
+  },
+  {
+    "device": "dibox",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\dibox_master.blend",
+    "mesh_count": 82,
+    "duration_s": 1.22,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 4,
+    "passed": true,
+    "issues": [
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.20 mm) between DICore and DIBumper_-1",
+        "objects": [
+          "DICore",
+          "DIBumper_-1"
+        ],
+        "metrics": {
+          "depth_mm": 4.2,
+          "overlap_tris": 83
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0356,
+          -0.0546,
+          0.0697
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.20 mm) between DICore and DIBumper_1",
+        "objects": [
+          "DICore",
+          "DIBumper_1"
+        ],
+        "metrics": {
+          "depth_mm": 4.2,
+          "overlap_tris": 69
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0734,
+          -0.0546,
+          0.0572
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (3.00 mm) between DICore and DIFrontRecess",
+        "objects": [
+          "DICore",
+          "DIFrontRecess"
+        ],
+        "metrics": {
+          "depth_mm": 3.0,
+          "overlap_tris": 255
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0375,
+          -0.0819,
+          0.0284
+        ]
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "DILinkOut_Nut has 8 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "DILinkOut_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 8
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 3,
+        "label_clusters_tested": 24
+      },
+      "interpenetration": {
+        "pairs_overlapping": 79,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 15,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 8,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 11.25,
+        "margin_right_pct": 14.73,
+        "margin_bottom_pct": 10.63,
+        "margin_top_pct": 18.25
+      },
+      "materials": {
+        "materials_checked": 14,
+        "images_checked": 6
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      }
+    }
+  },
+  {
+    "device": "xfmr",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\xfmr_master.blend",
+    "mesh_count": 270,
+    "duration_s": 9.38,
+    "critical_count": 0,
+    "warning_count": 2,
+    "info_count": 18,
+    "passed": true,
+    "issues": [
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on XfFace (xfmr_face_dark.png) UV=[0.33..0.34,0.52..0.56] is 100% hidden behind XfKnob_-0.03(8/8) in hero view",
+        "objects": [
+          "XfFace",
+          "XfKnob_-0.03"
+        ],
+        "metrics": {
+          "image": "xfmr_face_dark.png",
+          "occluded_pct": 100.0,
+          "view": "hero",
+          "uv_box": [
+            0.332,
+            0.523,
+            0.34,
+            0.558
+          ]
+        },
+        "screen_box_hero": [
+          0.333001047372818,
+          0.6831293106079102,
+          0.3360564410686493,
+          0.6865414083003998
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0477,
+          -0.1312,
+          0.051
+        ]
+      },
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on XfFace (xfmr_face_dark.png) UV=[0.56..0.57,0.52..0.56] is 33% hidden behind XfKnob_0.03(3/9) in hero view",
+        "objects": [
+          "XfFace",
+          "XfKnob_0.03"
+        ],
+        "metrics": {
+          "image": "xfmr_face_dark.png",
+          "occluded_pct": 33.3,
+          "view": "hero",
+          "uv_box": [
+            0.561,
+            0.523,
+            0.57,
+            0.558
+          ]
+        },
+        "screen_box_hero": [
+          0.4554489254951477,
+          0.7130782306194305,
+          0.45975789427757263,
+          0.7163043916225433
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0199,
+          -0.1312,
+          0.051
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.80 mm) between XfBody and XfCheek_-1",
+        "objects": [
+          "XfBody",
+          "XfCheek_-1"
+        ],
+        "metrics": {
+          "depth_mm": 2.8,
+          "overlap_tris": 97
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.1006,
+          0.0837,
+          0.0512
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.80 mm) between XfBody and XfCheek_1",
+        "objects": [
+          "XfBody",
+          "XfCheek_1"
+        ],
+        "metrics": {
+          "depth_mm": 2.8,
+          "overlap_tris": 124
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.131,
+          0.0837,
+          0.0472
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfL_Base and XfL_TieRod_-1_-1",
+        "objects": [
+          "XfL_Base",
+          "XfL_TieRod_-1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.1007,
+          0.0089,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfL_Base and XfL_TieRod_-1_1",
+        "objects": [
+          "XfL_Base",
+          "XfL_TieRod_-1_1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.1007,
+          0.0262,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfL_Base and XfL_TieRod_1_-1",
+        "objects": [
+          "XfL_Base",
+          "XfL_TieRod_1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0444,
+          0.0232,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfL_Base and XfL_TieRod_1_1",
+        "objects": [
+          "XfL_Base",
+          "XfL_TieRod_1_1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0444,
+          0.0404,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfL_TopClamp and XfL_TieRod_-1_-1",
+        "objects": [
+          "XfL_TopClamp",
+          "XfL_TieRod_-1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0996,
+          0.0194,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfL_TopClamp and XfL_TieRod_-1_1",
+        "objects": [
+          "XfL_TopClamp",
+          "XfL_TieRod_-1_1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0996,
+          0.0367,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfL_TopClamp and XfL_TieRod_1_-1",
+        "objects": [
+          "XfL_TopClamp",
+          "XfL_TieRod_1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0455,
+          0.0126,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfL_TopClamp and XfL_TieRod_1_1",
+        "objects": [
+          "XfL_TopClamp",
+          "XfL_TieRod_1_1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0606,
+          0.0367,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfR_Base and XfR_TieRod_-1_-1",
+        "objects": [
+          "XfR_Base",
+          "XfR_TieRod_-1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0433,
+          0.0089,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfR_Base and XfR_TieRod_-1_1",
+        "objects": [
+          "XfR_Base",
+          "XfR_TieRod_-1_1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0433,
+          0.0262,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfR_Base and XfR_TieRod_1_-1",
+        "objects": [
+          "XfR_Base",
+          "XfR_TieRod_1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0996,
+          0.0232,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.50 mm) between XfR_Base and XfR_TieRod_1_1",
+        "objects": [
+          "XfR_Base",
+          "XfR_TieRod_1_1"
+        ],
+        "metrics": {
+          "depth_mm": 2.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0996,
+          0.0404,
+          0.1123
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfR_TopClamp and XfR_TieRod_-1_-1",
+        "objects": [
+          "XfR_TopClamp",
+          "XfR_TieRod_-1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0444,
+          0.0194,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfR_TopClamp and XfR_TieRod_-1_1",
+        "objects": [
+          "XfR_TopClamp",
+          "XfR_TieRod_-1_1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0444,
+          0.0367,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfR_TopClamp and XfR_TieRod_1_-1",
+        "objects": [
+          "XfR_TopClamp",
+          "XfR_TieRod_1_-1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 24
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0985,
+          0.0126,
+          0.1468
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (4.50 mm) between XfR_TopClamp and XfR_TieRod_1_1",
+        "objects": [
+          "XfR_TopClamp",
+          "XfR_TieRod_1_1"
+        ],
+        "metrics": {
+          "depth_mm": 4.5,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0834,
+          0.0367,
+          0.1468
+        ]
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 5,
+        "label_clusters_tested": 74
+      },
+      "interpenetration": {
+        "pairs_overlapping": 363,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 36,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 0,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 12.92,
+        "margin_right_pct": 16.53,
+        "margin_bottom_pct": 8.86,
+        "margin_top_pct": 16.14
+      },
+      "materials": {
+        "materials_checked": 27,
+        "images_checked": 7
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      },
+      "debug_hero_png": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_report\\xfmr_debug_hero.png"
+    }
+  },
+  {
+    "device": "transistor",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\transistor_master.blend",
+    "mesh_count": 168,
+    "duration_s": 4.92,
+    "critical_count": 0,
+    "warning_count": 4,
+    "info_count": 5,
+    "passed": true,
+    "issues": [
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on FrontDeckPCBTop (transistor_pcb.png) UV=[0.16..0.16,0.92..0.95] is 100% hidden behind TO5Clip_0(14/14) in hero view",
+        "objects": [
+          "FrontDeckPCBTop",
+          "TO5Clip_0"
+        ],
+        "metrics": {
+          "image": "transistor_pcb.png",
+          "occluded_pct": 100.0,
+          "view": "hero",
+          "uv_box": [
+            0.156,
+            0.919,
+            0.164,
+            0.951
+          ]
+        },
+        "screen_box_hero": [
+          0.38545167446136475,
+          0.3531010150909424,
+          0.3874290883541107,
+          0.3539840579032898
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0483,
+          -0.0411,
+          0.1069
+        ]
+      },
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on FrontDeckPCBTop (transistor_pcb.png) UV=[0.84..0.84,0.92..0.95] is 100% hidden behind CapBody_1(14/14) in hero view",
+        "objects": [
+          "FrontDeckPCBTop",
+          "CapBody_1"
+        ],
+        "metrics": {
+          "image": "transistor_pcb.png",
+          "occluded_pct": 100.0,
+          "view": "hero",
+          "uv_box": [
+            0.836,
+            0.919,
+            0.844,
+            0.951
+          ]
+        },
+        "screen_box_hero": [
+          0.5700409412384033,
+          0.384177029132843,
+          0.5720445513725281,
+          0.38513851165771484
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0475,
+          -0.0411,
+          0.1069
+        ]
+      },
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on TrFace (transistor_face_dark.png) UV=[0.44..0.45,0.47..0.50] is 40% hidden behind TrKnob_0.00(4/10) in hero view",
+        "objects": [
+          "TrFace",
+          "TrKnob_0.00"
+        ],
+        "metrics": {
+          "image": "transistor_face_dark.png",
+          "occluded_pct": 40.0,
+          "view": "hero",
+          "uv_box": [
+            0.439,
+            0.468,
+            0.449,
+            0.5
+          ]
+        },
+        "screen_box_hero": [
+          0.38030868768692017,
+          0.6574665904045105,
+          0.3849559724330902,
+          0.66157466173172
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0152,
+          -0.12,
+          0.0471
+        ]
+      },
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on TrFace (transistor_face_dark.png) UV=[0.21..0.22,0.48..0.50] is 100% hidden behind TrKnob_-0.07(7/8), TrKnobCap_-0.07(1/8) in hero view",
+        "objects": [
+          "TrFace",
+          "TrKnob_-0.07",
+          "TrKnobCap_-0.07"
+        ],
+        "metrics": {
+          "image": "transistor_face_dark.png",
+          "occluded_pct": 100.0,
+          "view": "hero",
+          "uv_box": [
+            0.209,
+            0.479,
+            0.217,
+            0.5
+          ]
+        },
+        "screen_box_hero": [
+          0.24847380816936493,
+          0.6258279383182526,
+          0.25178733468055725,
+          0.6286082565784454
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0853,
+          -0.12,
+          0.0477
+        ]
+      },
+      {
+        "check": "internal_interpenetration",
+        "severity": "INFO",
+        "summary": "Hidden internal overlap (2.30 mm) between TrSinkBase and FrontDeckRail",
+        "objects": [
+          "TrSinkBase",
+          "FrontDeckRail"
+        ],
+        "metrics": {
+          "depth_mm": 2.3,
+          "overlap_tris": 26
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": [
+          0.0605,
+          -0.0006,
+          0.0917
+        ]
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "TrInL_Nut has 8 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "TrInL_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 8
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "TrInR_Nut has 8 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "TrInR_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 8
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "TrOutL_Nut has 8 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "TrOutL_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 8
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "TrOutR_Nut has 8 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "TrOutR_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 8
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 5,
+        "label_clusters_tested": 61
+      },
+      "interpenetration": {
+        "pairs_overlapping": 210,
+        "visible_clips_critical": 0,
+        "mount_seats_info": 24,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 32,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 10.89,
+        "margin_right_pct": 14.98,
+        "margin_bottom_pct": 11.26,
+        "margin_top_pct": 23.45
+      },
+      "materials": {
+        "materials_checked": 23,
+        "images_checked": 8
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      },
+      "debug_hero_png": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_report\\transistor_debug_hero.png"
+    }
+  },
+  {
+    "device": "ampcab",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\ampcab_master.blend",
+    "mesh_count": 252,
+    "duration_s": 8.11,
+    "critical_count": 0,
+    "warning_count": 2,
+    "info_count": 5,
+    "passed": true,
+    "issues": [
+      {
+        "check": "dial_tick_occluded",
+        "severity": "WARNING",
+        "summary": "Dial tick on HeadFace (ampcab_face.png) UV=[0.22..0.23,0.56..0.59] is 12% hidden behind AmpKnob_0(1/8) in hero view",
+        "objects": [
+          "HeadFace",
+          "AmpKnob_0"
+        ],
+        "metrics": {
+          "image": "ampcab_face.png",
+          "occluded_pct": 12.5,
+          "view": "hero",
+          "uv_box": [
+            0.223,
+            0.559,
+            0.23,
+            0.591
+          ]
+        },
+        "screen_box_hero": [
+          0.3930662274360657,
+          0.2882040739059448,
+          0.39474743604660034,
+          0.29040223360061646
+        ],
+        "screen_box_rear": null,
+        "world_pos": [
+          -0.0779,
+          -0.0712,
+          0.2954
+        ]
+      },
+      {
+        "check": "visible_interpenetration",
+        "severity": "WARNING",
+        "summary": "Visible model-in-model clipping: HeadShell intersects HeadSpk_-0.056_Barrel by 0.71 mm (visible in rear)",
+        "objects": [
+          "HeadShell",
+          "HeadSpk_-0.056_Barrel"
+        ],
+        "metrics": {
+          "depth_mm": 0.71,
+          "overlap_tris": 319,
+          "visible_views": [
+            "rear"
+          ]
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": [
+          0.5823143124580383,
+          0.04948145151138306,
+          0.5823143124580383,
+          0.04948145151138306
+        ],
+        "world_pos": [
+          -0.0366,
+          0.0709,
+          0.3191
+        ]
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "CabJack_-0.015_Nut has 12 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "CabJack_-0.015_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 12
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "CabJack_0.015_Nut has 12 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "CabJack_0.015_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 12
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "HeadIn_Nut has 12 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "HeadIn_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 12
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "HeadSpk_-0.088_Nut has 6 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "HeadSpk_-0.088_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 6
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      },
+      {
+        "check": "mesh_zero_area_faces",
+        "severity": "INFO",
+        "summary": "HeadSpk_-0.056_Nut has 6 degenerate zero-area faces (<1e-12 m^2)",
+        "objects": [
+          "HeadSpk_-0.056_Nut"
+        ],
+        "metrics": {
+          "zero_area_faces": 6
+        },
+        "screen_box_hero": null,
+        "screen_box_rear": null,
+        "world_pos": null
+      }
+    ],
+    "stats": {
+      "labels": {
+        "textured_label_surfaces": 3,
+        "label_clusters_tested": 41
+      },
+      "interpenetration": {
+        "pairs_overlapping": 278,
+        "visible_clips_critical": 1,
+        "mount_seats_info": 27,
+        "z_fighting_pairs": 0
+      },
+      "floating_feet": {
+        "floating_parts": 0,
+        "feet_checked": 4
+      },
+      "mesh_integrity": {
+        "zero_area_faces": 48,
+        "nan_verts": 0,
+        "inverted_meshes": 0,
+        "faceted_curved_parts": 0
+      },
+      "framing": {
+        "margin_left_pct": 30.08,
+        "margin_right_pct": 30.81,
+        "margin_bottom_pct": 13.78,
+        "margin_top_pct": 10.82
+      },
+      "materials": {
+        "materials_checked": 24,
+        "images_checked": 9
+      },
+      "transforms": {
+        "negative_scale_meshes": 0
+      },
+      "debug_hero_png": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_report\\ampcab_debug_hero.png",
+      "debug_rear_png": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_report\\ampcab_debug_rear.png"
+    }
+  }
+]

@@ -399,7 +399,7 @@ juce::String prepare(const char *source, bool isVertexShader) {
 //==============================================================================
 TapeScene::TapeScene() {
     setOpaque(true);
-    setInterceptsMouseClicks(false, false);
+    setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(false);
 
     // A custom renderer, not a component painter: the editor's own context draws
@@ -1313,6 +1313,242 @@ void TapeScene::paint(juce::Graphics &g) {
         g.setColour(sepInk);
         g.drawHorizontalLine(juce::roundToInt(height - 0.5f), 8.0f, width - 8.0f);
     }
+
+    // Direct-manipulation hover glow & floating hint/value pill (only visible while interacting)
+    if (drewHeroArt && (hoveredZone >= 0 || draggingDeck || spindownPressed)) {
+        namespace hw = j37::hw3d;
+        const auto dst = computeDeckArtRect();
+        if (hoveredZone >= 0 && hoveredZone < 5) {
+            const auto kp = hw::kTapeKeyLeds[static_cast<std::size_t>(hoveredZone)];
+            const float kx = dst.getX() + kp.x * dst.getWidth();
+            const float ky = dst.getY() + kp.y * dst.getHeight();
+            const float kr = juce::jmax(10.0f, dst.getWidth() * 0.020f);
+            g.setColour(highlight.withAlpha(0.55f));
+            g.drawEllipse(kx - kr, ky - kr, kr * 2.0f, kr * 2.0f, 1.6f);
+        } else if (hoveredZone == 5 && ! draggingDeck) {
+            const auto reelDst = juce::Rectangle<float>(
+                dst.getX() + hw::kTapeReelCrop.u0 * dst.getWidth(),
+                dst.getY() + hw::kTapeReelCrop.v0 * dst.getHeight(),
+                (hw::kTapeReelCrop.u1 - hw::kTapeReelCrop.u0) * dst.getWidth(),
+                (hw::kTapeReelCrop.v1 - hw::kTapeReelCrop.v0) * dst.getHeight());
+            g.setColour(highlight.withAlpha(0.28f));
+            g.drawRoundedRectangle(reelDst.reduced(4.0f), 10.0f, 1.25f);
+        }
+
+        if (liveOverlayText.isNotEmpty()) {
+            auto hintFont = j37panel::numericFont(9.5f, juce::Font::bold);
+            hintFont.setExtraKerningFactor(0.04f);
+            g.setFont(hintFont);
+            const float tw = juce::GlyphArrangement::getStringWidth(hintFont, liveOverlayText);
+            const float pw = juce::jmin(width - 24.0f, tw + 18.0f);
+            const auto pill = juce::Rectangle<float>(width * 0.5f - pw * 0.5f, 6.0f, pw, 18.0f);
+            g.setColour(isLightBg ? background.withAlpha(0.94f) : juce::Colour(0xd8070a10));
+            g.fillRoundedRectangle(pill, 5.0f);
+            g.setColour(highlight.withAlpha(draggingDeck ? 0.85f : 0.48f));
+            g.drawRoundedRectangle(pill, 5.0f, 1.0f);
+            g.setColour(isLightBg ? juce::Colour(0xff111827) : juce::Colours::white.withAlpha(0.94f));
+            g.drawText(liveOverlayText, pill.toNearestInt(), juce::Justification::centred, true);
+        }
+    }
+}
+
+juce::Rectangle<float> TapeScene::computeDeckArtRect() const noexcept {
+    namespace hw = j37::hw3d;
+    const auto width = static_cast<float>(getWidth());
+    const auto height = static_cast<float>(getHeight());
+    const bool showHud = height >= 112.0f && width >= 340.0f;
+    const float hudReserve = showHud ? 28.0f : 4.0f;
+    const float stageH = height - hudReserve;
+    const auto stageBox = juce::Rectangle<float>(2.0f, 0.0f,
+                                                 juce::jmax(64.0f, width - 4.0f),
+                                                 juce::jmax(44.0f, stageH + 8.0f));
+    const float tileAspect = static_cast<float>(hw::kTapeTileW) / static_cast<float>(hw::kTapeTileH);
+    float dw = stageBox.getWidth();
+    float dh = dw / tileAspect;
+    if (dh > stageBox.getHeight()) {
+        dh = stageBox.getHeight();
+        dw = dh * tileAspect;
+    }
+    return { stageBox.getCentreX() - dw * 0.5f, stageBox.getCentreY() - dh * 0.5f, dw, dh };
+}
+
+int TapeScene::hitTestDeckZone(juce::Point<float> pos) const noexcept {
+    namespace hw = j37::hw3d;
+    const auto dst = computeDeckArtRect();
+    if (dst.isEmpty())
+        return -1;
+
+    const float keyRad = juce::jmax(11.0f, dst.getWidth() * 0.022f);
+    for (int i = 0; i < 5; ++i) {
+        const auto kp = hw::kTapeKeyLeds[static_cast<std::size_t>(i)];
+        const juce::Point<float> center(dst.getX() + kp.x * dst.getWidth(),
+                                        dst.getY() + kp.y * dst.getHeight());
+        if (pos.getDistanceFrom(center) <= keyRad)
+            return i;
+    }
+
+    const auto reelDst = juce::Rectangle<float>(
+        dst.getX() + hw::kTapeReelCrop.u0 * dst.getWidth(),
+        dst.getY() + hw::kTapeReelCrop.v0 * dst.getHeight(),
+        (hw::kTapeReelCrop.u1 - hw::kTapeReelCrop.u0) * dst.getWidth(),
+        (hw::kTapeReelCrop.v1 - hw::kTapeReelCrop.v0) * dst.getHeight());
+    if (reelDst.contains(pos))
+        return 5;
+
+    return -1;
+}
+
+void TapeScene::endReelDrag() {
+    if (draggingDeck && dragMoved) {
+        if (onEndGesture) {
+            onEndGesture("drive");
+            onEndGesture("bias");
+        }
+    }
+    draggingDeck = false;
+    dragMoved = false;
+}
+
+void TapeScene::mouseMove(const juce::MouseEvent& event) {
+    if (draggingDeck || spindownPressed)
+        return;
+    const int zone = hitTestDeckZone(event.position);
+    if (zone != hoveredZone) {
+        hoveredZone = zone;
+        static constexpr const char* kZoneLabels[6] {
+            "STOP", "PLAY", "START", "HOLD: SPINDOWN", "CLICK: TAPE SPEED",
+            "CLICK: SWAP REELS  ·  DRAG: DRIVE / BIAS"
+        };
+        if (zone >= 0 && zone < 6) {
+            liveOverlayText = kZoneLabels[zone];
+            setMouseCursor(zone == 5 ? juce::MouseCursor::DraggingHandCursor
+                                     : juce::MouseCursor::PointingHandCursor);
+        } else {
+            liveOverlayText = {};
+            setMouseCursor(juce::MouseCursor::NormalCursor);
+        }
+        repaint();
+    }
+}
+
+void TapeScene::mouseExit(const juce::MouseEvent&) {
+    if (draggingDeck || spindownPressed)
+        return;
+    if (hoveredZone >= 0 || liveOverlayText.isNotEmpty()) {
+        hoveredZone = -1;
+        liveOverlayText = {};
+        setMouseCursor(juce::MouseCursor::NormalCursor);
+        repaint();
+    }
+}
+
+void TapeScene::mouseDown(const juce::MouseEvent& event) {
+    endReelDrag();
+    const int zone = hitTestDeckZone(event.position);
+    hoveredZone = zone;
+    if (zone >= 0 && zone <= 2) {
+        if (onTransportSelect)
+            onTransportSelect(zone);
+        liveOverlayText = (zone == 0 ? "STOP" : (zone == 1 ? "PLAY" : "START"));
+        repaint();
+        return;
+    }
+    if (zone == 3) {
+        spindownPressed = true;
+        if (onSpindownHold)
+            onSpindownHold(true);
+        liveOverlayText = "SPINDOWN";
+        repaint();
+        return;
+    }
+    if (zone == 4) {
+        const int nextSpeed = (hwState.speedIndex + (event.mods.isPopupMenu() ? 2 : 1)) % 3;
+        if (onBeginGesture) onBeginGesture("speed");
+        if (onSetParam) onSetParam("speed", static_cast<float>(nextSpeed));
+        if (onEndGesture) onEndGesture("speed");
+        static constexpr const char* kSpd[3] { "7.5 IPS", "15 IPS", "30 IPS" };
+        liveOverlayText = juce::String("SPEED ") + kSpd[nextSpeed];
+        repaint();
+        return;
+    }
+    if (zone == 5) {
+        draggingDeck = true;
+        dragMoved = false;
+        dragStartPt = event.position;
+        dragStartDrive = hwState.drive;
+        dragStartBias = hwState.bias;
+        repaint();
+    }
+}
+
+void TapeScene::mouseDrag(const juce::MouseEvent& event) {
+    if (! draggingDeck)
+        return;
+    if (! dragMoved) {
+        if (event.position.getDistanceFrom(dragStartPt) <= 4.0f)
+            return;
+        dragMoved = true;
+        if (onBeginGesture) {
+            onBeginGesture("drive");
+            onBeginGesture("bias");
+        }
+    }
+    const float fine = event.mods.isShiftDown() ? 0.25f : 1.0f;
+    const float nextDrive = juce::jlimit(0.0f, 1.0f,
+                                         dragStartDrive + ((dragStartPt.y - event.position.y) / 140.0f) * fine);
+    const float nextBias = juce::jlimit(0.0f, 1.0f,
+                                        dragStartBias + ((event.position.x - dragStartPt.x) / 180.0f) * fine);
+    if (onSetParam) {
+        onSetParam("drive", nextDrive);
+        onSetParam("bias", nextBias);
+    }
+    liveOverlayText = "DRIVE " + juce::String(juce::roundToInt(nextDrive * 100.0f))
+                      + "%  ·  BIAS " + juce::String(juce::roundToInt(nextBias * 100.0f)) + "%";
+    repaint();
+}
+
+void TapeScene::mouseUp(const juce::MouseEvent& event) {
+    if (spindownPressed) {
+        spindownPressed = false;
+        if (onSpindownHold)
+            onSpindownHold(false);
+    }
+    const bool wasReelClick = draggingDeck && ! dragMoved;
+    endReelDrag();
+    if (wasReelClick) {
+        const int delta = event.mods.isPopupMenu() ? -1 : 1;
+        const int nextTape = ((hwState.tapeType + delta) % 12 + 12) % 12;
+        if (onBeginGesture) onBeginGesture("tape_type");
+        if (onSetParam) onSetParam("tape_type", static_cast<float>(nextTape));
+        if (onEndGesture) onEndGesture("tape_type");
+        liveOverlayText = "REEL / TAPE #" + juce::String(nextTape + 1);
+    }
+    hoveredZone = hitTestDeckZone(event.position);
+    if (hoveredZone < 0)
+        liveOverlayText = {};
+    repaint();
+}
+
+void TapeScene::mouseDoubleClick(const juce::MouseEvent& event) {
+    if (hitTestDeckZone(event.position) == 5 && onResetParam) {
+        onResetParam("drive");
+        onResetParam("bias");
+        liveOverlayText = "DRIVE / BIAS RESET";
+        repaint();
+    }
+}
+
+void TapeScene::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
+    if (std::abs(wheel.deltaY) < 1.0e-4f || hitTestDeckZone(event.position) != 5)
+        return;
+    const float dir = wheel.deltaY > 0.0f ? 1.0f : -1.0f;
+    const float fine = event.mods.isShiftDown() ? 0.25f : 1.0f;
+    const float nextFlux = juce::jlimit(0.0f, 1.0f, hwState.flux + dir * 0.04f * fine);
+    if (onBeginGesture) onBeginGesture("flux");
+    if (onSetParam) onSetParam("flux", nextFlux);
+    if (onEndGesture) onEndGesture("flux");
+    liveOverlayText = "FLUX " + juce::String(juce::roundToInt(nextFlux * 100.0f)) + "%";
+    repaint();
 }
 
 void TapeScene::resized() {

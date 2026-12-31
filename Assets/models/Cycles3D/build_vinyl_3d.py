@@ -122,17 +122,18 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
                 radius=0.0020, height=0.0014, mat=sh["chrome"], col=plinth_col,
             )
 
-    # Rear 45-adapter pocket well w/ stepped machined collar + hollow aluminum 45 RPM adapter puck!
-    sc.add_cylinder("AdapterRim", 0.019, 0.0028, (-0.166, 0.126, TOP_Z + 0.0014),
-                    segments=40, bevel=0.0008, mat=accent_ring, col=plinth_col)
-    sc.add_cylinder("AdapterWell", 0.0155, 0.0036, (-0.166, 0.126, TOP_Z + 0.0015),
-                    segments=36, mat=sh["rubber"], col=plinth_col)
+    # Rear 45-adapter pocket well w/ stepped hollow collar + seated aluminum 45 RPM adapter puck (zero clipping!)
+    sc.add_turned_lathe("AdapterRim", [
+        (0.0152, TOP_Z), (0.0192, TOP_Z), (0.0190, TOP_Z + 0.0028), (0.0152, TOP_Z + 0.0028),
+    ], segments=48, location=(-0.166, 0.126, 0.0), mat=accent_ring, col=plinth_col)
+    sc.add_cylinder("AdapterWell", 0.0150, 0.0014, (-0.166, 0.126, TOP_Z + 0.0007),
+                    segments=48, mat=sh["rubber"], col=plinth_col)
     ap_prof = [
         (0.0052, 0.0), (0.0142, 0.0), (0.0142, 0.0036),
         (0.0132, 0.0044), (0.0062, 0.0044), (0.0052, 0.0036),
     ]
     sc.add_turned_lathe("AdapterPuck45", ap_prof, segments=48,
-                        location=(-0.166, 0.126, TOP_Z + 0.0018),
+                        location=(-0.166, 0.126, TOP_Z + 0.0015),
                         mat=sh["steel"] if not is_light else accent_ring, col=plinth_col)
 
     # 2. Machined recessed platter cavity bezel (outer r = 0.132) + sloped cast platter w/ flat oval strobe bosses
@@ -188,25 +189,30 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
     sdots.data.materials.append(sh["chrome"])
     sc.link_obj(sdots, plinth_col)
 
-    # Felt slipmat w/ subtle turned outer bead rim & soft concentric sheen
+    # Technics SL-1200 molded rubber slipmat w/ authentic stepped concentric isolation ribs + outer bead!
     sc.add_cylinder("Slipmat", PLATTER_R - 0.010, 0.0026, (PLATTER_CX, PLATTER_CY, MAT_TOP_Z - 0.0013),
                     segments=96, bevel=0.0006, mat=slipmat_mat, col=plinth_col)
-    sc.add_turned_lathe("SlipmatLip", [
-        (PLATTER_R - 0.0125, MAT_TOP_Z - 0.0002),
-        (PLATTER_R - 0.0100, MAT_TOP_Z - 0.0002),
-        (PLATTER_R - 0.0102, MAT_TOP_Z + 0.0003),
-        (PLATTER_R - 0.0122, MAT_TOP_Z + 0.0003),
-    ], segments=96, location=(PLATTER_CX, PLATTER_CY, 0.0), mat=slipmat_mat, col=plinth_col)
+    for ri, (r0, r1, h_rib) in enumerate((
+        (0.044, 0.0465, 0.00038),
+        (0.078, 0.0805, 0.00042),
+        (PLATTER_R - 0.0128, PLATTER_R - 0.0100, 0.00050),
+    )):
+        sc.add_turned_lathe(f"SlipmatRib_{ri}", [
+            (r0, MAT_TOP_Z - 0.0002),
+            (r1, MAT_TOP_Z - 0.0002),
+            (r1 - 0.0003, MAT_TOP_Z + h_rib),
+            (r0 + 0.0003, MAT_TOP_Z + h_rib),
+        ], segments=96, location=(PLATTER_CX, PLATTER_CY, 0.0), mat=slipmat_mat, col=plinth_col)
 
     # 3. Turned stainless center spindle (in arm_col for pure holdout OVER every disc!)
     sp_prof = [(0.0038, 0.0), (0.0038, 0.016), (0.0032, 0.0195), (0.0008, 0.023)]
-    sc.add_turned_lathe("CenterSpindle", sp_prof, segments=32,
+    sc.add_turned_lathe("CenterSpindle", sp_prof, segments=64,
                         location=(PLATTER_CX, PLATTER_CY, MAT_TOP_Z - 0.004),
                         mat=sh["chrome"], col=arm_col, cap_top=True)
 
     # 4. Left-front Controls — MATHEMATICALLY CLEAR of platter bezel (r_outer = 0.132 around (-0.036, +0.012))!
     sc.add_cylinder("PowerBezel", 0.0165, 0.004, (-0.168, -0.092, TOP_Z + 0.002),
-                    segments=36, bevel=0.0008, mat=lower_mat, col=plinth_col)
+                    segments=64, bevel=0.0008, mat=lower_mat, col=plinth_col)
     sc.add_knurled_cylinder("PowerKnob", 0.0132, 0.021, ribs=24, rib_depth=0.0005,
                             location=(-0.168, -0.092, TOP_Z + 0.012), bevel=0.0005, mat=arm_hw_mat, col=plinth_col)
     # Round UV-mapped cap sitting strictly FLUSH inside the circular knurled PowerKnob (no square overhang!)
@@ -224,26 +230,26 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
     pbm.free()
     ptop.data.materials.append(sc.make_image_mat("TT_PowerTop", TEX_DIR / "vinyl_power_dial.png", roughness=0.34))
     sc.link_obj(ptop, plinth_col)
-    sc.add_beveled_box("StrobeHood", (0.010, 0.013, 0.014), (-0.153, -0.077, TOP_Z + 0.007),
+    sc.add_beveled_box("StrobeHood", (0.010, 0.013, 0.014), (-0.1505, -0.0745, TOP_Z + 0.007),
                        rot=(0.0, 0.0, -0.68), bevel=0.0009, segments=2, mat=lower_mat, col=plinth_col)
-    sc.add_beveled_box("StrobeGlow", (0.0045, 0.007, 0.0085), (-0.150, -0.075, TOP_Z + 0.0075),
+    sc.add_beveled_box("StrobeGlow", (0.0045, 0.007, 0.0085), (-0.1475, -0.0725, TOP_Z + 0.0075),
                        rot=(0.0, 0.0, -0.68), bevel=0.0012, mat=red_led, col=plinth_col)
 
-    # Recessed START/STOP switch bezel + button (zero overlap w/ platter OR speed strip!)
-    sc.add_beveled_box("StartBezel", (0.036, 0.026, 0.003), (-0.168, -0.134, TOP_Z + 0.0015),
-                       bevel=0.0008, mat=lower_mat, col=plinth_col)
-    sc.add_beveled_box("StartStopBtn", (0.030, 0.020, 0.006), (-0.168, -0.134, TOP_Z + 0.004),
-                       bevel=0.0012, mat=arm_hw_mat, col=plinth_col)
-    sc.add_uv_plane("StartStopLbl", 0.026, 0.016, (-0.168, -0.134, TOP_Z + 0.0073),
+    # Recessed START/STOP switch bezel + button seated cleanly above bezel (zero overlap!)
+    sc.add_beveled_box("StartBezel", (0.036, 0.026, 0.0022), (-0.168, -0.134, TOP_Z + 0.0011),
+                       bevel=0.0006, mat=lower_mat, col=plinth_col)
+    sc.add_beveled_box("StartStopBtn", (0.030, 0.020, 0.0050), (-0.168, -0.134, TOP_Z + 0.0048),
+                       bevel=0.0010, mat=arm_hw_mat, col=plinth_col)
+    sc.add_uv_plane("StartStopLbl", 0.026, 0.016, (-0.168, -0.134, TOP_Z + 0.00745),
                     mat=sc.make_image_mat("TT_StartLbl", TEX_DIR / "vinyl_start_btn.png", roughness=0.34), col=plinth_col)
 
-    # 3 separate recessed 33 / 45 / 78 speed buttons w/ dark divider wells!
-    sc.add_beveled_box("SpeedBezel", (0.052, 0.020, 0.003), (-0.112, -0.138, TOP_Z + 0.0015),
-                       bevel=0.0008, mat=lower_mat, col=plinth_col)
+    # 3 separate recessed 33 / 45 / 78 speed buttons seated cleanly above bezel!
+    sc.add_beveled_box("SpeedBezel", (0.052, 0.020, 0.0022), (-0.112, -0.138, TOP_Z + 0.0011),
+                       bevel=0.0006, mat=lower_mat, col=plinth_col)
     for bx_s, spd_lbl in ((-0.128, "33"), (-0.112, "45"), (-0.096, "78")):
-        sc.add_beveled_box(f"SpeedBtn_{spd_lbl}", (0.0132, 0.0145, 0.0056), (bx_s, -0.138, TOP_Z + 0.0038),
+        sc.add_beveled_box(f"SpeedBtn_{spd_lbl}", (0.0132, 0.0145, 0.0046), (bx_s, -0.138, TOP_Z + 0.0046),
                            bevel=0.0008, mat=arm_hw_mat, col=plinth_col)
-        sc.add_uv_plane(f"SpeedLbl_{spd_lbl}", 0.0114, 0.0124, (bx_s, -0.138, TOP_Z + 0.00685),
+        sc.add_uv_plane(f"SpeedLbl_{spd_lbl}", 0.0114, 0.0124, (bx_s, -0.138, TOP_Z + 0.00705),
                         mat=sc.make_image_mat(f"TT_SpeedLbl_{spd_lbl}", TEX_DIR / f"vinyl_speed_{spd_lbl}.png", roughness=0.34),
                         col=plinth_col)
 
@@ -251,7 +257,7 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
     sc.add_beveled_box("PlinthBadgePlate", (0.058, 0.0130, 0.0014), (-0.036, -0.138, TOP_Z + 0.0007),
                        bevel=0.0004, mat=lower_mat, col=plinth_col)
     sc.add_uv_plane("PlinthBadge", 0.056, 0.0122, (-0.036, -0.138, TOP_Z + 0.0016),
-                    mat=sc.make_image_mat("TT_PlinthBadge", TEX_DIR / "vinyl_plinth_badge.png", roughness=0.32, metallic=0.25),
+                    mat=sc.make_image_mat("TT_PlinthBadge", TEX_DIR / "vinyl_plinth_badge.png", roughness=0.32, metallic=0.25, engraved_bump=0.14),
                     col=plinth_col)
     for rvx in (-0.062, -0.010):
         sc.add_cylinder(f"BadgeRiv_{int(rvx*1000)}", 0.0009, 0.0008, (rvx, -0.138, TOP_Z + 0.0016),
@@ -259,76 +265,76 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
 
     # Two-tier pop-up stylus target illuminator tower (strictly outside platter bezel!)
     sc.add_cylinder("TargetLampBase", 0.011, 0.004, (0.036, -0.132, TOP_Z + 0.002),
-                    segments=28, bevel=0.0008, mat=accent_ring, col=plinth_col)
+                    segments=64, bevel=0.0008, mat=accent_ring, col=plinth_col)
     sc.add_cylinder("TargetLampMid", 0.0080, 0.012, (0.036, -0.132, TOP_Z + 0.008),
-                    segments=28, bevel=0.0008, mat=arm_hw_mat, col=plinth_col)
+                    segments=64, bevel=0.0008, mat=arm_hw_mat, col=plinth_col)
     sc.add_cylinder("TargetLampTop", 0.0064, 0.014, (0.036, -0.132, TOP_Z + 0.020),
-                    segments=24, bevel=0.0012, mat=sh["steel"], col=plinth_col)
-    sc.add_knurled_cylinder("TargetLampGrip", 0.0085, 0.0045, ribs=22, rib_depth=0.00035,
+                    segments=64, bevel=0.0012, mat=sh["steel"], col=plinth_col)
+    sc.add_knurled_cylinder("TargetLampGrip", 0.0085, 0.0045, ribs=26, rib_depth=0.00035,
                             location=(0.036, -0.132, TOP_Z + 0.0135), mat=sh["rubber"], col=plinth_col)
     sc.add_beveled_box("TargetLens", (0.005, 0.002, 0.003), (0.032, -0.128, TOP_Z + 0.024),
                        rot=(0.0, 0.0, 0.72), bevel=0.0004, mat=warm_lamp, col=plinth_col)
 
-    # 5. Recessed pitch-fader tray, theme-aware high-contrast scale, 4 mounting screws & concave ribbed slider
+    # 5. Recessed pitch-fader tray, theme-aware high-contrast scale, 4 Phillips mounting screws & concave ribbed slider
     pitch_tray_mat = sc.make_pbr_mat("TT_PitchTrayLight", (0.76, 0.77, 0.79), 0.78, 0.34, bump_scale=420, bump_strength=0.022) if is_light else lower_mat
     sc.add_beveled_box("PitchTray", (0.048, 0.098, 0.0025), (0.162, -0.078, TOP_Z + 0.0012),
                        bevel=0.0008, mat=pitch_tray_mat, col=plinth_col)
-    for sx in (-1.0, 1.0):
-        for sy in (-1.0, 1.0):
-            sc.add_hex_screw(f"PitchBolt_{int(sx)}_{int(sy)}", (0.162 + sx * 0.019, -0.078 + sy * 0.044, TOP_Z + 0.0027),
-                             radius=0.0014, height=0.0009, mat=sh["chrome"], col=plinth_col)
+    for pi_s, (sx, sy) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+        sc.add_phillips_screw(f"PitchBolt_{int(sx)}_{int(sy)}", (0.162 + sx * 0.019, -0.078 + sy * 0.044, TOP_Z + 0.0025),
+                              radius=0.0015, height=0.0009, slot_angle=0.18 + pi_s * 0.33, mat=sh["chrome"], col=plinth_col)
     pitch_tex = "vinyl_pitch_scale_dark.png" if is_light else "vinyl_pitch_scale.png"
-    sc.add_uv_plane("PitchScale", 0.042, 0.090, (0.162, -0.078, TOP_Z + 0.0028),
+    # Exact 0.500 AR (0.045 x 0.090) matching 512x1024 -> 0% UV stretch!
+    sc.add_uv_plane("PitchScale", 0.045, 0.090, (0.162, -0.078, TOP_Z + 0.00265),
                     mat=sc.make_image_mat("TT_PitchScale", TEX_DIR / pitch_tex, roughness=0.35, use_alpha=True), col=plinth_col)
     pitch_slot_mat = sc.make_pbr_mat("TT_PitchSlotMat", (0.007, 0.008, 0.010), 0.0, 0.90, specular=0.12)
-    sc.add_beveled_box("PitchSlot", (0.0062, 0.074, 0.0022), (0.162, -0.078, TOP_Z + 0.0025),
+    sc.add_beveled_box("PitchSlot", (0.0056, 0.074, 0.0012), (0.162, -0.078, TOP_Z + 0.0032),
                        bevel=0.0, mat=pitch_slot_mat, col=plinth_col)
-    # Recessed ergonomic fader knob w/ twin raised side wings & metallic zero-detent ridge
-    sc.add_beveled_box("PitchCapBase", (0.020, 0.014, 0.0062), (0.162, -0.078, TOP_Z + 0.0056),
-                       bevel=0.0012, mat=arm_hw_mat, col=plinth_col)
-    for sy_w in (-0.0050, 0.0050):
-        sc.add_beveled_box(f"PitchCapWing_{int(sy_w*10000)}", (0.0205, 0.0036, 0.0030), (0.162, -0.078 + sy_w, TOP_Z + 0.0094),
-                           bevel=0.0008, mat=arm_hw_mat, col=plinth_col)
-    sc.add_beveled_box("PitchCapLip", (0.021, 0.0026, 0.0032), (0.162, -0.078, TOP_Z + 0.0092),
-                       bevel=0.0006, mat=accent_ring, col=plinth_col)
+    # Sleek ergonomic fader knob strictly inside clear channel between pitch scale ticks (zero tick coverage!)
+    sc.add_beveled_box("PitchCapBase", (0.0165, 0.013, 0.0056), (0.162, -0.078, TOP_Z + 0.0056),
+                       bevel=0.0011, mat=arm_hw_mat, col=plinth_col)
+    for sy_w in (-0.0046, 0.0046):
+        sc.add_beveled_box(f"PitchCapWing_{int(sy_w*10000)}", (0.0170, 0.0034, 0.0028), (0.162, -0.078 + sy_w, TOP_Z + 0.0092),
+                           bevel=0.0007, mat=arm_hw_mat, col=plinth_col)
+    sc.add_beveled_box("PitchCapLip", (0.0174, 0.0024, 0.0030), (0.162, -0.078, TOP_Z + 0.0090),
+                       bevel=0.0005, mat=accent_ring, col=plinth_col)
     sc.add_cylinder("QuartzBtn", 0.0058, 0.0045, (0.146, -0.016, TOP_Z + 0.0022),
-                    segments=20, bevel=0.0006, mat=arm_hw_mat, col=plinth_col)
-    sc.add_beveled_box("DirLedR", (0.005, 0.0025, 0.002), (0.146, -0.004, TOP_Z + 0.0015), bevel=0.0004, mat=red_led, col=plinth_col)
-    sc.add_beveled_box("DirLedB", (0.005, 0.0025, 0.002), (0.146, -0.0085, TOP_Z + 0.0015), bevel=0.0004, mat=blue_led, col=plinth_col)
+                    segments=48, bevel=0.0006, mat=arm_hw_mat, col=plinth_col)
+    sc.add_beveled_box("DirLedR", (0.005, 0.0025, 0.002), (0.146, -0.004, TOP_Z + 0.0009), bevel=0.0004, mat=red_led, col=plinth_col)
+    sc.add_beveled_box("DirLedB", (0.005, 0.0025, 0.002), (0.146, -0.0085, TOP_Z + 0.0009), bevel=0.0004, mat=blue_led, col=plinth_col)
 
     # 6. Open-Gimbal S-Shaped Tonearm Assembly (in arm_col for pure holdout!)
     ax, ay = 0.140, 0.078
-    sc.add_cylinder("ArmBaseOuter", 0.047, 0.009, (ax, ay, TOP_Z + 0.0045), segments=64, bevel=0.0012, mat=arm_hw_mat, col=arm_col)
+    sc.add_cylinder("ArmBaseOuter", 0.047, 0.009, (ax, ay, TOP_Z + 0.0045), segments=72, bevel=0.0012, mat=arm_hw_mat, col=arm_col)
     # 32-rib knurled VTA height adjustment collar (outer peak 29.1mm leaving 17.9mm flat shelf!)
     sc.add_knurled_cylinder("ArmHeightRing", 0.0285, 0.0085, ribs=32, rib_depth=0.0006,
                             location=(ax, ay, TOP_Z + 0.012), bevel=0.0005, mat=sh["steel"], col=arm_col)
-    sc.add_cylinder("ArmPedestal", 0.0152, 0.013, (ax, ay, TOP_Z + 0.0190), segments=48, bevel=0.001, mat=arm_hw_mat, col=arm_col)
+    sc.add_cylinder("ArmPedestal", 0.0152, 0.013, (ax, ay, TOP_Z + 0.0190), segments=64, bevel=0.001, mat=arm_hw_mat, col=arm_col)
     # Graduated anti-skate dial seated 100% ON TOP of ArmBaseOuter (1.9mm from VTA, 2.0mm inside rim!)
     as_x, as_y = ax + 0.0340, ay - 0.0170
-    sc.add_cylinder("AntiSkateBoss", 0.0070, 0.0032, (as_x, as_y, TOP_Z + 0.0102), segments=32, bevel=0.0006, mat=arm_hw_mat, col=arm_col)
-    sc.add_cylinder("AntiSkateCollar", 0.0064, 0.0018, (as_x, as_y, TOP_Z + 0.0125), segments=32, bevel=0.0004, mat=sh["steel"], col=arm_col)
-    sc.add_knurled_cylinder("AntiSkateDial", 0.0054, 0.0062, ribs=20, rib_depth=0.00024,
+    sc.add_cylinder("AntiSkateBoss", 0.0070, 0.0032, (as_x, as_y, TOP_Z + 0.0102), segments=64, bevel=0.0006, mat=arm_hw_mat, col=arm_col)
+    sc.add_cylinder("AntiSkateCollar", 0.0064, 0.0018, (as_x, as_y, TOP_Z + 0.0125), segments=64, bevel=0.0004, mat=sh["steel"], col=arm_col)
+    sc.add_knurled_cylinder("AntiSkateDial", 0.0054, 0.0062, ribs=24, rib_depth=0.00024,
                             location=(as_x, as_y, TOP_Z + 0.0164), bevel=0.0004, mat=arm_hw_mat, col=arm_col)
-    sc.add_cylinder("AntiSkateCap", 0.0043, 0.0016, (as_x, as_y, TOP_Z + 0.0199), segments=32, bevel=0.0004, mat=accent_ring, col=arm_col)
+    sc.add_cylinder("AntiSkateCap", 0.0043, 0.0016, (as_x, as_y, TOP_Z + 0.0199), segments=64, bevel=0.0004, mat=accent_ring, col=arm_col)
     sc.add_uv_plane("AntiSkateScale", 0.0080, 0.0080, (as_x, as_y, TOP_Z + 0.02076),
                     mat=sc.make_image_mat("TT_AntiSkateScale", TEX_DIR / "vinyl_antiskate_dial.png", roughness=0.30, use_alpha=True), col=arm_col)
     sc.add_beveled_box("AntiSkateDot", (0.0005, 0.0016, 0.00035), (as_x, as_y - 0.0008, TOP_Z + 0.0209), bevel=0.00008, mat=sh["black_metal"], col=arm_col)
     # Damped cueing lift lever seated 100% ON TOP of ArmBaseOuter (3.7mm from VTA, 4.6mm inside rim!)
     cue_x, cue_y = ax - 0.0245, ay - 0.0285
-    sc.add_cylinder("CuePivot", 0.0048, 0.0068, (cue_x, cue_y, TOP_Z + 0.0120), segments=40, bevel=0.0008, mat=arm_hw_mat, col=arm_col)
-    sc.add_cylinder("CuePivotCap", 0.0020, 0.0014, (cue_x, cue_y, TOP_Z + 0.0156), segments=36, bevel=0.0003, mat=sh["chrome"], col=arm_col)
+    sc.add_cylinder("CuePivot", 0.0048, 0.0068, (cue_x, cue_y, TOP_Z + 0.0120), segments=64, bevel=0.0008, mat=arm_hw_mat, col=arm_col)
+    sc.add_cylinder("CuePivotCap", 0.0020, 0.0014, (cue_x, cue_y, TOP_Z + 0.0156), segments=48, bevel=0.0003, mat=sh["chrome"], col=arm_col)
     sc.add_swept_tube("CueLever", [
         (cue_x, cue_y, TOP_Z + 0.0120),
         (cue_x - 0.0060, cue_y - 0.0065, TOP_Z + 0.0122),
         (cue_x - 0.0130, cue_y - 0.0150, TOP_Z + 0.0176),
         (cue_x - 0.0180, cue_y - 0.0215, TOP_Z + 0.0205),
-    ], 0.0016, mat=sh["chrome"], col=arm_col)
+    ], 0.0016, bevel_res=16, resolution_u=28, mat=sh["chrome"], col=arm_col)
     sc.add_beveled_box("CuePaddle", (0.0068, 0.0096, 0.0028), (cue_x - 0.0190, cue_y - 0.0230, TOP_Z + 0.0208),
                        rot=(0.0, 0.0, 0.72), bevel=0.0011, mat=sh["rubber"], col=arm_col)
     # Sculpted SL-1200 arm rest w/ stepped base collar, sleek post, shoulder cap & flush U-cradle clip
     ar_x, ar_y = ax + 0.031, ay - 0.048
-    sc.add_cylinder("ArmRestCollar", 0.0072, 0.0032, (ar_x, ar_y, TOP_Z + 0.0016), segments=32, bevel=0.0006, mat=sh["steel"], col=arm_col)
-    sc.add_cylinder("ArmRestPost", 0.0032, 0.021, (ar_x, ar_y, TOP_Z + 0.0125), segments=28, bevel=0.0005, mat=arm_hw_mat, col=arm_col)
+    sc.add_cylinder("ArmRestCollar", 0.0072, 0.0032, (ar_x, ar_y, TOP_Z + 0.0016), segments=64, bevel=0.0006, mat=sh["steel"], col=arm_col)
+    sc.add_cylinder("ArmRestPost", 0.0032, 0.021, (ar_x, ar_y, TOP_Z + 0.0125), segments=48, bevel=0.0005, mat=arm_hw_mat, col=arm_col)
     sc.add_beveled_box("ArmRestBase", (0.0110, 0.0076, 0.0034), (ar_x, ar_y, TOP_Z + 0.0238), bevel=0.0008, mat=arm_hw_mat, col=arm_col)
     for rsx in (-0.0042, 0.0042):
         sc.add_beveled_box(f"ArmRestJaw_{int(rsx*1000)}", (0.0026, 0.0076, 0.0082), (ar_x + rsx, ar_y, TOP_Z + 0.0282), bevel=0.0008, mat=arm_hw_mat, col=arm_col)
@@ -368,8 +374,11 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
     # Calibrated counterweight cleanly aft of ArmPedestal (+3.5mm axial gap!) w/ printed tracking-force scale band!
     sc.add_cylinder("Counterweight", 0.0132, 0.024, (ax, ay + 0.0315, gy_z),
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.0016, mat=sh["steel"], col=arm_col)
-    sc.add_cylinder("WeightBand", 0.0138, 0.0048, (ax, ay + 0.0220, gy_z),
-                    rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.0007, mat=sh["black_metal"], col=arm_col)
+    # True hollow tracking-force dial collar clearing TonearmTube (r_in=0.0038 > 0.0032 -> zero clipping!)
+    wb_prof = [(0.0038, -0.0024), (0.0138, -0.0024), (0.0138, 0.0024), (0.0038, 0.0024)]
+    sc.add_turned_lathe("WeightBand", wb_prof, segments=48,
+                        location=(ax, ay + 0.0220, gy_z), rot=(math.pi * 0.5, 0.0, 0.0),
+                        mat=sh["black_metal"], col=arm_col)
     w_scale = sc.add_label_band_cylinder(
         "WeightBandScale", 0.01392, 0.0038, (ax, ay + 0.0220, gy_z),
         sc.make_image_mat("TT_WeightScale", TEX_DIR / "vinyl_weight_scale.png", roughness=0.34),
@@ -457,7 +466,7 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
         else:
             sc.add_beveled_box("CartBody", (0.0118, 0.021, 0.0085), sh_pt(0.0, -0.0035, -0.0052), rot=shell_rot, bevel=0.0011, mat=sh["black_metal"], col=arm_col)
             for csx in (-0.0059, 0.0059):
-                sc.add_beveled_box(f"CartShield_{int(csx*10000)}", (0.0008, 0.013, 0.0058), sh_pt(csx, -0.0015, -0.0045), rot=shell_rot, bevel=0.00025, mat=sh["steel"], col=arm_col)
+                sc.add_beveled_box(f"CartShield_{int(csx*10000)}", (0.0008, 0.013, 0.0052), sh_pt(csx, -0.0015, -0.0050), rot=shell_rot, bevel=0.00025, mat=sh["steel"], col=arm_col)
             green_mat = sc.make_pbr_mat("TT_StylusGreen", (0.032, 0.24, 0.10), 0.0, 0.34, coat_weight=0.10, coat_roughness=0.24, bump_scale=420, bump_strength=0.032, noise_rough_var=0.12)
             sc.add_beveled_box("StylusCap", (0.0108, 0.0115, 0.0052), sh_pt(0.0, -0.0115, -0.0080), rot=shell_rot, bevel=0.0012, mat=green_mat, col=arm_col)
 
@@ -482,23 +491,32 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
         )
         for lname, lx, rgb in lead_specs:
             lmat = sc.make_pbr_mat(f"TT_{lname}", rgb, 0.0, 0.38)
+            p_start = sh_pt(lx, 0.0066, -0.0050)
+            p_end = sh_pt(lx * 0.65, 0.0155, -0.0006)
             sc.add_swept_tube(
                 lname,
-                [sh_pt(lx, 0.006, -0.005), sh_pt(lx * 1.15, 0.012, -0.002), sh_pt(lx * 0.7, 0.018, 0.0)],
-                0.00055, mat=lmat, col=arm_col,
+                [p_start, sh_pt(lx * 1.10, 0.0112, -0.0026), p_end],
+                0.00050, mat=lmat, col=arm_col,
             )
+            # Hollow gold-plated cartridge pin clip sleeves at both wire terminations (clear of SMECollar & wire!)
+            for ctag, cpt in (("A", sh_pt(lx, 0.0056, -0.0050)), ("B", sh_pt(lx * 0.65, 0.0165, -0.0006))):
+                sc.add_turned_lathe(f"{lname}_Clip{ctag}", [
+                    (0.00056, -0.0010), (0.00082, -0.0010), (0.00082, 0.0010), (0.00056, 0.0010),
+                ], segments=20, location=cpt, rot=collar_rot, mat=sh["brass"], col=arm_col)
 
     # 7. Rear SL-1200 phono terminal bay: PHONO OUT L/R (gold RCA) + knurled GND thumbscrew + IEC C14!
     ry = PD * 0.5 + 0.0006
-    rz = FOOT_H + 0.0295
-    vinyl_rear = sc.add_beveled_box("VinylRearPlate", (0.172, 0.0032, 0.020), (-0.020, ry, rz),
+    rz = FOOT_H + 0.0275
+    vinyl_rear = sc.add_beveled_box("VinylRearPlate", (0.172, 0.0032, 0.024), (-0.020, ry, rz),
                                     bevel=0.0006, segments=2, mat=sh["black_metal"], col=plinth_col)
-    sc.add_hollow_rca_jack("PhonoL", (-0.076, ry + 0.0016, rz), "+Y", False, [vinyl_rear, plinth_upper], sh, plinth_col, scale=0.88)
-    sc.add_hollow_rca_jack("PhonoR", (-0.056, ry + 0.0016, rz), "+Y", True,  [vinyl_rear, plinth_upper], sh, plinth_col, scale=0.88)
-    sc.add_gnd_thumbscrew("PhonoGnd", (-0.030, ry + 0.0016, rz), "+Y", sh, plinth_col, scale=0.88)
-    sc.add_hollow_iec_c14((0.028, ry + 0.0016, rz), "+Y", [vinyl_rear, plinth_upper], sh, plinth_col, name_pfx="VinylIEC", scale=0.78)
+    vinyl_rear_lbl = sc.add_rear_silkscreen("VinylRearSilk", 0.168, 0.022, (-0.020, ry + 0.00170, rz), TEX_DIR / "rear_vinyl.png", plinth_col)
+    v_tgts = [o for o in (vinyl_rear_lbl, vinyl_rear, plinth_upper) if o is not None]
+    sc.add_hollow_rca_jack("PhonoL", (-0.076, ry + 0.0018, rz), "+Y", False, v_tgts, sh, plinth_col, scale=0.80)
+    sc.add_hollow_rca_jack("PhonoR", (-0.056, ry + 0.0018, rz), "+Y", True,  v_tgts, sh, plinth_col, scale=0.80)
+    sc.add_gnd_thumbscrew("PhonoGnd", (-0.030, ry + 0.0018, rz), "+Y", sh, plinth_col, scale=0.74)
+    sc.add_hollow_iec_c14((0.028, ry + 0.0018, rz), "+Y", v_tgts, sh, plinth_col, name_pfx="VinylIEC", scale=0.56)
     for sx in (-1.0, 1.0):
-        sc.add_hex_screw(f"VinylRearScr_{int(sx)}", (-0.020 + sx * 0.079, ry + 0.0016, rz),
+        sc.add_hex_screw(f"VinylRearScr_{int(sx)}", (-0.020 + sx * 0.079, ry + 0.0018, rz),
                          radius=0.0016, height=0.0012, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=plinth_col)
 
     return scene, plinth_col, arm_col, disc_col
@@ -525,8 +543,10 @@ def build_disc(kind: str, col: bpy.types.Collection):
         coat_weight=0.58 if kind != "Worn" else 0.24,
         anisotropic=0.82, wear=wear,
     )
+    # Seat vinyl LP cleanly ON TOP of SlipmatRib_0..2 (+0.55 mm above MAT_TOP_Z -> zero rib poke-through!)
+    disc_z0 = MAT_TOP_Z + 0.00055
     bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=rad, depth=thick,
-                                        location=(PLATTER_CX, PLATTER_CY, MAT_TOP_Z + thick * 0.5))
+                                        location=(PLATTER_CX, PLATTER_CY, disc_z0 + thick * 0.5))
     disc = bpy.context.active_object
     disc.name = f"Record_{kind}"
     disc.data.materials.append(mat_disc)
@@ -540,7 +560,7 @@ def build_disc(kind: str, col: bpy.types.Collection):
     lbl_path = label_dir / lbl_png
     if lbl_path.exists():
         bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=lrad, depth=0.00035,
-                                            location=(PLATTER_CX, PLATTER_CY, MAT_TOP_Z + thick + 0.0002))
+                                            location=(PLATTER_CX, PLATTER_CY, disc_z0 + thick + 0.0002))
         lbl = bpy.context.active_object
         lbl.name = f"Label_{kind}"
         bm = bmesh.new()
@@ -559,14 +579,14 @@ def build_disc(kind: str, col: bpy.types.Collection):
     if has_spider:
         sp = sc.add_cylinder(
             "Spider45", 0.017, 0.0032,
-            (PLATTER_CX, PLATTER_CY, MAT_TOP_Z + thick + 0.0017),
+            (PLATTER_CX, PLATTER_CY, disc_z0 + thick + 0.0017),
             segments=64, bevel=0.0005, mat=sh["spider_yellow"], col=col,
         )
         objs.append(sp)
     if has_puck:
         prof = [(0.025, 0.0), (0.025, 0.009), (0.022, 0.016), (0.014, 0.018), (0.004, 0.018)]
         objs.append(sc.add_turned_lathe("HalfSpeedPuck", prof, segments=64,
-                                        location=(PLATTER_CX, PLATTER_CY, MAT_TOP_Z + thick),
+                                        location=(PLATTER_CX, PLATTER_CY, disc_z0 + thick),
                                         mat=sh["brass"], col=col, cap_top=True))
     return objs
 

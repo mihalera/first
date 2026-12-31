@@ -2566,6 +2566,41 @@ void FirstAudioProcessorEditor::setUpSceneAndMeters() {
     // see Source/GUI/TapeScene.h. It sits in the strip resized() keeps clear of
     // every control, so nothing here can end up drawn on top of it.
     addAndMakeVisible(tapeScene);
+    tapeScene.onBeginGesture = [this] (const juce::String& id) { v4BeginGesture (id); };
+    tapeScene.onSetParam = [this] (const juce::String& id, float value)
+    {
+        v4SetApvtsDenorm (id, value);
+        TapeScene::TapeHardwareState hw;
+        hw.themeChoice = themeChoice;
+        hw.tapeType = juce::jlimit (0, 11, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
+        hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
+        hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
+        hw.wear = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("wear", 0.0f));
+        hw.mechanics = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("mechanics", 0.0f));
+        hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
+        hw.transportMode = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transport", 1.0f))));
+        hw.spindown = v4ReadApvtsDenorm ("spindown", 0.0f) >= 0.5f;
+        tapeScene.setTapeHardwareState (hw);
+    };
+    tapeScene.onEndGesture = [this] (const juce::String& id) { v4EndGesture (id); };
+    tapeScene.onResetParam = [this] (const juce::String& id) { v4ResetApvtsToDefault (id); };
+    tapeScene.onTransportSelect = [this] (int mode)
+    {
+        v4BeginGesture ("transport");
+        v4SetApvtsDenorm ("transport", static_cast<float> (juce::jlimit (0, 2, mode)));
+        v4EndGesture ("transport");
+        repaint();
+    };
+    tapeScene.onSpindownHold = [this] (bool held)
+    {
+        v4BeginGesture ("spindown");
+        v4SetApvtsDenorm ("spindown", held ? 1.0f : 0.0f);
+        v4EndGesture ("spindown");
+        repaint();
+    };
 
     addAndMakeVisible(inputMeter);
     addAndMakeVisible(outputMeter);
@@ -3224,6 +3259,35 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     // 5. Parametric EQ insert graph + touch-native docked selected-band controls
     v4EqView = std::make_unique<mibox::ui::ParametricEqComponent>();
     v4ModuleVisualStage = std::make_unique<mibox::ui::ModuleVisualStage>();
+    v4ModuleVisualStage->onBeginGesture = [this] (const juce::String& id) { v4BeginGesture (id); };
+    v4ModuleVisualStage->onSetParam = [this] (const juce::String& id, float value)
+    {
+        v4SetApvtsDenorm (id, value);
+        refreshV4ModuleVisualStage();
+    };
+    v4ModuleVisualStage->onEndGesture = [this] (const juce::String& id) { v4EndGesture (id); };
+    v4ModuleVisualStage->onResetParam = [this] (const juce::String& id)
+    {
+        v4ResetApvtsToDefault (id);
+        refreshV4ModuleVisualStage();
+    };
+    v4ModuleVisualStage->onReadParam = [this] (const juce::String& id, float fallback)
+    {
+        return v4ReadApvtsDenorm (id, fallback);
+    };
+    v4ModuleVisualStage->onMultibandConfigChanged = [this] (
+        int instance, const j37dsp::MultibandDynamics::ExtendedConfig& cfg,
+        int selectedBand, bool linkAll)
+    {
+        const auto idx = static_cast<std::size_t> (juce::jlimit (0, 1, instance - 1));
+        v4CompMbSelectedBand[idx] = juce::jlimit (0, juce::jmax (0, cfg.mb.numBands - 1), selectedBand);
+        v4CompMbLinkAll[idx] = linkAll;
+        audioProcessor.setInsertCompMultibandConfig (instance, cfg);
+        if (v4LastCompModeShown == 6)
+            syncV4MbBandSlidersFromConfig (instance);
+        refreshV4ModuleVisualStage();
+        repaint();
+    };
     addChildComponent (*v4ModuleVisualStage);
     v4EqView->onGestureBegin = [this]
     {
@@ -3455,8 +3519,76 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         };
         v4InsertSliders[i].onValueChange = [this, i] {
             if (i < v4ActiveInsertParamIds.size())
-                v4SetApvtsDenorm (v4ActiveInsertParamIds[i],
-                                  static_cast<float> (v4InsertSliders[i].getValue()));
+            {
+                const float val = static_cast<float> (v4InsertSliders[i].getValue());
+                if (v4SelectedIsInsert() && v4LastCompModeShown == 6)
+                {
+                    const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+                    if (entry.kind == mibox::ModuleKind::insertComp)
+                    {
+                        const int inst = entry.instance;
+                        const auto idx = static_cast<std::size_t> (juce::jlimit (0, 1, inst - 1));
+                        auto cfg = audioProcessor.getInsertCompMultibandConfig (inst);
+                        if (! cfg.mb.customPerBand)
+                        {
+                            const auto pfx = "ins_comp" + juce::String (inst) + "_";
+                            const float gThr = v4ReadApvtsDenorm (pfx + "thresh", -18.0f);
+                            const float gRat = v4ReadApvtsDenorm (pfx + "ratio", 3.0f);
+                            const float gAtt = v4ReadApvtsDenorm (pfx + "attack", 10.0f);
+                            const float gRel = v4ReadApvtsDenorm (pfx + "release", 120.0f);
+                            const float gKnee = v4ReadApvtsDenorm (pfx + "knee", 6.0f);
+                            const float gRng = v4ReadApvtsDenorm (pfx + "mb_range", 24.0f);
+                            const float gUp = v4ReadApvtsDenorm (pfx + "upward", 0.0f);
+                            for (std::size_t b = 0; b < 6; ++b)
+                            {
+                                auto& bd = cfg.mb.bands[b];
+                                bd.thresholdDb = gThr;
+                                bd.ratio = gRat;
+                                bd.attackMs = gAtt;
+                                bd.releaseMs = gRel;
+                                bd.kneeDb = gKnee;
+                                bd.rangeDb = gRng;
+                                bd.upward01 = gUp;
+                                bd.makeupDb = 0.0f;
+                            }
+                            cfg.mb.customPerBand = true;
+                        }
+                        const int numB = juce::jlimit (2, 6, cfg.mb.numBands);
+                        const int selB = juce::jlimit (0, numB - 1, v4CompMbSelectedBand[idx]);
+                        auto applyTo = [i, val] (j37dsp::MultibandDynamics::MbBandConfig& bd)
+                        {
+                            switch (i)
+                            {
+                                case 0: bd.thresholdDb = juce::jlimit (-60.0f, 0.0f, val); break;
+                                case 1: bd.ratio = juce::jlimit (1.0f, 20.0f, val); break;
+                                case 2: bd.attackMs = juce::jlimit (0.1f, 100.0f, val); break;
+                                case 3: bd.releaseMs = juce::jlimit (10.0f, 1000.0f, val); break;
+                                case 4: bd.kneeDb = juce::jlimit (0.0f, 24.0f, val); break;
+                                case 5: bd.rangeDb = juce::jlimit (0.0f, 24.0f, val); break;
+                                case 6: bd.upward01 = juce::jlimit (0.0f, 1.0f, val); break;
+                                case 7: bd.makeupDb = juce::jlimit (-18.0f, 18.0f, val); break;
+                                default: break;
+                            }
+                        };
+                        if (v4CompMbLinkAll[idx])
+                        {
+                            for (int b = 0; b < numB; ++b)
+                                applyTo (cfg.mb.bands[static_cast<std::size_t> (b)]);
+                        }
+                        else
+                        {
+                            applyTo (cfg.mb.bands[static_cast<std::size_t> (selB)]);
+                        }
+                        audioProcessor.setInsertCompMultibandConfig (inst, cfg);
+                        if (i < 7)
+                            v4SetApvtsDenorm (v4ActiveInsertParamIds[i], val);
+                        if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+                            refreshV4ModuleVisualStage();
+                        return;
+                    }
+                }
+                v4SetApvtsDenorm (v4ActiveInsertParamIds[i], val);
+            }
         };
         v4InsertSliders[i].onDragEnd = [this, i] {
             if (i < v4ActiveInsertParamIds.size())
@@ -3520,10 +3652,17 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
             const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
             if (entry.kind != mibox::ModuleKind::insertComp)
                 return;
-            const juce::String modeId = "ins_comp" + juce::String (entry.instance) + "_mode";
+            const juce::String pfx = "ins_comp" + juce::String (entry.instance) + "_";
+            const juce::String modeId = pfx + "mode";
             v4BeginGesture (modeId);
             v4SetApvtsDenorm (modeId, static_cast<float> (m));
             v4EndGesture (modeId);
+            if (m == 7 && v4ReadApvtsDenorm (pfx + "upward", 0.0f) < 0.01f)
+            {
+                v4BeginGesture (pfx + "upward");
+                v4SetApvtsDenorm (pfx + "upward", 0.50f);
+                v4EndGesture (pfx + "upward");
+            }
             for (std::size_t k = 0; k < v4CompModeButtons.size(); ++k)
                 v4CompModeButtons[k].setToggleState (k == m, juce::dontSendNotification);
             configureV4InsertSliders (entry.kind, entry.instance);

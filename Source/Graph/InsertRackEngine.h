@@ -212,11 +212,26 @@ namespace mibox
             return activeLatency.load (std::memory_order_relaxed);
         }
 
+        void setMultibandConfig (const j37dsp::MultibandDynamics::ExtendedConfig& next) noexcept
+        {
+            mbLastWritten = next;
+            mbConfigSlots[static_cast<std::size_t> (mbWriterSlot)] = next;
+            const std::uint32_t publish = static_cast<std::uint32_t> (mbWriterSlot) | 0x4u;
+            const std::uint32_t prev = mbPublishedState.exchange (publish, std::memory_order_acq_rel);
+            mbWriterSlot = static_cast<int> (prev & 0x3u);
+        }
+
+        j37dsp::MultibandDynamics::ExtendedConfig getMultibandConfig() const noexcept
+        {
+            return mbLastWritten;
+        }
+
         void prepare (double sr, int, int) override
         {
             sampleRate = sr > 0.0 ? static_cast<float> (sr) : 48000.0f;
             stereoComp.prepare (static_cast<double> (sampleRate));
             updateRateCoefficients();
+            consumeMbConfig();
             reset();
         }
 
@@ -239,6 +254,8 @@ namespace mibox
             lastGainReductionDb.store (0.0f, std::memory_order_relaxed);
             for (auto& g : lastBandGrDb)
                 g.store (0.0f, std::memory_order_relaxed);
+            for (auto& lv : lastBandInputDb)
+                lv.store (-90.0f, std::memory_order_relaxed);
         }
 
         float getLastGainReductionDb() const noexcept
@@ -251,6 +268,14 @@ namespace mibox
             std::array<float, j37dsp::MultibandDynamics::maxBands> out {};
             for (std::size_t b = 0; b < out.size(); ++b)
                 out[b] = lastBandGrDb[b].load (std::memory_order_relaxed);
+            return out;
+        }
+
+        std::array<float, j37dsp::MultibandDynamics::maxBands> getLastBandInputDb() const noexcept
+        {
+            std::array<float, j37dsp::MultibandDynamics::maxBands> out {};
+            for (std::size_t b = 0; b < out.size(); ++b)
+                out[b] = lastBandInputDb[b].load (std::memory_order_relaxed);
             return out;
         }
 
@@ -330,41 +355,12 @@ namespace mibox
 
             if (isMultiband || isOtt)
             {
-                j37dsp::MultibandDynamics::Settings ms {};
-                if (isOtt)
-                {
-                    ms = j37dsp::MultibandDynamics::makeExpressiveSettings (
-                        1.0f, up, ottDn * 0.01f, ottT * 0.01f, inDb, mk);
-                    ms.bands[0].makeupDb = ottL;
-                    ms.bands[1].makeupDb = ottM;
-                    ms.bands[2].makeupDb = ottH;
-                }
-                else
-                {
-                    ms.mode = j37dsp::MultibandDynamics::Mode::precision;
-                    ms.numBands = 6;
-                    ms.crossoversHz = { 80.0f, 250.0f, 1000.0f, 3500.0f, 10000.0f };
-                    ms.outputGainDb = mk;
-                    ms.mix01 = 1.0f;
-                    const float linkVal = stereoLink01.load (std::memory_order_relaxed);
-                    for (std::size_t b = 0; b < ms.bands.size(); ++b)
-                    {
-                        auto& bd = ms.bands[b];
-                        bd.enabled = true;
-                        bd.thresholdDb = thr;
-                        bd.ratio = rat;
-                        bd.kneeDb = kn;
-                        bd.maxRangeDb = mbRng;
-                        bd.attackMs = att;
-                        bd.releaseMs = rel;
-                        bd.upwardRatio = 1.0f + up * 3.0f;
-                        bd.upwardThresholdDb = -36.0f;
-                        bd.upwardMaxGainDb = 12.0f;
-                        bd.upwardFloorDb = -60.0f;
-                        bd.midSide = false;
-                        bd.stereoLink01 = linkVal;
-                    }
-                }
+                consumeMbConfig();
+                const float linkVal = stereoLink01.load (std::memory_order_relaxed);
+                const auto ms = j37dsp::MultibandDynamics::buildSettingsFromExtended (
+                    mbConfigSlots[static_cast<std::size_t> (mbReaderSlot)],
+                    isOtt, thr, rat, att, rel, kn, mbRng, up, inDb, mk,
+                    ottT, ottDn, ottL, ottM, ottH, linkVal);
 
                 auto* dL = ctx.audio.getWritePointer (0);
                 auto* dR = (chs > 1) ? ctx.audio.getWritePointer (1) : nullptr;
@@ -375,10 +371,11 @@ namespace mibox
                 float minGr = 0.0f;
                 for (std::size_t b = 0; b < j37dsp::MultibandDynamics::maxBands; ++b)
                 {
-                    const float val = (b < static_cast<std::size_t> (ms.numBands))
-                                          ? multibandEngine.getBandGainDb (b)
-                                          : 0.0f;
+                    const bool activeBand = (b < static_cast<std::size_t> (ms.numBands));
+                    const float val = activeBand ? multibandEngine.getBandGainDb (b) : 0.0f;
+                    const float inVal = activeBand ? multibandEngine.getBandInputDb (b) : -90.0f;
                     lastBandGrDb[b].store (val, std::memory_order_relaxed);
+                    lastBandInputDb[b].store (inVal, std::memory_order_relaxed);
                     if (val < minGr)
                         minGr = val;
                 }
@@ -544,6 +541,17 @@ namespace mibox
         }
 
     private:
+        void consumeMbConfig() noexcept
+        {
+            const std::uint32_t state = mbPublishedState.load (std::memory_order_acquire);
+            if ((state & 0x4u) != 0u)
+            {
+                const std::uint32_t prev = mbPublishedState.exchange (
+                    static_cast<std::uint32_t> (mbReaderSlot), std::memory_order_acq_rel);
+                mbReaderSlot = static_cast<int> (prev & 0x3u);
+            }
+        }
+
         void updateRateCoefficients() noexcept
         {
             multibandEngine.prepare (static_cast<double> (sampleRate));
@@ -588,6 +596,14 @@ namespace mibox
         std::atomic<int> activeLatency { 0 };
         std::atomic<float> lastGainReductionDb { 0.0f };
         std::array<std::atomic<float>, j37dsp::MultibandDynamics::maxBands> lastBandGrDb {};
+        std::array<std::atomic<float>, j37dsp::MultibandDynamics::maxBands> lastBandInputDb {
+            -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f
+        };
+        std::array<j37dsp::MultibandDynamics::ExtendedConfig, 3> mbConfigSlots {};
+        int mbWriterSlot = 1;
+        int mbReaderSlot = 2;
+        std::atomic<std::uint32_t> mbPublishedState { 0u };
+        j37dsp::MultibandDynamics::ExtendedConfig mbLastWritten {};
         std::atomic<float> thresholdDb { -18.0f };
         std::atomic<float> ratio { 2.0f };
         std::atomic<float> attackMs { 10.0f };
@@ -809,6 +825,34 @@ namespace mibox
                 return {};
             const auto* node = compNodes[static_cast<std::size_t> (instance - 1)];
             return node != nullptr ? node->getLastBandGrDb() : std::array<float, j37dsp::MultibandDynamics::maxBands> {};
+        }
+
+        std::array<float, j37dsp::MultibandDynamics::maxBands> getCompBandInputDb (int instance) const noexcept
+        {
+            std::array<float, j37dsp::MultibandDynamics::maxBands> fallback {};
+            fallback.fill (-90.0f);
+            if (instance < 1 || instance > static_cast<int> (instancesPerType))
+                return fallback;
+            const auto* node = compNodes[static_cast<std::size_t> (instance - 1)];
+            return node != nullptr ? node->getLastBandInputDb() : fallback;
+        }
+
+        void setCompMultibandConfig (int instance,
+                                     const j37dsp::MultibandDynamics::ExtendedConfig& next) noexcept
+        {
+            if (instance < 1 || instance > static_cast<int> (instancesPerType))
+                return;
+            if (auto* node = compNodes[static_cast<std::size_t> (instance - 1)])
+                node->setMultibandConfig (next);
+        }
+
+        j37dsp::MultibandDynamics::ExtendedConfig getCompMultibandConfig (int instance) const noexcept
+        {
+            if (instance < 1 || instance > static_cast<int> (instancesPerType))
+                return j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+            const auto* node = compNodes[static_cast<std::size_t> (instance - 1)];
+            return node != nullptr ? node->getMultibandConfig()
+                                   : j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
         }
 
         void prepare (double engineSampleRate, int maxBlockSize, int numChannels)

@@ -248,6 +248,101 @@ TEST_CASE ("Stage 5: MultibandDynamics LR4 null, Pro-MB precision, OTT expressiv
                 CHECK (std::isfinite (v));
         }
     }
+
+    SECTION ("ExtendedConfig: per-band MB makeup/bypass/solo/level and OTT dual thresholds")
+    {
+        j37dsp::MultibandDynamics mb;
+        mb.prepare (sr);
+        auto ext = j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+        ext.mb.numBands = 4;
+        ext.mb.customPerBand = true;
+        ext.mb.crossoversHz = { 120.0f, 900.0f, 4200.0f, 9000.0f, 14000.0f };
+        for (std::size_t b = 0; b < 4; ++b)
+        {
+            ext.mb.bands[b].ratio = 1.0f;
+            ext.mb.bands[b].upward01 = 0.0f;
+            ext.mb.bands[b].makeupDb = 0.0f;
+        }
+        // Boost band 1 (120..900 Hz) by +6 dB, leave other bands flat
+        ext.mb.bands[1].makeupDb = 6.0f;
+        auto sBoost = j37dsp::MultibandDynamics::buildSettingsFromExtended (
+            ext, false, -18.0f, 3.0f, 10.0f, 120.0f, 6.0f, 24.0f, 0.0f, 0.0f, 0.0f,
+            100.0f, 50.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+
+        auto midL = makeSine (n, 440.0, 0.2, sr);
+        auto midR = midL;
+        const double midIn = rmsDb (midL, 4096, n);
+        mb.processBlock (midL.data(), midR.data(), n, sBoost);
+        const double midOut = rmsDb (midL, 4096, n);
+        CHECK (midOut >= midIn + 4.5);
+        CHECK (mb.getBandInputDb (1) > -20.0f);
+
+        // Bypass band 1 cancels makeup boost
+        ext.mb.bands[1].bypass = true;
+        auto sByp = j37dsp::MultibandDynamics::buildSettingsFromExtended (
+            ext, false, -18.0f, 3.0f, 10.0f, 120.0f, 6.0f, 24.0f, 0.0f, 0.0f, 0.0f,
+            100.0f, 50.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        mb.reset();
+        auto bypL = makeSine (n, 440.0, 0.2, sr);
+        auto bypR = bypL;
+        mb.processBlock (bypL.data(), bypR.data(), n, sByp);
+        CHECK (std::abs (rmsDb (bypL, 4096, n) - midIn) <= 0.15);
+        CHECK (std::abs (mb.getBandGainDb (1)) < 0.01f);
+
+        // OTT custom crossover + band solo isolates LOW band
+        auto ottExt = j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+        ottExt.ott.crossoversHz = { 160.0f, 3200.0f, 6000.0f, 10000.0f, 14000.0f };
+        ottExt.ott.bands[0].downThreshDb = -20.0f;
+        ottExt.ott.bands[0].upThreshDb = -34.0f;
+        ottExt.ott.bands[0].solo = true;
+        auto sOtt = j37dsp::MultibandDynamics::buildSettingsFromExtended (
+            ottExt, true, -18.0f, 3.0f, 10.0f, 120.0f, 6.0f, 24.0f, 0.5f, 0.0f, 0.0f,
+            100.0f, 50.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        mb.reset();
+        auto hiL = makeSine (n, 5000.0, 0.3, sr);
+        auto hiR = hiL;
+        const double hiIn = rmsDb (hiL, 4096, n);
+        mb.processBlock (hiL.data(), hiR.data(), n, sOtt);
+        CHECK (rmsDb (hiL, 4096, n) < hiIn - 20.0);
+        // Live band input telemetry still updates for unsoloed HIGH band
+        CHECK (mb.getBandInputDb (2) > -18.0f);
+
+        // 6-band OTT: custom crossovers, per-band gainDb, solo & live telemetry
+        auto ott6 = j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+        ott6.ott.numBands = 6;
+        ott6.ott.crossoversHz = j37dsp::MultibandDynamics::OttUserConfig::defaultCrossoversForBands (6);
+        ott6.ott.bands[5].gainDb = 6.0f;
+        auto sOtt6 = j37dsp::MultibandDynamics::buildSettingsFromExtended (
+            ott6, true, -18.0f, 3.0f, 10.0f, 120.0f, 6.0f, 24.0f, 0.8f, 0.0f, 0.0f,
+            50.0f, 80.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        CHECK (sOtt6.numBands == 6);
+        CHECK (sOtt6.bands[5].ratio > 20.0f);
+        CHECK (sOtt6.bands[5].upwardRatio > 8.0f);
+        mb.reset();
+        auto airL = makeSine (n, 10000.0, 0.15, sr);
+        auto airR = airL;
+        mb.processBlock (airL.data(), airR.data(), n, sOtt6);
+        CHECK (mb.getBandInputDb (5) > -24.0f);
+        for (float v : airL)
+            CHECK (std::isfinite (v));
+
+        // Sonic contrast: on identical quiet tone, OTT lifts dramatically more than neutral MB
+        auto sMbDef = j37dsp::MultibandDynamics::buildSettingsFromExtended (
+            j37dsp::MultibandDynamics::ExtendedConfig::makeDefault(), false,
+            -18.0f, 3.0f, 10.0f, 120.0f, 6.0f, 24.0f, 0.0f, 0.0f, 0.0f,
+            100.0f, 50.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        auto sOttFull = j37dsp::MultibandDynamics::makeExpressiveSettings (1.0f, 1.0f, 1.0f, 0.4f);
+        const double qAmp = std::pow (10.0, -38.0 / 20.0);
+        auto mbQL = makeSine (16384, 1000.0, qAmp, sr);
+        auto mbQR = mbQL;
+        auto ottQL = mbQL;
+        auto ottQR = mbQL;
+        mb.reset();
+        mb.processBlock (mbQL.data(), mbQR.data(), 16384, sMbDef);
+        mb.reset();
+        mb.processBlock (ottQL.data(), ottQR.data(), 16384, sOttFull);
+        CHECK (rmsDb (ottQL, 8192, 16384) > rmsDb (mbQL, 8192, 16384) + 10.0);
+    }
 }
 
 TEST_CASE ("Stage 5: ParametricEq external SC, Spatial EQ, and correlation meter", "[stage5][spatial]")

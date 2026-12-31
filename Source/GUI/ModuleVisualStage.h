@@ -15,6 +15,7 @@
 
 #include "DSP/ClipperProcessor.h"
 #include "DSP/MasterAutoEq.h"
+#include "DSP/MultibandDynamics.h"
 #include "Graph/ChainModel.h"
 #include "GUI/Hardware3DLayout.h"
 #include "GUI/PanelAssets.h"
@@ -25,6 +26,7 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 namespace mibox::ui
@@ -128,6 +130,10 @@ namespace mibox::ui
         bool compAllButtons = false;
         int compMode = 0; // 0=VCA, 1=FET, 2=OPTO, 3=TUBE, 4=BUS, 5=CLEAN, 6=MULTIBAND, 7=OTT
         std::array<float, 6> compBandGrDb {};
+        std::array<float, 6> compBandInputDb { -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f };
+        j37dsp::MultibandDynamics::ExtendedConfig compMbConfig {};
+        int compMbSelectedBand = 0;
+        bool compMbLinkAll = false;
         float transAttack = 0.0f;
         float transSustain = 0.0f;
 
@@ -297,15 +303,39 @@ namespace mibox::ui
         float clipperInDb = -70.0f;
         bool clipperSoftMode = false;
         int clipperCurve = 0;
+
+        // Direct-manipulation metadata
+        int insertInstance = 1;
+        float compMakeupDb = 0.0f;
+        float compPeakRedPct = 0.0f;
+        int compFetRatioIdx = 0;
+        int compBusRatioIdx = 1;
+        float antiResDepth01 = 0.0f;
+        juce::String fxPrimaryParamId;
+        juce::String fxSecondaryParamId;
+        float fxSecondaryAmount = 0.0f;
     };
 
     class ModuleVisualStage final : public juce::Component
     {
     public:
+        std::function<void (const juce::String&)> onBeginGesture;
+        std::function<void (const juce::String&, float)> onSetParam;
+        std::function<void (const juce::String&)> onEndGesture;
+        std::function<void (const juce::String&)> onResetParam;
+        std::function<float (const juce::String&, float)> onReadParam;
+        std::function<void (int instance, const j37dsp::MultibandDynamics::ExtendedConfig& cfg,
+                            int selectedBand, bool linkAll)> onMultibandConfigChanged;
+
         ModuleVisualStage()
         {
-            setInterceptsMouseClicks (false, false);
+            setInterceptsMouseClicks (true, false);
             state.spectrumDb.fill (-90.0f);
+        }
+
+        ~ModuleVisualStage() override
+        {
+            endActiveDrag();
         }
 
         void tickAnimation (float dtSec, bool reducedMotion)
@@ -627,15 +657,360 @@ namespace mibox::ui
                     || std::abs (state.antiResReductionDb[i] - next.antiResReductionDb[i]) > 0.08f)
                     changed = true;
             for (std::size_t i = 0; ! changed && i < 6; ++i)
-                if (std::abs (state.compBandGrDb[i] - next.compBandGrDb[i]) > 0.08f)
+                if (std::abs (state.compBandGrDb[i] - next.compBandGrDb[i]) > 0.08f
+                    || std::abs (state.compBandInputDb[i] - next.compBandInputDb[i]) > 0.25f)
                     changed = true;
+            if (! changed && (state.compMbSelectedBand != next.compMbSelectedBand
+                              || state.compMbLinkAll != next.compMbLinkAll
+                              || state.compMbConfig.mb.numBands != next.compMbConfig.mb.numBands
+                              || state.compMbConfig.mb.customPerBand != next.compMbConfig.mb.customPerBand
+                              || state.compMbConfig.ott.numBands != next.compMbConfig.ott.numBands))
+                changed = true;
+            if (! changed && state.kind == mibox::ModuleKind::insertComp && state.compMode >= 6)
+            {
+                for (std::size_t k = 0; ! changed && k < 5; ++k)
+                    if (std::abs (state.compMbConfig.mb.crossoversHz[k] - next.compMbConfig.mb.crossoversHz[k]) > 0.2f)
+                        changed = true;
+                for (std::size_t b = 0; ! changed && b < 6; ++b)
+                {
+                    const auto& a = state.compMbConfig.mb.bands[b];
+                    const auto& c = next.compMbConfig.mb.bands[b];
+                    if (a.bypass != c.bypass || a.solo != c.solo || a.midSide != c.midSide
+                        || std::abs (a.thresholdDb - c.thresholdDb) > 0.05f
+                        || std::abs (a.makeupDb - c.makeupDb) > 0.05f
+                        || std::abs (a.ratio - c.ratio) > 0.05f
+                        || std::abs (a.rangeDb - c.rangeDb) > 0.05f
+                        || std::abs (a.upward01 - c.upward01) > 0.005f)
+                        changed = true;
+                }
+                for (std::size_t k = 0; ! changed && k < 5; ++k)
+                    if (std::abs (state.compMbConfig.ott.crossoversHz[k] - next.compMbConfig.ott.crossoversHz[k]) > 0.2f)
+                        changed = true;
+                for (std::size_t b = 0; ! changed && b < 6; ++b)
+                {
+                    const auto& a = state.compMbConfig.ott.bands[b];
+                    const auto& c = next.compMbConfig.ott.bands[b];
+                    if (a.bypass != c.bypass || a.solo != c.solo
+                        || std::abs (a.downThreshDb - c.downThreshDb) > 0.05f
+                        || std::abs (a.upThreshDb - c.upThreshDb) > 0.05f
+                        || std::abs (a.gainDb - c.gainDb) > 0.05f)
+                        changed = true;
+                }
+            }
             for (std::size_t i = 0; ! changed && i < 8; ++i)
                 if (std::abs (state.unmaskBandCutsDb[i] - next.unmaskBandCutsDb[i]) > 0.08f)
                     changed = true;
 
+            if (state.kind != next.kind || state.subView != next.subView
+                || (state.kind == mibox::ModuleKind::insertComp && state.compMode != next.compMode))
+            {
+                endActiveDrag();
+                hoveredHotspotIdx = -1;
+                mbDragKind = MbDragKind::none;
+                mbHoverTag = {};
+                activeHintText = {};
+                setMouseCursor (juce::MouseCursor::NormalCursor);
+            }
+
             state = next;
             if (changed)
                 repaint();
+        }
+
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            if (dragActive || mbDragKind != MbDragKind::none)
+                return;
+
+            const auto pos = e.position;
+            const auto bounds = getLocalBounds().toFloat();
+            const auto frame = bounds.reduced (0.5f);
+            const auto plot = frame.reduced (12.0f, 10.0f);
+
+            if (isMbOrOttActive())
+            {
+                handleMbOttHover (plot, pos);
+                return;
+            }
+
+            const auto hotspots = buildHotspots (frame, plot);
+            const int hit = findHotspotAt (hotspots, pos);
+            if (hit != hoveredHotspotIdx)
+            {
+                hoveredHotspotIdx = hit;
+                if (hit >= 0)
+                {
+                    const auto& hs = hotspots[static_cast<std::size_t> (hit)];
+                    setMouseCursor (hs.cursor);
+                    activeHintText = hs.label;
+                }
+                else
+                {
+                    setMouseCursor (juce::MouseCursor::NormalCursor);
+                    activeHintText = {};
+                }
+                repaint();
+            }
+        }
+
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            if (dragActive || mbDragKind != MbDragKind::none)
+                return;
+            if (hoveredHotspotIdx >= 0 || activeHintText.isNotEmpty() || mbHoverTag.isNotEmpty())
+            {
+                hoveredHotspotIdx = -1;
+                mbHoverTag = {};
+                activeHintText = {};
+                setMouseCursor (juce::MouseCursor::NormalCursor);
+                repaint();
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            endActiveDrag();
+            const auto bounds = getLocalBounds().toFloat();
+            const auto frame = bounds.reduced (0.5f);
+            const auto plot = frame.reduced (12.0f, 10.0f);
+
+            if (isMbOrOttActive())
+            {
+                handleMbOttMouseDown (plot, e);
+                return;
+            }
+
+            const auto hotspots = buildHotspots (frame, plot);
+            const int hit = findHotspotAt (hotspots, e.position);
+            if (hit < 0)
+                return;
+
+            const auto hs = hotspots[static_cast<std::size_t> (hit)];
+            hoveredHotspotIdx = hit;
+
+            if (e.mods.isPopupMenu() && hs.rightClickParam.isNotEmpty() && hs.rightClickCount >= 2)
+            {
+                applyCycle (hs.rightClickParam, hs.rightClickCount, false);
+                activeHintText = hs.label;
+                repaint();
+                return;
+            }
+
+            if (hs.mode == HotspotMode::clickToggle)
+            {
+                if (e.mods.isPopupMenu() && hs.rightClickParam.isNotEmpty())
+                    applyCycle (hs.rightClickParam, hs.rightClickCount, false);
+                else
+                    applyCycle (hs.paramX, 2, false);
+                activeHintText = hs.label;
+                repaint();
+                return;
+            }
+            if (hs.mode == HotspotMode::clickCycle)
+            {
+                if (e.mods.isPopupMenu() && hs.rightClickParam.isNotEmpty())
+                    applyCycle (hs.rightClickParam, hs.rightClickCount, false);
+                else
+                    applyCycle (hs.paramX, juce::jmax (2, hs.cycleCount), e.mods.isPopupMenu());
+                activeHintText = hs.label;
+                repaint();
+                return;
+            }
+            if (hs.mode == HotspotMode::clickSetValue)
+            {
+                beginGesture (hs.paramX);
+                setParam (hs.paramX, hs.clickValue);
+                endGesture (hs.paramX);
+                activeHintText = hs.label;
+                repaint();
+                return;
+            }
+
+            // Drag or clickOrDragY
+            dragActive = true;
+            dragMoved = false;
+            dragHotspot = hs;
+            dragHotspotIdx = hit;
+            dragStartPos = e.position;
+            dragStartX = hs.paramX.isNotEmpty() ? readParam (hs.paramX, 0.0f) : 0.0f;
+            dragStartY = hs.paramY.isNotEmpty() ? readParam (hs.paramY, 0.0f) : 0.0f;
+            setMouseCursor (hs.cursor);
+
+            if (hs.mode != HotspotMode::clickOrDragY)
+            {
+                beginDragGestures (hs);
+                if (hs.absoluteX || hs.absoluteY)
+                    applyDragAt (e.position, e.mods.isShiftDown());
+                else
+                    activeHintText = formatLiveHint (hs);
+                repaint();
+            }
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (mbDragKind != MbDragKind::none)
+            {
+                const auto plot = getLocalBounds().toFloat().reduced (0.5f).reduced (12.0f, 10.0f);
+                handleMbOttMouseDrag (plot, e);
+                return;
+            }
+
+            if (! dragActive)
+                return;
+
+            if (! dragMoved)
+            {
+                if (e.position.getDistanceFrom (dragStartPos) <= 4.0f)
+                    return;
+                dragMoved = true;
+                if (dragHotspot.mode == HotspotMode::clickOrDragY)
+                    beginDragGestures (dragHotspot);
+            }
+
+            applyDragAt (e.position, e.mods.isShiftDown());
+            repaint();
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (mbDragKind != MbDragKind::none)
+            {
+                handleMbOttMouseUp (e);
+                return;
+            }
+
+            if (! dragActive)
+                return;
+
+            const auto hs = dragHotspot;
+            const bool wasMoved = dragMoved;
+            endActiveDrag();
+
+            if (! wasMoved && hs.mode == HotspotMode::clickOrDragY)
+            {
+                if (e.mods.isPopupMenu() && hs.rightClickParam.isNotEmpty() && hs.rightClickCount >= 2)
+                {
+                    applyCycle (hs.rightClickParam, hs.rightClickCount, false);
+                }
+                else if (hs.clickParam.isNotEmpty())
+                {
+                    if (hs.cycleCount >= 2)
+                        applyCycle (hs.clickParam, hs.cycleCount, e.mods.isPopupMenu());
+                    else
+                    {
+                        const float cur = readParam (hs.clickParam, 0.0f);
+                        const float next = (hs.clickParam == "cabinet")
+                                               ? hs.clickValue
+                                               : ((cur > 0.1f) ? 0.0f : hs.clickValue);
+                        beginGesture (hs.clickParam);
+                        setParam (hs.clickParam, next);
+                        endGesture (hs.clickParam);
+                    }
+                }
+            }
+
+            const auto bounds = getLocalBounds().toFloat();
+            const auto frame = bounds.reduced (0.5f);
+            const auto plot = frame.reduced (12.0f, 10.0f);
+            const auto hotspots = buildHotspots (frame, plot);
+            hoveredHotspotIdx = findHotspotAt (hotspots, e.position);
+            if (hoveredHotspotIdx >= 0)
+            {
+                const auto& curHs = hotspots[static_cast<std::size_t> (hoveredHotspotIdx)];
+                setMouseCursor (curHs.cursor);
+                activeHintText = curHs.label;
+            }
+            else
+            {
+                setMouseCursor (juce::MouseCursor::NormalCursor);
+                activeHintText = {};
+            }
+            repaint();
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            endActiveDrag();
+            const auto bounds = getLocalBounds().toFloat();
+            const auto frame = bounds.reduced (0.5f);
+            const auto plot = frame.reduced (12.0f, 10.0f);
+
+            if (isMbOrOttActive())
+            {
+                handleMbOttDoubleClick (plot, e);
+                return;
+            }
+
+            const auto hotspots = buildHotspots (frame, plot);
+            const int hit = findHotspotAt (hotspots, e.position);
+            if (hit < 0)
+                return;
+
+            const auto& hs = hotspots[static_cast<std::size_t> (hit)];
+            if (hs.mode == HotspotMode::clickToggle || hs.mode == HotspotMode::clickCycle
+                || hs.mode == HotspotMode::clickSetValue)
+                return;
+
+            if (hs.paramX.isNotEmpty())
+                resetParam (hs.paramX);
+            if (hs.paramY.isNotEmpty() && hs.paramY != hs.paramX)
+                resetParam (hs.paramY);
+            activeHintText = hs.label + " (RESET)";
+            repaint();
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+        {
+            if (std::abs (wheel.deltaY) < 1.0e-4f)
+                return;
+
+            const auto bounds = getLocalBounds().toFloat();
+            const auto frame = bounds.reduced (0.5f);
+            const auto plot = frame.reduced (12.0f, 10.0f);
+
+            if (isMbOrOttActive())
+            {
+                handleMbOttWheel (plot, e, wheel.deltaY);
+                return;
+            }
+
+            const auto hotspots = buildHotspots (frame, plot);
+            const int hit = findHotspotAt (hotspots, e.position);
+            if (hit < 0)
+                return;
+
+            const auto& hs = hotspots[static_cast<std::size_t> (hit)];
+            const juce::String target = hs.wheelParam.isNotEmpty() ? hs.wheelParam
+                                      : (hs.paramY.isNotEmpty() ? hs.paramY : hs.paramX);
+            if (target.isEmpty())
+                return;
+
+            const float dir = wheel.deltaY > 0.0f ? 1.0f : -1.0f;
+            if (hs.wheelCycleCount >= 2 && hs.wheelParam.isNotEmpty())
+            {
+                applyCycle (hs.wheelParam, hs.wheelCycleCount, dir < 0.0f);
+                activeHintText = hs.label;
+                repaint();
+                return;
+            }
+
+            const float minV = hs.wheelParam.isNotEmpty() ? hs.wheelMin
+                               : (hs.paramY.isNotEmpty() ? hs.minY : hs.minX);
+            const float maxV = hs.wheelParam.isNotEmpty() ? hs.wheelMax
+                               : (hs.paramY.isNotEmpty() ? hs.maxY : hs.maxX);
+            const float step = (hs.wheelParam.isNotEmpty() && hs.wheelStep > 0.0f)
+                                   ? hs.wheelStep
+                                   : ((maxV - minV) * 0.04f);
+            const float fine = e.mods.isShiftDown() ? 0.25f : 1.0f;
+            const float cur = readParam (target, minV);
+            const float next = juce::jlimit (minV, maxV, cur + dir * step * fine);
+            beginGesture (target);
+            setParam (target, next);
+            endGesture (target);
+            activeHintText = target.toUpperCase().replaceCharacter ('_', ' ') + " "
+                             + formatNumber (next, hs.wheelUnit);
+            repaint();
         }
 
         void paint (juce::Graphics& g) override
@@ -789,6 +1164,7 @@ namespace mibox::ui
             }
 
             paintHudCapsules (g, frame);
+            paintInteractionOverlay (g, frame, plot);
 
             if (! is3DHardwareStage)
             {
@@ -1681,6 +2057,17 @@ namespace mibox::ui
             const auto area = plot.withTrimmedBottom (20.0f).reduced (6.0f, 4.0f);
             if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
                 return;
+
+            if (state.kind == mibox::ModuleKind::insertComp && state.compMode == 6)
+            {
+                paintMultibandCompStage (g, plot);
+                return;
+            }
+            if (state.kind == mibox::ModuleKind::insertComp && state.compMode == 7)
+            {
+                paintOttCompStage (g, plot);
+                return;
+            }
 
             const bool isTransientView = (state.kind == mibox::ModuleKind::dynamics && state.subView == 0);
             if (isTransientView)
@@ -3686,5 +4073,2687 @@ namespace mibox::ui
         float displaySubConf = 0.0f;
         float subHoldSec = 0.0f;
         juce::String heldSubNote { "--" };
+
+        // Direct-manipulation interaction engine
+        enum class HotspotMode
+        {
+            dragX,
+            dragY,
+            dragXY,
+            clickToggle,
+            clickCycle,
+            clickSetValue,
+            clickOrDragY
+        };
+
+        struct StageHotspot
+        {
+            HotspotMode mode = HotspotMode::dragXY;
+            juce::Rectangle<float> hitRect;
+            juce::Rectangle<float> mapRect;
+            juce::Point<float> handlePos;
+            bool drawHandle = false;
+            bool isVerticalLineHandle = false;
+            bool isHorizontalLineHandle = false;
+            bool isCircularHover = false;
+
+            juce::String paramX;
+            float minX = 0.0f, maxX = 1.0f;
+            bool logX = false;
+            bool absoluteX = false;
+
+            juce::String paramY;
+            float minY = 0.0f, maxY = 1.0f;
+            bool logY = false;
+            bool absoluteY = false;
+            bool invertY = true;
+
+            juce::String clickParam;
+            int cycleCount = 0;
+            float clickValue = 1.0f;
+
+            juce::String wheelParam;
+            float wheelMin = 0.0f, wheelMax = 1.0f, wheelStep = 0.0f;
+            int wheelCycleCount = 0;
+            juce::String wheelUnit;
+
+            juce::String rightClickParam;
+            int rightClickCount = 0;
+
+            juce::String autoEnableParam;
+
+            juce::String label;
+            juce::String unitX;
+            juce::String unitY;
+            juce::MouseCursor::StandardCursorType cursor = juce::MouseCursor::PointingHandCursor;
+        };
+
+        static float mapNormToRange (float t01, float minV, float maxV, bool isLog) noexcept
+        {
+            const float u = juce::jlimit (0.0f, 1.0f, t01);
+            if (isLog && minV > 0.0f && maxV > minV)
+                return minV * std::pow (maxV / minV, u);
+            return minV + u * (maxV - minV);
+        }
+
+        static float mapRangeToNorm (float v, float minV, float maxV, bool isLog) noexcept
+        {
+            if (maxV <= minV)
+                return 0.0f;
+            const float c = juce::jlimit (minV, maxV, v);
+            if (isLog && minV > 0.0f)
+                return std::log (c / minV) / std::log (maxV / minV);
+            return (c - minV) / (maxV - minV);
+        }
+
+        static juce::String formatNumber (float v, const juce::String& unit)
+        {
+            if (unit == "Hz")
+                return v >= 1000.0f ? (juce::String (v * 0.001f, 2) + " kHz")
+                                    : (juce::String (juce::roundToInt (v)) + " Hz");
+            if (unit == "%01")
+                return juce::String (juce::roundToInt (v * 100.0f)) + "%";
+            if (unit == "%")
+                return juce::String (juce::roundToInt (v)) + "%";
+            if (unit == "dB")
+                return (v > 0.05f ? "+" : "") + juce::String (v, 1) + " dB";
+            if (unit == "ms")
+                return juce::String (juce::roundToInt (v)) + " ms";
+            if (unit == "ct")
+                return juce::String (juce::roundToInt (v)) + " ct";
+            if (unit == ":1")
+                return juce::String (v, 1) + ":1";
+            if (unit == "Q")
+                return "Q " + juce::String (v, 2);
+            return juce::String (v, 2);
+        }
+
+        float readParam (const juce::String& id, float fallback) const
+        {
+            return onReadParam ? onReadParam (id, fallback) : fallback;
+        }
+
+        void beginGesture (const juce::String& id)
+        {
+            if (onBeginGesture && id.isNotEmpty())
+                onBeginGesture (id);
+        }
+
+        void setParam (const juce::String& id, float val)
+        {
+            if (onSetParam && id.isNotEmpty())
+                onSetParam (id, val);
+        }
+
+        void endGesture (const juce::String& id)
+        {
+            if (onEndGesture && id.isNotEmpty())
+                onEndGesture (id);
+        }
+
+        void resetParam (const juce::String& id)
+        {
+            if (onResetParam && id.isNotEmpty())
+                onResetParam (id);
+        }
+
+        void applyCycle (const juce::String& id, int count, bool backwards)
+        {
+            if (id.isEmpty() || count < 2)
+                return;
+            const int cur = static_cast<int> (std::lround (readParam (id, 0.0f)));
+            const int delta = backwards ? -1 : 1;
+            const int next = ((cur + delta) % count + count) % count;
+            beginGesture (id);
+            setParam (id, static_cast<float> (next));
+            endGesture (id);
+        }
+
+        void beginDragGestures (const StageHotspot& hs)
+        {
+            activeGestureCount = 0;
+            if (hs.autoEnableParam.isNotEmpty() && readParam (hs.autoEnableParam, 0.0f) < 0.5f)
+            {
+                beginGesture (hs.autoEnableParam);
+                setParam (hs.autoEnableParam, 1.0f);
+                endGesture (hs.autoEnableParam);
+            }
+            if (hs.paramX.isNotEmpty() && hs.mode != HotspotMode::dragY && hs.mode != HotspotMode::clickOrDragY)
+            {
+                beginGesture (hs.paramX);
+                activeGestures[static_cast<std::size_t> (activeGestureCount++)] = hs.paramX;
+            }
+            if (hs.paramY.isNotEmpty() && hs.paramY != hs.paramX && hs.mode != HotspotMode::dragX)
+            {
+                beginGesture (hs.paramY);
+                activeGestures[static_cast<std::size_t> (activeGestureCount++)] = hs.paramY;
+            }
+        }
+
+        void endActiveDrag()
+        {
+            for (int i = 0; i < activeGestureCount; ++i)
+                endGesture (activeGestures[static_cast<std::size_t> (i)]);
+            activeGestureCount = 0;
+            dragActive = false;
+            dragMoved = false;
+            dragHotspotIdx = -1;
+        }
+
+        void applyDragAt (juce::Point<float> pos, bool shiftFine)
+        {
+            const auto& hs = dragHotspot;
+            const auto mr = hs.mapRect.isEmpty() ? getLocalBounds().toFloat() : hs.mapRect;
+            const float fineScale = shiftFine ? 0.25f : 1.0f;
+
+            if (hs.paramX.isNotEmpty() && hs.mode != HotspotMode::dragY && hs.mode != HotspotMode::clickOrDragY)
+            {
+                float val = dragStartX;
+                if (hs.absoluteX && ! shiftFine)
+                {
+                    const float t = (pos.x - mr.getX()) / juce::jmax (1.0f, mr.getWidth());
+                    val = mapNormToRange (t, hs.minX, hs.maxX, hs.logX);
+                }
+                else
+                {
+                    const float startT = mapRangeToNorm (dragStartX, hs.minX, hs.maxX, hs.logX);
+                    const float dxNorm = ((pos.x - dragStartPos.x) / juce::jmax (80.0f, mr.getWidth())) * fineScale;
+                    val = mapNormToRange (startT + dxNorm, hs.minX, hs.maxX, hs.logX);
+                }
+                setParam (hs.paramX, val);
+            }
+
+            if (hs.paramY.isNotEmpty() && hs.mode != HotspotMode::dragX)
+            {
+                float val = dragStartY;
+                if (hs.absoluteY && ! shiftFine)
+                {
+                    const float rawT = (pos.y - mr.getY()) / juce::jmax (1.0f, mr.getHeight());
+                    const float t = hs.invertY ? (1.0f - rawT) : rawT;
+                    val = mapNormToRange (t, hs.minY, hs.maxY, hs.logY);
+                }
+                else
+                {
+                    const float startT = mapRangeToNorm (dragStartY, hs.minY, hs.maxY, hs.logY);
+                    const float dy = hs.invertY ? (dragStartPos.y - pos.y) : (pos.y - dragStartPos.y);
+                    const float dyNorm = (dy / juce::jmax (72.0f, mr.getHeight())) * fineScale;
+                    val = mapNormToRange (startT + dyNorm, hs.minY, hs.maxY, hs.logY);
+                }
+                setParam (hs.paramY, val);
+            }
+
+            activeHintText = formatLiveHint (hs);
+        }
+
+        juce::String formatLiveHint (const StageHotspot& hs) const
+        {
+            juce::String out;
+            if (hs.paramX.isNotEmpty() && hs.mode != HotspotMode::dragY && hs.mode != HotspotMode::clickOrDragY)
+                out << formatNumber (readParam (hs.paramX, dragStartX), hs.unitX);
+            if (hs.paramY.isNotEmpty() && hs.mode != HotspotMode::dragX)
+            {
+                if (out.isNotEmpty())
+                    out << juce::String::fromUTF8 ("  \xc2\xb7  ");
+                out << formatNumber (readParam (hs.paramY, dragStartY), hs.unitY);
+            }
+            return out.isNotEmpty() ? out : hs.label;
+        }
+
+        static int findHotspotAt (const std::vector<StageHotspot>& hotspots, juce::Point<float> pos) noexcept
+        {
+            for (int i = static_cast<int> (hotspots.size()) - 1; i >= 0; --i)
+                if (hotspots[static_cast<std::size_t> (i)].hitRect.contains (pos))
+                    return i;
+            return -1;
+        }
+
+        std::vector<StageHotspot> buildHotspots (juce::Rectangle<float> frame,
+                                                 juce::Rectangle<float> plot) const
+        {
+            std::vector<StageHotspot> out;
+            using K = mibox::ModuleKind;
+            const auto k = state.kind;
+
+            if (k == K::insertFilter)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).withTrimmedLeft (24.0f).withTrimmedRight (8.0f);
+                if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                    return out;
+                const auto pfx = "ins_filter" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+                const float fc = juce::jlimit (20.0f, 20000.0f, state.filterCutoffHz);
+                const float ct = std::log10 (fc / 20.0f) / 3.0f;
+                const float cx = area.getX() + ct * area.getWidth();
+                const float cy = area.getCentreY() - juce::jlimit (-12.0f, 16.0f, 20.0f * std::log10 (juce::jmax (0.5f, state.filterResQ))) / 24.0f * (area.getHeight() * 0.48f);
+
+                StageHotspot hs;
+                hs.mode = HotspotMode::dragXY;
+                hs.hitRect = area;
+                hs.mapRect = area;
+                hs.handlePos = { cx, juce::jlimit (area.getY() + 8.0f, area.getBottom() - 8.0f, cy) };
+                hs.drawHandle = true;
+                hs.paramX = pfx + "cutoff"; hs.minX = 20.0f; hs.maxX = 20000.0f; hs.logX = true; hs.absoluteX = true; hs.unitX = "Hz";
+                hs.paramY = pfx + "resonance"; hs.minY = 0.5f; hs.maxY = 10.0f; hs.unitY = "Q";
+                hs.wheelParam = pfx + "resonance"; hs.wheelMin = 0.5f; hs.wheelMax = 10.0f; hs.wheelStep = 0.25f; hs.wheelUnit = "Q";
+                hs.rightClickParam = pfx + "mode"; hs.rightClickCount = 3;
+                hs.label = "DRAG: CUTOFF / Q  ·  R-CLICK: MODE";
+                hs.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (hs);
+            }
+            else if (k == K::insertComp)
+            {
+                if (state.compMode >= 6)
+                    return out;
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (6.0f, 4.0f);
+                if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                    return out;
+                const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+                const float sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.55f);
+                const auto curveBox = juce::Rectangle<float> (
+                    area.getCentreX() - sqSize * 0.72f, area.getCentreY() - sqSize * 0.5f,
+                    sqSize, sqSize);
+                const int mIdx = juce::jlimit (0, 7, state.compMode);
+                const float tn = juce::jlimit (0.0f, 1.0f, (state.compThreshDb + 60.0f) / 60.0f);
+
+                StageHotspot curve;
+                curve.mode = HotspotMode::dragXY;
+                curve.hitRect = curveBox;
+                curve.mapRect = curveBox;
+                curve.handlePos = { curveBox.getX() + tn * curveBox.getWidth(),
+                                    curveBox.getBottom() - tn * curveBox.getHeight() };
+                curve.drawHandle = true;
+                curve.cursor = juce::MouseCursor::DraggingHandCursor;
+                if (mIdx == 1) // FET 1176
+                {
+                    curve.paramX = pfx + "input"; curve.minX = -24.0f; curve.maxX = 24.0f; curve.unitX = "dB";
+                    curve.paramY = pfx + "makeup"; curve.minY = -12.0f; curve.maxY = 24.0f; curve.unitY = "dB";
+                    curve.wheelParam = pfx + "fet_ratio"; curve.wheelCycleCount = 5;
+                    curve.rightClickParam = pfx + "fet_ratio"; curve.rightClickCount = 5;
+                    curve.label = "DRAG: IN / OUT  ·  R-CLICK: RATIO";
+                }
+                else if (mIdx == 2) // OPTO LA-2A
+                {
+                    curve.paramX = pfx + "peak_red"; curve.minX = 0.0f; curve.maxX = 100.0f; curve.unitX = "%";
+                    curve.paramY = pfx + "makeup"; curve.minY = -12.0f; curve.maxY = 24.0f; curve.unitY = "dB";
+                    curve.rightClickParam = pfx + "opto_limit"; curve.rightClickCount = 2;
+                    curve.label = "DRAG: PEAK RED / GAIN  ·  R-CLICK: LIMIT";
+                }
+                else if (mIdx == 3) // TUBE 670
+                {
+                    curve.paramX = pfx + "thresh"; curve.minX = -60.0f; curve.maxX = 0.0f; curve.absoluteX = true; curve.unitX = "dB";
+                    curve.paramY = pfx + "input"; curve.minY = -24.0f; curve.maxY = 24.0f; curve.unitY = "dB";
+                    curve.wheelParam = pfx + "tube_tc"; curve.wheelCycleCount = 6;
+                    curve.label = "DRAG: THRESH / IN  ·  WHEEL: TC";
+                }
+                else if (mIdx == 4) // BUS SSL-G
+                {
+                    curve.paramX = pfx + "thresh"; curve.minX = -60.0f; curve.maxX = 0.0f; curve.absoluteX = true; curve.unitX = "dB";
+                    curve.paramY = pfx + "makeup"; curve.minY = -12.0f; curve.maxY = 24.0f; curve.unitY = "dB";
+                    curve.wheelParam = pfx + "bus_ratio"; curve.wheelCycleCount = 3;
+                    curve.rightClickParam = pfx + "bus_ratio"; curve.rightClickCount = 3;
+                    curve.label = "DRAG: THRESH / MAKEUP  ·  R-CLICK: RATIO";
+                }
+                else if (mIdx == 7) // OTT
+                {
+                    curve.paramX = pfx + "thresh"; curve.minX = -60.0f; curve.maxX = 0.0f; curve.absoluteX = true; curve.unitX = "dB";
+                    curve.paramY = pfx + "upward"; curve.minY = 0.0f; curve.maxY = 1.0f; curve.unitY = "%01";
+                    curve.wheelParam = pfx + "knee"; curve.wheelMin = 0.0f; curve.wheelMax = 18.0f; curve.wheelStep = 1.0f; curve.wheelUnit = "dB";
+                    curve.label = "DRAG: THRESH / UPWARD";
+                }
+                else // VCA / CLEAN / MB
+                {
+                    curve.paramX = pfx + "thresh"; curve.minX = -60.0f; curve.maxX = 0.0f; curve.absoluteX = true; curve.unitX = "dB";
+                    curve.paramY = pfx + "ratio"; curve.minY = 1.0f; curve.maxY = 20.0f; curve.unitY = ":1";
+                    curve.wheelParam = pfx + "knee"; curve.wheelMin = 0.0f; curve.wheelMax = 18.0f; curve.wheelStep = 1.0f; curve.wheelUnit = "dB";
+                    curve.label = "DRAG: THRESH / RATIO  ·  WHEEL: KNEE";
+                }
+                out.push_back (curve);
+
+                StageHotspot pill;
+                pill.mode = HotspotMode::clickCycle;
+                pill.hitRect = juce::Rectangle<float> (curveBox.getX() + 5.0f, curveBox.getY() + 5.0f, 66.0f, 16.0f);
+                pill.paramX = pfx + "mode"; pill.cycleCount = 8;
+                pill.rightClickParam = pfx + "mode"; pill.rightClickCount = 8;
+                pill.label = "CLICK: SWITCH COMP MODEL";
+                out.push_back (pill);
+            }
+            else if (k == K::gate)
+            {
+                const auto area = plot.withTrimmedBottom (22.0f).reduced (10.0f, 6.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                    return out;
+                const auto graph = area.withTrimmedRight (24.0f);
+                const float openX = graph.getX() + juce::jlimit (0.0f, 1.0f, (state.gateThreshDb + 80.0f) / 80.0f) * graph.getWidth();
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragXY;
+                body.hitRect = graph; body.mapRect = graph;
+                body.paramX = "gate_threshold"; body.minX = -80.0f; body.maxX = 0.0f; body.absoluteX = true; body.unitX = "dB";
+                body.paramY = "gate_range"; body.minY = -80.0f; body.maxY = 0.0f; body.unitY = "dB";
+                body.wheelParam = "gate_hysteresis"; body.wheelMin = 0.0f; body.wheelMax = 18.0f; body.wheelStep = 0.5f; body.wheelUnit = "dB";
+                body.rightClickParam = "gate_mode"; body.rightClickCount = 3;
+                body.label = "DRAG: THRESH / RANGE  ·  R-CLICK: MODE";
+                body.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (body);
+
+                StageHotspot thrLine;
+                thrLine.mode = HotspotMode::dragX;
+                thrLine.hitRect = juce::Rectangle<float> (openX - 8.0f, graph.getY(), 16.0f, graph.getHeight());
+                thrLine.mapRect = graph;
+                thrLine.handlePos = { openX, graph.getCentreY() };
+                thrLine.isVerticalLineHandle = true;
+                thrLine.paramX = "gate_threshold"; thrLine.minX = -80.0f; thrLine.maxX = 0.0f; thrLine.absoluteX = true; thrLine.unitX = "dB";
+                thrLine.wheelParam = "gate_hysteresis"; thrLine.wheelMin = 0.0f; thrLine.wheelMax = 18.0f; thrLine.wheelStep = 0.5f; thrLine.wheelUnit = "dB";
+                thrLine.label = "DRAG: THRESHOLD  ·  WHEEL: HYST";
+                thrLine.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (thrLine);
+
+                StageHotspot modePill;
+                modePill.mode = HotspotMode::clickCycle;
+                modePill.hitRect = juce::Rectangle<float> (graph.getX() + 4.0f, graph.getY() + 4.0f, 52.0f, 17.0f);
+                modePill.paramX = "gate_mode"; modePill.cycleCount = 3;
+                modePill.rightClickParam = "gate_flip"; modePill.rightClickCount = 2;
+                modePill.label = "CLICK: MODE  ·  R-CLICK: FLIP";
+                out.push_back (modePill);
+            }
+            else if (k == K::limiter)
+            {
+                const auto area = plot.withTrimmedBottom (24.0f).reduced (12.0f, 8.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                    return out;
+                const float meterW = juce::jmin (44.0f, area.getWidth() * 0.14f);
+                const auto sqMax = juce::jmin (area.getHeight(), area.getWidth() - meterW - 28.0f);
+                const auto curveBox = juce::Rectangle<float> (
+                    area.getCentreX() - (sqMax + meterW + 22.0f) * 0.5f,
+                    area.getCentreY() - sqMax * 0.5f, sqMax, sqMax);
+                const float ceilU = juce::jlimit (0.0f, 1.0f, (state.limiterCeilingDb + 36.0f) / 36.0f);
+                const float ceilY = curveBox.getBottom() - ceilU * curveBox.getHeight();
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragY;
+                body.hitRect = curveBox; body.mapRect = curveBox;
+                body.paramY = "limiter_gain"; body.minY = 0.0f; body.maxY = 24.0f; body.unitY = "dB";
+                body.wheelParam = "limiter_ceiling"; body.wheelMin = -12.0f; body.wheelMax = 0.0f; body.wheelStep = 0.2f; body.wheelUnit = "dB";
+                body.rightClickParam = "limiter_mode"; body.rightClickCount = 3;
+                body.label = "DRAG: GAIN  ·  R-CLICK: MODE";
+                body.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (body);
+
+                StageHotspot ceilLine;
+                ceilLine.mode = HotspotMode::dragY;
+                ceilLine.hitRect = juce::Rectangle<float> (curveBox.getX(), ceilY - 8.0f, curveBox.getWidth(), 16.0f);
+                ceilLine.mapRect = curveBox;
+                ceilLine.handlePos = { curveBox.getCentreX(), ceilY };
+                ceilLine.isHorizontalLineHandle = true;
+                ceilLine.paramY = "limiter_ceiling"; ceilLine.minY = -12.0f; ceilLine.maxY = 0.0f; ceilLine.unitY = "dB";
+                ceilLine.label = "DRAG: CEILING";
+                ceilLine.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (ceilLine);
+            }
+            else if (k == K::clipper)
+            {
+                const auto area = plot.withTrimmedBottom (24.0f).reduced (12.0f, 8.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                    return out;
+                const float meterW = juce::jmin (44.0f, area.getWidth() * 0.14f);
+                const auto sqMax = juce::jmin (area.getHeight(), area.getWidth() - meterW - 28.0f);
+                const auto curveBox = juce::Rectangle<float> (
+                    area.getCentreX() - (sqMax + meterW + 22.0f) * 0.5f,
+                    area.getCentreY() - sqMax * 0.5f, sqMax, sqMax);
+                constexpr float range = 1.5f;
+                const float ceilLin = std::pow (10.0f, juce::jlimit (-18.0f, 0.0f, state.clipperCeilingDb) * 0.05f);
+                const float ceilYPos = curveBox.getCentreY() - (ceilLin / range) * (curveBox.getHeight() * 0.5f);
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragY;
+                body.hitRect = curveBox; body.mapRect = curveBox;
+                body.paramY = "clipper_drive"; body.minY = 0.0f; body.maxY = 24.0f; body.unitY = "dB";
+                body.wheelParam = "clipper_curve"; body.wheelCycleCount = 4;
+                body.rightClickParam = "clipper_soft_mode"; body.rightClickCount = 2;
+                body.label = "DRAG: DRIVE  ·  R-CLICK: SOFT MODE";
+                body.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (body);
+
+                StageHotspot ceilLine;
+                ceilLine.mode = HotspotMode::dragY;
+                ceilLine.hitRect = juce::Rectangle<float> (curveBox.getX(), ceilYPos - 8.0f, curveBox.getWidth(), 16.0f);
+                ceilLine.mapRect = curveBox;
+                ceilLine.handlePos = { curveBox.getCentreX(), ceilYPos };
+                ceilLine.isHorizontalLineHandle = true;
+                ceilLine.paramY = "clipper_ceiling"; ceilLine.minY = -18.0f; ceilLine.maxY = 0.0f; ceilLine.unitY = "dB";
+                ceilLine.label = "DRAG: CEILING";
+                ceilLine.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (ceilLine);
+
+                if (state.clipperSoftMode)
+                {
+                    const float driveLin = std::pow (10.0f, juce::jlimit (0.0f, 24.0f, state.clipperDriveDb) * 0.05f);
+                    const float t = (1.0f - 0.85f * juce::jlimit (0.0f, 1.0f, state.clipperKnee01)) * ceilLin;
+                    const float kneeIn = juce::jmin (range, t / std::max (1.0e-3f, driveLin));
+                    const float kx = curveBox.getCentreX() + (kneeIn / range) * (curveBox.getWidth() * 0.5f);
+                    const float ky = curveBox.getCentreY() - (t / range) * (curveBox.getHeight() * 0.5f);
+                    StageHotspot knee;
+                    knee.mode = HotspotMode::dragY;
+                    knee.hitRect = juce::Rectangle<float> (kx - 10.0f, ky - 10.0f, 20.0f, 20.0f);
+                    knee.mapRect = curveBox;
+                    knee.handlePos = { kx, ky };
+                    knee.drawHandle = true;
+                    knee.paramY = "clipper_knee"; knee.minY = 0.0f; knee.maxY = 1.0f; knee.unitY = "%01";
+                    knee.wheelParam = "clipper_curve"; knee.wheelCycleCount = 4;
+                    knee.label = "DRAG: SOFT KNEE  ·  WHEEL: CURVE";
+                    knee.cursor = juce::MouseCursor::DraggingHandCursor;
+                    out.push_back (knee);
+                }
+            }
+            else if (k == K::delay)
+            {
+                const auto area = plot.withTrimmedBottom (22.0f).reduced (8.0f, 6.0f);
+                if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                    return out;
+                const float spanMs = juce::jmax (600.0f, state.delayMs * 5.2f);
+                const float baseY = area.getBottom() - 6.0f;
+                const float maxH = area.getHeight() - 12.0f;
+                const float tap1X = area.getX() + (juce::jmax (18.0f, state.delayMs) / spanMs) * area.getWidth();
+                const float tap1Y = baseY - juce::jlimit (0.05f, 0.94f, state.delayFeedback) * maxH;
+
+                StageHotspot hs;
+                hs.mode = HotspotMode::dragXY;
+                hs.hitRect = area; hs.mapRect = area;
+                hs.handlePos = { juce::jlimit (area.getX() + 6.0f, area.getRight() - 6.0f, tap1X),
+                                 juce::jlimit (area.getY() + 6.0f, baseY - 4.0f, tap1Y) };
+                hs.drawHandle = true;
+                hs.paramX = "delay_time"; hs.minX = 0.0f; hs.maxX = 1000.0f; hs.unitX = "ms";
+                hs.paramY = "delay_feedback"; hs.minY = 0.0f; hs.maxY = 0.95f; hs.unitY = "%01";
+                hs.wheelParam = "delay_tone"; hs.wheelMin = 0.0f; hs.wheelMax = 1.0f; hs.wheelStep = 0.04f; hs.wheelUnit = "%01";
+                hs.rightClickParam = "delay_pingpong"; hs.rightClickCount = 2;
+                hs.label = "DRAG: TIME / FEEDBACK  ·  R-CLICK: PING-PONG";
+                hs.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (hs);
+            }
+            else if (k == K::space)
+            {
+                const auto area = plot.withTrimmedBottom (22.0f).reduced (8.0f, 6.0f);
+                if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                    return out;
+                const float preFrac = juce::jlimit (0.02f, 0.24f, state.spacePreDelayMs / 250.0f);
+                const float startX = area.getX() + preFrac * area.getWidth();
+                const float tailX = startX + (area.getRight() - startX) * (0.28f + 0.45f * juce::jlimit (0.0f, 1.0f, state.spaceSize));
+                const float tailY = area.getBottom() - 4.0f - (area.getHeight() - 10.0f) * (0.28f + 0.45f * (1.0f - juce::jlimit (0.0f, 1.0f, state.spaceDamp)));
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragXY;
+                body.hitRect = area; body.mapRect = area;
+                body.handlePos = { tailX, tailY };
+                body.drawHandle = true;
+                body.paramX = "reverb_size"; body.minX = 0.0f; body.maxX = 1.0f; body.unitX = "%01";
+                body.paramY = "reverb_damp"; body.minY = 0.0f; body.maxY = 1.0f; body.invertY = false; body.unitY = "%01";
+                body.wheelParam = "reverb_width"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
+                body.label = "DRAG: SIZE / DAMP  ·  WHEEL: WIDTH";
+                body.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (body);
+
+                StageHotspot preLine;
+                preLine.mode = HotspotMode::dragX;
+                preLine.hitRect = juce::Rectangle<float> (startX - 8.0f, area.getY(), 16.0f, area.getHeight());
+                preLine.mapRect = area;
+                preLine.handlePos = { startX, area.getCentreY() };
+                preLine.isVerticalLineHandle = true;
+                preLine.paramX = "reverb_predelay"; preLine.minX = 0.0f; preLine.maxX = 250.0f; preLine.unitX = "ms";
+                preLine.label = "DRAG: PRE-DELAY";
+                preLine.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (preLine);
+            }
+            else if (k == K::dynamics && state.subView == 0)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (6.0f, 4.0f);
+                if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
+                    return out;
+                const float splitX = area.getX() + area.getWidth() * 0.34f;
+                const float midY = area.getCentreY();
+                const float maxA = area.getHeight() * 0.44f;
+
+                StageHotspot atk;
+                atk.mode = HotspotMode::dragY;
+                atk.hitRect = area.withRight (splitX); atk.mapRect = area;
+                atk.handlePos = { area.getX() + area.getWidth() * 0.18f,
+                                  midY - maxA * juce::jlimit (0.15f, 0.92f, 0.55f + state.transAttack * 0.35f) };
+                atk.drawHandle = true;
+                atk.paramY = "transient_attack"; atk.minY = -1.0f; atk.maxY = 1.0f;
+                atk.label = "DRAG: ATTACK";
+                atk.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (atk);
+
+                StageHotspot sus;
+                sus.mode = HotspotMode::dragY;
+                sus.hitRect = area.withLeft (splitX); sus.mapRect = area;
+                sus.handlePos = { area.getX() + area.getWidth() * 0.58f,
+                                  midY - maxA * juce::jlimit (0.12f, 0.78f, 0.40f + state.transSustain * 0.30f) };
+                sus.drawHandle = true;
+                sus.paramY = "transient_sustain"; sus.minY = -1.0f; sus.maxY = 1.0f;
+                sus.label = "DRAG: SUSTAIN";
+                sus.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (sus);
+            }
+            else if (k == K::cleanup)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (6.0f, 4.0f);
+                if (state.subView == 1) // DE-HUM
+                {
+                    StageHotspot body;
+                    body.mode = HotspotMode::dragXY;
+                    body.hitRect = area; body.mapRect = area;
+                    body.paramX = "dehum_q"; body.minX = 6.0f; body.maxX = 60.0f; body.unitX = "Q";
+                    body.paramY = "dehum_amount"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                    body.wheelParam = "dehum_depth"; body.wheelMin = 0.0f; body.wheelMax = 36.0f; body.wheelStep = 1.0f; body.wheelUnit = "dB";
+                    body.rightClickParam = "dehum_adaptive"; body.rightClickCount = 2;
+                    body.label = "DRAG: Q / AMOUNT  ·  WHEEL: DEPTH";
+                    body.cursor = juce::MouseCursor::DraggingHandCursor;
+                    out.push_back (body);
+
+                    StageHotspot badge;
+                    badge.mode = HotspotMode::clickToggle;
+                    badge.hitRect = juce::Rectangle<float> (area.getRight() - 96.0f, area.getY() + 2.0f, 88.0f, 20.0f);
+                    badge.paramX = "dehum_delta";
+                    badge.rightClickParam = "dehum_adaptive"; badge.rightClickCount = 2;
+                    badge.label = "CLICK: DELTA  ·  R-CLICK: ADAPT";
+                    out.push_back (badge);
+                }
+                else if (state.subView == 2) // DE-NOISE
+                {
+                    StageHotspot body;
+                    body.mode = HotspotMode::dragXY;
+                    body.hitRect = area; body.mapRect = area;
+                    body.paramX = "denoise_sensitivity"; body.minX = 0.25f; body.maxX = 3.0f;
+                    body.paramY = "denoise_reduction"; body.minY = 0.0f; body.maxY = 24.0f; body.unitY = "dB";
+                    body.rightClickParam = "denoise_delta"; body.rightClickCount = 2;
+                    body.label = "DRAG: SENS / REDUCTION  ·  R-CLICK: DELTA";
+                    body.cursor = juce::MouseCursor::DraggingHandCursor;
+                    out.push_back (body);
+
+                    StageHotspot badge;
+                    badge.mode = HotspotMode::clickToggle;
+                    badge.hitRect = juce::Rectangle<float> (area.getRight() - 120.0f, area.getY() + 2.0f, 112.0f, 20.0f);
+                    badge.paramX = "denoise_learn";
+                    badge.rightClickParam = "denoise_delta"; badge.rightClickCount = 2;
+                    badge.label = "CLICK: LEARN  ·  R-CLICK: DELTA";
+                    out.push_back (badge);
+                }
+                else // 5 cleanup bar sliders
+                {
+                    constexpr const char* cleanupIds[5] {
+                        "fx_de_esser", "fx_de_harsh", "fx_de_box", "fx_mouth_declick", "fx_anti_spike"
+                    };
+                    const auto sqSize = juce::jmin (area.getHeight(), area.getWidth() * 0.28f);
+                    const auto curveBox = juce::Rectangle<float> (
+                        area.getX() + 10.0f, area.getCentreY() - sqSize * 0.5f, sqSize, sqSize);
+                    const auto listArea = area.withTrimmedLeft (curveBox.getRight() + 14.0f).withTrimmedRight (6.0f);
+                    const int count = juce::jmin (5, static_cast<int> (state.activeRackStages.size()));
+                    if (count > 0 && listArea.getWidth() >= 140.0f)
+                    {
+                        const int cols = listArea.getWidth() >= 320.0f ? 2 : 1;
+                        const int rows = (count + cols - 1) / cols;
+                        const float gapX = 8.0f, gapY = 6.0f;
+                        const float cellW = (listArea.getWidth() - gapX * static_cast<float> (cols - 1)) / static_cast<float> (cols);
+                        const float rowH = juce::jlimit (18.0f, 28.0f,
+                                                         (listArea.getHeight() - gapY * static_cast<float> (rows - 1)) / static_cast<float> (rows));
+                        const float startY = listArea.getCentreY() - (rowH * static_cast<float> (rows) + gapY * static_cast<float> (rows - 1)) * 0.5f;
+                        for (int i = 0; i < count; ++i)
+                        {
+                            const int col = i % cols;
+                            const int row = i / cols;
+                            const auto rr = juce::Rectangle<float> (
+                                listArea.getX() + static_cast<float> (col) * (cellW + gapX),
+                                startY + static_cast<float> (row) * (rowH + gapY),
+                                cellW, rowH);
+                            const float labelW = juce::jmin (84.0f, rr.getWidth() * 0.44f);
+                            const auto bar = rr.reduced (8.0f, 0.0f).withTrimmedLeft (labelW + 4.0f).withSizeKeepingCentre (
+                                juce::jmax (18.0f, rr.getWidth() - labelW - 22.0f), rowH);
+                            StageHotspot hs;
+                            hs.mode = HotspotMode::dragX;
+                            hs.hitRect = rr;
+                            hs.mapRect = bar;
+                            hs.paramX = cleanupIds[i]; hs.minX = 0.0f; hs.maxX = 1.0f; hs.absoluteX = true; hs.unitX = "%01";
+                            hs.label = "DRAG: " + state.activeRackStages[static_cast<std::size_t> (i)].name;
+                            hs.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                            out.push_back (hs);
+                        }
+                    }
+                }
+            }
+            else if (k == K::antiResonant)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (10.0f, 4.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 34.0f)
+                    return out;
+                auto hzToX = [&area] (float hz) noexcept
+                {
+                    const float norm = std::log (juce::jlimit (40.0f, 18000.0f, hz) / 40.0f)
+                                       / std::log (18000.0f / 40.0f);
+                    return area.getX() + norm * area.getWidth();
+                };
+                const float fx0 = hzToX (state.antiResLowHz);
+                const float fx1 = hzToX (state.antiResHighHz);
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragY;
+                body.hitRect = area; body.mapRect = area;
+                body.paramY = "anti_res_depth"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                body.wheelParam = "anti_res_sharpness"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.04f; body.wheelUnit = "%01";
+                body.rightClickParam = "anti_res_delta"; body.rightClickCount = 2;
+                body.label = "DRAG: DEPTH  ·  WHEEL: SHARPNESS";
+                body.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (body);
+
+                StageHotspot loLine;
+                loLine.mode = HotspotMode::dragX;
+                loLine.hitRect = juce::Rectangle<float> (fx0 - 8.0f, area.getY(), 16.0f, area.getHeight());
+                loLine.mapRect = area; loLine.handlePos = { fx0, area.getCentreY() }; loLine.isVerticalLineHandle = true;
+                loLine.paramX = "anti_res_low_freq"; loLine.minX = 40.0f; loLine.maxX = juce::jmax (120.0f, state.antiResHighHz - 50.0f);
+                loLine.logX = true; loLine.absoluteX = true; loLine.unitX = "Hz";
+                loLine.label = "DRAG: LOW FREQ";
+                loLine.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (loLine);
+
+                StageHotspot hiLine;
+                hiLine.mode = HotspotMode::dragX;
+                hiLine.hitRect = juce::Rectangle<float> (fx1 - 8.0f, area.getY(), 16.0f, area.getHeight());
+                hiLine.mapRect = area; hiLine.handlePos = { fx1, area.getCentreY() }; hiLine.isVerticalLineHandle = true;
+                hiLine.paramX = "anti_res_high_freq"; hiLine.minX = juce::jmin (16000.0f, state.antiResLowHz + 50.0f); hiLine.maxX = 18000.0f;
+                hiLine.logX = true; hiLine.absoluteX = true; hiLine.unitX = "Hz";
+                hiLine.label = "DRAG: HIGH FREQ";
+                hiLine.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (hiLine);
+
+                StageHotspot badge;
+                badge.mode = HotspotMode::clickToggle;
+                badge.hitRect = juce::Rectangle<float> (area.getRight() - 50.0f, area.getY() + 4.0f, 48.0f, 18.0f);
+                badge.paramX = "anti_res_mode";
+                badge.rightClickParam = "anti_res_delta"; badge.rightClickCount = 2;
+                badge.label = "CLICK: SOFT/HARD  ·  R-CLICK: DELTA";
+                out.push_back (badge);
+            }
+            else if (k == K::rider)
+            {
+                const auto area = plot.withTrimmedBottom (24.0f).reduced (10.0f, 6.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 34.0f)
+                    return out;
+                const float rowGap = 10.0f;
+                const float barH = juce::jlimit (10.0f, 18.0f, (area.getHeight() - rowGap - 16.0f) * 0.5f);
+                const float labelW = 58.0f;
+                const float trackX = area.getX() + labelW;
+                const float trackW = juce::jmax (40.0f, area.getWidth() - labelW - 4.0f);
+                const float y1 = area.getY() + 2.0f;
+                const float y2 = y1 + barH + rowGap;
+                const float tgtX = trackX + trackW * juce::jlimit (0.0f, 1.0f, (state.riderTargetDb + 60.0f) / 60.0f);
+
+                StageHotspot modeBtn;
+                modeBtn.mode = HotspotMode::clickCycle;
+                modeBtn.hitRect = juce::Rectangle<float> (area.getX(), y1 - 2.0f, labelW - 2.0f, barH + 4.0f);
+                modeBtn.paramX = "rider_mode"; modeBtn.cycleCount = 4;
+                modeBtn.label = "CLICK: METER MODE";
+                out.push_back (modeBtn);
+
+                StageHotspot tgtBar;
+                tgtBar.mode = HotspotMode::dragX;
+                tgtBar.hitRect = juce::Rectangle<float> (trackX, y1 - 4.0f, trackW, barH + 8.0f);
+                tgtBar.mapRect = juce::Rectangle<float> (trackX, y1, trackW, barH);
+                tgtBar.handlePos = { tgtX, y1 + barH * 0.5f };
+                tgtBar.drawHandle = true;
+                tgtBar.paramX = "rider_target"; tgtBar.minX = -60.0f; tgtBar.maxX = 0.0f; tgtBar.absoluteX = true; tgtBar.unitX = "dB";
+                tgtBar.label = "DRAG: TARGET LEVEL";
+                tgtBar.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (tgtBar);
+
+                StageHotspot autoBtn;
+                autoBtn.mode = HotspotMode::clickToggle;
+                autoBtn.hitRect = juce::Rectangle<float> (area.getX(), y2 - 2.0f, labelW - 2.0f, barH + 4.0f);
+                autoBtn.paramX = "rider_auto";
+                autoBtn.label = "CLICK: AUTO / TRIM";
+                out.push_back (autoBtn);
+
+                StageHotspot gainBar;
+                gainBar.mode = HotspotMode::dragX;
+                gainBar.hitRect = juce::Rectangle<float> (trackX, y2 - 4.0f, trackW, barH + 8.0f);
+                gainBar.mapRect = juce::Rectangle<float> (trackX, y2, trackW, barH);
+                if (state.riderAuto)
+                {
+                    gainBar.paramX = "rider_range"; gainBar.minX = 0.0f; gainBar.maxX = 24.0f; gainBar.unitX = "dB";
+                    gainBar.label = "DRAG: AUTO RANGE";
+                }
+                else
+                {
+                    gainBar.paramX = "rider_gain"; gainBar.minX = -24.0f; gainBar.maxX = 24.0f; gainBar.absoluteX = true; gainBar.unitX = "dB";
+                    gainBar.label = "DRAG: MANUAL GAIN";
+                }
+                gainBar.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (gainBar);
+            }
+            else if (k == K::utility)
+            {
+                const auto area = plot.withTrimmedBottom (24.0f).reduced (16.0f, 10.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                    return out;
+                const float trackX = area.getX() + 48.0f;
+                const float trackW = area.getWidth() - 56.0f;
+                const float barH = juce::jlimit (10.0f, 16.0f, area.getHeight() * 0.22f);
+                const float yTrim = area.getY() + 2.0f;
+                const float yPan = yTrim + barH + 7.0f;
+                const float yBal = yPan + barH + 7.0f;
+
+                auto addBar = [&] (const char* id, float y, float minV, float maxV, const char* unit, const char* lbl)
+                {
+                    StageHotspot hs;
+                    hs.mode = HotspotMode::dragX;
+                    hs.hitRect = juce::Rectangle<float> (trackX, y - 3.0f, trackW, barH + 6.0f);
+                    hs.mapRect = juce::Rectangle<float> (trackX, y, trackW, barH);
+                    hs.paramX = id; hs.minX = minV; hs.maxX = maxV; hs.absoluteX = true; hs.unitX = unit;
+                    hs.label = lbl;
+                    hs.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                    out.push_back (hs);
+                };
+                addBar ("util_trim", yTrim, -48.0f, 48.0f, "dB", "DRAG: TRIM");
+                addBar ("util_pan", yPan, -100.0f, 100.0f, "%", "DRAG: PAN");
+                addBar ("util_balance", yBal, -100.0f, 100.0f, "%", "DRAG: BALANCE");
+
+                const float pillY = juce::jmin (area.getBottom() - 18.0f, yBal + barH + 10.0f);
+                const float gap = 6.0f;
+                const float pw = (area.getWidth() - gap * 5.0f) / 6.0f;
+                constexpr const char* pillIds[6] { "util_invert_l", "util_invert_r", "util_mono", "util_swap_lr", "util_ms_mode", "util_dc_block" };
+                constexpr const char* pillLabels[6] { "PHASE L", "PHASE R", "MONO", "SWAP L/R", "M/S MODE", "DC BLOCK" };
+                for (int i = 0; i < 6; ++i)
+                {
+                    StageHotspot hs;
+                    hs.mode = (i == 4) ? HotspotMode::clickCycle : HotspotMode::clickToggle;
+                    hs.cycleCount = (i == 4) ? 3 : 2;
+                    hs.hitRect = juce::Rectangle<float> (area.getX() + static_cast<float> (i) * (pw + gap), pillY, pw, 17.0f);
+                    hs.paramX = pillIds[i];
+                    hs.label = juce::String ("CLICK: ") + pillLabels[i];
+                    out.push_back (hs);
+                }
+            }
+            else if (k == K::stereoControl)
+            {
+                const auto area = plot.withTrimmedBottom (24.0f).reduced (14.0f, 8.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 36.0f)
+                    return out;
+                const float barAreaH = area.getHeight() * 0.62f;
+                const auto barArea = area.withHeight (barAreaH);
+                const float colW = (barArea.getWidth() - 16.0f) / 3.0f;
+                constexpr const char* ids[3] { "stereo_low_width", "stereo_mid_width", "stereo_high_width" };
+                constexpr const char* lbls[3] { "DRAG: LOW WIDTH", "DRAG: MID WIDTH", "DRAG: HIGH WIDTH" };
+                for (int b = 0; b < 3; ++b)
+                {
+                    const auto r = juce::Rectangle<float> (barArea.getX() + static_cast<float> (b) * (colW + 8.0f),
+                                                           barArea.getY(), colW, barArea.getHeight() - 14.0f);
+                    StageHotspot hs;
+                    hs.mode = HotspotMode::dragY;
+                    hs.hitRect = r; hs.mapRect = r;
+                    hs.paramY = ids[b]; hs.minY = 0.0f; hs.maxY = 200.0f; hs.absoluteY = true; hs.unitY = "%";
+                    if (b != 1)
+                        hs.autoEnableParam = "stereo_multiband";
+                    hs.label = lbls[b];
+                    hs.cursor = juce::MouseCursor::UpDownResizeCursor;
+                    out.push_back (hs);
+                }
+
+                const float corrY = barArea.getBottom() + 8.0f;
+                const auto corrTrack = juce::Rectangle<float> (area.getX() + 24.0f, corrY, area.getWidth() - 48.0f, 12.0f);
+                const float gx = corrTrack.getX() + (juce::jlimit (-1.0f, 1.0f, state.stereoMinCorr) * 0.5f + 0.5f) * corrTrack.getWidth();
+                StageHotspot guard;
+                guard.mode = HotspotMode::dragX;
+                guard.hitRect = corrTrack.expanded (0.0f, 4.0f);
+                guard.mapRect = corrTrack;
+                guard.handlePos = { gx, corrTrack.getCentreY() };
+                guard.drawHandle = true;
+                guard.paramX = "stereo_min_corr"; guard.minX = -1.0f; guard.maxX = 1.0f; guard.absoluteX = true;
+                guard.label = "DRAG: CORR GUARD";
+                guard.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (guard);
+            }
+            else if (k == K::autotune)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (8.0f, 4.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 40.0f)
+                    return out;
+                const auto topRow = area.withHeight (juce::jmin (56.0f, area.getHeight() * 0.56f));
+                const float leftW = juce::jlimit (102.0f, 148.0f, topRow.getWidth() * 0.30f);
+                const auto meterWrap = topRow.withTrimmedLeft (leftW).reduced (6.0f, 3.0f);
+
+                StageHotspot meter;
+                meter.mode = HotspotMode::dragXY;
+                meter.hitRect = meterWrap; meter.mapRect = meterWrap;
+                meter.paramX = "autotune_tolerance"; meter.minX = 0.0f; meter.maxX = 50.0f; meter.unitX = "ct";
+                meter.paramY = "autotune_amount"; meter.minY = 0.0f; meter.maxY = 1.0f; meter.unitY = "%01";
+                meter.wheelParam = "autotune_tolerance"; meter.wheelMin = 0.0f; meter.wheelMax = 50.0f; meter.wheelStep = 1.0f; meter.wheelUnit = "ct";
+                meter.rightClickParam = "tuning_mode"; meter.rightClickCount = 6;
+                meter.label = "DRAG: TOLERANCE / AMOUNT  ·  R-CLICK: SCALE";
+                meter.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (meter);
+
+                // MON / TUNE badge toggle
+                const auto badgeR = juce::Rectangle<float> (area.getX() + leftW - 48.0f, topRow.getY() + 38.0f, 40.0f, 15.0f);
+                StageHotspot toggle;
+                toggle.mode = HotspotMode::clickOrDragY;
+                toggle.hitRect = badgeR;
+                toggle.clickParam = "autotune_amount"; toggle.clickValue = 0.85f;
+                toggle.paramY = "autotune_amount"; toggle.minY = 0.0f; toggle.maxY = 1.0f; toggle.unitY = "%01";
+                toggle.label = "CLICK: TOGGLE CORRECTION";
+                out.push_back (toggle);
+
+                // 12 chromatic keys -> click to set tuning_tonic
+                const auto keys = area.withTrimmedTop (topRow.getHeight() + 6.0f)
+                                      .withHeight (juce::jmin (30.0f, area.getHeight() * 0.36f));
+                constexpr const char* noteNames[12] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+                const float kw = (keys.getWidth() - 33.0f) / 12.0f;
+                for (int n = 0; n < 12; ++n)
+                {
+                    StageHotspot key;
+                    key.mode = HotspotMode::clickSetValue;
+                    key.hitRect = juce::Rectangle<float> (
+                        keys.getX() + static_cast<float> (n) * (kw + 3.0f), keys.getY(), kw, keys.getHeight());
+                    key.paramX = "tuning_tonic";
+                    key.clickValue = static_cast<float> (n);
+                    key.label = juce::String ("TONIC: ") + noteNames[n];
+                    out.push_back (key);
+                }
+            }
+            else if (k == K::subfund)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (10.0f, 6.0f);
+                if (area.getWidth() < 80.0f || area.getHeight() < 34.0f)
+                    return out;
+                const auto left = area.withWidth (juce::jmin (196.0f, area.getWidth() * 0.36f));
+                const auto right = area.withTrimmedLeft (left.getWidth() + 14.0f);
+                StageHotspot bars;
+                bars.mode = HotspotMode::dragY;
+                bars.hitRect = right; bars.mapRect = right;
+                bars.paramY = "subfund"; bars.minY = 0.0f; bars.maxY = 1.0f; bars.absoluteY = true; bars.unitY = "%01";
+                bars.wheelParam = "subfund"; bars.wheelMin = 0.0f; bars.wheelMax = 1.0f; bars.wheelStep = 0.04f; bars.wheelUnit = "%01";
+                bars.label = "DRAG: SUBFUND DEPTH";
+                bars.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (bars);
+            }
+            else if (k == K::fxSpectral)
+            {
+                const auto area = plot.withTrimmedBottom (20.0f).reduced (8.0f, 4.0f);
+                if (area.getWidth() < 60.0f || area.getHeight() < 32.0f)
+                    return out;
+                auto hzToNorm = [] (float hz) noexcept -> float
+                {
+                    const float f = juce::jlimit (20.0f, 20000.0f, hz);
+                    return std::log2 (f / 20.0f) / std::log2 (20000.0f / 20.0f);
+                };
+                const float lcX = area.getX() + hzToNorm (state.spectralLowCutHz) * area.getWidth();
+                const float hcX = area.getX() + hzToNorm (state.spectralHighCutHz) * area.getWidth();
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragXY;
+                body.hitRect = area; body.mapRect = area;
+                body.paramX = "spectral_tilt"; body.minX = -100.0f; body.maxX = 100.0f; body.unitX = "%";
+                body.paramY = "fx_spectral"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                body.wheelParam = "spectral_width"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
+                body.rightClickParam = "spectral_freeze"; body.rightClickCount = 2;
+                body.label = "DRAG: TILT / BLUR  ·  R-CLICK: FREEZE";
+                body.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (body);
+
+                StageHotspot lc;
+                lc.mode = HotspotMode::dragX;
+                lc.hitRect = juce::Rectangle<float> (lcX - 8.0f, area.getY(), 16.0f, area.getHeight());
+                lc.mapRect = area; lc.handlePos = { lcX, area.getCentreY() }; lc.isVerticalLineHandle = true;
+                lc.paramX = "spectral_lowcut"; lc.minX = 20.0f; lc.maxX = 20000.0f; lc.logX = true; lc.absoluteX = true; lc.unitX = "Hz";
+                lc.label = "DRAG: LOW CUT";
+                lc.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (lc);
+
+                StageHotspot hc;
+                hc.mode = HotspotMode::dragX;
+                hc.hitRect = juce::Rectangle<float> (hcX - 8.0f, area.getY(), 16.0f, area.getHeight());
+                hc.mapRect = area; hc.handlePos = { hcX, area.getCentreY() }; hc.isVerticalLineHandle = true;
+                hc.paramX = "spectral_highcut"; hc.minX = 20.0f; hc.maxX = 20000.0f; hc.logX = true; hc.absoluteX = true; hc.unitX = "Hz";
+                hc.label = "DRAG: HIGH CUT";
+                hc.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (hc);
+            }
+            else if (k == K::masterAutoEq)
+            {
+                StageHotspot body;
+                body.mode = HotspotMode::dragXY;
+                body.hitRect = plot; body.mapRect = plot;
+                body.paramX = "autoeq_tilt"; body.minX = -6.0f; body.maxX = 6.0f; body.unitX = "dB";
+                body.paramY = "autoeq_amount"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                body.wheelParam = "autoeq_range"; body.wheelMin = 1.0f; body.wheelMax = 12.0f; body.wheelStep = 0.5f; body.wheelUnit = "dB";
+                body.rightClickParam = "autoeq_target"; body.rightClickCount = 8;
+                body.label = "DRAG: TILT / AMOUNT  ·  R-CLICK: TARGET";
+                body.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (body);
+            }
+            else if (k == K::exciter)
+            {
+                const float x0 = plot.getX() + 10.0f;
+                const float w = plot.getWidth() - 20.0f;
+                const float splitNorm = juce::jlimit (0.0f, 1.0f,
+                    std::log (juce::jmax (1500.0f, state.exciterFreqHz) / 1500.0f) / std::log (10000.0f / 1500.0f));
+                const float splitX = x0 + w * (0.18f + 0.42f * splitNorm);
+
+                StageHotspot body;
+                body.mode = HotspotMode::dragY;
+                body.hitRect = plot; body.mapRect = plot;
+                body.paramY = "exciter_drive"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                body.wheelParam = "exciter_harmonics"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
+                body.label = "DRAG: DRIVE  ·  WHEEL: HARMONICS";
+                body.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (body);
+
+                StageHotspot split;
+                split.mode = HotspotMode::dragX;
+                split.hitRect = juce::Rectangle<float> (splitX - 8.0f, plot.getY(), 16.0f, plot.getHeight());
+                split.mapRect = juce::Rectangle<float> (x0 + w * 0.18f, plot.getY(), w * 0.42f, plot.getHeight());
+                split.handlePos = { splitX, plot.getCentreY() }; split.isVerticalLineHandle = true;
+                split.paramX = "exciter_freq"; split.minX = 1500.0f; split.maxX = 10000.0f; split.logX = true; split.absoluteX = true; split.unitX = "Hz";
+                split.label = "DRAG: SPLIT FREQ";
+                split.cursor = juce::MouseCursor::LeftRightResizeCursor;
+                out.push_back (split);
+            }
+            else if (k == K::unmask)
+            {
+                StageHotspot body;
+                body.mode = HotspotMode::dragY;
+                body.hitRect = plot; body.mapRect = plot;
+                body.paramY = "unmask_amount"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                body.wheelParam = "unmask_max_cut"; body.wheelMin = 0.0f; body.wheelMax = 24.0f; body.wheelStep = 1.0f; body.wheelUnit = "dB";
+                body.rightClickParam = "unmask_sc_source"; body.rightClickCount = 2;
+                body.label = "DRAG: AMOUNT  ·  WHEEL: MAX CUT";
+                body.cursor = juce::MouseCursor::UpDownResizeCursor;
+                out.push_back (body);
+
+                StageHotspot badge;
+                badge.mode = HotspotMode::clickToggle;
+                badge.hitRect = juce::Rectangle<float> (plot.getRight() - 96.0f, plot.getY() + 2.0f, 90.0f, 20.0f);
+                badge.paramX = "unmask_delta";
+                badge.rightClickParam = "unmask_sc_source"; badge.rightClickCount = 2;
+                badge.label = "CLICK: DELTA  ·  R-CLICK: SC SRC";
+                out.push_back (badge);
+            }
+            else if (k == K::vocalVoices)
+            {
+                StageHotspot body;
+                body.mode = HotspotMode::dragXY;
+                body.hitRect = plot; body.mapRect = plot;
+                body.paramX = "voices_harm_spread"; body.minX = 0.0f; body.maxX = 1.0f; body.unitX = "%01";
+                body.paramY = "voices_harm_mix"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
+                body.wheelParam = "voices_dim_amount"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
+                body.rightClickParam = "voices_doubler_voices"; body.rightClickCount = 2;
+                body.label = "DRAG: SPREAD / HARMONY  ·  R-CLICK: 2V/4V";
+                body.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (body);
+            }
+            else if (k == K::vinyl)
+            {
+                namespace hw = j37::hw3d;
+                const auto artBox = frame.withTrimmedBottom (14.0f).reduced (2.0f, 0.0f);
+                const float tileAspect = static_cast<float> (hw::kVinylTileW) / static_cast<float> (hw::kVinylTileH);
+                float dw = artBox.getWidth(), dh = dw / tileAspect;
+                if (dh > artBox.getHeight()) { dh = artBox.getHeight(); dw = dh * tileAspect; }
+                const auto dst = juce::Rectangle<float> (artBox.getCentreX() - dw * 0.5f,
+                                                         artBox.getCentreY() - dh * 0.5f, dw, dh);
+                const auto discRect = juce::Rectangle<float> (
+                    dst.getX() + hw::kVinylDiscRect.u0 * dw, dst.getY() + hw::kVinylDiscRect.v0 * dh,
+                    (hw::kVinylDiscRect.u1 - hw::kVinylDiscRect.u0) * dw,
+                    (hw::kVinylDiscRect.v1 - hw::kVinylDiscRect.v0) * dh);
+
+                StageHotspot disc;
+                disc.mode = HotspotMode::clickOrDragY;
+                disc.hitRect = discRect; disc.mapRect = discRect;
+                disc.clickParam = "vinyl_type"; disc.cycleCount = 6;
+                disc.rightClickParam = "vinyl_type"; disc.rightClickCount = 6;
+                disc.paramY = "vinyl"; disc.minY = 0.0f; disc.maxY = 1.0f; disc.unitY = "%01";
+                disc.wheelParam = "vinyl_crackle"; disc.wheelMin = 0.0f; disc.wheelMax = 1.0f; disc.wheelStep = 0.04f; disc.wheelUnit = "%01";
+                disc.label = "CLICK: SWAP DISC  ·  DRAG: WEAR";
+                disc.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (disc);
+
+                const auto armRect = juce::Rectangle<float> (
+                    dst.getX() + hw::kVinylArmRect.u0 * dw + (hw::kVinylArmRect.u1 - hw::kVinylArmRect.u0) * dw * 0.45f,
+                    dst.getY() + hw::kVinylArmRect.v0 * dh,
+                    (hw::kVinylArmRect.u1 - hw::kVinylArmRect.u0) * dw * 0.55f,
+                    (hw::kVinylArmRect.v1 - hw::kVinylArmRect.v0) * dh);
+                StageHotspot arm;
+                arm.mode = HotspotMode::clickCycle;
+                arm.hitRect = armRect;
+                arm.paramX = "vinyl_cartridge"; arm.cycleCount = 3;
+                arm.label = "CLICK: SWAP CARTRIDGE";
+                out.push_back (arm);
+
+                const float sx = dst.getX() + hw::kVinylStrobePt.x * dw;
+                const float sy = dst.getY() + hw::kVinylStrobePt.y * dh;
+                StageHotspot strobe;
+                strobe.mode = HotspotMode::clickCycle;
+                strobe.hitRect = juce::Rectangle<float> (sx - 12.0f, sy - 12.0f, 24.0f, 24.0f);
+                strobe.isCircularHover = true;
+                strobe.paramX = "vinyl_turntable"; strobe.cycleCount = 3;
+                strobe.label = "CLICK: TURNTABLE DRIVE";
+                out.push_back (strobe);
+
+                constexpr const char* spdNames[3] { "33 RPM", "45 RPM", "78 RPM" };
+                for (int s = 0; s < 3; ++s)
+                {
+                    const auto lp = hw::kVinylSpeedLeds[static_cast<std::size_t> (s)];
+                    const float lx = dst.getX() + lp.x * dw;
+                    const float ly = dst.getY() + lp.y * dh;
+                    StageHotspot btn;
+                    btn.mode = HotspotMode::clickSetValue;
+                    btn.hitRect = juce::Rectangle<float> (lx - 10.0f, ly - 10.0f, 20.0f, 20.0f);
+                    btn.isCircularHover = true;
+                    btn.paramX = "vinyl_speed"; btn.clickValue = static_cast<float> (s);
+                    btn.label = spdNames[s];
+                    out.push_back (btn);
+                }
+            }
+            else if (k == K::ampCab)
+            {
+                namespace hw = j37::hw3d;
+                const auto artBox = frame.withTrimmedBottom (8.0f).reduced (2.0f, 0.0f);
+                const float tileAspect = static_cast<float> (hw::kExtraHwTileW) / static_cast<float> (hw::kExtraHwTileH);
+                float dh = artBox.getHeight(), dw = dh * tileAspect;
+                if (dw > artBox.getWidth()) { dw = artBox.getWidth(); dh = dw / tileAspect; }
+                const auto dst = juce::Rectangle<float> (artBox.getCentreX() - dw * 0.5f,
+                                                         artBox.getCentreY() - dh * 0.5f, dw, dh);
+                StageHotspot rig;
+                rig.mode = HotspotMode::clickOrDragY;
+                rig.hitRect = dst; rig.mapRect = dst;
+                rig.clickParam = "cabinet"; rig.cycleCount = 0;
+                // Handled directly via right-click/lower cab; use custom step below
+                rig.paramY = "amp"; rig.minY = 0.0f; rig.maxY = 1.0f; rig.unitY = "%01";
+                rig.wheelParam = "amp_bias"; rig.wheelMin = 0.0f; rig.wheelMax = 1.0f; rig.wheelStep = 0.04f; rig.wheelUnit = "%01";
+                rig.label = "DRAG: AMP DRIVE  ·  WHEEL: BIAS  ·  CLICK CAB: RIG";
+                rig.cursor = juce::MouseCursor::DraggingHandCursor;
+                rig.clickParam = "cabinet";
+                rig.clickValue = (state.ampCabinet < 0.05f) ? 0.40f
+                                 : (state.ampCabinet < 0.55f ? 0.85f : 0.0f);
+                // Keep click cycling across 0 -> 0.4 -> 0.85 -> 0
+                rig.cycleCount = 0;
+                out.push_back (rig);
+            }
+            else if (k == K::preamp || k == K::diBox || mibox::isSaturationFlavorKind (k))
+            {
+                namespace hw = j37::hw3d;
+                const bool tubeKind = k == K::satValve || k == K::satPentode || k == K::satTriode;
+                const bool hasExtra = k == K::preamp || k == K::diBox || k == K::satTransformer || k == K::satTransistor;
+                const bool hasArt = tubeKind || hasExtra;
+                const auto stageRow = frame.withTrimmedBottom (14.0f).reduced (4.0f, 0.0f);
+                const float curveW = hasArt ? juce::jlimit (100.0f, 152.0f, stageRow.getWidth() * 0.22f)
+                                            : juce::jlimit (120.0f, 230.0f, stageRow.getWidth() * 0.5f);
+                const float curveH = juce::jlimit (64.0f, 118.0f, stageRow.getHeight() - 10.0f);
+                const float tileAspect = tubeKind
+                                             ? (static_cast<float> (hw::kValveTileW) / static_cast<float> (hw::kValveTileH))
+                                             : (static_cast<float> (hw::kExtraHwTileW) / static_cast<float> (hw::kExtraHwTileH));
+                const float maxArtW = stageRow.getWidth() - curveW - 14.0f;
+                float artH = stageRow.getHeight();
+                float artW = hasArt ? (artH * tileAspect) : 0.0f;
+                if (hasArt && artW > maxArtW) { artW = maxArtW; artH = artW / tileAspect; }
+                const float pairW = (hasArt ? (artW + 14.0f) : 0.0f) + curveW;
+                const float startX = stageRow.getCentreX() - pairW * 0.5f;
+                const auto artDst = juce::Rectangle<float> (startX, stageRow.getCentreY() - artH * 0.5f, artW, artH);
+                const auto curveBox = juce::Rectangle<float> (
+                    startX + (hasArt ? (artW + 14.0f) : 0.0f),
+                    stageRow.getCentreY() - curveH * 0.5f, curveW, curveH);
+
+                if (k == K::preamp)
+                {
+                    const auto& kr = hw::kPreampKnobRect;
+                    const auto knobRect = juce::Rectangle<float> (
+                        artDst.getX() + kr.u0 * artDst.getWidth(), artDst.getY() + kr.v0 * artDst.getHeight(),
+                        (kr.u1 - kr.u0) * artDst.getWidth(), (kr.v1 - kr.v0) * artDst.getHeight());
+                    StageHotspot knob;
+                    knob.mode = HotspotMode::dragY;
+                    knob.hitRect = knobRect; knob.mapRect = artDst; knob.isCircularHover = true;
+                    knob.paramY = "preamp"; knob.minY = 0.0f; knob.maxY = 1.0f; knob.unitY = "%01";
+                    knob.wheelParam = "distortion"; knob.wheelMin = 0.0f; knob.wheelMax = 1.0f; knob.wheelStep = 0.04f; knob.wheelUnit = "%01";
+                    knob.label = "DRAG: PREAMP  ·  WHEEL: DISTORT";
+                    knob.cursor = juce::MouseCursor::UpDownResizeCursor;
+                    out.push_back (knob);
+
+                    StageHotspot curve;
+                    curve.mode = HotspotMode::dragXY;
+                    curve.hitRect = curveBox; curve.mapRect = curveBox;
+                    curve.paramX = "distortion"; curve.minX = 0.0f; curve.maxX = 1.0f; curve.unitX = "%01";
+                    curve.paramY = "preamp"; curve.minY = 0.0f; curve.maxY = 1.0f; curve.unitY = "%01";
+                    curve.label = "DRAG: DISTORT / PREAMP";
+                    curve.cursor = juce::MouseCursor::DraggingHandCursor;
+                    out.push_back (curve);
+                }
+                else if (k == K::diBox)
+                {
+                    const auto p0 = hw::kDiBoxLeds[0];
+                    const auto p1 = hw::kDiBoxLeds[1];
+                    StageHotspot padSw;
+                    padSw.mode = HotspotMode::clickCycle;
+                    padSw.hitRect = juce::Rectangle<float> (artDst.getX() + p0.x * artDst.getWidth() - 18.0f,
+                                                            artDst.getY() + p0.y * artDst.getHeight() - 18.0f, 36.0f, 36.0f);
+                    padSw.isCircularHover = true;
+                    padSw.paramX = "di_pad"; padSw.cycleCount = 4;
+                    padSw.label = "CLICK: DI PAD";
+                    out.push_back (padSw);
+
+                    StageHotspot xfmrSw;
+                    xfmrSw.mode = HotspotMode::clickOrDragY;
+                    xfmrSw.hitRect = juce::Rectangle<float> (artDst.getX() + p1.x * artDst.getWidth() - 18.0f,
+                                                             artDst.getY() + p1.y * artDst.getHeight() - 18.0f, 36.0f, 36.0f);
+                    xfmrSw.isCircularHover = true;
+                    xfmrSw.clickParam = "di_transformer"; xfmrSw.clickValue = 0.75f;
+                    xfmrSw.paramY = "di_transformer"; xfmrSw.minY = 0.0f; xfmrSw.maxY = 1.0f; xfmrSw.unitY = "%01";
+                    xfmrSw.label = "CLICK / DRAG: DI XFMR";
+                    out.push_back (xfmrSw);
+
+                    StageHotspot curve;
+                    curve.mode = HotspotMode::dragXY;
+                    curve.hitRect = curveBox; curve.mapRect = curveBox;
+                    curve.paramX = "di_load"; curve.minX = 0.0f; curve.maxX = 1.0f; curve.unitX = "%01";
+                    curve.paramY = "di"; curve.minY = 0.0f; curve.maxY = 1.0f; curve.unitY = "%01";
+                    curve.label = "DRAG: LOAD / DI";
+                    curve.cursor = juce::MouseCursor::DraggingHandCursor;
+                    out.push_back (curve);
+                }
+                else
+                {
+                    const auto pfx = juce::String ("sat_")
+                                     + juce::String (mibox::moduleKindName (k)).fromFirstOccurrenceOf ("sat_", false, false);
+                    juce::String modelParam;
+                    int modelCount = 0;
+                    if (k == K::satValve) { modelParam = "valve_type"; modelCount = 6; }
+                    else if (k == K::satPentode) { modelParam = "pentode_type"; modelCount = 4; }
+                    else if (k == K::satTriode) { modelParam = "triode_type"; modelCount = 4; }
+                    else if (k == K::satTransformer) { modelParam = "transformer_type"; modelCount = 5; }
+                    else if (k == K::satTransistor) { modelParam = "transistor_type"; modelCount = 4; }
+
+                    if (hasArt)
+                    {
+                        StageHotspot hwHs;
+                        hwHs.mode = HotspotMode::clickOrDragY;
+                        hwHs.hitRect = artDst; hwHs.mapRect = artDst;
+                        hwHs.clickParam = modelParam; hwHs.cycleCount = modelCount;
+                        hwHs.rightClickParam = modelParam; hwHs.rightClickCount = modelCount;
+                        hwHs.paramY = pfx + "_drive"; hwHs.minY = 0.0f; hwHs.maxY = 1.0f; hwHs.unitY = "%01";
+                        hwHs.wheelParam = pfx + "_tone"; hwHs.wheelMin = 0.0f; hwHs.wheelMax = 1.0f; hwHs.wheelStep = 0.04f; hwHs.wheelUnit = "%01";
+                        hwHs.label = "CLICK: SWAP MODEL  ·  DRAG: DRIVE";
+                        hwHs.cursor = juce::MouseCursor::DraggingHandCursor;
+                        out.push_back (hwHs);
+                    }
+
+                    StageHotspot curve;
+                    curve.mode = HotspotMode::dragXY;
+                    curve.hitRect = curveBox; curve.mapRect = curveBox;
+                    curve.paramX = pfx + "_bias"; curve.minX = 0.0f; curve.maxX = 1.0f; curve.unitX = "%01";
+                    curve.paramY = pfx + "_drive"; curve.minY = 0.0f; curve.maxY = 1.0f; curve.unitY = "%01";
+                    curve.wheelParam = pfx + "_tone"; curve.wheelMin = 0.0f; curve.wheelMax = 1.0f; curve.wheelStep = 0.04f; curve.wheelUnit = "%01";
+                    curve.label = "DRAG: BIAS / DRIVE  ·  WHEEL: TONE";
+                    curve.cursor = juce::MouseCursor::DraggingHandCursor;
+                    out.push_back (curve);
+                }
+            }
+            else if (mibox::isFxModuleKind (k) && state.fxPrimaryParamId.isNotEmpty())
+            {
+                StageHotspot fx;
+                fx.mode = HotspotMode::dragXY;
+                fx.hitRect = plot; fx.mapRect = plot;
+                fx.paramX = state.fxPrimaryParamId; fx.minX = 0.0f; fx.maxX = 1.0f; fx.unitX = "%01";
+                if (state.fxSecondaryParamId.isNotEmpty())
+                {
+                    fx.paramY = state.fxSecondaryParamId; fx.minY = 0.0f; fx.maxY = 1.0f; fx.unitY = "%01";
+                    fx.label = "DRAG: " + state.fxPrimaryParamId.fromFirstOccurrenceOf ("fx_", false, false).toUpperCase().replaceCharacter ('_', ' ')
+                               + " / " + state.fxSecondaryParamId.fromFirstOccurrenceOf ("fx_", false, false).toUpperCase().replaceCharacter ('_', ' ');
+                }
+                else
+                {
+                    fx.mode = HotspotMode::dragY;
+                    fx.paramY = state.fxPrimaryParamId; fx.minY = 0.0f; fx.maxY = 1.0f; fx.unitY = "%01";
+                    fx.label = "DRAG: " + state.fxPrimaryParamId.fromFirstOccurrenceOf ("fx_", false, false).toUpperCase().replaceCharacter ('_', ' ');
+                }
+                fx.cursor = juce::MouseCursor::DraggingHandCursor;
+                out.push_back (fx);
+            }
+
+            return out;
+        }
+
+        void paintInteractionOverlay (juce::Graphics& g, juce::Rectangle<float> frame,
+                                      juce::Rectangle<float> plot) const
+        {
+            const auto hotspots = buildHotspots (frame, plot);
+            const int activeIdx = dragActive ? dragHotspotIdx : hoveredHotspotIdx;
+
+            for (int i = 0; i < static_cast<int> (hotspots.size()); ++i)
+            {
+                const auto& hs = hotspots[static_cast<std::size_t> (i)];
+                const bool isActive = (i == activeIdx);
+
+                if (hs.drawHandle)
+                {
+                    const float r = isActive ? 6.0f : 4.2f;
+                    g.setColour (state.accent.withAlpha (isActive ? 0.34f : 0.18f));
+                    g.fillEllipse (hs.handlePos.x - r - 3.0f, hs.handlePos.y - r - 3.0f,
+                                   (r + 3.0f) * 2.0f, (r + 3.0f) * 2.0f);
+                    g.setColour (isActive ? juce::Colours::white : state.accent);
+                    g.fillEllipse (hs.handlePos.x - r, hs.handlePos.y - r, r * 2.0f, r * 2.0f);
+                    g.setColour (state.darkTheme ? juce::Colour (0xcc080b10) : state.bg);
+                    g.drawEllipse (hs.handlePos.x - r, hs.handlePos.y - r, r * 2.0f, r * 2.0f, 1.25f);
+                }
+                else if (hs.isVerticalLineHandle && isActive)
+                {
+                    g.setColour (state.accent.withAlpha (0.85f));
+                    g.fillRoundedRectangle (hs.handlePos.x - 1.5f, hs.hitRect.getY() + 4.0f,
+                                            3.0f, hs.hitRect.getHeight() - 8.0f, 1.5f);
+                }
+                else if (hs.isHorizontalLineHandle && isActive)
+                {
+                    g.setColour (state.accent.withAlpha (0.85f));
+                    g.fillRoundedRectangle (hs.hitRect.getX() + 4.0f, hs.handlePos.y - 1.5f,
+                                            hs.hitRect.getWidth() - 8.0f, 3.0f, 1.5f);
+                }
+
+                if (isActive && ! hs.drawHandle && ! hs.isVerticalLineHandle && ! hs.isHorizontalLineHandle)
+                {
+                    if (hs.isCircularHover)
+                    {
+                        const float rr = juce::jmin (hs.hitRect.getWidth(), hs.hitRect.getHeight()) * 0.48f;
+                        g.setColour (state.accent.withAlpha (0.65f));
+                        g.drawEllipse (hs.hitRect.getCentreX() - rr, hs.hitRect.getCentreY() - rr,
+                                       rr * 2.0f, rr * 2.0f, 1.6f);
+                    }
+                    else if (hs.mode == HotspotMode::clickToggle || hs.mode == HotspotMode::clickCycle
+                             || hs.mode == HotspotMode::clickSetValue)
+                    {
+                        g.setColour (state.accent.withAlpha (0.72f));
+                        g.drawRoundedRectangle (hs.hitRect.expanded (1.0f), 4.0f, 1.4f);
+                    }
+                }
+            }
+
+            // Floating compact hint / live value pill strictly while hovering or dragging
+            if ((dragActive || hoveredHotspotIdx >= 0 || mbDragKind != MbDragKind::none || mbHoverTag.isNotEmpty())
+                && activeHintText.isNotEmpty())
+            {
+                auto hintFont = j37panel::numericFont (9.2f, juce::Font::bold);
+                hintFont.setExtraKerningFactor (0.04f);
+                g.setFont (hintFont);
+                const float tw = juce::GlyphArrangement::getStringWidth (hintFont, activeHintText);
+                const float pw = juce::jmin (frame.getWidth() - 24.0f, tw + 18.0f);
+                const float pillY = isMbOrOttActive() ? (frame.getBottom() - 48.0f) : (frame.getY() + 6.0f);
+                const auto pill = juce::Rectangle<float> (frame.getCentreX() - pw * 0.5f,
+                                                          pillY, pw, 18.0f);
+                g.setColour (state.darkTheme ? juce::Colour (0xd8070a10) : state.bg.withAlpha (0.94f));
+                g.fillRoundedRectangle (pill, 5.0f);
+                g.setColour (state.accent.withAlpha ((dragActive || mbDragKind != MbDragKind::none) ? 0.85f : 0.48f));
+                g.drawRoundedRectangle (pill, 5.0f, 1.0f);
+                g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.94f) : state.text);
+                g.drawText (activeHintText, pill.toNearestInt(), juce::Justification::centred, true);
+            }
+        }
+
+        // =====================================================================
+        //  Dedicated MB (Pro-MB style) & OTT (Xfer OTT style) Stages
+        // =====================================================================
+        enum class MbDragKind
+        {
+            none,
+            mbXover,
+            mbThresh,
+            ottXover,
+            ottUpThresh,
+            ottDownThresh,
+            ottBandGain
+        };
+
+        bool isMbOrOttActive() const noexcept
+        {
+            return state.kind == mibox::ModuleKind::insertComp
+                   && (state.compMode == 6 || state.compMode == 7);
+        }
+
+        static juce::Colour mbBandColour (int b, bool darkTheme) noexcept
+        {
+            static constexpr juce::uint32 kDark[6] {
+                0xfff59e0bu, // Low amber
+                0xff34d399u, // Low-mid emerald
+                0xff38bdf8u, // Mid sky
+                0xffa78bfau, // Upper-mid violet
+                0xfff472b6u, // High rose
+                0xfffb923cu  // Air coral
+            };
+            static constexpr juce::uint32 kLight[6] {
+                0xffb45309u,
+                0xff047857u,
+                0xff0369a1u,
+                0xff6d28d9u,
+                0xffbe185du,
+                0xffc2410cu
+            };
+            const auto idx = static_cast<std::size_t> (juce::jlimit (0, 5, b));
+            return juce::Colour (darkTheme ? kDark[idx] : kLight[idx]);
+        }
+
+        static juce::Colour ottBandColour (int b, int numBands, bool darkTheme) noexcept
+        {
+            if (numBands <= 3)
+            {
+                static constexpr juce::uint32 kDark3[3]  { 0xfff59e0bu, 0xff34d399u, 0xff38bdf8u };
+                static constexpr juce::uint32 kLight3[3] { 0xffb45309u, 0xff047857u, 0xff0369a1u };
+                const auto idx = static_cast<std::size_t> (juce::jlimit (0, 2, b));
+                return juce::Colour (darkTheme ? kDark3[idx] : kLight3[idx]);
+            }
+            return mbBandColour (b, darkTheme);
+        }
+
+        static const char* ottBandLabel (int b, int numBands) noexcept
+        {
+            static constexpr const char* k3[3] { "LOW", "MID", "HIGH" };
+            static constexpr const char* k4[4] { "SUB", "LOW", "MID", "HIGH" };
+            static constexpr const char* k5[5] { "SUB", "LOW", "MID", "HI-M", "HIGH" };
+            static constexpr const char* k6[6] { "SUB", "LOW", "LO-M", "HI-M", "HIGH", "AIR" };
+            if (numBands <= 3) return k3[juce::jlimit (0, 2, b)];
+            if (numBands == 4) return k4[juce::jlimit (0, 3, b)];
+            if (numBands == 5) return k5[juce::jlimit (0, 4, b)];
+            return k6[juce::jlimit (0, 5, b)];
+        }
+
+        static juce::String formatShortHz (float hz)
+        {
+            if (hz >= 1000.0f)
+                return juce::String (hz * 0.001f, hz >= 10000.0f ? 0 : 1) + "k";
+            return juce::String (juce::roundToInt (hz));
+        }
+
+        static float mbHzToX (float hz, juce::Rectangle<float> canvas) noexcept
+        {
+            const float f = juce::jlimit (20.0f, 20000.0f, hz);
+            return canvas.getX() + (std::log10 (f / 20.0f) / 3.0f) * canvas.getWidth();
+        }
+
+        static float mbXToHz (float x, juce::Rectangle<float> canvas) noexcept
+        {
+            const float u = juce::jlimit (0.0f, 1.0f, (x - canvas.getX()) / juce::jmax (1.0f, canvas.getWidth()));
+            return 20.0f * std::pow (10.0f, u * 3.0f);
+        }
+
+        static float mbDbToY (float db, juce::Rectangle<float> canvas) noexcept
+        {
+            const float u = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+            return canvas.getBottom() - u * canvas.getHeight();
+        }
+
+        static float mbYToDb (float y, juce::Rectangle<float> canvas) noexcept
+        {
+            const float u = juce::jlimit (0.0f, 1.0f, (canvas.getBottom() - y) / juce::jmax (1.0f, canvas.getHeight()));
+            return -60.0f + u * 60.0f;
+        }
+
+        struct MbLayout
+        {
+            juce::Rectangle<float> topBar;
+            juce::Rectangle<float> canvas;
+            std::array<juce::Rectangle<float>, 6> bandPills {};
+            std::array<juce::Rectangle<float>, 4> countPills {}; // 3,4,5,6
+            juce::Rectangle<float> msPill;
+            juce::Rectangle<float> linkPill;
+            juce::Rectangle<float> resetPill;
+            std::array<float, 6> xLeft {};
+            std::array<float, 6> xRight {};
+            std::array<juce::Rectangle<float>, 6> soloRects {};
+            std::array<juce::Rectangle<float>, 6> bypassRects {};
+            int numBands = 4;
+        };
+
+        MbLayout computeMbLayout (juce::Rectangle<float> plot) const noexcept
+        {
+            MbLayout L {};
+            const auto area = plot.withTrimmedBottom (22.0f).reduced (2.0f, 0.0f);
+            L.topBar = juce::Rectangle<float> (area.getX(), area.getY(), area.getWidth(), 19.0f);
+            L.canvas = juce::Rectangle<float> (area.getX(), L.topBar.getBottom() + 4.0f,
+                                               area.getWidth(), juce::jmax (36.0f, area.getBottom() - L.topBar.getBottom() - 4.0f));
+            L.numBands = juce::jlimit (2, 6, state.compMbConfig.mb.numBands);
+
+            // Top bar left: B1..BN
+            float bx = L.topBar.getX();
+            for (int b = 0; b < L.numBands; ++b)
+            {
+                L.bandPills[static_cast<std::size_t> (b)] = { bx, L.topBar.getY() + 1.0f, 28.0f, 17.0f };
+                bx += 31.0f;
+            }
+
+            // Top bar right: RST | LINK | M/S | 3 4 5 6
+            float rx = L.topBar.getRight();
+            L.resetPill = { rx - 30.0f, L.topBar.getY() + 1.0f, 30.0f, 17.0f };
+            rx -= 34.0f;
+            L.linkPill = { rx - 38.0f, L.topBar.getY() + 1.0f, 38.0f, 17.0f };
+            rx -= 42.0f;
+            L.msPill = { rx - 32.0f, L.topBar.getY() + 1.0f, 32.0f, 17.0f };
+            rx -= 38.0f;
+            for (int i = 3; i >= 0; --i)
+            {
+                L.countPills[static_cast<std::size_t> (i)] = { rx - 19.0f, L.topBar.getY() + 1.0f, 19.0f, 17.0f };
+                rx -= 21.0f;
+            }
+
+            // Band horizontal spans
+            float prevX = L.canvas.getX();
+            for (int b = 0; b < L.numBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                L.xLeft[bi] = prevX;
+                if (b < L.numBands - 1)
+                {
+                    const float xov = mbHzToX (state.compMbConfig.mb.crossoversHz[bi], L.canvas);
+                    L.xRight[bi] = juce::jlimit (prevX + 18.0f, L.canvas.getRight() - 18.0f * static_cast<float> (L.numBands - 1 - b), xov);
+                }
+                else
+                {
+                    L.xRight[bi] = L.canvas.getRight();
+                }
+                prevX = L.xRight[bi];
+
+                const float bw = L.xRight[bi] - L.xLeft[bi];
+                if (bw >= 44.0f)
+                {
+                    L.soloRects[bi] = { L.xLeft[bi] + 4.0f, L.canvas.getY() + 4.0f, 15.0f, 14.0f };
+                    L.bypassRects[bi] = { L.xLeft[bi] + 21.0f, L.canvas.getY() + 4.0f, 15.0f, 14.0f };
+                }
+            }
+            return L;
+        }
+
+        struct OttLayout
+        {
+            int numBands = 3;
+            juce::Rectangle<float> topBar;
+            juce::Rectangle<float> badge;
+            std::array<juce::Rectangle<float>, 4> countPills {}; // 3,4,5,6
+            std::array<juce::Rectangle<float>, 5> xoPills {};
+            juce::Rectangle<float> resetPill;
+            std::array<juce::Rectangle<float>, 6> rows {};       // indexed by band 0=lowest .. numBands-1=highest
+            std::array<juce::Rectangle<float>, 6> soloRects {};
+            std::array<juce::Rectangle<float>, 6> bypassRects {};
+            std::array<juce::Rectangle<float>, 6> meterRects {};
+            std::array<juce::Rectangle<float>, 6> gainRects {};
+        };
+
+        OttLayout computeOttLayout (juce::Rectangle<float> plot) const noexcept
+        {
+            OttLayout L {};
+            L.numBands = juce::jlimit (3, 6, state.compMbConfig.ott.numBands);
+            const auto area = plot.withTrimmedBottom (22.0f).reduced (2.0f, 0.0f);
+            L.topBar = { area.getX(), area.getY(), area.getWidth(), 19.0f };
+            L.badge = { L.topBar.getX(), L.topBar.getY() + 1.0f, 36.0f, 17.0f };
+
+            float lx = L.badge.getRight() + 5.0f;
+            for (int i = 0; i < 4; ++i)
+            {
+                L.countPills[static_cast<std::size_t> (i)] = { lx, L.topBar.getY() + 1.0f, 19.0f, 17.0f };
+                lx += 21.0f;
+            }
+
+            L.resetPill = { L.topBar.getRight() - 32.0f, L.topBar.getY() + 1.0f, 32.0f, 17.0f };
+
+            const int numXo = L.numBands - 1;
+            const float xoZoneL = lx + 8.0f;
+            const float xoZoneR = L.resetPill.getX() - 8.0f;
+            const float availW = juce::jmax (40.0f, xoZoneR - xoZoneL);
+            const float xoGap = 5.0f;
+            const float maxPillW = (numXo <= 2) ? 56.0f : 44.0f;
+            const float pillW = juce::jlimit (28.0f, maxPillW,
+                                              (availW - xoGap * static_cast<float> (numXo - 1)) / static_cast<float> (numXo));
+            const float totalXoW = pillW * static_cast<float> (numXo) + xoGap * static_cast<float> (numXo - 1);
+            float xx = xoZoneL + (availW - totalXoW) * 0.5f;
+            for (int k = 0; k < numXo; ++k)
+            {
+                L.xoPills[static_cast<std::size_t> (k)] = { xx, L.topBar.getY() + 1.0f, pillW, 17.0f };
+                xx += pillW + xoGap;
+            }
+
+            const auto body = juce::Rectangle<float> (area.getX(), L.topBar.getBottom() + 5.0f,
+                                                      area.getWidth(), juce::jmax (54.0f, area.getBottom() - L.topBar.getBottom() - 5.0f));
+            const float gap = L.numBands >= 5 ? 3.5f : 5.0f;
+            const float rowH = juce::jmax (16.0f, (body.getHeight() - gap * static_cast<float> (L.numBands - 1))
+                                                      / static_cast<float> (L.numBands));
+            const float leftW = juce::jlimit (76.0f, 102.0f, body.getWidth() * 0.16f);
+            const float rightW = juce::jlimit (80.0f, 130.0f, body.getWidth() * 0.21f);
+            const float sbH = juce::jlimit (12.0f, 17.0f, rowH - 5.0f);
+            const float sbYOff = sbH * 0.5f;
+            const float gainH = juce::jlimit (13.0f, 18.0f, rowH - 4.0f);
+
+            // Top visual row = highest band (numBands - 1), bottom = lowest (0)
+            for (int vr = 0; vr < L.numBands; ++vr)
+            {
+                const int b = L.numBands - 1 - vr;
+                const auto bi = static_cast<std::size_t> (b);
+                const juce::Rectangle<float> row { body.getX(), body.getY() + static_cast<float> (vr) * (rowH + gap),
+                                                   body.getWidth(), rowH };
+                L.rows[bi] = row;
+                L.soloRects[bi] = { row.getX() + leftW - 35.0f, row.getCentreY() - sbYOff, 15.5f, sbH };
+                L.bypassRects[bi] = { row.getX() + leftW - 17.5f, row.getCentreY() - sbYOff, 15.5f, sbH };
+                L.meterRects[bi] = { row.getX() + leftW + 8.0f, row.getY() + 2.5f,
+                                     juce::jmax (60.0f, row.getWidth() - leftW - rightW - 20.0f),
+                                     juce::jmax (11.0f, row.getHeight() - 5.0f) };
+                L.gainRects[bi] = { row.getRight() - rightW - 4.0f, row.getCentreY() - gainH * 0.5f,
+                                    rightW - 4.0f, gainH };
+            }
+            return L;
+        }
+
+        void seedMbConfigFromApvts (j37dsp::MultibandDynamics::ExtendedConfig& cfg) const
+        {
+            if (cfg.mb.customPerBand)
+                return;
+            const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+            const float gThr = readParam (pfx + "thresh", state.compThreshDb);
+            const float gRat = readParam (pfx + "ratio", state.compRatio);
+            const float gAtt = readParam (pfx + "attack", 10.0f);
+            const float gRel = readParam (pfx + "release", 120.0f);
+            const float gKnee = readParam (pfx + "knee", state.compKneeDb);
+            const float gRng = readParam (pfx + "mb_range", 24.0f);
+            const float gUp = readParam (pfx + "upward", state.compUpward);
+            for (std::size_t b = 0; b < 6; ++b)
+            {
+                auto& bd = cfg.mb.bands[b];
+                bd.thresholdDb = gThr;
+                bd.ratio = gRat;
+                bd.attackMs = gAtt;
+                bd.releaseMs = gRel;
+                bd.kneeDb = gKnee;
+                bd.rangeDb = gRng;
+                bd.upward01 = gUp;
+                bd.makeupDb = 0.0f;
+            }
+            cfg.mb.customPerBand = true;
+        }
+
+        void emitMbConfig (const j37dsp::MultibandDynamics::ExtendedConfig& cfg,
+                           int selBand, bool linkAll)
+        {
+            state.compMbConfig = cfg;
+            state.compMbSelectedBand = juce::jlimit (0, juce::jmax (0, cfg.mb.numBands - 1), selBand);
+            state.compMbLinkAll = linkAll;
+            if (onMultibandConfigChanged)
+                onMultibandConfigChanged (juce::jmax (1, state.insertInstance), cfg,
+                                          state.compMbSelectedBand, state.compMbLinkAll);
+        }
+
+        void paintMultibandCompStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto L = computeMbLayout (plot);
+            if (L.canvas.getWidth() < 80.0f || L.canvas.getHeight() < 36.0f)
+                return;
+
+            const auto& mb = state.compMbConfig.mb;
+            const int sel = juce::jlimit (0, L.numBands - 1, state.compMbSelectedBand);
+            const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+            const float gThr = readParam (pfx + "thresh", state.compThreshDb);
+
+            bool anySolo = false;
+            for (int b = 0; b < L.numBands; ++b)
+                anySolo = anySolo || mb.bands[static_cast<std::size_t> (b)].solo;
+
+            // --- Top mini-toolbar ---
+            g.setFont (j37panel::numericFont (8.8f, juce::Font::bold));
+            for (int b = 0; b < L.numBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                const auto r = L.bandPills[bi];
+                const auto col = mbBandColour (b, state.darkTheme);
+                const bool isSel = (b == sel);
+                const bool isByp = mb.bands[bi].bypass;
+                const bool isSolo = mb.bands[bi].solo;
+                g.setColour (isSel ? col.withAlpha (0.28f)
+                                   : (state.darkTheme ? juce::Colour (0x800a0e14) : state.bg.darker (0.06f)));
+                g.fillRoundedRectangle (r, 4.0f);
+                g.setColour (isSel ? col : (isSolo ? juce::Colour (0xfff59e0b) : state.muted.withAlpha (0.28f)));
+                g.drawRoundedRectangle (r, 4.0f, isSel ? 1.4f : 0.9f);
+                g.setColour (isByp ? state.muted.withAlpha (0.45f) : (isSel ? state.text : state.muted));
+                g.drawText ("B" + juce::String (b + 1), r.toNearestInt(), juce::Justification::centred, false);
+                if (isSolo)
+                {
+                    g.setColour (juce::Colour (0xfff59e0b));
+                    g.fillEllipse (r.getRight() - 5.0f, r.getY() + 2.0f, 3.5f, 3.5f);
+                }
+            }
+
+            // Band-count pills: 3 4 5 6
+            for (int i = 0; i < 4; ++i)
+            {
+                const int cnt = 3 + i;
+                const auto r = L.countPills[static_cast<std::size_t> (i)];
+                const bool active = (L.numBands == cnt);
+                g.setColour (active ? state.accent.withAlpha (0.26f)
+                                    : (state.darkTheme ? juce::Colour (0x700a0e14) : state.bg.darker (0.05f)));
+                g.fillRoundedRectangle (r, 3.5f);
+                g.setColour (active ? state.accent : state.muted.withAlpha (0.24f));
+                g.drawRoundedRectangle (r, 3.5f, 0.9f);
+                g.setColour (active ? state.text : state.muted);
+                g.drawText (juce::String (cnt), r.toNearestInt(), juce::Justification::centred, false);
+            }
+
+            // M/S toggle pill for selected MB band
+            const bool selMs = mb.bands[static_cast<std::size_t> (sel)].midSide;
+            g.setColour (selMs ? state.accent.withAlpha (0.30f)
+                               : (state.darkTheme ? juce::Colour (0x700a0e14) : state.bg.darker (0.05f)));
+            g.fillRoundedRectangle (L.msPill, 3.5f);
+            g.setColour (selMs ? state.accent : state.muted.withAlpha (0.26f));
+            g.drawRoundedRectangle (L.msPill, 3.5f, 0.9f);
+            g.setColour (selMs ? state.text : state.muted);
+            g.drawText ("M/S", L.msPill.toNearestInt(), juce::Justification::centred, false);
+
+            // LINK pill
+            g.setColour (state.compMbLinkAll ? state.accent.withAlpha (0.30f)
+                                             : (state.darkTheme ? juce::Colour (0x700a0e14) : state.bg.darker (0.05f)));
+            g.fillRoundedRectangle (L.linkPill, 3.5f);
+            g.setColour (state.compMbLinkAll ? state.accent : state.muted.withAlpha (0.26f));
+            g.drawRoundedRectangle (L.linkPill, 3.5f, 0.9f);
+            g.setColour (state.compMbLinkAll ? state.text : state.muted);
+            g.drawText ("LINK", L.linkPill.toNearestInt(), juce::Justification::centred, false);
+
+            // RST pill
+            g.setColour (state.darkTheme ? juce::Colour (0x700a0e14) : state.bg.darker (0.05f));
+            g.fillRoundedRectangle (L.resetPill, 3.5f);
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (L.resetPill, 3.5f, 0.9f);
+            g.setColour (state.muted);
+            g.drawText ("RST", L.resetPill.toNearestInt(), juce::Justification::centred, false);
+
+            // --- Main Log-Hz Canvas ---
+            g.setColour (state.darkTheme ? juce::Colour (0x88070a10) : state.bg.darker (0.05f).withAlpha (0.86f));
+            g.fillRoundedRectangle (L.canvas, 6.0f);
+            paintSpectrumBackdrop (g, L.canvas.reduced (1.0f));
+
+            // Grid lines (Hz + dB)
+            static constexpr float gridHz[8] { 60.0f, 120.0f, 250.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f, 10000.0f };
+            static constexpr const char* gridLbl[8] { "60", "120", "250", "500", "1k", "2k", "4k", "10k" };
+            g.setFont (j37panel::numericFont (7.8f, juce::Font::plain));
+            for (int i = 0; i < 8; ++i)
+            {
+                const float gx = mbHzToX (gridHz[i], L.canvas);
+                g.setColour (state.muted.withAlpha (state.darkTheme ? 0.11f : 0.16f));
+                g.drawVerticalLine (juce::roundToInt (gx), L.canvas.getY() + 1.0f, L.canvas.getBottom() - 12.0f);
+                bool nearXover = false;
+                for (int k = 0; k < L.numBands - 1; ++k)
+                    if (std::abs (gx - L.xRight[static_cast<std::size_t> (k)]) < 20.0f)
+                        nearXover = true;
+                if (! nearXover)
+                {
+                    g.setColour (state.muted.withAlpha (state.darkTheme ? 0.48f : 0.68f));
+                    g.drawText (gridLbl[i], juce::Rectangle<int> (juce::roundToInt (gx) - 12,
+                                                                  juce::roundToInt (L.canvas.getBottom()) - 12, 24, 11),
+                                juce::Justification::centred, false);
+                }
+            }
+            for (float db : { -12.0f, -24.0f, -36.0f, -48.0f })
+            {
+                const float gy = mbDbToY (db, L.canvas);
+                g.setColour (state.muted.withAlpha (state.darkTheme ? 0.09f : 0.13f));
+                g.drawHorizontalLine (juce::roundToInt (gy), L.canvas.getX() + 1.0f, L.canvas.getRight() - 1.0f);
+            }
+
+            // Per-band zones: tint, live input level, threshold bar, live GR fill, S/B badges
+            for (int b = 0; b < L.numBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                const auto& bd = mb.bands[bi];
+                const auto col = mbBandColour (b, state.darkTheme);
+                const bool isSel = (b == sel);
+                const bool audible = (! anySolo || bd.solo) && ! bd.bypass;
+                const juce::Rectangle<float> br { L.xLeft[bi], L.canvas.getY() + 1.0f,
+                                                  L.xRight[bi] - L.xLeft[bi], L.canvas.getHeight() - 2.0f };
+
+                g.setColour (col.withAlpha (isSel ? (state.darkTheme ? 0.14f : 0.12f)
+                                                  : (audible ? (state.darkTheme ? 0.055f : 0.045f) : 0.015f)));
+                g.fillRect (br);
+
+                if (isSel)
+                {
+                    g.setColour (col.withAlpha (0.55f));
+                    g.drawRect (br.reduced (0.5f), 1.2f);
+                }
+
+                // Live input level rising from bottom
+                const float inNorm = juce::jlimit (0.0f, 1.0f, (state.compBandInputDb[bi] + 60.0f) / 60.0f);
+                if (inNorm > 0.01f)
+                {
+                    const float inH = inNorm * (br.getHeight() - 14.0f);
+                    const float inY = br.getBottom() - 12.0f - inH;
+                    g.setColour (col.withAlpha (audible ? 0.24f : 0.08f));
+                    g.fillRect (br.getX() + 2.0f, inY, juce::jmax (2.0f, br.getWidth() - 4.0f), inH);
+                    g.setColour (col.withAlpha (audible ? 0.72f : 0.20f));
+                    g.fillRect (br.getX() + 2.0f, inY, juce::jmax (2.0f, br.getWidth() - 4.0f), 1.8f);
+                }
+
+                // Live dynamic GR fill from threshold/midline
+                const float grDb = juce::jlimit (-24.0f, 15.0f, state.compBandGrDb[bi]);
+                const float thrDb = mb.customPerBand ? bd.thresholdDb : gThr;
+                const float thrY = juce::jlimit (br.getY() + 20.0f, br.getBottom() - 14.0f, mbDbToY (thrDb, L.canvas));
+                if (grDb < -0.05f && audible)
+                {
+                    const float h = juce::jlimit (2.0f, br.getHeight() * 0.45f, (-grDb / 24.0f) * br.getHeight() * 0.45f);
+                    g.setColour (juce::Colour (0xfff59e0b).withAlpha (0.34f));
+                    g.fillRect (br.getX() + 2.0f, br.getY() + 20.0f, juce::jmax (2.0f, br.getWidth() - 4.0f), h);
+                }
+                else if (grDb > 0.05f && audible)
+                {
+                    const float h = juce::jlimit (2.0f, br.getHeight() * 0.35f, (grDb / 15.0f) * br.getHeight() * 0.35f);
+                    g.setColour (juce::Colour (0xff34d399).withAlpha (0.34f));
+                    g.fillRect (br.getX() + 2.0f, thrY - h, juce::jmax (2.0f, br.getWidth() - 4.0f), h);
+                }
+
+                // Draggable horizontal Threshold bar
+                const bool thrActive = (mbDragKind == MbDragKind::mbThresh && mbDragIndex == b)
+                                       || mbHoverTag == ("mb_thr_" + juce::String (b));
+                g.setColour (col.withAlpha (audible ? (thrActive || isSel ? 0.96f : 0.70f) : 0.25f));
+                g.fillRoundedRectangle (br.getX() + 3.0f, thrY - (thrActive ? 1.8f : 1.1f),
+                                        juce::jmax (4.0f, br.getWidth() - 6.0f), thrActive ? 3.6f : 2.2f, 1.5f);
+                if (isSel || thrActive)
+                {
+                    const float gx = br.getCentreX();
+                    g.setColour (col);
+                    g.fillRoundedRectangle (gx - 11.0f, thrY - 3.5f, 22.0f, 7.0f, 3.5f);
+                }
+
+                // Solo / Bypass mini-buttons + GR readout
+                if (br.getWidth() >= 44.0f)
+                {
+                    const auto sr = L.soloRects[bi];
+                    const auto byr = L.bypassRects[bi];
+                    g.setFont (j37panel::numericFont (7.6f, juce::Font::bold));
+
+                    g.setColour (bd.solo ? juce::Colour (0xfff59e0b)
+                                         : (state.darkTheme ? juce::Colour (0x990b0f16) : state.bg.darker (0.10f)));
+                    g.fillRoundedRectangle (sr, 2.5f);
+                    g.setColour (bd.solo ? juce::Colour (0xff10141b) : state.muted);
+                    g.drawText ("S", sr.toNearestInt(), juce::Justification::centred, false);
+
+                    g.setColour (bd.bypass ? juce::Colour (0xffef4444).withAlpha (0.85f)
+                                           : (state.darkTheme ? juce::Colour (0x990b0f16) : state.bg.darker (0.10f)));
+                    g.fillRoundedRectangle (byr, 2.5f);
+                    g.setColour (bd.bypass ? juce::Colours::white : state.muted);
+                    g.drawText ("B", byr.toNearestInt(), juce::Justification::centred, false);
+
+                    if (br.getWidth() >= 76.0f && std::abs (grDb) > 0.08f && audible)
+                    {
+                        g.setColour (grDb < 0.0f ? juce::Colour (0xfff59e0b) : juce::Colour (0xff34d399));
+                        const juce::String txt = (grDb > 0.0f ? "+" : "") + juce::String (grDb, 1);
+                        g.drawText (txt, juce::Rectangle<int> (juce::roundToInt (byr.getRight() + 3.0f),
+                                                               juce::roundToInt (sr.getY()),
+                                                               juce::jmax (24, juce::roundToInt (br.getRight() - byr.getRight() - 6.0f)), 14),
+                                    juce::Justification::centredLeft, false);
+                    }
+                }
+            }
+
+            // Continuous combined dynamic gain curve across full canvas (-18..+18 dB around center)
+            {
+                juce::Path gainCurve;
+                const float midY = L.canvas.getCentreY() - 2.0f;
+                const float spanH = L.canvas.getHeight() * 0.34f;
+                constexpr int pts = 96;
+                for (int i = 0; i <= pts; ++i)
+                {
+                    const float u = static_cast<float> (i) / static_cast<float> (pts);
+                    const float x = L.canvas.getX() + u * L.canvas.getWidth();
+                    const float hz = mbXToHz (x, L.canvas);
+                    const float logHz = std::log10 (hz);
+                    // Smooth blend across band boundaries
+                    float num = 0.0f, den = 0.0f;
+                    for (int b = 0; b < L.numBands; ++b)
+                    {
+                        const auto bi = static_cast<std::size_t> (b);
+                        const float fLo = (b == 0) ? 20.0f : mb.crossoversHz[static_cast<std::size_t> (b - 1)];
+                        const float fHi = (b == L.numBands - 1) ? 20000.0f : mb.crossoversHz[bi];
+                        const float lLo = std::log10 (juce::jmax (20.0f, fLo));
+                        const float lHi = std::log10 (juce::jmax (fLo * 1.05f, fHi));
+                        const float d = (logHz < lLo) ? (lLo - logHz) : ((logHz > lHi) ? (logHz - lHi) : 0.0f);
+                        const float w = std::exp (-d * d * 280.0f);
+                        const float val = mb.bands[bi].bypass ? 0.0f
+                                        : ((mb.customPerBand ? mb.bands[bi].makeupDb : 0.0f) + state.compBandGrDb[bi]);
+                        num += val * w;
+                        den += w;
+                    }
+                    const float netDb = juce::jlimit (-18.0f, 18.0f, den > 1.0e-5f ? (num / den) : 0.0f);
+                    const float py = midY - (netDb / 18.0f) * spanH;
+                    if (i == 0) gainCurve.startNewSubPath (x, py);
+                    else gainCurve.lineTo (x, py);
+                }
+                g.setColour (state.text.withAlpha (0.20f));
+                g.strokePath (gainCurve, juce::PathStrokeType (4.2f, juce::PathStrokeType::curved,
+                                                               juce::PathStrokeType::rounded));
+                g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.86f) : state.text.withAlpha (0.88f));
+                g.strokePath (gainCurve, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved,
+                                                               juce::PathStrokeType::rounded));
+            }
+
+            // Draggable vertical crossover split lines & frequency pills
+            g.setFont (j37panel::numericFont (7.8f, juce::Font::bold));
+            for (int k = 0; k < L.numBands - 1; ++k)
+            {
+                const auto ki = static_cast<std::size_t> (k);
+                const float x = L.xRight[ki];
+                const bool hot = (mbDragKind == MbDragKind::mbXover && mbDragIndex == k)
+                                 || mbHoverTag == ("mb_xo_" + juce::String (k));
+                g.setColour (hot ? state.accent : state.text.withAlpha (0.36f));
+                g.fillRect (x - (hot ? 1.4f : 0.7f), L.canvas.getY() + 1.0f, hot ? 2.8f : 1.4f, L.canvas.getHeight() - 2.0f);
+
+                const auto pill = juce::Rectangle<float> (x - 16.0f, L.canvas.getBottom() - 29.0f, 32.0f, 13.0f);
+                g.setColour (hot ? state.accent : (state.darkTheme ? juce::Colour (0xd80a0e14) : state.bg.withAlpha (0.94f)));
+                g.fillRoundedRectangle (pill, 3.0f);
+                g.setColour (hot ? juce::Colour (0xff0b0f16) : state.text.withAlpha (0.86f));
+                g.drawText (formatShortHz (mb.crossoversHz[ki]), pill.toNearestInt(), juce::Justification::centred, false);
+            }
+
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (L.canvas, 6.0f, 1.0f);
+        }
+
+        void paintOttCompStage (juce::Graphics& g, juce::Rectangle<float> plot) const
+        {
+            const auto L = computeOttLayout (plot);
+            if (L.meterRects[0].getWidth() < 48.0f)
+                return;
+
+            const auto& ott = state.compMbConfig.ott;
+            const int numB = L.numBands;
+            const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+            static constexpr const char* kGain3[3] { "ott_low", "ott_mid", "ott_high" };
+
+            bool anySolo = false;
+            for (int b = 0; b < numB; ++b)
+                anySolo = anySolo || ott.bands[static_cast<std::size_t> (b)].solo;
+
+            // --- Top mini-toolbar ---
+            g.setFont (j37panel::numericFont (8.6f, juce::Font::bold));
+            g.setColour (state.accent.withAlpha (0.20f));
+            g.fillRoundedRectangle (L.badge, 4.0f);
+            g.setColour (state.accent);
+            g.drawText ("OTT", L.badge.toNearestInt(), juce::Justification::centred, false);
+
+            // Band-count pills: 3 4 5 6
+            for (int i = 0; i < 4; ++i)
+            {
+                const int cnt = 3 + i;
+                const auto r = L.countPills[static_cast<std::size_t> (i)];
+                const bool active = (numB == cnt);
+                g.setColour (active ? state.accent.withAlpha (0.28f)
+                                    : (state.darkTheme ? juce::Colour (0x700a0e14) : state.bg.darker (0.05f)));
+                g.fillRoundedRectangle (r, 3.5f);
+                g.setColour (active ? state.accent : state.muted.withAlpha (0.26f));
+                g.drawRoundedRectangle (r, 3.5f, 0.9f);
+                g.setColour (active ? state.text : state.muted);
+                g.drawText (juce::String (cnt), r.toNearestInt(), juce::Justification::centred, false);
+            }
+
+            // Draggable crossover pills
+            const int numXo = numB - 1;
+            g.setFont (j37panel::numericFont (numXo >= 4 ? 7.8f : 8.2f, juce::Font::bold));
+            for (int k = 0; k < numXo; ++k)
+            {
+                const auto ki = static_cast<std::size_t> (k);
+                const bool hot = (mbDragKind == MbDragKind::ottXover && mbDragIndex == k)
+                                 || mbHoverTag == ("ott_xo_" + juce::String (k));
+                const auto r = L.xoPills[ki];
+                g.setColour (hot ? state.accent.withAlpha (0.34f)
+                                 : (state.darkTheme ? juce::Colour (0x900a0e14) : state.bg.darker (0.06f)));
+                g.fillRoundedRectangle (r, 4.0f);
+                g.setColour (hot ? state.accent : state.muted.withAlpha (0.32f));
+                g.drawRoundedRectangle (r, 4.0f, 1.0f);
+                g.setColour (state.text);
+                const juce::String txt = numXo <= 2 ? (formatShortHz (ott.crossoversHz[ki]) + " Hz")
+                                                    : formatShortHz (ott.crossoversHz[ki]);
+                g.drawText (txt, r.toNearestInt(), juce::Justification::centred, false);
+            }
+
+            g.setFont (j37panel::numericFont (8.4f, juce::Font::bold));
+            g.setColour (state.darkTheme ? juce::Colour (0x700a0e14) : state.bg.darker (0.05f));
+            g.fillRoundedRectangle (L.resetPill, 3.5f);
+            g.setColour (state.muted.withAlpha (0.28f));
+            g.drawRoundedRectangle (L.resetPill, 3.5f, 0.9f);
+            g.setColour (state.muted);
+            g.drawText ("RST", L.resetPill.toNearestInt(), juce::Justification::centred, false);
+
+            // --- Stacked OTT Dual-Threshold Band Rows (3..6 bands) ---
+            const float labelFontPt = numB >= 5 ? 8.3f : 9.4f;
+            const float readFontPt = numB >= 5 ? 7.4f : 8.2f;
+            for (int b = 0; b < numB; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                const auto& ob = ott.bands[bi];
+                const auto row = L.rows[bi];
+                const auto mr = L.meterRects[bi];
+                const auto gr = L.gainRects[bi];
+                const auto col = ottBandColour (b, numB, state.darkTheme);
+                const bool audible = (! anySolo || ob.solo) && ! ob.bypass;
+                const float gainDb = juce::jlimit (-12.0f, 12.0f,
+                                                   numB == 3 ? readParam (pfx + kGain3[b], ob.gainDb) : ob.gainDb);
+
+                g.setColour (state.darkTheme ? juce::Colour (0x88080c12) : state.bg.darker (0.05f));
+                g.fillRoundedRectangle (row, 4.5f);
+                g.setColour (col.withAlpha (audible ? 0.24f : 0.10f));
+                g.drawRoundedRectangle (row, 4.5f, 1.0f);
+
+                // Left accent stripe + name + S/B
+                g.setColour (col.withAlpha (audible ? 0.90f : 0.28f));
+                g.fillRoundedRectangle (row.getX() + 3.0f, row.getY() + 3.5f, 3.0f, row.getHeight() - 7.0f, 1.5f);
+                g.setFont (j37panel::panelFont (labelFontPt, juce::Font::bold));
+                g.setColour (audible ? state.text : state.muted.withAlpha (0.5f));
+                g.drawText (ottBandLabel (b, numB),
+                            juce::Rectangle<int> (juce::roundToInt (row.getX() + 9.0f), juce::roundToInt (row.getY()),
+                                                  38, juce::roundToInt (row.getHeight())),
+                            juce::Justification::centredLeft, false);
+
+                // S / B pills
+                g.setFont (j37panel::numericFont (numB >= 5 ? 7.0f : 7.8f, juce::Font::bold));
+                g.setColour (ob.solo ? juce::Colour (0xfff59e0b)
+                                     : (state.darkTheme ? juce::Colour (0xaa0f1520) : state.bg.darker (0.10f)));
+                g.fillRoundedRectangle (L.soloRects[bi], 2.5f);
+                g.setColour (ob.solo ? juce::Colour (0xff0d1117) : state.muted);
+                g.drawText ("S", L.soloRects[bi].toNearestInt(), juce::Justification::centred, false);
+
+                g.setColour (ob.bypass ? juce::Colour (0xffef4444).withAlpha (0.88f)
+                                       : (state.darkTheme ? juce::Colour (0xaa0f1520) : state.bg.darker (0.10f)));
+                g.fillRoundedRectangle (L.bypassRects[bi], 2.5f);
+                g.setColour (ob.bypass ? juce::Colours::white : state.muted);
+                g.drawText ("B", L.bypassRects[bi].toNearestInt(), juce::Justification::centred, false);
+
+                // Center Dual-Threshold Horizontal Meter (-60..0 dB)
+                g.setColour (state.darkTheme ? juce::Colour (0xcc05080c) : state.bg.darker (0.12f));
+                g.fillRoundedRectangle (mr, 3.5f);
+
+                const float upNorm = juce::jlimit (0.0f, 1.0f, (ob.upThreshDb + 60.0f) / 60.0f);
+                const float dnNorm = juce::jlimit (0.0f, 1.0f, (ob.downThreshDb + 60.0f) / 60.0f);
+                const float upX = mr.getX() + upNorm * mr.getWidth();
+                const float dnX = mr.getX() + dnNorm * mr.getWidth();
+
+                // Upward (left, emerald) & Downward (right, amber) zones
+                g.setColour (juce::Colour (0xff34d399).withAlpha (audible ? 0.14f : 0.04f));
+                g.fillRoundedRectangle (mr.getX() + 1.0f, mr.getY() + 1.0f,
+                                        juce::jmax (1.0f, upX - mr.getX() - 1.0f), mr.getHeight() - 2.0f, 2.5f);
+                g.setColour (juce::Colour (0xfff59e0b).withAlpha (audible ? 0.16f : 0.04f));
+                g.fillRoundedRectangle (dnX, mr.getY() + 1.0f,
+                                        juce::jmax (1.0f, mr.getRight() - dnX - 1.0f), mr.getHeight() - 2.0f, 2.5f);
+
+                // Subtle dB tick marks (plus faint ruler labels inside bottom row)
+                for (float db : { -48.0f, -36.0f, -24.0f, -12.0f })
+                {
+                    const float tx = mr.getX() + ((db + 60.0f) / 60.0f) * mr.getWidth();
+                    g.setColour (state.muted.withAlpha (0.20f));
+                    g.drawVerticalLine (juce::roundToInt (tx), mr.getY() + 2.0f, mr.getBottom() - 2.0f);
+                    if (b == 0 && mr.getHeight() >= 18.0f)
+                    {
+                        g.setFont (j37panel::numericFont (6.8f, juce::Font::plain));
+                        g.setColour (state.muted.withAlpha (state.darkTheme ? 0.45f : 0.62f));
+                        g.drawText (juce::String (juce::roundToInt (db)),
+                                    juce::Rectangle<int> (juce::roundToInt (tx) - 11, juce::roundToInt (mr.getBottom()) - 9, 22, 8),
+                                    juce::Justification::centred, false);
+                    }
+                }
+
+                // Live horizontal input level bar + bidirectional OTT upward/downward pull indicator
+                const float inDb = state.compBandInputDb[bi];
+                const float grDb = state.compBandGrDb[bi];
+                const float inNorm = juce::jlimit (0.0f, 1.0f, (inDb + 60.0f) / 60.0f);
+                const float barH = juce::jmax (5.0f, mr.getHeight() - (numB >= 5 ? 7.0f : 10.0f));
+                const float barY = mr.getCentreY() - barH * 0.5f;
+                if (inNorm > 0.01f)
+                {
+                    const float bw = inNorm * (mr.getWidth() - 2.0f);
+                    g.setColour (col.withAlpha (audible ? 0.56f : 0.16f));
+                    g.fillRoundedRectangle (mr.getX() + 1.0f, barY, bw, barH, 2.5f);
+
+                    if (audible && std::abs (grDb) > 0.10f)
+                    {
+                        const float postNorm = juce::jlimit (0.0f, 1.0f, (inDb + grDb + 60.0f) / 60.0f);
+                        const float xIn = mr.getX() + 1.0f + inNorm * (mr.getWidth() - 2.0f);
+                        const float xPost = mr.getX() + 1.0f + postNorm * (mr.getWidth() - 2.0f);
+                        const float loX = juce::jmin (xIn, xPost);
+                        const float segW = juce::jmax (2.0f, std::abs (xPost - xIn));
+                        g.setColour ((grDb > 0.0f ? juce::Colour (0xff34d399) : juce::Colour (0xfff59e0b)).withAlpha (0.85f));
+                        g.fillRoundedRectangle (loX, barY, segW, barH, 2.0f);
+                    }
+                }
+
+                // Live GR readout overlay inside meter
+                if (std::abs (grDb) > 0.08f && audible)
+                {
+                    const auto grCol = grDb > 0.0f ? juce::Colour (0xff34d399) : juce::Colour (0xfff59e0b);
+                    const juce::String txt = (grDb > 0.0f ? "+" : "") + juce::String (grDb, 1) + " dB";
+                    g.setColour (grCol);
+                    g.setFont (j37panel::numericFont (readFontPt, juce::Font::bold));
+                    g.drawText (txt, mr.reduced (6.0f, 0.0f).toNearestInt(), juce::Justification::centredRight, false);
+                }
+
+                // Draggable UP threshold handle (emerald)
+                const bool upHot = (mbDragKind == MbDragKind::ottUpThresh && mbDragIndex == b)
+                                   || mbHoverTag == ("ott_up_" + juce::String (b));
+                g.setColour (juce::Colour (0xff34d399).withAlpha (audible ? 1.0f : 0.4f));
+                g.fillRoundedRectangle (upX - (upHot ? 3.5f : 2.3f), mr.getY() - 1.0f,
+                                        upHot ? 7.0f : 4.6f, mr.getHeight() + 2.0f, 2.3f);
+
+                // Draggable DN threshold handle (amber)
+                const bool dnHot = (mbDragKind == MbDragKind::ottDownThresh && mbDragIndex == b)
+                                   || mbHoverTag == ("ott_dn_" + juce::String (b));
+                g.setColour (juce::Colour (0xfff59e0b).withAlpha (audible ? 1.0f : 0.4f));
+                g.fillRoundedRectangle (dnX - (dnHot ? 3.5f : 2.3f), mr.getY() - 1.0f,
+                                        dnHot ? 7.0f : 4.6f, mr.getHeight() + 2.0f, 2.3f);
+
+                // Right cluster: Bipolar Band Output Gain fader (-12..+12 dB)
+                const bool gHot = (mbDragKind == MbDragKind::ottBandGain && mbDragIndex == b)
+                                  || mbHoverTag == ("ott_g_" + juce::String (b));
+                g.setColour (state.darkTheme ? juce::Colour (0xcc05080c) : state.bg.darker (0.12f));
+                g.fillRoundedRectangle (gr, 3.5f);
+                const float midX = gr.getCentreX();
+                g.setColour (state.muted.withAlpha (0.35f));
+                g.drawVerticalLine (juce::roundToInt (midX), gr.getY() + 2.0f, gr.getBottom() - 2.0f);
+                if (std::abs (gainDb) > 0.05f)
+                {
+                    const float fw = (std::abs (gainDb) / 12.0f) * (gr.getWidth() * 0.5f - 2.0f);
+                    g.setColour (col.withAlpha (gHot ? 0.58f : 0.36f));
+                    g.fillRoundedRectangle (gainDb >= 0.0f ? midX : (midX - fw), gr.getY() + 2.0f,
+                                            fw, gr.getHeight() - 4.0f, 2.0f);
+                }
+                g.setColour (gHot ? state.accent : state.muted.withAlpha (0.28f));
+                g.drawRoundedRectangle (gr, 3.5f, gHot ? 1.2f : 0.8f);
+                const auto gainText = (gainDb >= 0.05f ? juce::String ("+") : juce::String {})
+                                      + juce::String (gainDb, 1) + " dB";
+                g.setFont (j37panel::numericFont (readFontPt, juce::Font::bold));
+                g.setColour (state.darkTheme ? juce::Colour (0xcc05080c) : state.bg.withAlpha (0.75f));
+                g.drawText (gainText, gr.translated (0.0f, 1.0f).toNearestInt(), juce::Justification::centred, false);
+                g.setColour (state.text);
+                g.drawText (gainText, gr.toNearestInt(), juce::Justification::centred, false);
+            }
+        }
+
+        void handleMbOttHover (juce::Rectangle<float> plot, juce::Point<float> pos)
+        {
+            juce::String tag, hint;
+            auto cur = juce::MouseCursor::NormalCursor;
+
+            if (state.compMode == 6)
+            {
+                const auto L = computeMbLayout (plot);
+                if (L.resetPill.contains (pos)) { tag = "mb_rst"; hint = "RESET MB BANDS"; cur = juce::MouseCursor::PointingHandCursor; }
+                else if (L.linkPill.contains (pos)) { tag = "mb_link"; hint = state.compMbLinkAll ? "LINK ALL: ON" : "LINK ALL: OFF"; cur = juce::MouseCursor::PointingHandCursor; }
+                else if (L.msPill.contains (pos))
+                {
+                    const int sel = juce::jlimit (0, L.numBands - 1, state.compMbSelectedBand);
+                    tag = "mb_ms";
+                    hint = state.compMbConfig.mb.bands[static_cast<std::size_t> (sel)].midSide ? "BAND M/S: ON" : "BAND M/S: OFF";
+                    cur = juce::MouseCursor::PointingHandCursor;
+                }
+                else
+                {
+                    for (int i = 0; i < 4; ++i)
+                        if (L.countPills[static_cast<std::size_t> (i)].contains (pos))
+                        { tag = "mb_cnt_" + juce::String (3 + i); hint = "SET " + juce::String (3 + i) + " BANDS"; cur = juce::MouseCursor::PointingHandCursor; }
+                    for (int b = 0; tag.isEmpty() && b < L.numBands; ++b)
+                    {
+                        const auto bi = static_cast<std::size_t> (b);
+                        if (L.bandPills[bi].contains (pos)) { tag = "mb_sel_" + juce::String (b); hint = "SELECT BAND " + juce::String (b + 1); cur = juce::MouseCursor::PointingHandCursor; }
+                        else if (L.soloRects[bi].contains (pos)) { tag = "mb_s_" + juce::String (b); hint = "SOLO B" + juce::String (b + 1); cur = juce::MouseCursor::PointingHandCursor; }
+                        else if (L.bypassRects[bi].contains (pos)) { tag = "mb_b_" + juce::String (b); hint = "BYPASS B" + juce::String (b + 1); cur = juce::MouseCursor::PointingHandCursor; }
+                    }
+                    if (tag.isEmpty())
+                    {
+                        for (int k = 0; k < L.numBands - 1; ++k)
+                        {
+                            const float x = L.xRight[static_cast<std::size_t> (k)];
+                            if (std::abs (pos.x - x) <= 7.0f && pos.y >= L.canvas.getY() && pos.y <= L.canvas.getBottom())
+                            {
+                                tag = "mb_xo_" + juce::String (k);
+                                hint = "DRAG XOVER: " + formatShortHz (state.compMbConfig.mb.crossoversHz[static_cast<std::size_t> (k)]) + " Hz";
+                                cur = juce::MouseCursor::LeftRightResizeCursor;
+                                break;
+                            }
+                        }
+                    }
+                    if (tag.isEmpty() && L.canvas.contains (pos))
+                    {
+                        for (int b = 0; b < L.numBands; ++b)
+                        {
+                            const auto bi = static_cast<std::size_t> (b);
+                            if (pos.x >= L.xLeft[bi] && pos.x <= L.xRight[bi])
+                            {
+                                tag = "mb_thr_" + juce::String (b);
+                                hint = "B" + juce::String (b + 1) + " · DRAG THRESH";
+                                cur = juce::MouseCursor::UpDownResizeCursor;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                const auto L = computeOttLayout (plot);
+                if (L.resetPill.contains (pos)) { tag = "ott_rst"; hint = "RESET OTT"; cur = juce::MouseCursor::PointingHandCursor; }
+                for (int i = 0; tag.isEmpty() && i < 4; ++i)
+                    if (L.countPills[static_cast<std::size_t> (i)].contains (pos))
+                    { tag = "ott_cnt_" + juce::String (3 + i); hint = "SET " + juce::String (3 + i) + " BANDS"; cur = juce::MouseCursor::PointingHandCursor; }
+                for (int k = 0; tag.isEmpty() && k < L.numBands - 1; ++k)
+                    if (L.xoPills[static_cast<std::size_t> (k)].contains (pos))
+                    {
+                        tag = "ott_xo_" + juce::String (k);
+                        hint = "DRAG XOVER: " + formatShortHz (state.compMbConfig.ott.crossoversHz[static_cast<std::size_t> (k)]) + " Hz";
+                        cur = juce::MouseCursor::LeftRightResizeCursor;
+                    }
+                for (int b = 0; tag.isEmpty() && b < L.numBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (L.soloRects[bi].contains (pos)) { tag = "ott_s_" + juce::String (b); hint = "SOLO BAND"; cur = juce::MouseCursor::PointingHandCursor; }
+                    else if (L.bypassRects[bi].contains (pos)) { tag = "ott_b_" + juce::String (b); hint = "BYPASS BAND"; cur = juce::MouseCursor::PointingHandCursor; }
+                    else if (L.gainRects[bi].contains (pos)) { tag = "ott_g_" + juce::String (b); hint = "DRAG: BAND GAIN"; cur = juce::MouseCursor::LeftRightResizeCursor; }
+                    else if (L.meterRects[bi].contains (pos))
+                    {
+                        const auto mr = L.meterRects[bi];
+                        const auto& ob = state.compMbConfig.ott.bands[bi];
+                        const float upX = mr.getX() + juce::jlimit (0.0f, 1.0f, (ob.upThreshDb + 60.0f) / 60.0f) * mr.getWidth();
+                        const float dnX = mr.getX() + juce::jlimit (0.0f, 1.0f, (ob.downThreshDb + 60.0f) / 60.0f) * mr.getWidth();
+                        if (std::abs (pos.x - upX) <= std::abs (pos.x - dnX) && std::abs (pos.x - upX) <= 14.0f)
+                        {
+                            tag = "ott_up_" + juce::String (b);
+                            hint = "UP THRESH " + juce::String (ob.upThreshDb, 1) + " dB";
+                            cur = juce::MouseCursor::LeftRightResizeCursor;
+                        }
+                        else if (std::abs (pos.x - dnX) <= 14.0f)
+                        {
+                            tag = "ott_dn_" + juce::String (b);
+                            hint = "DN THRESH " + juce::String (ob.downThreshDb, 1) + " dB";
+                            cur = juce::MouseCursor::LeftRightResizeCursor;
+                        }
+                    }
+                }
+            }
+
+            if (tag != mbHoverTag || hint != activeHintText)
+            {
+                mbHoverTag = tag;
+                activeHintText = hint;
+                setMouseCursor (cur);
+                repaint();
+            }
+        }
+
+        void handleMbOttMouseDown (juce::Rectangle<float> plot, const juce::MouseEvent& e)
+        {
+            const auto pos = e.position;
+            auto cfg = state.compMbConfig;
+
+            if (state.compMode == 6)
+            {
+                const auto L = computeMbLayout (plot);
+                if (L.resetPill.contains (pos))
+                {
+                    cfg.mb = j37dsp::MultibandDynamics::MbUserConfig {};
+                    emitMbConfig (cfg, 0, false);
+                    activeHintText = "MB RESET";
+                    repaint();
+                    return;
+                }
+                if (L.linkPill.contains (pos))
+                {
+                    emitMbConfig (cfg, state.compMbSelectedBand, ! state.compMbLinkAll);
+                    activeHintText = state.compMbLinkAll ? "LINK ALL: ON" : "LINK ALL: OFF";
+                    repaint();
+                    return;
+                }
+                if (L.msPill.contains (pos))
+                {
+                    const int sel = juce::jlimit (0, L.numBands - 1, state.compMbSelectedBand);
+                    cfg.mb.bands[static_cast<std::size_t> (sel)].midSide = ! cfg.mb.bands[static_cast<std::size_t> (sel)].midSide;
+                    emitMbConfig (cfg, sel, state.compMbLinkAll);
+                    activeHintText = "B" + juce::String (sel + 1)
+                                     + (cfg.mb.bands[static_cast<std::size_t> (sel)].midSide ? " M/S ON" : " M/S OFF");
+                    repaint();
+                    return;
+                }
+                for (int i = 0; i < 4; ++i)
+                {
+                    if (L.countPills[static_cast<std::size_t> (i)].contains (pos))
+                    {
+                        const int nextN = 3 + i;
+                        cfg.mb.numBands = nextN;
+                        cfg.mb.crossoversHz = j37dsp::MultibandDynamics::MbUserConfig::defaultCrossoversForBands (nextN);
+                        emitMbConfig (cfg, juce::jmin (state.compMbSelectedBand, nextN - 1), state.compMbLinkAll);
+                        activeHintText = juce::String (nextN) + " BANDS";
+                        repaint();
+                        return;
+                    }
+                }
+                for (int b = 0; b < L.numBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (L.bandPills[bi].contains (pos))
+                    {
+                        emitMbConfig (cfg, b, state.compMbLinkAll);
+                        activeHintText = "BAND " + juce::String (b + 1);
+                        repaint();
+                        return;
+                    }
+                    if (L.soloRects[bi].contains (pos))
+                    {
+                        cfg.mb.bands[bi].solo = ! cfg.mb.bands[bi].solo;
+                        emitMbConfig (cfg, b, state.compMbLinkAll);
+                        activeHintText = "B" + juce::String (b + 1) + (cfg.mb.bands[bi].solo ? " SOLO" : " UNSOLO");
+                        repaint();
+                        return;
+                    }
+                    if (L.bypassRects[bi].contains (pos))
+                    {
+                        cfg.mb.bands[bi].bypass = ! cfg.mb.bands[bi].bypass;
+                        emitMbConfig (cfg, b, state.compMbLinkAll);
+                        activeHintText = "B" + juce::String (b + 1) + (cfg.mb.bands[bi].bypass ? " BYPASS" : " ACTIVE");
+                        repaint();
+                        return;
+                    }
+                }
+                // Crossover line hit?
+                for (int k = 0; k < L.numBands - 1; ++k)
+                {
+                    const float x = L.xRight[static_cast<std::size_t> (k)];
+                    if (std::abs (pos.x - x) <= 7.0f && pos.y >= L.canvas.getY() && pos.y <= L.canvas.getBottom())
+                    {
+                        mbDragKind = MbDragKind::mbXover;
+                        mbDragIndex = k;
+                        mbDragStartPos = pos;
+                        mbDragStartVal = cfg.mb.crossoversHz[static_cast<std::size_t> (k)];
+                        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+                        activeHintText = "XOVER " + formatShortHz (mbDragStartVal) + " Hz";
+                        repaint();
+                        return;
+                    }
+                }
+                // Inside band -> select + start threshold drag
+                if (L.canvas.contains (pos))
+                {
+                    for (int b = 0; b < L.numBands; ++b)
+                    {
+                        const auto bi = static_cast<std::size_t> (b);
+                        if (pos.x >= L.xLeft[bi] && pos.x <= L.xRight[bi])
+                        {
+                            seedMbConfigFromApvts (cfg);
+                            const float newThr = juce::jlimit (-60.0f, 0.0f, mbYToDb (pos.y, L.canvas));
+                            if (state.compMbLinkAll)
+                                for (int j = 0; j < L.numBands; ++j)
+                                    cfg.mb.bands[static_cast<std::size_t> (j)].thresholdDb = newThr;
+                            else
+                                cfg.mb.bands[bi].thresholdDb = newThr;
+                            emitMbConfig (cfg, b, state.compMbLinkAll);
+                            mbDragKind = MbDragKind::mbThresh;
+                            mbDragIndex = b;
+                            mbDragStartPos = pos;
+                            mbDragStartVal = newThr;
+                            setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+                            activeHintText = "B" + juce::String (b + 1) + " THRESH " + juce::String (newThr, 1) + " dB";
+                            repaint();
+                            return;
+                        }
+                    }
+                }
+                return;
+            }
+
+            // OTT mode (7)
+            const auto L = computeOttLayout (plot);
+            const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+            static constexpr const char* kGainIds[3] { "ott_low", "ott_mid", "ott_high" };
+
+            if (L.resetPill.contains (pos))
+            {
+                cfg.ott = j37dsp::MultibandDynamics::OttUserConfig {};
+                emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                for (const char* gid : kGainIds)
+                    resetParam (pfx + gid);
+                activeHintText = "OTT RESET";
+                repaint();
+                return;
+            }
+            for (int i = 0; i < 4; ++i)
+            {
+                if (L.countPills[static_cast<std::size_t> (i)].contains (pos))
+                {
+                    const int nextN = 3 + i;
+                    if (cfg.ott.numBands == 3 && nextN > 3)
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            cfg.ott.bands[static_cast<std::size_t> (k)].gainDb = readParam (pfx + kGainIds[k], 0.0f);
+                    }
+                    cfg.ott.numBands = nextN;
+                    cfg.ott.crossoversHz = j37dsp::MultibandDynamics::OttUserConfig::defaultCrossoversForBands (nextN);
+                    emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                    activeHintText = "OTT " + juce::String (nextN) + " BANDS";
+                    repaint();
+                    return;
+                }
+            }
+            for (int k = 0; k < L.numBands - 1; ++k)
+            {
+                if (L.xoPills[static_cast<std::size_t> (k)].contains (pos))
+                {
+                    mbDragKind = MbDragKind::ottXover;
+                    mbDragIndex = k;
+                    mbDragStartPos = pos;
+                    mbDragStartVal = cfg.ott.crossoversHz[static_cast<std::size_t> (k)];
+                    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+                    activeHintText = "XOVER " + formatShortHz (mbDragStartVal) + " Hz";
+                    repaint();
+                    return;
+                }
+            }
+            for (int b = 0; b < L.numBands; ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                if (L.soloRects[bi].contains (pos))
+                {
+                    cfg.ott.bands[bi].solo = ! cfg.ott.bands[bi].solo;
+                    emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                    repaint();
+                    return;
+                }
+                if (L.bypassRects[bi].contains (pos))
+                {
+                    cfg.ott.bands[bi].bypass = ! cfg.ott.bands[bi].bypass;
+                    emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                    repaint();
+                    return;
+                }
+                if (L.gainRects[bi].contains (pos))
+                {
+                    const float norm = juce::jlimit (0.0f, 1.0f, (pos.x - L.gainRects[bi].getX()) / juce::jmax (1.0f, L.gainRects[bi].getWidth()));
+                    const float db = -12.0f + norm * 24.0f;
+                    if (L.numBands == 3)
+                    {
+                        const auto gid = pfx + kGainIds[b];
+                        beginGesture (gid);
+                        activeGestures[0] = gid;
+                        activeGestureCount = 1;
+                        setParam (gid, db);
+                    }
+                    cfg.ott.bands[bi].gainDb = db;
+                    emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                    mbDragKind = MbDragKind::ottBandGain;
+                    mbDragIndex = b;
+                    mbDragStartPos = pos;
+                    activeHintText = juce::String ("GAIN ") + (db >= 0.05f ? "+" : "") + juce::String (db, 1) + " dB";
+                    repaint();
+                    return;
+                }
+                if (L.meterRects[bi].contains (pos))
+                {
+                    const auto mr = L.meterRects[bi];
+                    auto& ob = cfg.ott.bands[bi];
+                    const float upX = mr.getX() + juce::jlimit (0.0f, 1.0f, (ob.upThreshDb + 60.0f) / 60.0f) * mr.getWidth();
+                    const float dnX = mr.getX() + juce::jlimit (0.0f, 1.0f, (ob.downThreshDb + 60.0f) / 60.0f) * mr.getWidth();
+                    const float db = juce::jlimit (-58.0f, 0.0f, -60.0f + ((pos.x - mr.getX()) / juce::jmax (1.0f, mr.getWidth())) * 60.0f);
+                    if (std::abs (pos.x - upX) <= std::abs (pos.x - dnX))
+                    {
+                        ob.upThreshDb = juce::jlimit (-58.0f, ob.downThreshDb - 1.0f, db);
+                        mbDragKind = MbDragKind::ottUpThresh;
+                        mbDragIndex = b;
+                        mbDragStartVal = ob.upThreshDb;
+                        activeHintText = "UP THRESH " + juce::String (ob.upThreshDb, 1) + " dB";
+                    }
+                    else
+                    {
+                        ob.downThreshDb = juce::jlimit (ob.upThreshDb + 1.0f, 0.0f, db);
+                        mbDragKind = MbDragKind::ottDownThresh;
+                        mbDragIndex = b;
+                        mbDragStartVal = ob.downThreshDb;
+                        activeHintText = "DN THRESH " + juce::String (ob.downThreshDb, 1) + " dB";
+                    }
+                    emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+                    repaint();
+                    return;
+                }
+            }
+        }
+
+        void handleMbOttMouseDrag (juce::Rectangle<float> plot, const juce::MouseEvent& e)
+        {
+            const auto pos = e.position;
+            const bool fine = e.mods.isShiftDown();
+            auto cfg = state.compMbConfig;
+
+            if (mbDragKind == MbDragKind::mbXover)
+            {
+                const auto L = computeMbLayout (plot);
+                const auto ki = static_cast<std::size_t> (mbDragIndex);
+                const float lo = (mbDragIndex == 0) ? 30.0f : (cfg.mb.crossoversHz[ki - 1] * 1.2f);
+                const float hi = (mbDragIndex == L.numBands - 2) ? 16000.0f : (cfg.mb.crossoversHz[ki + 1] / 1.2f);
+                const float hz = juce::jlimit (lo, hi, mbXToHz (pos.x, L.canvas));
+                cfg.mb.crossoversHz[ki] = hz;
+                emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                activeHintText = "XOVER " + formatShortHz (hz) + " Hz";
+                repaint();
+            }
+            else if (mbDragKind == MbDragKind::mbThresh)
+            {
+                const auto L = computeMbLayout (plot);
+                const auto bi = static_cast<std::size_t> (mbDragIndex);
+                seedMbConfigFromApvts (cfg);
+                float nextDb = mbYToDb (pos.y, L.canvas);
+                if (fine)
+                    nextDb = juce::jlimit (-60.0f, 0.0f, mbDragStartVal + (mbDragStartPos.y - pos.y) * 0.12f);
+                if (state.compMbLinkAll)
+                    for (int j = 0; j < L.numBands; ++j)
+                        cfg.mb.bands[static_cast<std::size_t> (j)].thresholdDb = nextDb;
+                else
+                    cfg.mb.bands[bi].thresholdDb = nextDb;
+                emitMbConfig (cfg, mbDragIndex, state.compMbLinkAll);
+                activeHintText = "B" + juce::String (mbDragIndex + 1) + " THRESH " + juce::String (nextDb, 1) + " dB";
+                repaint();
+            }
+            else if (mbDragKind == MbDragKind::ottXover)
+            {
+                const int numB = juce::jlimit (3, 6, cfg.ott.numBands);
+                const auto ki = static_cast<std::size_t> (mbDragIndex);
+                const float dx = (pos.x - mbDragStartPos.x) * (fine ? 0.25f : 1.0f);
+                const float lo = (mbDragIndex == 0) ? 30.0f : (cfg.ott.crossoversHz[ki - 1] * 1.2f);
+                const float hi = (mbDragIndex == numB - 2) ? 16000.0f : (cfg.ott.crossoversHz[ki + 1] / 1.2f);
+                const float ratio = std::pow (2.0f, dx / 80.0f);
+                cfg.ott.crossoversHz[ki] = juce::jlimit (lo, hi, mbDragStartVal * ratio);
+                emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                activeHintText = "XOVER " + formatShortHz (cfg.ott.crossoversHz[ki]) + " Hz";
+                repaint();
+            }
+            else if (mbDragKind == MbDragKind::ottUpThresh || mbDragKind == MbDragKind::ottDownThresh)
+            {
+                const auto L = computeOttLayout (plot);
+                const auto bi = static_cast<std::size_t> (mbDragIndex);
+                const auto mr = L.meterRects[bi];
+                auto& ob = cfg.ott.bands[bi];
+                const float rawDb = -60.0f + juce::jlimit (0.0f, 1.0f, (pos.x - mr.getX()) / juce::jmax (1.0f, mr.getWidth())) * 60.0f;
+                if (mbDragKind == MbDragKind::ottUpThresh)
+                {
+                    ob.upThreshDb = juce::jlimit (-58.0f, ob.downThreshDb - 1.0f, rawDb);
+                    activeHintText = "UP THRESH " + juce::String (ob.upThreshDb, 1) + " dB";
+                }
+                else
+                {
+                    ob.downThreshDb = juce::jlimit (ob.upThreshDb + 1.0f, 0.0f, rawDb);
+                    activeHintText = "DN THRESH " + juce::String (ob.downThreshDb, 1) + " dB";
+                }
+                emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                repaint();
+            }
+            else if (mbDragKind == MbDragKind::ottBandGain)
+            {
+                const auto L = computeOttLayout (plot);
+                const auto bi = static_cast<std::size_t> (mbDragIndex);
+                const auto gr = L.gainRects[bi];
+                const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+                static constexpr const char* kGainIds[3] { "ott_low", "ott_mid", "ott_high" };
+                const float norm = juce::jlimit (0.0f, 1.0f, (pos.x - gr.getX()) / juce::jmax (1.0f, gr.getWidth()));
+                const float db = -12.0f + norm * 24.0f;
+                if (L.numBands == 3 && mbDragIndex < 3)
+                    setParam (pfx + kGainIds[mbDragIndex], db);
+                cfg.ott.bands[bi].gainDb = db;
+                emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                activeHintText = juce::String ("GAIN ") + (db >= 0.05f ? "+" : "") + juce::String (db, 1) + " dB";
+                repaint();
+            }
+        }
+
+        void handleMbOttMouseUp (const juce::MouseEvent& e)
+        {
+            for (int i = 0; i < activeGestureCount; ++i)
+                endGesture (activeGestures[static_cast<std::size_t> (i)]);
+            activeGestureCount = 0;
+            mbDragKind = MbDragKind::none;
+            const auto plot = getLocalBounds().toFloat().reduced (0.5f).reduced (12.0f, 10.0f);
+            handleMbOttHover (plot, e.position);
+            repaint();
+        }
+
+        void handleMbOttDoubleClick (juce::Rectangle<float> plot, const juce::MouseEvent& e)
+        {
+            const auto pos = e.position;
+            auto cfg = state.compMbConfig;
+            if (state.compMode == 6)
+            {
+                const auto L = computeMbLayout (plot);
+                for (int b = 0; b < L.numBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (L.canvas.contains (pos) && pos.x >= L.xLeft[bi] && pos.x <= L.xRight[bi])
+                    {
+                        seedMbConfigFromApvts (cfg);
+                        cfg.mb.bands[bi].thresholdDb = -18.0f;
+                        emitMbConfig (cfg, b, state.compMbLinkAll);
+                        activeHintText = "B" + juce::String (b + 1) + " RESET";
+                        repaint();
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                const auto L = computeOttLayout (plot);
+                const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+                static constexpr const char* kGainIds[3] { "ott_low", "ott_mid", "ott_high" };
+                const auto defaults = j37dsp::MultibandDynamics::OttUserConfig::defaultCrossoversForBands (L.numBands);
+                for (int k = 0; k < L.numBands - 1; ++k)
+                {
+                    if (L.xoPills[static_cast<std::size_t> (k)].contains (pos))
+                    {
+                        cfg.ott.crossoversHz[static_cast<std::size_t> (k)] = defaults[static_cast<std::size_t> (k)];
+                        emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                        repaint();
+                        return;
+                    }
+                }
+                for (int b = 0; b < L.numBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (L.gainRects[bi].contains (pos))
+                    {
+                        if (L.numBands == 3 && b < 3)
+                            resetParam (pfx + kGainIds[b]);
+                        cfg.ott.bands[bi].gainDb = 0.0f;
+                        emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                        repaint();
+                        return;
+                    }
+                    if (L.meterRects[bi].contains (pos))
+                    {
+                        const auto def = j37dsp::MultibandDynamics::OttUserConfig {};
+                        cfg.ott.bands[bi].downThreshDb = def.bands[bi].downThreshDb;
+                        cfg.ott.bands[bi].upThreshDb = def.bands[bi].upThreshDb;
+                        emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                        repaint();
+                        return;
+                    }
+                }
+            }
+        }
+
+        void handleMbOttWheel (juce::Rectangle<float> plot, const juce::MouseEvent& e, float deltaY)
+        {
+            const auto pos = e.position;
+            const float step = (deltaY > 0.0f ? 1.0f : -1.0f) * (e.mods.isShiftDown() ? 0.5f : 1.5f);
+            auto cfg = state.compMbConfig;
+
+            if (state.compMode == 6)
+            {
+                const auto L = computeMbLayout (plot);
+                for (int b = 0; b < L.numBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (L.canvas.contains (pos) && pos.x >= L.xLeft[bi] && pos.x <= L.xRight[bi])
+                    {
+                        seedMbConfigFromApvts (cfg);
+                        const float next = juce::jlimit (-60.0f, 0.0f, cfg.mb.bands[bi].thresholdDb + step);
+                        cfg.mb.bands[bi].thresholdDb = next;
+                        emitMbConfig (cfg, b, state.compMbLinkAll);
+                        activeHintText = "B" + juce::String (b + 1) + " THRESH " + juce::String (next, 1) + " dB";
+                        repaint();
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                const auto L = computeOttLayout (plot);
+                const float ratio = (deltaY > 0.0f ? 1.06f : 0.94f);
+                for (int k = 0; k < L.numBands - 1; ++k)
+                {
+                    if (L.xoPills[static_cast<std::size_t> (k)].contains (pos))
+                    {
+                        const auto ki = static_cast<std::size_t> (k);
+                        const float lo = (k == 0) ? 30.0f : (cfg.ott.crossoversHz[ki - 1] * 1.2f);
+                        const float hi = (k == L.numBands - 2) ? 16000.0f : (cfg.ott.crossoversHz[ki + 1] / 1.2f);
+                        cfg.ott.crossoversHz[ki] = juce::jlimit (lo, hi, cfg.ott.crossoversHz[ki] * ratio);
+                        emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                        activeHintText = "XOVER " + formatShortHz (cfg.ott.crossoversHz[ki]) + " Hz";
+                        repaint();
+                        return;
+                    }
+                }
+                const auto pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+                static constexpr const char* kGainIds[3] { "ott_low", "ott_mid", "ott_high" };
+                for (int b = 0; b < L.numBands; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    if (L.gainRects[bi].contains (pos))
+                    {
+                        const float cur = (L.numBands == 3 && b < 3) ? readParam (pfx + kGainIds[b], cfg.ott.bands[bi].gainDb)
+                                                                     : cfg.ott.bands[bi].gainDb;
+                        const float next = juce::jlimit (-12.0f, 12.0f, cur + step * 0.5f);
+                        if (L.numBands == 3 && b < 3)
+                        {
+                            const auto gid = pfx + kGainIds[b];
+                            beginGesture (gid);
+                            setParam (gid, next);
+                            endGesture (gid);
+                        }
+                        cfg.ott.bands[bi].gainDb = next;
+                        emitMbConfig (cfg, state.compMbSelectedBand, state.compMbLinkAll);
+                        activeHintText = juce::String ("GAIN ") + (next >= 0.05f ? "+" : "") + juce::String (next, 1) + " dB";
+                        repaint();
+                        return;
+                    }
+                }
+            }
+        }
+
+        MbDragKind mbDragKind = MbDragKind::none;
+        int mbDragIndex = -1;
+        juce::Point<float> mbDragStartPos {};
+        float mbDragStartVal = 0.0f;
+        juce::String mbHoverTag {};
+
+        int hoveredHotspotIdx = -1;
+        bool dragActive = false;
+        bool dragMoved = false;
+        int dragHotspotIdx = -1;
+        StageHotspot dragHotspot {};
+        juce::Point<float> dragStartPos {};
+        float dragStartX = 0.0f;
+        float dragStartY = 0.0f;
+        std::array<juce::String, 2> activeGestures {};
+        int activeGestureCount = 0;
+        juce::String activeHintText {};
     };
 }

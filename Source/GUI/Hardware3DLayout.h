@@ -23,7 +23,7 @@ inline constexpr int kVinylTileW = 768;
 inline constexpr int kVinylTileH = 432;
 inline constexpr int kVinylDiscW = 512;
 inline constexpr int kVinylDiscH = 320;
-inline constexpr int kVinylDiscCount = 6;
+inline constexpr int kVinylDiscCount = 7;
 inline constexpr RectNorm kVinylDiscRect = { 0.227366f, 0.157716f, 0.673548f, 0.593160f };
 inline constexpr int kVinylArmW = 384;
 inline constexpr int kVinylArmH = 384;
@@ -47,12 +47,12 @@ inline constexpr int kExtraHwTileH = 320;
 inline constexpr int kExtraHwGlowW = 280;
 inline constexpr int kExtraHwGlowH = 160;
 inline constexpr int kPreampKnobSize = 256;
-inline constexpr RectNorm kPreampKnobRect = { 0.213948f, 0.445626f, 0.392345f, 0.732063f };
+inline constexpr RectNorm kPreampKnobRect = { 0.220240f, 0.446613f, 0.398604f, 0.733492f };
 inline constexpr VuNorm kPreampVu = { 0.627829f, 0.625413f, 0.080579f };
 inline constexpr std::array<Pt2, 3> kPreampLeds = {{ { 0.425897f, 0.647313f }, { 0.473655f, 0.656862f }, { 0.522499f, 0.666627f } }};
 inline constexpr std::array<Pt2, 2> kDiBoxLeds = {{ { 0.409832f, 0.289759f }, { 0.626357f, 0.332099f } }};
 inline constexpr std::array<VuNorm, 2> kXfmrVus = {{ { 0.241425f, 0.665938f, 0.039986f }, { 0.610622f, 0.755844f, 0.042991f } }};
 inline constexpr Pt2 kTransistorJewel = { 0.668239f, 0.743539f };
-inline constexpr std::array<Pt2, 3> kAmpCabJewels = {{ { 0.257165f, 0.566550f }, { 0.331857f, 0.382999f }, { 0.357120f, 0.295933f } }};
+inline constexpr std::array<Pt2, 3> kAmpCabJewels = {{ { 0.257165f, 0.566550f }, { 0.331871f, 0.383600f }, { 0.357130f, 0.296876f } }};
 
 } // namespace j37::hw3d

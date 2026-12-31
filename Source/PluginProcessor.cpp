@@ -2733,6 +2733,7 @@ void FirstAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto state = captureState (parameters);
     attachChainStateToTree (state);
     attachAutoEqRefToTree (state);
+    attachMultibandConfigToTree (state);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -2753,6 +2754,7 @@ void FirstAudioProcessor::setStateInformation (const void* data, int sizeInBytes
     migrateStateFormat (tree);
     restoreChainStateFromTree (tree);
     restoreAutoEqRefFromTree (tree);
+    restoreMultibandConfigFromTree (tree);
     parameters.replaceState (tree);
 
     // A freshly loaded session defines both A/B slots: the loaded state becomes
@@ -2908,6 +2910,177 @@ void FirstAudioProcessor::restoreAutoEqRefFromTree (const juce::ValueTree& tree)
     {
         clearAutoEqReference();
     }
+}
+
+void FirstAudioProcessor::attachMultibandConfigToTree (juce::ValueTree& state) const
+{
+    if (auto existing = state.getChildWithName ("miboxMultiband"); existing.isValid())
+        state.removeChild (existing, nullptr);
+
+    juce::ValueTree root ("miboxMultiband");
+    for (int inst = 1; inst <= 2; ++inst)
+    {
+        const auto cfg = insertRackEngine.getCompMultibandConfig (inst);
+        juce::ValueTree node ("comp");
+        node.setProperty ("inst", inst, nullptr);
+        node.setProperty ("mbNumBands", cfg.mb.numBands, nullptr);
+        node.setProperty ("mbCustom", cfg.mb.customPerBand, nullptr);
+
+        juce::StringArray mbXo;
+        for (float hz : cfg.mb.crossoversHz)
+            mbXo.add (juce::String (hz, 2));
+        node.setProperty ("mbXovers", mbXo.joinIntoString (","), nullptr);
+
+        for (std::size_t b = 0; b < j37dsp::MultibandDynamics::maxBands; ++b)
+        {
+            const auto& bd = cfg.mb.bands[b];
+            juce::StringArray parts;
+            parts.add (juce::String (bd.thresholdDb, 2));
+            parts.add (juce::String (bd.ratio, 3));
+            parts.add (juce::String (bd.attackMs, 3));
+            parts.add (juce::String (bd.releaseMs, 2));
+            parts.add (juce::String (bd.kneeDb, 2));
+            parts.add (juce::String (bd.rangeDb, 2));
+            parts.add (juce::String (bd.makeupDb, 2));
+            parts.add (juce::String (bd.upward01, 4));
+            parts.add (juce::String (bd.upwardThreshDb, 2));
+            parts.add (bd.bypass ? "1" : "0");
+            parts.add (bd.solo ? "1" : "0");
+            parts.add (bd.midSide ? "1" : "0");
+            node.setProperty ("mbB" + juce::String (static_cast<int> (b)), parts.joinIntoString (","), nullptr);
+        }
+
+        node.setProperty ("ottNumBands", cfg.ott.numBands, nullptr);
+        juce::StringArray ottXo;
+        for (float hz : cfg.ott.crossoversHz)
+            ottXo.add (juce::String (hz, 2));
+        node.setProperty ("ottXovers", ottXo.joinIntoString (","), nullptr);
+
+        for (std::size_t b = 0; b < j37dsp::MultibandDynamics::maxBands; ++b)
+        {
+            const auto& ob = cfg.ott.bands[b];
+            juce::StringArray parts;
+            parts.add (juce::String (ob.downThreshDb, 2));
+            parts.add (juce::String (ob.upThreshDb, 2));
+            parts.add (juce::String (ob.gainDb, 2));
+            parts.add (ob.bypass ? "1" : "0");
+            parts.add (ob.solo ? "1" : "0");
+            node.setProperty ("ottB" + juce::String (static_cast<int> (b)), parts.joinIntoString (","), nullptr);
+        }
+
+        root.addChild (node, -1, nullptr);
+    }
+    state.addChild (root, -1, nullptr);
+}
+
+void FirstAudioProcessor::restoreMultibandConfigFromTree (const juce::ValueTree& tree)
+{
+    auto resetBoth = [this]
+    {
+        for (int inst = 1; inst <= 2; ++inst)
+            insertRackEngine.setCompMultibandConfig (inst, j37dsp::MultibandDynamics::ExtendedConfig::makeDefault());
+    };
+
+    const auto root = tree.getChildWithName ("miboxMultiband");
+    if (! root.isValid())
+    {
+        resetBoth();
+        return;
+    }
+
+    std::array<bool, 2> restored { false, false };
+    for (int i = 0; i < root.getNumChildren(); ++i)
+    {
+        const auto node = root.getChild (i);
+        if (! node.hasType ("comp"))
+            continue;
+        const int inst = static_cast<int> (node.getProperty ("inst", 0));
+        if (inst < 1 || inst > 2)
+            continue;
+
+        auto cfg = j37dsp::MultibandDynamics::ExtendedConfig::makeDefault();
+        cfg.mb.numBands = juce::jlimit (
+            2, static_cast<int> (j37dsp::MultibandDynamics::maxBands),
+            static_cast<int> (node.getProperty ("mbNumBands", cfg.mb.numBands)));
+        cfg.mb.customPerBand = static_cast<bool> (node.getProperty ("mbCustom", false));
+
+        if (node.hasProperty ("mbXovers"))
+        {
+            const auto parts = juce::StringArray::fromTokens (
+                node.getProperty ("mbXovers").toString(), ",", "");
+            for (int k = 0; k < juce::jmin (parts.size(), static_cast<int> (j37dsp::MultibandDynamics::maxCrossovers)); ++k)
+                cfg.mb.crossoversHz[static_cast<std::size_t> (k)] = parts[k].getFloatValue();
+        }
+
+        for (std::size_t b = 0; b < j37dsp::MultibandDynamics::maxBands; ++b)
+        {
+            const auto key = "mbB" + juce::String (static_cast<int> (b));
+            if (! node.hasProperty (key))
+                continue;
+            const auto p = juce::StringArray::fromTokens (node.getProperty (key).toString(), ",", "");
+            if (p.size() >= 12)
+            {
+                auto& bd = cfg.mb.bands[b];
+                bd.thresholdDb = juce::jlimit (-60.0f, 0.0f, p[0].getFloatValue());
+                bd.ratio = juce::jlimit (1.0f, 20.0f, p[1].getFloatValue());
+                bd.attackMs = juce::jlimit (0.1f, 100.0f, p[2].getFloatValue());
+                bd.releaseMs = juce::jlimit (10.0f, 1000.0f, p[3].getFloatValue());
+                bd.kneeDb = juce::jlimit (0.0f, 24.0f, p[4].getFloatValue());
+                bd.rangeDb = juce::jlimit (0.0f, 24.0f, p[5].getFloatValue());
+                bd.makeupDb = juce::jlimit (-18.0f, 18.0f, p[6].getFloatValue());
+                bd.upward01 = juce::jlimit (0.0f, 1.0f, p[7].getFloatValue());
+                bd.upwardThreshDb = juce::jlimit (-60.0f, 0.0f, p[8].getFloatValue());
+                bd.bypass = (p[9].getIntValue() != 0);
+                bd.solo = (p[10].getIntValue() != 0);
+                bd.midSide = (p[11].getIntValue() != 0);
+            }
+        }
+
+        cfg.ott.numBands = juce::jlimit (
+            3, static_cast<int> (j37dsp::MultibandDynamics::maxBands),
+            static_cast<int> (node.getProperty ("ottNumBands", cfg.ott.numBands)));
+
+        if (node.hasProperty ("ottXovers"))
+        {
+            const auto parts = juce::StringArray::fromTokens (
+                node.getProperty ("ottXovers").toString(), ",", "");
+            for (int k = 0; k < juce::jmin (parts.size(), static_cast<int> (j37dsp::MultibandDynamics::maxCrossovers)); ++k)
+                cfg.ott.crossoversHz[static_cast<std::size_t> (k)] = juce::jlimit (25.0f, 18000.0f, parts[k].getFloatValue());
+        }
+
+        for (std::size_t b = 0; b < j37dsp::MultibandDynamics::maxBands; ++b)
+        {
+            const auto key = "ottB" + juce::String (static_cast<int> (b));
+            if (! node.hasProperty (key))
+                continue;
+            const auto p = juce::StringArray::fromTokens (node.getProperty (key).toString(), ",", "");
+            if (p.size() >= 5)
+            {
+                auto& ob = cfg.ott.bands[b];
+                ob.downThreshDb = juce::jlimit (-56.0f, 0.0f, p[0].getFloatValue());
+                ob.upThreshDb = juce::jlimit (-58.0f, -1.0f, p[1].getFloatValue());
+                ob.gainDb = juce::jlimit (-12.0f, 12.0f, p[2].getFloatValue());
+                ob.bypass = (p[3].getIntValue() != 0);
+                ob.solo = (p[4].getIntValue() != 0);
+            }
+            else if (p.size() >= 4)
+            {
+                auto& ob = cfg.ott.bands[b];
+                ob.downThreshDb = juce::jlimit (-56.0f, 0.0f, p[0].getFloatValue());
+                ob.upThreshDb = juce::jlimit (-58.0f, -1.0f, p[1].getFloatValue());
+                ob.gainDb = 0.0f;
+                ob.bypass = (p[2].getIntValue() != 0);
+                ob.solo = (p[3].getIntValue() != 0);
+            }
+        }
+
+        insertRackEngine.setCompMultibandConfig (inst, cfg);
+        restored[static_cast<std::size_t> (inst - 1)] = true;
+    }
+
+    for (int inst = 1; inst <= 2; ++inst)
+        if (! restored[static_cast<std::size_t> (inst - 1)])
+            insertRackEngine.setCompMultibandConfig (inst, j37dsp::MultibandDynamics::ExtendedConfig::makeDefault());
 }
 
 void FirstAudioProcessor::clearReferenceTrack()

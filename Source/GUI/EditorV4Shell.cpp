@@ -410,6 +410,16 @@ void FirstAudioProcessorEditor::v4EndGesture (const juce::String& id)
         param->endChangeGesture();
 }
 
+void FirstAudioProcessorEditor::v4ResetApvtsToDefault (const juce::String& id)
+{
+    if (auto* param = audioProcessor.parameters.getParameter (id))
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->getDefaultValue());
+        param->endChangeGesture();
+    }
+}
+
 void FirstAudioProcessorEditor::refreshV4PresetPillCaption()
 {
     const auto current = audioProcessor.getCurrentPresetName();
@@ -1587,27 +1597,24 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
                 break;
             case 6: // MB (Pro-MB 6-Band)
                 fields = {
-                    { "THRESH",  p + "thresh",   -60.0, 0.0,    0.1,   " dB", 1, 0.0,   FieldFmt::plain },
-                    { "RATIO",   p + "ratio",    1.0,   20.0,   0.1,   ":1",  1, 4.0,   FieldFmt::plain },
-                    { "ATTACK",  p + "attack",   0.1,   100.0,  0.1,   " ms", 1, 10.0,  FieldFmt::plain },
-                    { "RELEASE", p + "release",  10.0,  1000.0, 1.0,   " ms", 0, 150.0, FieldFmt::plain },
-                    { "KNEE",    p + "knee",     0.0,   24.0,   0.5,   " dB", 1, 0.0,   FieldFmt::plain },
-                    { "RANGE",   p + "mb_range", 0.0,   24.0,   0.1,   " dB", 1, 0.0,   FieldFmt::plain },
-                    { "UPWARD",  p + "upward",   0.0,   1.0,    0.001, "",    0, 0.0,   FieldFmt::percent01 },
-                    { "MAKEUP",  p + "makeup",   -12.0, 24.0,   0.1,   " dB", 1, 0.0,   FieldFmt::plain }
+                    { "THRESH",    p + "thresh",   -60.0, 0.0,    0.1,   " dB", 1, 0.0,   FieldFmt::plain },
+                    { "RATIO",     p + "ratio",    1.0,   20.0,   0.1,   ":1",  1, 4.0,   FieldFmt::plain },
+                    { "ATTACK",    p + "attack",   0.1,   100.0,  0.1,   " ms", 1, 10.0,  FieldFmt::plain },
+                    { "RELEASE",   p + "release",  10.0,  1000.0, 1.0,   " ms", 0, 150.0, FieldFmt::plain },
+                    { "KNEE",      p + "knee",     0.0,   24.0,   0.5,   " dB", 1, 0.0,   FieldFmt::plain },
+                    { "RANGE",     p + "mb_range", 0.0,   24.0,   0.1,   " dB", 1, 0.0,   FieldFmt::plain },
+                    { "UPWARD",    p + "upward",   0.0,   1.0,    0.001, "",    0, 0.0,   FieldFmt::percent01 },
+                    { "BAND GAIN", p + "makeup",   -18.0, 18.0,   0.1,   " dB", 1, 0.0,   FieldFmt::plain }
                 };
                 break;
-            case 7: // OTT (Xfer OTT 3-Band)
+            case 7: // OTT (Xfer OTT 3..6-Band: 5 streamlined macro knobs; band gains/thresholds live on stage)
             default:
                 fields = {
                     { "IN GAIN",  p + "input",    -12.0, 24.0,  0.1,   " dB", 1, 0.0, FieldFmt::plain },
-                    { "OUT GAIN", p + "makeup",   -12.0, 24.0,  0.1,   " dB", 1, 0.0, FieldFmt::plain },
-                    { "TIME",     p + "ott_time", 25.0,  400.0, 1.0,   " %",  0, 0.0, FieldFmt::percentDirect },
                     { "UPWD",     p + "upward",   0.0,   1.0,   0.001, "",    0, 0.0, FieldFmt::percent01 },
                     { "DNWD",     p + "ott_down", 0.0,   100.0, 0.1,   " %",  0, 0.0, FieldFmt::percentDirect },
-                    { "LOW",      p + "ott_low",  -12.0, 12.0,  0.1,   " dB", 1, 0.0, FieldFmt::plain },
-                    { "MID",      p + "ott_mid",  -12.0, 12.0,  0.1,   " dB", 1, 0.0, FieldFmt::plain },
-                    { "HIGH",     p + "ott_high", -12.0, 12.0,  0.1,   " dB", 1, 0.0, FieldFmt::plain }
+                    { "TIME",     p + "ott_time", 25.0,  400.0, 1.0,   " %",  0, 0.0, FieldFmt::percentDirect },
+                    { "OUT GAIN", p + "makeup",   -12.0, 24.0,  0.1,   " dB", 1, 0.0, FieldFmt::plain }
                 };
                 break;
         }
@@ -1713,6 +1720,47 @@ void FirstAudioProcessorEditor::configureV4InsertSliders (mibox::ModuleKind kind
             v4InsertSliders[i].updateText();
         }
     }
+
+    if (kind == mibox::ModuleKind::insertComp && v4LastCompModeShown == 6)
+    {
+        v4InsertSliders[7].setDoubleClickReturnValue (true, 0.0);
+        syncV4MbBandSlidersFromConfig (instance);
+    }
+}
+
+void FirstAudioProcessorEditor::syncV4MbBandSlidersFromConfig (int instance)
+{
+    if (instance < 1 || instance > 2)
+        return;
+    const auto cfg = audioProcessor.getInsertCompMultibandConfig (instance);
+    if (! cfg.mb.customPerBand)
+    {
+        if (! v4InsertSliders[7].isMouseButtonDown())
+        {
+            v4InsertSliders[7].setValue (0.0, juce::dontSendNotification);
+            v4InsertSliders[7].updateText();
+        }
+        return;
+    }
+    const auto idx = static_cast<std::size_t> (instance - 1);
+    const int numB = juce::jlimit (2, 6, cfg.mb.numBands);
+    const int selB = juce::jlimit (0, numB - 1, v4CompMbSelectedBand[idx]);
+    v4CompMbSelectedBand[idx] = selB;
+    const auto& bd = cfg.mb.bands[static_cast<std::size_t> (selB)];
+    const std::array<float, 8> vals {
+        bd.thresholdDb, bd.ratio, bd.attackMs, bd.releaseMs,
+        bd.kneeDb, bd.rangeDb, bd.upward01, bd.makeupDb
+    };
+    for (std::size_t i = 0; i < 8; ++i)
+    {
+        if (v4InsertSliders[i].isMouseButtonDown())
+            continue;
+        if (std::abs (static_cast<float> (v4InsertSliders[i].getValue()) - vals[i]) > 1.0e-4f)
+        {
+            v4InsertSliders[i].setValue (vals[i], juce::dontSendNotification);
+            v4InsertSliders[i].updateText();
+        }
+    }
 }
 
 void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
@@ -1758,13 +1806,28 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
     {
         st.accent = insertJewelAccent (darkTheme);
         const auto inst = juce::String (item.entry.instance);
+        st.insertInstance = item.entry.instance;
         if (kind == mibox::ModuleKind::insertComp)
         {
             const auto p = "ins_comp" + inst + "_";
             const int mode = juce::jlimit (
                 0, 7, static_cast<int> (std::lround (v4ReadApvtsDenorm (p + "mode", 0.0f))));
             st.compMode = mode;
+            st.compMakeupDb = v4ReadApvtsDenorm (p + "makeup", 0.0f);
+            st.compPeakRedPct = v4ReadApvtsDenorm (p + "peak_red", 0.0f);
+            st.compFetRatioIdx = juce::jlimit (
+                0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm (p + "fet_ratio", 0.0f))));
+            st.compBusRatioIdx = juce::jlimit (
+                0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm (p + "bus_ratio", 1.0f))));
             st.compBandGrDb = audioProcessor.getInsertCompBandGrDb (item.entry.instance);
+            st.compBandInputDb = audioProcessor.getInsertCompBandInputDb (item.entry.instance);
+            st.compMbConfig = audioProcessor.getInsertCompMultibandConfig (item.entry.instance);
+            {
+                const auto mbIdx = static_cast<std::size_t> (juce::jlimit (0, 1, item.entry.instance - 1));
+                const int maxB = juce::jmax (0, st.compMbConfig.mb.numBands - 1);
+                st.compMbSelectedBand = juce::jlimit (0, maxB, v4CompMbSelectedBand[mbIdx]);
+                st.compMbLinkAll = v4CompMbLinkAll[mbIdx];
+            }
             st.grDb = audioProcessor.getInsertCompGainReductionDb (item.entry.instance);
             st.compInputDb = v4ReadApvtsDenorm (p + "input", 0.0f);
             st.compKneeDb = v4ReadApvtsDenorm (p + "knee", 3.0f);
@@ -1852,26 +1915,48 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
                     st.hudRight = "LA " + juce::String (v4ReadApvtsDenorm (p + "lookahead", 0.0f), 1)
                                   + " ms" + sep + "GR " + juce::String (cleanGr, 1) + " dB";
                     break;
-                case 6: // MB (6-Band)
-                    st.compThreshDb = v4ReadApvtsDenorm (p + "thresh", 0.0f);
-                    st.compRatio = v4ReadApvtsDenorm (p + "ratio", 2.0f);
-                    st.hudLeft = "6-BAND MB" + sep + "RANGE "
-                                 + juce::String (v4ReadApvtsDenorm (p + "mb_range", 24.0f), 1)
-                                 + " dB" + sep + "RATIO " + juce::String (st.compRatio, 1) + ":1";
-                    st.hudRight = "UPWARD " + juce::String (juce::roundToInt (st.compUpward * 100.0f))
-                                  + "%" + sep + "GR " + juce::String (cleanGr, 1) + " dB";
+                case 6: // MB (2..6-Band Pro-MB)
+                {
+                    const int numB = juce::jlimit (2, 6, st.compMbConfig.mb.numBands);
+                    const int selB = juce::jlimit (0, numB - 1, st.compMbSelectedBand);
+                    const auto& bd = st.compMbConfig.mb.bands[static_cast<std::size_t> (selB)];
+                    const float effThr = st.compMbConfig.mb.customPerBand ? bd.thresholdDb : v4ReadApvtsDenorm (p + "thresh", 0.0f);
+                    const float effRat = st.compMbConfig.mb.customPerBand ? bd.ratio : v4ReadApvtsDenorm (p + "ratio", 2.0f);
+                    const float effGain = st.compMbConfig.mb.customPerBand ? bd.makeupDb : 0.0f;
+                    st.compThreshDb = effThr;
+                    st.compRatio = effRat;
+                    const float fLo = (selB == 0) ? 20.0f : st.compMbConfig.mb.crossoversHz[static_cast<std::size_t> (selB - 1)];
+                    const float fHi = (selB == numB - 1) ? 20000.0f : st.compMbConfig.mb.crossoversHz[static_cast<std::size_t> (selB)];
+                    auto fmtHz = [] (float hz)
+                    {
+                        return hz >= 1000.0f ? (juce::String (hz * 0.001f, 1) + "k") : juce::String (juce::roundToInt (hz));
+                    };
+                    st.hudLeft = juce::String (numB) + "-BAND MB" + sep + "B" + juce::String (selB + 1)
+                                 + " " + fmtHz (fLo) + "-" + fmtHz (fHi) + " Hz"
+                                 + (st.compMbLinkAll ? (sep + "LINK") : juce::String {});
+                    st.hudRight = juce::String ("GAIN ") + (effGain >= 0.05f ? "+" : "") + juce::String (effGain, 1)
+                                  + " dB" + sep + "GR " + juce::String (cleanGr, 1) + " dB";
                     break;
-                case 7: // OTT (3-Band)
+                }
+                case 7: // OTT (3..6-Band Xfer OTT)
                 default:
-                    st.compThreshDb = -24.0f;
-                    st.compRatio = 1.0f + 9.0f * (v4ReadApvtsDenorm (p + "ott_down", 50.0f) * 0.01f);
-                    st.hudLeft = "OTT 3-BAND" + sep + "TIME "
-                                 + juce::String (juce::roundToInt (v4ReadApvtsDenorm (p + "ott_time", 100.0f)))
-                                 + "%" + sep + "DN "
-                                 + juce::String (juce::roundToInt (v4ReadApvtsDenorm (p + "ott_down", 50.0f))) + "%";
+                {
+                    const int ottN = juce::jlimit (3, 6, st.compMbConfig.ott.numBands);
+                    st.compThreshDb = st.compMbConfig.ott.bands[1].downThreshDb;
+                    const float dn01 = v4ReadApvtsDenorm (p + "ott_down", 50.0f) * 0.01f;
+                    st.compRatio = 1.0f + 4.5f * dn01 + 42.5f * dn01 * dn01;
+                    const float x0 = st.compMbConfig.ott.crossoversHz[0];
+                    const float x1 = st.compMbConfig.ott.crossoversHz[1];
+                    const juce::String xoInfo = (ottN == 3)
+                        ? (sep + juce::String (juce::roundToInt (x0)) + " / " + juce::String (x1 * 0.001f, 1) + "k")
+                        : juce::String {};
+                    st.hudLeft = "OTT " + juce::String (ottN) + "-BAND" + xoInfo + sep
+                                 + "TIME " + juce::String (juce::roundToInt (v4ReadApvtsDenorm (p + "ott_time", 100.0f))) + "%";
                     st.hudRight = "UP " + juce::String (juce::roundToInt (st.compUpward * 100.0f))
+                                  + "%" + sep + "DN " + juce::String (juce::roundToInt (v4ReadApvtsDenorm (p + "ott_down", 50.0f)))
                                   + "%" + sep + "GR " + juce::String (cleanGr, 1) + " dB";
                     break;
+                }
             }
         }
         else if (kind == mibox::ModuleKind::insertFilter)
@@ -2023,6 +2108,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
     {
         st.antiResReductionDb = audioProcessor.getAntiResReductionBandsDb();
         st.antiResPeakDb = audioProcessor.getAntiResPeakReductionDb();
+        st.antiResDepth01 = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("anti_res_depth", 0.0f));
         st.antiResLowHz = v4ReadApvtsDenorm ("anti_res_low_freq", 200.0f);
         st.antiResHighHz = v4ReadApvtsDenorm ("anti_res_high_freq", 12000.0f);
         st.antiResHard = v4ReadApvtsDenorm ("anti_res_mode", 0.0f) >= 0.5f;
@@ -2301,7 +2387,15 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
                 const float def = static_cast<float> (j37panel::controlSpecs[cIdx].defaultValue);
                 const float val = v4ReadApvtsDenorm (j37panel::controlSpecs[cIdx].id, def);
                 if (k == 0)
+                {
                     primaryPct = val * 100.0f;
+                    st.fxPrimaryParamId = j37panel::controlSpecs[cIdx].id;
+                }
+                else if (k == 1)
+                {
+                    st.fxSecondaryParamId = j37panel::controlSpecs[cIdx].id;
+                    st.fxSecondaryAmount = val;
+                }
                 if (std::abs (val - def) > 0.01f)
                     active = true;
                 st.activeRackStages.push_back ({
@@ -2492,14 +2586,24 @@ void FirstAudioProcessorEditor::syncV4ActiveControlsFromApvts()
     }
     else if (v4SelectedIsInsert())
     {
-        for (std::size_t i = 0; i < v4ActiveInsertParamIds.size() && i < v4InsertSliders.size(); ++i)
+        const bool isCustomMb = (item.entry.kind == mibox::ModuleKind::insertComp
+                                 && v4LastCompModeShown == 6
+                                 && audioProcessor.getInsertCompMultibandConfig (item.entry.instance).mb.customPerBand);
+        if (isCustomMb)
         {
-            if (v4InsertSliders[i].isMouseButtonDown())
-                continue;
-            const float live = v4ReadApvtsDenorm (v4ActiveInsertParamIds[i],
-                                                  static_cast<float> (v4InsertSliders[i].getValue()));
-            if (std::abs (static_cast<float> (v4InsertSliders[i].getValue()) - live) > 1.0e-4f)
-                v4InsertSliders[i].setValue (live, juce::dontSendNotification);
+            syncV4MbBandSlidersFromConfig (item.entry.instance);
+        }
+        else
+        {
+            for (std::size_t i = 0; i < v4ActiveInsertParamIds.size() && i < v4InsertSliders.size(); ++i)
+            {
+                if (v4InsertSliders[i].isMouseButtonDown())
+                    continue;
+                const float live = v4ReadApvtsDenorm (v4ActiveInsertParamIds[i],
+                                                      static_cast<float> (v4InsertSliders[i].getValue()));
+                if (std::abs (static_cast<float> (v4InsertSliders[i].getValue()) - live) > 1.0e-4f)
+                    v4InsertSliders[i].setValue (live, juce::dontSendNotification);
+            }
         }
         if (v4SelectedIsInsert() && item.entry.kind == mibox::ModuleKind::insertComp)
         {
@@ -3205,9 +3309,11 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                 // Live visualizer stage + 3D PBR rotary knobs + discrete analog selector/toggle row
                 if (v4ModuleVisualStage != nullptr && ! isPhoneLandscape && body.getHeight() >= 210)
                 {
-                    const int stageMin = (nFields > 6) ? 88 : 108;
-                    const int stageMax = (nFields > 6) ? 164 : 210;
-                    const int stagePct = (nFields > 6) ? 38 : 46;
+                    const bool isOttTall = (insKind == mibox::ModuleKind::insertComp && v4LastCompModeShown == 7);
+                    const bool isMbTall = (insKind == mibox::ModuleKind::insertComp && v4LastCompModeShown == 6);
+                    const int stageMin = isOttTall ? 165 : (isMbTall ? 130 : ((nFields > 6) ? 88 : 108));
+                    const int stageMax = isOttTall ? 320 : (isMbTall ? 245 : ((nFields > 6) ? 164 : 210));
+                    const int stagePct = isOttTall ? 66 : (isMbTall ? 54 : ((nFields > 6) ? 38 : 46));
                     const int stageH = juce::jlimit (stageMin, stageMax, (body.getHeight() * stagePct) / 100);
                     v4ModuleVisualStage->setBounds (body.removeFromTop (stageH));
                     body.removeFromTop (6);

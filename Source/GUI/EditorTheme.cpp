@@ -461,6 +461,9 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         const auto eqAccent = darkTheme ? juce::Colour (0xff38bdf8) : juce::Colour (0xff0369a1);
         v4EqView->setPaletteColours (eqBg, grid, zero, eqAccent, eqBg);
     }
+
+    if (v4ModuleVisualStage != nullptr && v4ModuleVisualStage->isVisible())
+        refreshV4ModuleVisualStage();
 }
 
 void FirstAudioProcessorEditor::rememberPanelAppearance()

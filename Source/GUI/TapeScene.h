@@ -23,6 +23,7 @@ using namespace juce;
 #include "GUI/PanelPaint.h"
 #include "SceneFrame.h"
 #include "SceneLayout.h"
+#include <functional>
 
 // The GL typedefs (GLuint, GLint, GLsizei) and the GL commands this component
 // calls live in the module's own header, which the generated JuceHeader also
@@ -187,6 +188,23 @@ public:
     /** Controls the separate OpenGL transport context. A false scene uses the
         software-painted transport instead. */
     void setSceneEnabled (bool shouldBeEnabled);
+
+    // Direct-manipulation callbacks for the 3D Cycles mastering tape deck.
+    std::function<void (const juce::String&)> onBeginGesture;
+    std::function<void (const juce::String&, float)> onSetParam;
+    std::function<void (const juce::String&)> onEndGesture;
+    std::function<void (const juce::String&)> onResetParam;
+    std::function<void (int)> onTransportSelect; // 0=STOP, 1=PLAY, 2=START
+    std::function<void (bool)> onSpindownHold;
+
+    void mouseMove (const juce::MouseEvent& event) override;
+    void mouseExit (const juce::MouseEvent& event) override;
+    void mouseDown (const juce::MouseEvent& event) override;
+    void mouseDrag (const juce::MouseEvent& event) override;
+    void mouseUp (const juce::MouseEvent& event) override;
+    void mouseDoubleClick (const juce::MouseEvent& event) override;
+    void mouseWheelMove (const juce::MouseEvent& event,
+                         const juce::MouseWheelDetails& wheel) override;
 
     /** Retries attaching the scene context while its bounded retry budget remains. */
     void serviceContextAttachment ();
@@ -389,6 +407,19 @@ private:
     mutable j37::render::sw3d::Framebuffer swOutBuffer;
     mutable juce::Image swCachedImage;
     mutable juce::uint64 swCacheKey = 0;
+
+    // Direct-manipulation hover/drag state (message thread only).
+    juce::Rectangle<float> computeDeckArtRect() const noexcept;
+    int hitTestDeckZone (juce::Point<float> pos) const noexcept; // -1 none, 0..4 keys, 5 reels
+    void endReelDrag();
+    int hoveredZone = -1;
+    bool draggingDeck = false;
+    bool dragMoved = false;
+    bool spindownPressed = false;
+    juce::Point<float> dragStartPt {};
+    float dragStartDrive = 0.30f;
+    float dragStartBias = 0.42f;
+    juce::String liveOverlayText {};
 
     //==========================================================================
     //  GL thread only. Nothing else may touch these.

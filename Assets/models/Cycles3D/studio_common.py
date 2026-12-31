@@ -17,6 +17,7 @@ from mathutils import Euler, Matrix, Vector
 
 THEMES = ("ivory", "charcoal", "metal", "darkMetal", "whiteMonster", "user")
 PBR_DIR = Path(__file__).resolve().parent / "_cc0_pbr"
+RENDER_SUPERSAMPLE = 2  # Render at 2x resolution -> crisp LANCZOS downscale in compose_cycles_atlases.py!
 
 
 def _load_pbr_img(filename: str, colorspace: str = "sRGB"):
@@ -82,10 +83,12 @@ def setup_cycles_optix(
     scene.cycles.glossy_bounces = 6
     scene.cycles.transmission_bounces = 10
     scene.cycles.transparent_max_bounces = 12
+    scene.cycles.sample_clamp_direct = 10.0
     scene.cycles.sample_clamp_indirect = 10.0
 
-    scene.render.resolution_x = int(width)
-    scene.render.resolution_y = int(height)
+    ss = max(1, int(RENDER_SUPERSAMPLE))
+    scene.render.resolution_x = int(width) * ss
+    scene.render.resolution_y = int(height) * ss
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = transparent
     scene.render.image_settings.file_format = "PNG"
@@ -103,6 +106,57 @@ def setup_cycles_optix(
         scene.view_settings.look = "None"
     scene.view_settings.exposure = float(exposure)
     scene.view_settings.gamma = 1.0
+    setup_studio_compositor(scene, transparent=transparent, glow_pass=(not transparent and int(width) <= 320))
+
+
+def setup_studio_compositor(
+    scene: bpy.types.Scene,
+    transparent: bool = True,
+    glow_pass: bool = False,
+) -> None:
+    """Blender 5.3.1 optical Cycles Compositor (Fog Glow) with strict alpha preservation
+    on transparent RGBA atlas tiles (zero bloom spillover into alpha=0 margin borders!)."""
+    if not hasattr(scene, "compositing_node_group"):
+        return
+    old_ng = bpy.data.node_groups.get("StudioComp")
+    if old_ng is not None:
+        if scene.compositing_node_group == old_ng:
+            scene.compositing_node_group = None
+        bpy.data.node_groups.remove(old_ng)
+
+    ng = bpy.data.node_groups.new("StudioComp", "CompositorNodeTree")
+    ng.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+
+    rl = ng.nodes.new("CompositorNodeRLayers")
+    gl = ng.nodes.new("CompositorNodeGlare")
+    gl.inputs["Type"].default_value = "Fog Glow"
+    gl.inputs["Quality"].default_value = "High"
+    if glow_pass:
+        # Pure emissive glow passes (valves_3d_glow / ampcab_3d_glow): silky wide warm bloom!
+        gl.inputs["Threshold"].default_value = 0.75
+        gl.inputs["Strength"].default_value = 0.58
+        gl.inputs["Size"].default_value = 0.70
+        gl.inputs["Smoothness"].default_value = 0.30
+    else:
+        # Studio chassis & model renders: crisp, restrained optical bloom only on hot emissives/jewels/LCD!
+        gl.inputs["Threshold"].default_value = 1.75
+        gl.inputs["Strength"].default_value = 0.22
+        gl.inputs["Size"].default_value = 0.60
+        gl.inputs["Smoothness"].default_value = 0.25
+
+    out = ng.nodes.new("NodeGroupOutput")
+    ng.links.new(rl.outputs["Image"], gl.inputs["Image"])
+    if transparent:
+        sa = ng.nodes.new("CompositorNodeSetAlpha")
+        sa.inputs["Type"].default_value = "Replace Alpha"
+        ng.links.new(gl.outputs["Image"], sa.inputs["Image"])
+        ng.links.new(rl.outputs["Alpha"], sa.inputs["Alpha"])
+        ng.links.new(sa.outputs["Image"], out.inputs["Image"])
+    else:
+        ng.links.new(gl.outputs["Image"], out.inputs["Image"])
+
+    scene.compositing_node_group = ng
+    scene.render.use_compositing = True
 
 
 def set_world_studio_gradient(
@@ -326,10 +380,10 @@ def setup_studio_rig(
         "KeySoftbox",
         t + Vector((-0.62 * sc, -0.46 * sc, 0.92 * sc)),
         t,
-        energy=6.2 * sc * sc * key_mult,
+        energy=6.3 * sc * sc * key_mult,
         size_x=0.38 * sc,
         size_y=0.28 * sc,
-        color=(1.0, 0.978, 0.94),
+        color=(1.0, 0.962, 0.905),
         spread_deg=54.0,
         col=rig_col,
         cast_shadow=True,
@@ -339,10 +393,10 @@ def setup_studio_rig(
         "RimStrip",
         t + Vector((0.68 * sc, 0.52 * sc, 0.44 * sc)),
         t,
-        energy=3.9 * sc * sc * key_mult,
+        energy=4.1 * sc * sc * key_mult,
         size_x=0.78 * sc,
         size_y=0.14 * sc,
-        color=(0.82, 0.91, 1.0),
+        color=(0.76, 0.88, 1.0),
         spread_deg=56.0,
         col=rig_col,
         cast_shadow=False,
@@ -352,10 +406,10 @@ def setup_studio_rig(
         "FillBounce",
         t + Vector((0.62 * sc, -0.68 * sc, 0.36 * sc)),
         t,
-        energy=0.68 * sc * sc * key_mult,
+        energy=0.66 * sc * sc * key_mult,
         size_x=0.85 * sc,
         size_y=0.52 * sc,
-        color=(0.91, 0.95, 1.0),
+        color=(0.88, 0.94, 1.0),
         spread_deg=92.0,
         col=rig_col,
         cast_shadow=False,
@@ -365,10 +419,10 @@ def setup_studio_rig(
         "FrontKick",
         t + Vector((-0.25 * sc, -0.82 * sc, 0.16 * sc)),
         t,
-        energy=0.52 * sc * sc * key_mult,
+        energy=0.54 * sc * sc * key_mult,
         size_x=0.80 * sc,
         size_y=0.12 * sc,
-        color=(1.0, 0.96, 0.90),
+        color=(1.0, 0.945, 0.87),
         spread_deg=76.0,
         col=rig_col,
         cast_shadow=False,
@@ -377,15 +431,15 @@ def setup_studio_rig(
     # Invisible glossy studio softbox reflection strips for chrome, glass & vinyl bow-tie
     rig["card_left"] = add_reflection_card(
         "CardLeft", t + Vector((-0.55 * sc, -0.18 * sc, 0.48 * sc)), t,
-        0.10 * sc, 0.72 * sc, strength=2.6, color=(1.0, 0.97, 0.93), col=rig_col,
+        0.10 * sc, 0.72 * sc, strength=3.05, color=(1.0, 0.955, 0.89), col=rig_col,
     )
     rig["card_right"] = add_reflection_card(
         "CardRight", t + Vector((0.52 * sc, 0.25 * sc, 0.42 * sc)), t,
-        0.09 * sc, 0.72 * sc, strength=2.2, color=(0.88, 0.94, 1.0), col=rig_col,
+        0.09 * sc, 0.72 * sc, strength=2.60, color=(0.84, 0.92, 1.0), col=rig_col,
     )
     rig["card_top"] = add_reflection_card(
         "CardTop", t + Vector((0.02 * sc, 0.08 * sc, 0.72 * sc)), t,
-        0.65 * sc, 0.18 * sc, strength=1.4, color=(1.0, 1.0, 1.0), col=rig_col,
+        0.65 * sc, 0.18 * sc, strength=1.55, color=(1.0, 0.99, 0.98), col=rig_col,
     )
 
     # Ground shadow-catcher plane at Z = 0.0
@@ -703,10 +757,58 @@ def make_pbr_mat(
         edge_r.inputs["To Max"].default_value = -0.075  # convex bevel edges subtly more burnished
         nt.links.new(geom_e.outputs["Pointiness"], edge_r.inputs["Value"])
 
+        # Localized subtle edge-wear rub strictly along sharp convex bevel ridges of dark metals/enclosures
+        base_lum = 0.2126 * base_color[0] + 0.7152 * base_color[1] + 0.0722 * base_color[2]
+        if base_lum < 0.35 and (metallic > 0.30 or roughness < 0.55):
+            ew_mask = nt.nodes.new("ShaderNodeMapRange")
+            ew_mask.clamp = True
+            ew_mask.inputs["From Min"].default_value = 0.532
+            ew_mask.inputs["From Max"].default_value = 0.615
+            ew_mask.inputs["To Min"].default_value = 0.0
+            ew_mask.inputs["To Max"].default_value = 0.22 if metallic > 0.45 else 0.14
+            nt.links.new(geom_e.outputs["Pointiness"], ew_mask.inputs["Value"])
+
+            bc_in_ew = bsdf.inputs["Base Color"]
+            mix_ew = nt.nodes.new("ShaderNodeMix")
+            mix_ew.data_type = "RGBA"
+            mix_ew.blend_type = "MIX"
+            nt.links.new(ew_mask.outputs["Result"], mix_ew.inputs["Factor"])
+            if bc_in_ew.is_linked:
+                nt.links.new(bc_in_ew.links[0].from_socket, mix_ew.inputs["A"])
+            else:
+                mix_ew.inputs["A"].default_value = (*base_color[:3], 1.0)
+            mix_ew.inputs["B"].default_value = (
+                min(0.68, base_color[0] * 1.9 + 0.16),
+                min(0.70, base_color[1] * 1.9 + 0.17),
+                min(0.74, base_color[2] * 1.9 + 0.19),
+                1.0,
+            )
+            nt.links.new(mix_ew.outputs["Result"], bc_in_ew)
+
         delta_r = nt.nodes.new("ShaderNodeMath")
         delta_r.operation = "ADD"
         nt.links.new(crev_r.outputs["Result"], delta_r.inputs[0])
         nt.links.new(edge_r.outputs["Result"], delta_r.inputs[1])
+
+        # Broad organic studio handling smudge/touch cloud in Roughness (kills large flat panel sterility!)
+        tc_sm = nt.nodes.new("ShaderNodeTexCoord")
+        smudge_n = nt.nodes.new("ShaderNodeTexNoise")
+        smudge_n.inputs["Scale"].default_value = 11.5
+        smudge_n.inputs["Detail"].default_value = 4.0
+        smudge_n.inputs["Roughness"].default_value = 0.55
+        nt.links.new(tc_sm.outputs["Object"], smudge_n.inputs["Vector"])
+        smudge_r = nt.nodes.new("ShaderNodeMapRange")
+        smudge_r.clamp = True
+        smudge_r.inputs["From Min"].default_value = 0.30
+        smudge_r.inputs["From Max"].default_value = 0.72
+        smudge_r.inputs["To Min"].default_value = -0.026
+        smudge_r.inputs["To Max"].default_value = 0.036
+        nt.links.new(smudge_n.outputs["Fac"], smudge_r.inputs["Value"])
+
+        delta_r2 = nt.nodes.new("ShaderNodeMath")
+        delta_r2.operation = "ADD"
+        nt.links.new(delta_r.outputs["Value"], delta_r2.inputs[0])
+        nt.links.new(smudge_r.outputs["Result"], delta_r2.inputs[1])
 
         r_in = bsdf.inputs["Roughness"]
         add_r = nt.nodes.new("ShaderNodeMath")
@@ -716,8 +818,28 @@ def make_pbr_mat(
             nt.links.new(r_in.links[0].from_socket, add_r.inputs[0])
         else:
             add_r.inputs[0].default_value = float(roughness)
-        nt.links.new(delta_r.outputs["Value"], add_r.inputs[1])
+        nt.links.new(delta_r2.outputs["Value"], add_r.inputs[1])
         nt.links.new(add_r.outputs["Value"], r_in)
+
+        # Ultra-subtle warm studio dust veil strictly in deepest tight crevices (AO < 0.36)
+        dust_m = nt.nodes.new("ShaderNodeMapRange")
+        dust_m.clamp = True
+        dust_m.inputs["From Min"].default_value = 0.14
+        dust_m.inputs["From Max"].default_value = 0.38
+        dust_m.inputs["To Min"].default_value = 0.11
+        dust_m.inputs["To Max"].default_value = 0.0
+        nt.links.new(ao_node.outputs["AO"], dust_m.inputs["Value"])
+        bc_in_d = bsdf.inputs["Base Color"]
+        mix_d = nt.nodes.new("ShaderNodeMix")
+        mix_d.data_type = "RGBA"
+        mix_d.blend_type = "MIX"
+        nt.links.new(dust_m.outputs["Result"], mix_d.inputs["Factor"])
+        if bc_in_d.is_linked:
+            nt.links.new(bc_in_d.links[0].from_socket, mix_d.inputs["A"])
+        else:
+            mix_d.inputs["A"].default_value = (*base_color[:3], 1.0)
+        mix_d.inputs["B"].default_value = (0.24, 0.22, 0.20, 1.0)
+        nt.links.new(mix_d.outputs["Result"], bc_in_d)
 
     return mat
 
@@ -1558,7 +1680,7 @@ def make_shared_mats() -> dict[str, bpy.types.Material]:
         "copper": make_pbr_mat("Shared_Copper", (0.84, 0.38, 0.16), 1.0, 0.21, bump_scale=280, bump_strength=0.024, noise_rough_var=0.075),
         "graphite": make_pbr_mat("Shared_Graphite", (0.022, 0.023, 0.028), 0.72, 0.50, bump_scale=420, bump_strength=0.068, noise_rough_var=0.06),
         "mica": make_pbr_mat("Shared_Mica", (0.36, 0.32, 0.26), 0.18, 0.46, specular=0.55, bump_scale=320, bump_strength=0.030, noise_rough_var=0.05),
-        "spider_yellow": make_pbr_mat("Shared_SpiderYellow", (0.88, 0.63, 0.04), 0.0, 0.42, coat_weight=0.08, coat_roughness=0.24, bump_scale=420, bump_strength=0.022, noise_rough_var=0.05),
+        "spider_yellow": make_pbr_mat("Shared_SpiderYellow", (0.86, 0.60, 0.05), 0.0, 0.46, coat_weight=0.04, coat_roughness=0.28, bump_scale=420, bump_strength=0.024, noise_rough_var=0.06),
         "glass_clear": make_tube_glass_mat("Shared_GlassClear", (0.94, 0.96, 1.0), smoked=False),
         "glass_smoked": make_tube_glass_mat("Shared_GlassSmoked", (0.90, 0.92, 0.96), smoked=True),
         "getter_silver": make_pbr_mat("Shared_Getter", (0.76, 0.78, 0.82), 1.0, 0.12, bump_scale=180, bump_strength=0.006, noise_rough_var=0.02),
@@ -1800,22 +1922,21 @@ def add_hex_screw(
     col: bpy.types.Collection | None = None,
     rot=(0.0, 0.0, 0.0),
 ) -> bpy.types.Object:
-    """Machined cylindrical socket-head cap screw with a REAL indented 6-sided Allen recess."""
+    """Machined 48-seg cylindrical socket-head cap screw with a REAL indented 6-sided Allen recess."""
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
-    segs = 24
+    segs = 48
     r_bot = float(radius)
     r_top = float(radius) * 0.94
     r_in = float(radius) * 0.50
     h = float(height)
     z_rec = h * 0.34
 
-    # Outer bottom & top circular rings (24 verts)
+    # Outer bottom & top circular rings (48 verts -> 8 per hex edge, 100% smooth at 15x macro!)
     out_bot = [bm.verts.new((r_bot * math.cos(2 * math.pi * i / segs),
                              r_bot * math.sin(2 * math.pi * i / segs), 0.0)) for i in range(segs)]
     out_top = [bm.verts.new((r_top * math.cos(2 * math.pi * i / segs),
                              r_top * math.sin(2 * math.pi * i / segs), h)) for i in range(segs)]
-    # Inner 6-sided Allen hex top & recessed bottom rings (aligned every 4 outer verts -> clean quads!)
     hex_top = []
     hex_bot = []
     for k in range(6):
@@ -1824,21 +1945,19 @@ def add_hex_screw(
         hex_top.append(bm.verts.new((hx, hy, h)))
         hex_bot.append(bm.verts.new((hx * 0.92, hy * 0.92, z_rec)))
 
-    # Bottom cap
     bm.faces.new(list(reversed(out_bot)))
-    # Outer cylinder wall
     for i in range(segs):
         j = (i + 1) % segs
         bm.faces.new((out_bot[i], out_bot[j], out_top[j], out_top[i]))
-    # Top annular rim bridging 24 outer verts to 6 inner hex corners cleanly
+    # Top annular rim bridging 48 outer verts cleanly to 6 inner hex corners
     for k in range(6):
         kn = (k + 1) % 6
-        i0 = k * 4
-        bm.faces.new((out_top[i0], out_top[i0 + 1], hex_top[k]))
-        bm.faces.new((out_top[i0 + 1], out_top[i0 + 2], hex_top[k]))
-        bm.faces.new((out_top[i0 + 2], out_top[i0 + 3], hex_top[kn], hex_top[k]))
-        bm.faces.new((out_top[i0 + 3], out_top[(i0 + 4) % segs], hex_top[kn]))
-    # Real 6-sided recessed socket walls + closed recessed hex floor
+        i0 = k * 8
+        for s in range(3):
+            bm.faces.new((out_top[i0 + s], out_top[i0 + s + 1], hex_top[k]))
+        bm.faces.new((out_top[i0 + 3], out_top[i0 + 4], hex_top[kn], hex_top[k]))
+        for s in range(4, 8):
+            bm.faces.new((out_top[i0 + s], out_top[(i0 + s + 1) % segs], hex_top[kn]))
     for k in range(6):
         kn = (k + 1) % 6
         bm.faces.new((hex_top[k], hex_top[kn], hex_bot[kn], hex_bot[k]))
@@ -1855,6 +1974,167 @@ def add_hex_screw(
     if mat is not None:
         obj.data.materials.append(mat)
     return link_obj(obj, col)
+
+
+def _clean_degenerate_mesh(obj: bpy.types.Object) -> None:
+    """Remove any sub-micron zero-area slivers left by boolean cuts on tiny fasteners."""
+    if obj.type != "MESH" or obj.data is None:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.dissolve_degenerate(bm, dist=2.5e-5, edges=bm.edges)
+    tiny = [f for f in bm.faces if f.calc_area() < 1.5e-11]
+    if tiny:
+        bmesh.ops.delete(bm, geom=tiny, context="FACES")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def add_domed_vu_lens(
+    name: str,
+    radius: float,
+    location: Sequence[float],
+    rot: Sequence[float],
+    mat: bpy.types.Material,
+    col: bpy.types.Collection,
+    dome_height: float | None = None,
+    thickness: float = 0.0010,
+    segments: int = 64,
+) -> bpy.types.Object:
+    """Convex meniscus crystal VU meter glass (64-seg lathe, real 1mm wall) catching live curved studio highlights."""
+    r = float(radius)
+    dh = float(dome_height) if dome_height is not None else min(0.0022, r * 0.115)
+    t = float(thickness)
+    # Build smooth outer convex dome -> outer edge -> inner concave wall -> closed solid meniscus
+    # Inner rim starts flush at z=0.0 so glass NEVER dips backward into VU needle pivot pins!
+    n_arc = 10
+    prof = []
+    # Outer surface: center (r_small, dh + t) -> rim (r, t)
+    for k in range(n_arc + 1):
+        u = k / float(n_arc)
+        rr = max(0.00025, r * u)
+        zz = dh * math.cos(u * math.pi * 0.5) + t
+        prof.append((rr, zz))
+    # Outer vertical lip down to z=0.0
+    prof.append((r, 0.0))
+    # Inner concave surface: rim (r - 0.0003, 0.0) -> center (r_small, dh)
+    for k in range(n_arc, -1, -1):
+        u = k / float(n_arc)
+        rr = max(0.00025, (r - 0.0003) * u)
+        zz = dh * math.cos(u * math.pi * 0.5)
+        prof.append((rr, zz))
+    return add_turned_lathe(name, prof, segments=segments, location=location, rot=rot, mat=mat, col=col,
+                            cap_bottom=False, cap_top=False)
+
+
+def _build_domed_screw_head(name: str, radius: float, height: float, segs: int = 48) -> bpy.types.Object:
+    """Smooth 48-seg pan/cheese-head domed screw blank (base z=0 -> dome apex z=height, pole-free center)."""
+    r = float(radius)
+    h = float(height)
+    prof = [
+        (r * 0.96, 0.0),
+        (r, h * 0.18),
+        (r * 0.98, h * 0.48),
+        (r * 0.86, h * 0.76),
+        (r * 0.60, h * 0.93),
+        (r * 0.28, h * 0.995),
+    ]
+    bm = bmesh.new()
+    rings = []
+    for rad, zv in prof:
+        rings.append([bm.verts.new((rad * math.cos(2.0 * math.pi * i / segs),
+                                    rad * math.sin(2.0 * math.pi * i / segs), zv)) for i in range(segs)])
+    for ri in range(len(rings) - 1):
+        r0, r1 = rings[ri], rings[ri + 1]
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    smooth_shade(obj, angle_deg=42.0)
+    return obj
+
+
+def add_slotted_screw(
+    name: str,
+    location: Sequence[float],
+    radius: float = 0.0022,
+    height: float = 0.0014,
+    mat: bpy.types.Material | None = None,
+    col: bpy.types.Collection | None = None,
+    rot=(0.0, 0.0, 0.0),
+    slot_angle: float = 0.42,
+) -> bpy.types.Object:
+    """Authentic vintage pan-head brass/chrome slotted screw with a REAL boolean-cut screwdriver groove."""
+    obj = _build_domed_screw_head(name, radius, height, segs=48)
+    obj.location = Vector(location)
+    obj.rotation_euler = Euler(rot)
+    if mat is not None:
+        obj.data.materials.append(mat)
+    link_obj(obj, col)
+
+    # Cut real flathead slot cleanly in local screw frame
+    m_loc = Euler(rot).to_matrix().to_4x4() @ Euler((0.0, 0.0, slot_angle)).to_matrix().to_4x4()
+    c_mesh = bpy.data.meshes.new(f"_{name}_SlotCut")
+    cbm = bmesh.new()
+    bmesh.ops.create_cube(cbm, size=1.0)
+    for v in cbm.verts:
+        v.co.x *= radius * 2.35
+        v.co.y *= radius * 0.28
+        v.co.z = (v.co.z + 0.5) * height * 0.72 + height * 0.42
+        v.co = m_loc @ v.co
+    cbm.to_mesh(c_mesh)
+    cbm.free()
+    cutter = bpy.data.objects.new(f"_{name}_SlotCut", c_mesh)
+    cutter.location = Vector(location)
+    link_obj(cutter, col)
+    apply_boolean_cut(obj, cutter, operation="DIFFERENCE", remove_cutter=True)
+    _clean_degenerate_mesh(obj)
+    return obj
+
+
+def add_phillips_screw(
+    name: str,
+    location: Sequence[float],
+    radius: float = 0.0022,
+    height: float = 0.0014,
+    mat: bpy.types.Material | None = None,
+    col: bpy.types.Collection | None = None,
+    rot=(0.0, 0.0, 0.0),
+    slot_angle: float = 0.25,
+) -> bpy.types.Object:
+    """Authentic pan-head chassis screw with a REAL boolean-cut recessed Phillips (+) cross drive."""
+    obj = _build_domed_screw_head(name, radius, height, segs=48)
+    obj.location = Vector(location)
+    obj.rotation_euler = Euler(rot)
+    if mat is not None:
+        obj.data.materials.append(mat)
+    link_obj(obj, col)
+
+    for arm_i, arm_ang in enumerate((slot_angle, slot_angle + math.pi * 0.5)):
+        m_loc = Euler(rot).to_matrix().to_4x4() @ Euler((0.0, 0.0, arm_ang)).to_matrix().to_4x4()
+        c_mesh = bpy.data.meshes.new(f"_{name}_PhCut_{arm_i}")
+        cbm = bmesh.new()
+        bmesh.ops.create_cube(cbm, size=1.0)
+        for v in cbm.verts:
+            v.co.x *= radius * 1.30
+            v.co.y *= radius * 0.28
+            v.co.z = (v.co.z + 0.5) * height * 0.72 + height * 0.36
+            v.co = m_loc @ v.co
+        cbm.to_mesh(c_mesh)
+        cbm.free()
+        cutter = bpy.data.objects.new(f"_{name}_PhCut_{arm_i}", c_mesh)
+        cutter.location = Vector(location)
+        link_obj(cutter, col)
+        apply_boolean_cut(obj, cutter, operation="DIFFERENCE", remove_cutter=True)
+    _clean_degenerate_mesh(obj)
+    return obj
 
 
 def add_swept_tube(
@@ -1929,6 +2209,7 @@ def apply_boolean_cut(
     except Exception:
         pass
     bpy.ops.object.modifier_apply(modifier=mod.name)
+    smooth_shade(target, angle_deg=38.0)
     if len(orig_mats) == 1:
         target.data.materials.clear()
         target.data.materials.append(orig_mats[0])
@@ -1970,10 +2251,10 @@ def add_hollow_hex_nut(
     col: bpy.types.Collection,
     bevel: float = 0.0005,
 ) -> bpy.types.Object:
-    """Real hollow 6-sided hex nut with a true circular inner bore."""
+    """Real hollow 6-sided hex nut with a true 48-seg circular inner bore."""
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
-    segs = 24
+    segs = 48
     hz = float(depth) * 0.5
     in_b, in_t, out_b, out_t = [], [], [], []
     for i in range(segs):
@@ -1991,16 +2272,18 @@ def add_hollow_hex_nut(
     for k in range(6):
         kn = (k + 1) % 6
         bm.faces.new((out_b[k], out_b[kn], out_t[kn], out_t[k]))
-        i0 = k * 4
-        # Bridge hex edge cleanly to 4 inner bore segments on top and bottom
+        i0 = k * 8
         for s_ring_o, s_ring_i, flip in ((out_t, in_t, False), (out_b, in_b, True)):
-            quads = [
-                (s_ring_o[k], s_ring_i[(i0 + 1) % segs], s_ring_i[i0 % segs]),
-                (s_ring_o[k], s_ring_i[(i0 + 2) % segs], s_ring_i[(i0 + 1) % segs]),
-                (s_ring_o[k], s_ring_o[kn], s_ring_i[(i0 + 3) % segs], s_ring_i[(i0 + 2) % segs]),
-                (s_ring_o[kn], s_ring_i[(i0 + 4) % segs], s_ring_i[(i0 + 3) % segs]),
+            faces_k = [
+                (s_ring_o[k], s_ring_i[(i0 + s + 1) % segs], s_ring_i[(i0 + s) % segs])
+                for s in range(3)
+            ] + [
+                (s_ring_o[k], s_ring_o[kn], s_ring_i[(i0 + 4) % segs], s_ring_i[(i0 + 3) % segs])
+            ] + [
+                (s_ring_o[kn], s_ring_i[(i0 + s + 1) % segs], s_ring_i[(i0 + s) % segs])
+                for s in range(4, 8)
             ]
-            for q in quads:
+            for q in faces_k:
                 bm.faces.new(list(reversed(q)) if flip else q)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -2010,10 +2293,11 @@ def add_hollow_hex_nut(
     obj.location = Vector(location)
     obj.rotation_euler = Euler(rot)
     if bevel > 0.0:
-        add_bevel(obj, bevel, segments=2, angle_deg=35.0)
+        add_bevel(obj, min(bevel, max(0.00012, (r_out - r_in) * 0.14)), segments=2, angle_deg=68.0)
     smooth_shade(obj)
     obj.data.materials.append(mat)
-    return link_obj(obj, col)
+    link_obj(obj, col)
+    return obj
 
 
 def add_hollow_trs_jack(
@@ -2230,7 +2514,7 @@ def add_hollow_xlr_female(
     objs.append(add_beveled_box(f"{name_pfx}Latch", (0.0068 * s, 0.0056 * s, 0.0054 * s), pt(0.0, 0.0145 * s, 0.0050 * s), bevel=0.0009 * s, segments=2, mat=sh["chrome"], col=col))
     objs.append(add_beveled_box(f"{name_pfx}LatchLip", (0.0060 * s, 0.0018 * s, 0.0022 * s), pt(0.0, 0.0155 * s, 0.0078 * s), bevel=0.0004 * s, segments=2, mat=sh["steel"], col=col))
     if push_tex is not None and Path(push_tex).exists() and facing == "-Y":
-        objs.append(add_uv_plane(f"{name_pfx}LatchPush", 0.0054 * s, 0.0018 * s, pt(0.0, 0.0155 * s, 0.0088 * s),
+        objs.append(add_uv_plane(f"{name_pfx}LatchPush", 0.0048 * s, 0.0018 * s, pt(0.0, 0.0155 * s, 0.0088 * s),
                                  rot=rot, mat=make_image_mat(f"{name_pfx}_PushMat", push_tex, roughness=0.30, metallic=0.65), col=col))
     for si, (sx, sz) in enumerate(((-0.0132 * s, 0.0142 * s), (0.0132 * s, -0.0142 * s))):
         objs.append(add_hex_screw(f"{name_pfx}Screw_{si}", pt(sx, sz, 0.0038 * s),
@@ -2259,11 +2543,11 @@ def add_hollow_xlr_male(
     def pt(lx: float, ly: float, lz: float) -> Vector:
         return loc + rot_m @ Vector((lx, ly * yf, lz))
 
-    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0065 * s), radius=0.0108 * s, depth=0.020 * s, rot=rot, segments=48)
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0065 * s), radius=0.0130 * s, depth=0.020 * s, rot=rot, segments=48)
     objs = []
     plate = add_beveled_box(f"{name_pfx}Plate", (0.036 * s, 0.004 * s, 0.038 * s), pt(0.0, 0.0, 0.0020 * s),
                             bevel=0.0008 * s, segments=2, mat=sh["black_metal"], col=col)
-    cut_cylindrical_hole([plate], location=pt(0.0, 0.0, 0.0020 * s), radius=0.0108 * s, depth=0.012 * s, rot=rot, segments=48)
+    cut_cylindrical_hole([plate], location=pt(0.0, 0.0, 0.0020 * s), radius=0.0130 * s, depth=0.012 * s, rot=rot, segments=48)
     objs.append(plate)
 
     # Real 11mm-deep hollow stainless cylindrical mating shroud with support rings
@@ -2319,7 +2603,7 @@ def add_hollow_rca_jack(
     def pt(lx: float, ly: float, lz: float) -> Vector:
         return loc + rot_m @ Vector((lx, ly, lz))
 
-    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0055 * s), radius=0.0038 * s, depth=0.016 * s, rot=rot, segments=28)
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0055 * s), radius=0.0046 * s, depth=0.016 * s, rot=rot, segments=36)
     ring_col = (0.52, 0.025, 0.018) if is_red else (0.82, 0.78, 0.70)
     ring_mat = make_pbr_mat(f"{name_pfx}_RingMat", ring_col, 0.0, 0.34, bump_scale=380, bump_strength=0.024, noise_rough_var=0.09)
     objs = []
@@ -2373,17 +2657,23 @@ def add_binding_post(
     def pt(lx: float, ly: float, lz: float) -> Vector:
         return loc + rot_m @ Vector((lx, ly, lz))
 
-    cap_col = (0.48, 0.020, 0.015) if is_red else (0.020, 0.021, 0.025)
-    cap_mat = make_pbr_mat(f"{name_pfx}_CapMat", cap_col, 0.0, 0.34, bump_scale=420, bump_strength=0.030, noise_rough_var=0.10)
+    cap_col = (0.64, 0.018, 0.012) if is_red else (0.032, 0.035, 0.042)
+    cap_mat = make_pbr_mat(
+        f"{name_pfx}_CapMat", cap_col, 0.0, 0.14 if is_red else 0.18,
+        transmission=0.58 if is_red else 0.40, ior=1.52,
+        coat_weight=0.35, coat_roughness=0.06, ao_strength=0.18)
     objs = []
-    # Base insulating shoulder + gold hex locking flange
+    # Base insulating shoulder + visible threaded brass inner stud gleaming inside translucent cap!
     objs.append(add_cylinder(f"{name_pfx}_Base", 0.0074 * s, 0.0026 * s, pt(0.0, 0.0, 0.0013 * s),
-                             rot=rot, segments=32, bevel=0.0004 * s, mat=cap_mat, col=col))
-    objs.append(add_cylinder(f"{name_pfx}_Stud", 0.0034 * s, 0.0052 * s, pt(0.0, 0.0, 0.0026 * s),
-                             rot=rot, segments=28, mat=sh["brass"], col=col))
-    # Hollow knurled thumb-nut with REAL 4mm banana-plug bore going inside!
+                             rot=rot, segments=48, bevel=0.0004 * s, mat=cap_mat, col=col))
+    objs.append(add_cylinder(f"{name_pfx}_Stud", 0.0036 * s, 0.0130 * s, pt(0.0, 0.0, 0.0068 * s),
+                             rot=rot, segments=48, mat=sh["brass"], col=col))
+    for ti in range(5):
+        objs.append(add_cylinder(f"{name_pfx}_Thd_{ti}", 0.00405 * s, 0.00065 * s, pt(0.0, 0.0, (0.0052 + ti * 0.0018) * s),
+                                 rot=rot, segments=36, bevel=0.00018 * s, mat=sh["brass"], col=col))
+    # Translucent hollow knurled thumb-nut with REAL 4mm banana-plug bore going inside!
     nut_prof = [
-        (0.0036 * s, 0.0040 * s),
+        (0.0041 * s, 0.0040 * s),
         (0.0064 * s, 0.0040 * s),
         (0.0064 * s, 0.0155 * s),
         (0.0058 * s, 0.0162 * s),
@@ -2391,17 +2681,17 @@ def add_binding_post(
         (0.0024 * s, 0.0154 * s),
         (0.0024 * s, 0.0146 * s),
         (0.0024 * s, 0.0056 * s),
-        (0.0036 * s, 0.0040 * s),
+        (0.0041 * s, 0.0040 * s),
     ]
-    objs.append(add_turned_lathe(f"{name_pfx}_Nut", nut_prof, segments=32, location=loc, rot=rot, mat=cap_mat, col=col))
+    objs.append(add_turned_lathe(f"{name_pfx}_Nut", nut_prof, segments=64, location=loc, rot=rot, mat=cap_mat, col=col))
     # Inner brass banana contact sleeve inside the 4mm hole
     in_prof = [
         (0.00235 * s, 0.0052 * s), (0.00235 * s, 0.0152 * s),
         (0.00195 * s, 0.0152 * s), (0.00195 * s, 0.0056 * s), (0.00235 * s, 0.0052 * s),
     ]
-    objs.append(add_turned_lathe(f"{name_pfx}_Sleeve", in_prof, segments=24, location=loc, rot=rot, mat=sh["brass"], col=col))
+    objs.append(add_turned_lathe(f"{name_pfx}_Sleeve", in_prof, segments=48, location=loc, rot=rot, mat=sh["brass"], col=col))
     objs.append(add_cylinder(f"{name_pfx}_BoreBot", 0.0022 * s, 0.0010 * s, pt(0.0, 0.0, 0.0050 * s),
-                             rot=rot, segments=20, mat=sh["bakelite_black"], col=col))
+                             rot=rot, segments=32, mat=sh["bakelite_black"], col=col))
     return objs
 
 
@@ -2423,10 +2713,10 @@ def add_gnd_thumbscrew(
         return loc + rot_m @ Vector((lx, ly, lz))
 
     return [
-        add_cylinder(f"{name_pfx}_Base", 0.0052 * s, 0.0016 * s, pt(0.0, 0.0, 0.0008 * s), rot=rot, segments=28, mat=sh["steel"], col=col),
-        add_cylinder(f"{name_pfx}_Post", 0.0022 * s, 0.0055 * s, pt(0.0, 0.0, 0.0035 * s), rot=rot, segments=24, mat=sh["brass"], col=col),
-        add_knurled_cylinder(f"{name_pfx}_Knob", 0.0044 * s, 0.0048 * s, ribs=18, rib_depth=0.0003 * s,
-                             location=pt(0.0, 0.0, 0.0074 * s), rot=rot, bevel=0.0004 * s, mat=sh["brass"], col=col),
+        add_cylinder(f"{name_pfx}_Base", 0.0052 * s, 0.0016 * s, pt(0.0, 0.0, 0.0008 * s), rot=rot, segments=48, mat=sh["steel"], col=col),
+        add_cylinder(f"{name_pfx}_Post", 0.0022 * s, 0.0036 * s, pt(0.0, 0.0, 0.0033 * s), rot=rot, segments=36, mat=sh["brass"], col=col),
+        add_knurled_cylinder(f"{name_pfx}_Knob", 0.0044 * s, 0.0048 * s, ribs=20, rib_depth=0.00024 * s,
+                             location=pt(0.0, 0.0, 0.0074 * s), rot=rot, bevel=0.00018 * s, mat=sh["brass"], col=col),
     ]
 
 
@@ -2658,6 +2948,7 @@ def make_image_mat(
     use_alpha: bool = False,
     coat_weight: float = 0.0,
     specular: float | None = None,
+    engraved_bump: float = 0.0,
 ) -> bpy.types.Material:
     mat = bpy.data.materials.new(name)
     nt = _ensure_nodes(mat)
@@ -2779,7 +3070,17 @@ def make_image_mat(
             nmap_i.inputs["Strength"].default_value = 0.045
             nt.links.new(t_in.outputs["Color"], nmap_i.inputs["Color"])
             nt.links.new(nmap_i.outputs["Normal"], bmp.inputs["Normal"])
-        nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+        if engraved_bump > 0.001:
+            bw_eng = nt.nodes.new("ShaderNodeRGBToBW")
+            nt.links.new(tex.outputs["Color"], bw_eng.inputs["Color"])
+            eng_b = nt.nodes.new("ShaderNodeBump")
+            eng_b.inputs["Strength"].default_value = float(engraved_bump)
+            eng_b.inputs["Distance"].default_value = 0.00038
+            nt.links.new(bw_eng.outputs["Val"], eng_b.inputs["Height"])
+            nt.links.new(bmp.outputs["Normal"], eng_b.inputs["Normal"])
+            nt.links.new(eng_b.outputs["Normal"], bsdf.inputs["Normal"])
+        else:
+            nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
     else:
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     if use_alpha:
@@ -2820,6 +3121,40 @@ def add_uv_plane(
     if mat is not None:
         obj.data.materials.append(mat)
     return link_obj(obj, col)
+
+
+def add_rear_silkscreen(
+    name: str,
+    width: float,
+    height: float,
+    location: Sequence[float],
+    img_path: Path,
+    col: bpy.types.Collection,
+) -> bpy.types.Object | None:
+    """Crisp anodized silkscreen UV plate mounted flush on a +Y rear service panel."""
+    if not img_path.exists():
+        return None
+    mat = make_image_mat(f"{name}_Mat", img_path, metallic=0.28, roughness=0.46, specular=0.20)
+    return add_uv_plane(name, width, height, location, rot=(math.pi * 0.5, 0.0, math.pi), mat=mat, col=col)
+
+
+def add_solder_cone(
+    name: str,
+    location: Sequence[float],
+    r_base: float,
+    r_top: float,
+    height: float,
+    mat: bpy.types.Material,
+    col: bpy.types.Collection,
+) -> bpy.types.Object:
+    """Concave shiny tin-lead solder meniscus fillet around a PCB component lead."""
+    prof = [
+        (r_base, 0.0),
+        (r_base * 0.72, height * 0.28),
+        (r_top + (r_base - r_top) * 0.28, height * 0.65),
+        (r_top, height),
+    ]
+    return add_turned_lathe(name, prof, segments=20, location=location, mat=mat, col=col, cap_bottom=True, cap_top=True)
 
 
 def add_label_band_cylinder(

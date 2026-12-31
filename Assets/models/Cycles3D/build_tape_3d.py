@@ -114,7 +114,7 @@ def build_deck(theme: str):
     vu_mat = sc.make_image_mat("MD4_VUDial", TEX_DIR / "tape_vu_dial.png", metallic=0.0, roughness=0.38, emission_strength=0.32)
     lcd_mat = sc.make_image_mat("MD4_LCD", TEX_DIR / "tape_lcd.png", metallic=0.0, roughness=0.22, emission_strength=0.58)
     cnt_mat = sc.make_image_mat("MD4_Counter", TEX_DIR / "tape_counter.png", metallic=0.0, roughness=0.24, emission_strength=1.15)
-    badge_mat = sc.make_image_mat("MD4_Badge", TEX_DIR / "tape_badge.png", metallic=0.88, roughness=0.26)
+    badge_mat = sc.make_image_mat("MD4_Badge", TEX_DIR / "tape_badge.png", metallic=0.88, roughness=0.26, engraved_bump=0.18)
     head_lbl_mat = sc.make_image_mat("MD4_HeadLbl", TEX_DIR / "tape_head_lbl.png", metallic=0.2, roughness=0.38, use_alpha=True)
     vu_glass = sc.make_arch_glass("MD4_VUGlass", roughness=0.008, tint=(0.985, 0.992, 1.0), max_refl=0.08)
     lcd_glass = sc.make_arch_glass("MD4_LCDGlass", roughness=0.006, tint=(0.99, 1.0, 0.99), max_refl=0.03)
@@ -212,11 +212,11 @@ def build_deck(theme: str):
             location=(sx * (W * 0.5 + 0.0003), 0.032, 0.068),
             axis="side", mat=recess_mat, col=deck_col, thickness=0.0018,
         )
-        # 4 countersunk stainless hex bolts per cheek
+        # 4 countersunk stainless hex bolts seated flush into each side cheek
         for by, bz in ((-0.105, 0.056), (0.095, 0.056), (-0.092, 0.068), (0.095, 0.118)):
             sc.add_hex_screw(
                 f"CheekBolt_{int(sx)}_{by:.2f}",
-                (sx * (W * 0.5 + 0.0008), by, bz),
+                (sx * (W * 0.5 - 0.0001), by, bz),
                 radius=0.0028, height=0.0018,
                 rot=(0.0, sx * math.pi * 0.5, 0.0), mat=sh["chrome"], col=deck_col,
             )
@@ -234,24 +234,24 @@ def build_deck(theme: str):
         deck_pt(0.0, 0.0, -0.004), rot=DECK_ROT, bevel=0.0006, segments=2,
         mat=deck_plate_mat, col=deck_col,
     )
-    # Recessed perimeter mounting bolts WITH flat stainless washers (ZERO overlap w/ HeadBase, RearHeader, or MotorWells!)
-    for bx in (-0.152, -0.076, 0.0, 0.076, 0.152):
+    # Recessed perimeter Phillips pan-head mounting screws WITH flat stainless washers
+    for bi_f, bx in enumerate((-0.152, -0.076, 0.0, 0.076, 0.152)):
         sc.add_cylinder(
             f"DeckWash_{bx:.2f}_F", 0.0040, 0.0007,
-            deck_pt(bx, -0.105, 0.0003), rot=DECK_ROT, segments=18, mat=sh["steel"], col=deck_col)
-        sc.add_hex_screw(
+            deck_pt(bx, -0.105, 0.0003), rot=DECK_ROT, segments=48, mat=sh["steel"], col=deck_col)
+        sc.add_phillips_screw(
             f"DeckBolt_{bx:.2f}_F",
-            deck_pt(bx, -0.105, 0.0008), radius=0.0024, height=0.0016,
-            rot=DECK_ROT, mat=sh["chrome"], col=deck_col,
+            deck_pt(bx, -0.105, 0.0007), radius=0.0024, height=0.0014,
+            rot=DECK_ROT, slot_angle=0.20 + bi_f * 0.31, mat=sh["chrome"], col=deck_col,
         )
-    for bx in (-0.156, 0.0, 0.156):
+    for bi_r, bx in enumerate((-0.156, 0.0, 0.156)):
         sc.add_cylinder(
             f"DeckWash_{bx:.2f}_R", 0.0040, 0.0007,
-            deck_pt(bx, 0.088, 0.0003), rot=DECK_ROT, segments=18, mat=sh["steel"], col=deck_col)
-        sc.add_hex_screw(
+            deck_pt(bx, 0.088, 0.0003), rot=DECK_ROT, segments=48, mat=sh["steel"], col=deck_col)
+        sc.add_phillips_screw(
             f"DeckBolt_{bx:.2f}_R",
-            deck_pt(bx, 0.088, 0.0008), radius=0.0024, height=0.0016,
-            rot=DECK_ROT, mat=sh["chrome"], col=deck_col,
+            deck_pt(bx, 0.088, 0.0007), radius=0.0024, height=0.0014,
+            rot=DECK_ROT, slot_angle=0.45 + bi_r * 0.37, mat=sh["chrome"], col=deck_col,
         )
 
     # Recessed dark motor wells + turned aluminum lip rings + empty NAB hubs
@@ -261,16 +261,16 @@ def build_deck(theme: str):
         sc.add_cylinder(f"MotorWell_{tag}", 0.0685, 0.003, deck_pt(rx, ry, 0.0018),
                         rot=DECK_ROT, segments=72, mat=recess_mat, col=deck_col)
         sc.add_cylinder(f"BrakeDrum_{tag}", 0.036, 0.007, deck_pt(rx, ry, 0.005),
-                        rot=DECK_ROT, segments=48, bevel=0.001, mat=sh["black_metal"], col=deck_col)
+                        rot=DECK_ROT, segments=64, bevel=0.001, mat=sh["black_metal"], col=deck_col)
         sc.add_cylinder(f"HubBase_{tag}", 0.015, 0.012, deck_pt(rx, ry, 0.008),
-                        rot=DECK_ROT, segments=36, bevel=0.001, mat=sh["steel"], col=deck_col)
+                        rot=DECK_ROT, segments=64, bevel=0.001, mat=sh["steel"], col=deck_col)
         sc.add_cylinder(f"HubSpindle_{tag}", 0.0042, 0.022, deck_pt(rx, ry, 0.012),
-                        rot=DECK_ROT, segments=20, mat=sh["chrome"], col=deck_col)
+                        rot=DECK_ROT, segments=48, mat=sh["chrome"], col=deck_col)
 
-    # Red 7-segment LED tape index counter (`0142`) between the reels
-    sc.add_beveled_box("CounterBezel", (0.044, 0.018, 0.006), deck_pt(0.0, -0.026, 0.002),
+    # Red 7-segment LED tape index counter (`0142`) cleanly positioned in upper center deck between reels (100% unobstructed!)
+    sc.add_beveled_box("CounterBezel", (0.044, 0.018, 0.0055), deck_pt(0.0, 0.082, 0.0028),
                        rot=DECK_ROT, bevel=0.0012, mat=sh["black_metal"], col=deck_col)
-    sc.add_uv_plane("CounterScreen", 0.038, 0.012, deck_pt(0.0, -0.026, 0.0054),
+    sc.add_uv_plane("CounterScreen", 0.038, 0.012, deck_pt(0.0, 0.082, 0.00575),
                     rot=DECK_ROT, mat=cnt_mat, col=deck_col)
 
     # 4. SCULPTED 3-HEAD BRIDGE SHROUD + BADGE + AZIMUTH SCREWS + ROLLERS + TENSION ARMS
@@ -282,15 +282,17 @@ def build_deck(theme: str):
     sc.add_beveled_box("HeadCap", (0.104, 0.036, 0.004), deck_pt(0.0, -0.074, 0.027),
                        rot=DECK_ROT, bevel=0.0006, segments=2, mat=accent_trim, col=deck_col)
     # Badge cleanly shifted down; 4 brass rivets centered EXACTLY on painted corner dots!
-    sc.add_uv_plane("HeadBadge", 0.056, 0.0180, deck_pt(0.0, -0.0718, 0.0294),
+    sc.add_uv_plane("HeadBadge", 0.056, 0.0180, deck_pt(0.0, -0.0748, 0.02918),
                     rot=DECK_ROT, mat=badge_mat, col=deck_col)
-    for rx in (-0.02428, 0.02428):
-        for ry in (-0.00580, 0.00580):
-            sc.add_cylinder(f"BadgeRiv_{rx:.4f}_{ry:.4f}", 0.00105, 0.0009, deck_pt(rx, -0.0718 + ry, 0.0296),
-                            rot=DECK_ROT, segments=12, mat=sh["brass"], col=deck_col)
+    for rx_s in (-1.0, 1.0):
+        for ry_s in (-1.0, 1.0):
+            rx = rx_s * (0.5 - 38.0 / 622.0) * 0.056
+            ry = ry_s * (0.5 - 36.0 / 200.0) * 0.0180
+            sc.add_cylinder(f"BadgeRiv_{rx:.4f}_{ry:.4f}", 0.00105, 0.0009, deck_pt(rx, -0.0748 + ry, 0.02945),
+                            rot=DECK_ROT, segments=16, mat=sh["brass"], col=deck_col)
 
-    # Engraved ERASE / REC / PLAY legend strip with crisp brass margin above HeadBadge
-    sc.add_uv_plane("HeadLblStrip", 0.094, 0.0056, deck_pt(0.0, -0.0592, 0.02945),
+    # Engraved ERASE / REC / PLAY legend strip (exact 10.68 AR matching 1024x96, seated flush on HeadCap!)
+    sc.add_uv_plane("HeadLblStrip", 0.094, 0.0088, deck_pt(0.0, -0.0604, 0.02916),
                     rot=DECK_ROT, mat=head_lbl_mat, col=deck_col)
 
     # 3 crowned mu-metal heads w/ laminated permalloy core slit (flush behind tape — zero poke-through!)
@@ -308,13 +310,13 @@ def build_deck(theme: str):
                            rot=DECK_ROT, bevel=0.0002, mat=sh["steel"], col=deck_col)
         sc.add_beveled_box(f"HeadGap_{hi}", (0.00038, 0.0011, 0.0106), deck_pt(hx, -0.04635, 0.0102),
                            rot=DECK_ROT, bevel=0.0, mat=recess_mat, col=deck_col)
-        # Slotted brass flathead azimuth calibration screw (real machined screwdriver groove!)
-        sc.add_cylinder(f"AzimuthScrew_{hi}", 0.0023, 0.0016, deck_pt(hx, -0.0865, 0.0292),
-                        rot=DECK_ROT, segments=24, bevel=0.0003, mat=sh["brass"], col=deck_col)
-        sc.add_beveled_box(f"AzimuthSlot_{hi}", (0.0044, 0.00055, 0.0006), deck_pt(hx, -0.0865, 0.0299),
-                           rot=deck_obj_rot(0.0, 0.0, 0.35 + hi * 0.48), bevel=0.0, mat=recess_mat, col=deck_col)
+        # Real boolean-cut slotted brass flathead azimuth calibration screw!
+        sc.add_slotted_screw(f"AzimuthScrew_{hi}", deck_pt(hx, -0.0865, 0.0286),
+                             radius=0.0024, height=0.0016, rot=DECK_ROT,
+                             slot_angle=0.35 + hi * 0.48, mat=sh["brass"], col=deck_col)
 
-    # Articulated chrome tension arms routed UNDER ribbon (z=0.0045) + recessed travel arc slot + guide rollers
+    # Articulated chrome tension arms routed UNDER ribbon (z=0.0045) + bearings + oxide tape-wear bands!
+    oxide_band_mat = sc.make_pbr_mat("MD4_OxideWear", (0.28, 0.16, 0.10), 0.72, 0.34, bump_scale=520, bump_strength=0.022)
     for tag, sx in (("L", -1.0), ("R", 1.0)):
         bx, by = sx * 0.142, -0.044
         gx, gy = sx * 0.118, -0.068
@@ -329,33 +331,45 @@ def build_deck(theme: str):
             0.0016, mat=recess_mat, col=deck_col,
         )
         sc.add_cylinder(f"TensionBoss_{tag}", 0.0085, 0.009, deck_pt(bx, by, 0.0045),
-                        rot=DECK_ROT, segments=28, bevel=0.001, mat=sh["black_metal"], col=deck_col)
+                        rot=DECK_ROT, segments=64, bevel=0.001, mat=sh["black_metal"], col=deck_col)
         sc.add_hex_screw(f"TensionCapBolt_{tag}", deck_pt(bx, by, 0.0092),
                          radius=0.0022, height=0.0014, rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
-        sc.add_beveled_box(f"TensionArm_{tag}", (arm_len, 0.0075, 0.0040),
-                           deck_pt(0.5 * (bx + gx), 0.5 * (by + gy), 0.0045),
-                           rot=deck_obj_rot(0.0, 0.0, arm_ang), bevel=0.0010, mat=sh["chrome"], col=deck_col)
-        # Grooved tall guide roller tower (tape wraps smoothly along outer bottom edge!)
-        sc.add_cylinder(f"GuideBot_{tag}", 0.0115, 0.004, deck_pt(gx, gy, 0.003), rot=DECK_ROT, segments=32, mat=sh["steel"], col=deck_col)
-        sc.add_cylinder(f"GuideCore_{tag}", 0.0082, 0.016, deck_pt(gx, gy, 0.011), rot=DECK_ROT, segments=32, mat=sh["chrome"], col=deck_col)
-        sc.add_cylinder(f"GuideTop_{tag}", 0.0115, 0.004, deck_pt(gx, gy, 0.019), rot=DECK_ROT, segments=32, bevel=0.0008, mat=sh["steel"], col=deck_col)
+        # Coiled steel tension return spring hugging around pivot boss base (cleanly below TensionArm!)
+        for spi in range(3):
+            sc.add_cylinder(f"TensionSpring_{tag}_{spi}", 0.0094, 0.0007, deck_pt(bx, by, 0.0014 + spi * 0.0013),
+                            rot=DECK_ROT, segments=48, bevel=0.0002, mat=sh["steel"], col=deck_col)
+        # Span cleanly from TensionBoss outer wall (r=0.0080) to GuideCore outer wall (r=0.0082) at z=0.0068 (zero clipping!)
+        ux, uy = dx / arm_len, dy / arm_len
+        p_start_x, p_start_y = bx + ux * 0.0082, by + uy * 0.0082
+        p_end_x, p_end_y = gx - ux * 0.0084, gy - uy * 0.0084
+        span_len = max(0.004, math.hypot(p_end_x - p_start_x, p_end_y - p_start_y))
+        sc.add_beveled_box(f"TensionArm_{tag}", (span_len, 0.0066, 0.0030),
+                           deck_pt(0.5 * (p_start_x + p_end_x), 0.5 * (p_start_y + p_end_y), 0.0068),
+                           rot=deck_obj_rot(0.0, 0.0, arm_ang), bevel=0.0008, mat=sh["chrome"], col=deck_col)
+        # 64-seg precision guide roller tower w/ magnetic-oxide tape wear band + top ball-bearing race cap!
+        sc.add_cylinder(f"GuideBot_{tag}", 0.0115, 0.004, deck_pt(gx, gy, 0.003), rot=DECK_ROT, segments=64, bevel=0.0005, mat=sh["steel"], col=deck_col)
+        sc.add_cylinder(f"GuideCore_{tag}", 0.0082, 0.016, deck_pt(gx, gy, 0.011), rot=DECK_ROT, segments=64, mat=sh["chrome"], col=deck_col)
+        sc.add_cylinder(f"GuideOxideBand_{tag}", 0.00828, 0.0068, deck_pt(gx, gy, 0.011), rot=DECK_ROT, segments=64, mat=oxide_band_mat, col=deck_col)
+        sc.add_cylinder(f"GuideTop_{tag}", 0.0115, 0.004, deck_pt(gx, gy, 0.019), rot=DECK_ROT, segments=64, bevel=0.0008, mat=sh["steel"], col=deck_col)
+        sc.add_cylinder(f"GuideBearRace_{tag}", 0.0052, 0.0012, deck_pt(gx, gy, 0.0212), rot=DECK_ROT, segments=48, bevel=0.00025, mat=recess_mat, col=deck_col)
+        sc.add_cylinder(f"GuideBearAxle_{tag}", 0.0028, 0.0018, deck_pt(gx, gy, 0.0216), rot=DECK_ROT, segments=48, bevel=0.0003, mat=sh["chrome"], col=deck_col)
 
-    # Precision capstan shaft + TANGENTIALLY mated matte rubber pinch roller (clear straight tape line!)
-    cap_x, cap_y = 0.072, -0.050
-    pr_x, pr_y = 0.072, -0.0650
-    piv_x, piv_y = 0.090, -0.078
+    # Precision capstan shaft (2.1mm clear of MotorWellLip_R!) + tangentially mated matte rubber pinch roller
+    cap_x, cap_y = 0.072, -0.0540
+    pr_x, pr_y = 0.072, -0.0685
+    piv_x, piv_y = 0.090, -0.080
     y_dx, y_dy = pr_x - piv_x, pr_y - piv_y
-    sc.add_cylinder("CapstanBase", 0.011, 0.004, deck_pt(cap_x, cap_y, 0.0020), rot=DECK_ROT, segments=32, mat=sh["steel"], col=deck_col)
-    sc.add_cylinder("CapstanShaft", 0.0034, 0.022, deck_pt(cap_x, cap_y, 0.012), rot=DECK_ROT, segments=24, mat=sh["chrome"], col=deck_col)
-    sc.add_cylinder("PinchPivot", 0.0052, 0.0056, deck_pt(piv_x, piv_y, 0.0028), rot=DECK_ROT, segments=24, mat=sh["black_metal"], col=deck_col)
+    sc.add_cylinder("CapstanBase", 0.0080, 0.0038, deck_pt(cap_x, cap_y, 0.00215), rot=DECK_ROT, segments=64, bevel=0.0005, mat=sh["steel"], col=deck_col)
+    sc.add_cylinder("CapstanShaft", 0.0034, 0.022, deck_pt(cap_x, cap_y, 0.012), rot=DECK_ROT, segments=48, mat=sh["chrome"], col=deck_col)
+    sc.add_cylinder("PinchPivot", 0.0052, 0.0056, deck_pt(piv_x, piv_y, 0.0028), rot=DECK_ROT, segments=48, mat=sh["black_metal"], col=deck_col)
     sc.add_hex_screw("PinchPivotBolt", deck_pt(piv_x, piv_y, 0.0058), radius=0.0018, height=0.0012, rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
     # Yoke strictly BELOW PinchRoller (top z=0.0037 vs roller bottom z=0.00475) + chrome spacer axle!
     sc.add_beveled_box("PinchYoke", (math.hypot(y_dx, y_dy) + 0.006, 0.009, 0.0034),
                        deck_pt(0.5 * (pr_x + piv_x), 0.5 * (pr_y + piv_y), 0.0020),
                        rot=deck_obj_rot(0.0, 0.0, math.atan2(y_dy, y_dx)), bevel=0.0009, mat=sh["steel"], col=deck_col)
-    sc.add_cylinder("PinchAxleSpacer", 0.0044, 0.0022, deck_pt(pr_x, pr_y, 0.0041), rot=DECK_ROT, segments=24, mat=sh["steel"], col=deck_col)
-    sc.add_cylinder("PinchRoller", 0.0110, 0.0155, deck_pt(pr_x, pr_y, 0.0125), rot=DECK_ROT, segments=36, bevel=0.0012, mat=sh["rubber"], col=deck_col)
-    sc.add_knurled_cylinder("PinchCap", 0.0062, 0.0052, ribs=18, rib_depth=0.00035,
+    sc.add_cylinder("PinchAxleSpacer", 0.0044, 0.0022, deck_pt(pr_x, pr_y, 0.0041), rot=DECK_ROT, segments=48, mat=sh["steel"], col=deck_col)
+    sc.add_cylinder("PinchRoller", 0.0110, 0.0155, deck_pt(pr_x, pr_y, 0.0125), rot=DECK_ROT, segments=64, bevel=0.0012, mat=sh["rubber"], col=deck_col)
+    sc.add_knurled_cylinder("PinchCap", 0.0062, 0.0052, ribs=24, rib_depth=0.00035,
                             location=deck_pt(pr_x, pr_y, 0.0212), rot=DECK_ROT, mat=sh["chrome"], col=deck_col)
 
     # 5. ANGLED FRONT CONTROL APRON (more upright 78 deg so all 4 VU meters & LCD shine crisply!)
@@ -397,20 +411,20 @@ def build_deck(theme: str):
                        rot=apron_rot, bevel=0.0012, mat=sh["black_metal"], col=deck_col)
     sc.add_uv_plane("LCDScreen", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0046),
                     rot=apron_rot, mat=lcd_mat, col=deck_col)
-    lg = sc.add_uv_plane("LCDGlass", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0062),
+    lg = sc.add_uv_plane("LCDGlass", 0.061, 0.0165, apron_pt(-0.106, 0.010, 0.0058),
                          rot=apron_rot, mat=lcd_glass, col=deck_col)
     lsol = lg.modifiers.new("GlassThickness", "SOLIDIFY")
     lsol.thickness = 0.0011
     lsol.offset = -1.0
 
-    # 5 concave transport keycaps seated in dark switch wells (bottom-left)
+    # 5 concave transport keycaps seated cleanly ABOVE REW/FF/PLAY/STOP/REC legends (zero text occlusion!)
     btn_xs = (-0.146, -0.126, -0.106, -0.086, -0.066)
     for bi, bx in enumerate(btn_xs):
-        sc.add_beveled_box(f"BtnWell_{bi}", (0.016, 0.014, 0.003), apron_pt(bx, -0.013, 0.0012),
-                           rot=apron_rot, bevel=0.0006, mat=recess_mat, col=deck_col)
+        sc.add_beveled_box(f"BtnWell_{bi}", (0.0155, 0.0120, 0.0022), apron_pt(bx, -0.0094, 0.0026),
+                           rot=apron_rot, bevel=0.0005, mat=recess_mat, col=deck_col)
         bmat = red_btn if bi == 3 else (play_btn if bi == 2 else tm["sub"])
-        sc.add_beveled_box(f"TransBtn_{bi}", (0.013, 0.011, 0.008), apron_pt(bx, -0.013, 0.005),
-                           rot=apron_rot, bevel=0.0009, mat=bmat, col=deck_col)
+        sc.add_beveled_box(f"TransBtn_{bi}", (0.0126, 0.0092, 0.0068), apron_pt(bx, -0.0094, 0.0058),
+                           rot=apron_rot, bevel=0.0008, mat=bmat, col=deck_col)
 
     # 3 bat toggle switches with protective chrome U-bar guards BRACKETING each switch + jewel LEDs below
     for si, sx in enumerate((-0.050, -0.036, 0.148)):
@@ -434,18 +448,18 @@ def build_deck(theme: str):
         sc.add_cylinder(f"LED_{si}", 0.00185, 0.0032, apron_pt(sx, ly, 0.0029),
                         rot=apron_rot, segments=14, bevel=0.0006, mat=lmat, col=deck_col)
 
-    # 4 24-rib knurled brushed-aluminum rotary gain knobs (cleanly INSIDE white frame border!)
+    # 4 24-rib knurled brushed-aluminum rotary gain knobs (cleanly ABOVE FrontFaceplate — zero Z-fighting!)
     for ki in range(4):
         kx = -0.006 + ki * 0.042
-        ky = -0.0117
-        sc.add_cylinder(f"KnobSkirt_{ki}", 0.0094, 0.004, apron_pt(kx, ky, 0.003),
-                        rot=apron_rot, segments=32, bevel=0.0006, mat=sh["black_metal"], col=deck_col)
-        sc.add_knurled_cylinder(f"KnobBody_{ki}", 0.0076, 0.011, ribs=24, rib_depth=0.00040,
-                                location=apron_pt(kx, ky, 0.0095), rot=apron_rot, bevel=0.0004,
+        ky = -0.0112
+        sc.add_cylinder(f"KnobSkirt_{ki}", 0.0090, 0.0034, apron_pt(kx, ky, 0.0033),
+                        rot=apron_rot, segments=64, bevel=0.0006, mat=sh["black_metal"], col=deck_col)
+        sc.add_knurled_cylinder(f"KnobBody_{ki}", 0.0072, 0.0076, ribs=24, rib_depth=0.00036,
+                                location=apron_pt(kx, ky, 0.0080), rot=apron_rot, bevel=0.0004,
                                 mat=accent_trim, col=deck_col)
-        sc.add_cylinder(f"KnobCap_{ki}", 0.0064, 0.002, apron_pt(kx, ky, 0.015),
-                        rot=apron_rot, segments=28, mat=sh["black_metal"], col=deck_col)
-        sc.add_beveled_box(f"KnobIdx_{ki}", (0.0014, 0.0045, 0.0018), apron_pt(kx, ky + 0.0024, 0.0162),
+        sc.add_cylinder(f"KnobCap_{ki}", 0.0060, 0.0018, apron_pt(kx, ky, 0.0121),
+                        rot=apron_rot, segments=64, mat=sh["black_metal"], col=deck_col)
+        sc.add_beveled_box(f"KnobIdx_{ki}", (0.0014, 0.0040, 0.0016), apron_pt(kx, ky + 0.0020, 0.0131),
                            rot=apron_rot, bevel=0.0003, mat=tm["porcelain"], col=deck_col)
 
     # 6. Rear 4-channel studio tape I/O panel: LINE IN 1-4 (RCA) + LINE OUT 1-4 (RCA) + REMOTE TRS + FUSE + IEC C14!
@@ -453,16 +467,18 @@ def build_deck(theme: str):
     rz = 0.078
     tape_rear = sc.add_beveled_box("TapeRearPlate", (0.314, 0.0035, 0.044), (0.0, ry, rz),
                                    bevel=0.0008, segments=2, mat=sh["black_metal"], col=deck_col)
+    tape_rear_lbl = sc.add_rear_silkscreen("TapeRearSilk", 0.310, 0.041, (0.0, ry + 0.00182, rz), TEX_DIR / "rear_tape.png", deck_col)
+    t_tgts = [o for o in (tape_rear_lbl, tape_rear, core) if o is not None]
     for ci, (xx, is_r) in enumerate(((-0.130, False), (-0.110, True), (-0.090, False), (-0.070, True))):
-        sc.add_hollow_rca_jack(f"TapeIn_{ci}", (xx, ry + 0.0017, rz), "+Y", is_r, [tape_rear, core], sh, deck_col, scale=0.92)
+        sc.add_hollow_rca_jack(f"TapeIn_{ci}", (xx, ry + 0.0019, rz), "+Y", is_r, t_tgts, sh, deck_col, scale=0.92)
     for ci, (xx, is_r) in enumerate(((-0.038, False), (-0.018, True), (0.002, False), (0.022, True))):
-        sc.add_hollow_rca_jack(f"TapeOut_{ci}", (xx, ry + 0.0017, rz), "+Y", is_r, [tape_rear, core], sh, deck_col, scale=0.92)
-    sc.add_hollow_trs_jack("TapeRemote", (0.056, ry + 0.0017, rz), "+Y", [tape_rear, core], sh, deck_col, scale=0.56)
-    sc.add_fuse_holder("TapeFuse", (0.086, ry + 0.0017, rz), "+Y", sh, deck_col, scale=0.92)
-    sc.add_hollow_iec_c14((0.124, ry + 0.0017, rz), "+Y", [tape_rear, core], sh, deck_col, name_pfx="TapeIEC")
+        sc.add_hollow_rca_jack(f"TapeOut_{ci}", (xx, ry + 0.0019, rz), "+Y", is_r, t_tgts, sh, deck_col, scale=0.92)
+    sc.add_hollow_trs_jack("TapeRemote", (0.056, ry + 0.0019, rz), "+Y", t_tgts, sh, deck_col, scale=0.56)
+    sc.add_fuse_holder("TapeFuse", (0.086, ry + 0.0019, rz), "+Y", sh, deck_col, scale=0.92)
+    sc.add_hollow_iec_c14((0.124, ry + 0.0019, rz), "+Y", t_tgts, sh, deck_col, name_pfx="TapeIEC")
     for sx in (-1.0, 1.0):
         for sz in (-1.0, 1.0):
-            sc.add_hex_screw(f"TapeRearScr_{int(sx)}_{int(sz)}", (sx * 0.149, ry + 0.0017, rz + sz * 0.015),
+            sc.add_hex_screw(f"TapeRearScr_{int(sx)}_{int(sz)}", (sx * 0.149, ry + 0.0019, rz + sz * 0.015),
                              radius=0.0018, height=0.0013, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=deck_col)
 
     return scene, deck_col, reels_col, rib_col
@@ -529,10 +545,10 @@ def add_ribbon(col: bpy.types.Collection, col_rgb: tuple[float, float, float]):
     for a_deg in (90, 84, 78, 72):
         a = math.radians(a_deg)
         pts.append((0.032 + hc_r * math.cos(a), hc_y + hc_r * math.sin(a), 0.012))
-    # 4. Exact straight tangent nip BETWEEN CapstanShaft (0.072,-0.050) & PinchRoller (0.072,-0.0650)!
+    # 4. Exact straight tangent nip BETWEEN CapstanShaft (0.072,-0.0540, r=0.0034) & PinchRoller (0.072,-0.0685, r=0.0110)!
     pts.extend([
-        (0.0705, -0.0536, 0.012),
-        (0.0735, -0.0536, 0.012),
+        (0.0705, -0.0575, 0.012),
+        (0.0735, -0.0575, 0.012),
     ])
     # 5. Right guide roller exact circular contact arc (245° -> 355°)
     for a_deg in range(245, 356, 11):

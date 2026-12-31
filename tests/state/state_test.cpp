@@ -115,6 +115,8 @@ struct FirstAudioProcessor : public juce::AudioProcessor
 
     void attachAutoEqRefToTree (juce::ValueTree&) const {}
     void restoreAutoEqRefFromTree (const juce::ValueTree&) {}
+    void attachMultibandConfigToTree (juce::ValueTree&) const {}
+    void restoreMultibandConfigFromTree (const juce::ValueTree&) {}
 };
 
 // The shipping definitions - createParameterLayout() and the four state

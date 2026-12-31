@@ -529,6 +529,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void syncV4EqDockedControls();
     void applyV4EqDockedControls();
     void configureV4InsertSliders (mibox::ModuleKind kind, int instance);
+    void syncV4MbBandSlidersFromConfig (int instance);
     void refreshV4ModuleVisualStage (
         const FirstAudioProcessor::TelemetryFrame* preDrainedTelemetry = nullptr);
     juce::String v4SelectedMixParamId() const;
@@ -538,6 +539,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void v4SetApvtsDenorm (const juce::String& id, float value);
     void v4BeginGesture (const juce::String& id);
     void v4EndGesture (const juce::String& id);
+    void v4ResetApvtsToDefault (const juce::String& id);
     void styleV4ShellWidgets (const j37panel::UiPalette& palette);
     bool v4SelectedIsInsert() const noexcept;
     bool v4SelectedIsEq() const noexcept;
@@ -663,6 +665,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     std::array<juce::String, 3> v4InsertChoiceParamIds;
     int v4ActiveInsertChoiceCount = 0;
     int v4LastCompModeShown = -1;
+    std::array<int, 2> v4CompMbSelectedBand { 0, 0 };
+    std::array<bool, 2> v4CompMbLinkAll { false, false };
     juce::ToggleButton v4InsertToggleButton{ "LIMIT" };
     juce::String v4InsertToggleParamId;
     std::array<juce::TextButton, 8> v4CompModeButtons;

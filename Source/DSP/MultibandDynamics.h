@@ -51,6 +51,87 @@ namespace j37dsp
             float stereoLink01 = 1.0f;
             bool midSide = false;
             bool externalSc = false;
+            float ottDriveLiftDb = 0.0f;
+        };
+
+        struct MbBandConfig
+        {
+            float thresholdDb = -18.0f;
+            float ratio = 3.0f;
+            float attackMs = 10.0f;
+            float releaseMs = 120.0f;
+            float kneeDb = 6.0f;
+            float rangeDb = 24.0f;
+            float makeupDb = 0.0f;
+            float upward01 = 0.0f;
+            float upwardThreshDb = -36.0f;
+            bool bypass = false;
+            bool solo = false;
+            bool midSide = false;
+        };
+
+        struct MbUserConfig
+        {
+            int numBands = 4;
+            std::array<float, maxCrossovers> crossoversHz { 120.0f, 900.0f, 4200.0f, 9000.0f, 14000.0f };
+            std::array<MbBandConfig, maxBands> bands {};
+            bool customPerBand = false;
+
+            static std::array<float, maxCrossovers> defaultCrossoversForBands (int n) noexcept
+            {
+                switch (std::clamp (n, 2, static_cast<int> (maxBands)))
+                {
+                    case 2:  return { 600.0f, 2500.0f, 6000.0f, 10000.0f, 14000.0f };
+                    case 3:  return { 150.0f, 2500.0f, 6000.0f, 10000.0f, 14000.0f };
+                    case 4:  return { 120.0f, 900.0f, 4200.0f, 9000.0f, 14000.0f };
+                    case 5:  return { 90.0f, 400.0f, 1600.0f, 5500.0f, 12000.0f };
+                    case 6:
+                    default: return { 80.0f, 250.0f, 1000.0f, 3500.0f, 10000.0f };
+                }
+            }
+        };
+
+        struct OttBandConfig
+        {
+            float downThreshDb = -26.0f;
+            float upThreshDb = -30.0f;
+            float gainDb = 0.0f;
+            bool bypass = false;
+            bool solo = false;
+        };
+
+        struct OttUserConfig
+        {
+            int numBands = 3;
+            std::array<float, maxCrossovers> crossoversHz { 88.3f, 2500.0f, 6000.0f, 10000.0f, 14000.0f };
+            std::array<OttBandConfig, maxBands> bands {{
+                { -26.0f, -30.0f, 0.0f, false, false },
+                { -24.0f, -28.0f, 0.0f, false, false },
+                { -28.0f, -32.0f, 0.0f, false, false },
+                { -29.0f, -34.0f, 0.0f, false, false },
+                { -30.0f, -35.0f, 0.0f, false, false },
+                { -32.0f, -37.0f, 0.0f, false, false }
+            }};
+
+            static std::array<float, maxCrossovers> defaultCrossoversForBands (int n) noexcept
+            {
+                switch (std::clamp (n, 3, static_cast<int> (maxBands)))
+                {
+                    case 3:  return { 88.3f, 2500.0f, 6000.0f, 10000.0f, 14000.0f };
+                    case 4:  return { 88.3f, 750.0f, 3200.0f, 9000.0f, 14000.0f };
+                    case 5:  return { 85.0f, 320.0f, 1400.0f, 4800.0f, 11000.0f };
+                    case 6:
+                    default: return { 80.0f, 240.0f, 850.0f, 2600.0f, 7500.0f };
+                }
+            }
+        };
+
+        struct ExtendedConfig
+        {
+            MbUserConfig mb {};
+            OttUserConfig ott {};
+
+            static ExtendedConfig makeDefault() noexcept { return {}; }
         };
 
         struct Settings
@@ -80,12 +161,15 @@ namespace j37dsp
             const float up = std::clamp (upward01, 0.0f, 1.0f);
             const float dn = std::clamp (downward01, 0.0f, 1.0f);
             const float ts = std::clamp (timeScale, 0.25f, 4.0f);
+            const float intensity = 0.5f * (up + dn);
 
-            // Low, Mid, High OTT-style voicing with bounded upward floor (-60 dB).
+            // Authentic OTT-style voicing: tight knee, high ratios, strong upward pull,
+            // bounded floor (-60 dB), and floor-gated forward presence lift.
             const float downThresh[3] { -26.0f, -24.0f, -28.0f };
             const float upThresh[3] { -30.0f, -28.0f, -32.0f };
             const float attMs[3] { 47.0f * ts, 22.0f * ts, 13.0f * ts };
             const float relMs[3] { 282.0f * ts, 220.0f * ts, 132.0f * ts };
+            const float liftDb[3] { 3.5f, 2.0f, 4.5f };
 
             for (std::size_t b = 0; b < 3; ++b)
             {
@@ -93,19 +177,160 @@ namespace j37dsp
                 bd.enabled = true;
                 bd.bypass = false;
                 bd.thresholdDb = downThresh[b];
-                bd.ratio = 1.0f + 9.0f * dn;
-                bd.kneeDb = 6.0f;
-                bd.maxRangeDb = 24.0f;
+                bd.ratio = 1.0f + 4.5f * dn + 42.5f * dn * dn;
+                bd.kneeDb = 1.5f;
+                bd.maxRangeDb = 36.0f;
                 bd.attackMs = attMs[b];
                 bd.releaseMs = relMs[b];
                 bd.makeupDb = 0.0f;
                 bd.upwardThresholdDb = upThresh[b];
-                bd.upwardRatio = 1.0f + 3.0f * up;
-                bd.upwardMaxGainDb = 15.0f;
+                bd.upwardRatio = 1.0f + 3.0f * up + 10.0f * up * up;
+                bd.upwardMaxGainDb = 24.0f;
                 bd.upwardFloorDb = -60.0f;
                 bd.stereoLink01 = 1.0f;
                 bd.midSide = false;
                 bd.externalSc = false;
+                bd.ottDriveLiftDb = liftDb[b] * intensity;
+            }
+            return s;
+        }
+
+        /** Combines per-band ExtendedConfig with host APVTS parameters for MB and OTT modes. */
+        static Settings buildSettingsFromExtended (const ExtendedConfig& ext, bool isOtt,
+                                                   float globalThreshDb, float globalRatio,
+                                                   float globalAttackMs, float globalReleaseMs,
+                                                   float globalKneeDb, float globalMbRangeDb,
+                                                   float globalUpward01, float globalInputDb,
+                                                   float globalMakeupDb, float ottTimePct,
+                                                   float ottDownPct, float ottLowDb,
+                                                   float ottMidDb, float ottHighDb,
+                                                   float stereoLink01) noexcept
+        {
+            Settings s {};
+            const float linkVal = std::clamp (stereoLink01, 0.0f, 1.0f);
+
+            if (isOtt)
+            {
+                const float up = std::clamp (globalUpward01, 0.0f, 1.0f);
+                const float dn = std::clamp (ottDownPct * 0.01f, 0.0f, 1.0f);
+                const float ts = std::clamp (ottTimePct * 0.01f, 0.25f, 4.0f);
+                const float intensity = 0.5f * (up + dn);
+                const int numB = std::clamp (ext.ott.numBands, 3, static_cast<int> (maxBands));
+
+                s.mode = Mode::expressive;
+                s.numBands = numB;
+                s.inputGainDb = globalInputDb;
+                s.outputGainDb = globalMakeupDb;
+                s.mix01 = 1.0f;
+
+                float prevHz = 25.0f;
+                for (std::size_t k = 0; k < maxCrossovers; ++k)
+                {
+                    const float clamped = std::clamp (std::max (ext.ott.crossoversHz[k], prevHz * 1.15f),
+                                                      25.0f, 18000.0f);
+                    s.crossoversHz[k] = clamped;
+                    prevHz = clamped;
+                }
+
+                const float att3[3] { 47.0f, 22.0f, 13.0f };
+                const float rel3[3] { 282.0f, 220.0f, 132.0f };
+                const float lift3[3] { 3.5f, 2.0f, 4.5f };
+                const float bandMk3[3] { ottLowDb, ottMidDb, ottHighDb };
+
+                for (int b = 0; b < numB; ++b)
+                {
+                    const auto bi = static_cast<std::size_t> (b);
+                    const auto& ob = ext.ott.bands[bi];
+                    const float t = numB > 1 ? (static_cast<float> (b) / static_cast<float> (numB - 1)) : 0.0f;
+                    const float dnThr = std::clamp (ob.downThreshDb, -56.0f, 0.0f);
+                    const float upThr = std::min (std::clamp (ob.upThreshDb, -58.0f, -1.0f), dnThr - 0.5f);
+
+                    auto& bd = s.bands[bi];
+                    bd.enabled = true;
+                    bd.bypass = ob.bypass;
+                    bd.solo = ob.solo;
+                    bd.thresholdDb = dnThr;
+                    bd.upwardThresholdDb = upThr;
+                    bd.ratio = 1.0f + 4.5f * dn + 42.5f * dn * dn;
+                    bd.kneeDb = 1.5f;
+                    bd.maxRangeDb = 36.0f;
+                    bd.upwardRatio = 1.0f + 3.0f * up + 10.0f * up * up;
+                    bd.upwardMaxGainDb = 24.0f;
+                    bd.upwardFloorDb = -60.0f;
+                    bd.stereoLink01 = linkVal;
+                    bd.midSide = false;
+                    bd.externalSc = false;
+
+                    if (numB == 3)
+                    {
+                        bd.attackMs = att3[bi] * ts;
+                        bd.releaseMs = rel3[bi] * ts;
+                        bd.makeupDb = bandMk3[bi];
+                        bd.ottDriveLiftDb = lift3[bi] * intensity;
+                    }
+                    else
+                    {
+                        bd.attackMs = (47.0f + (11.0f - 47.0f) * t) * ts;
+                        bd.releaseMs = (282.0f + (115.0f - 282.0f) * t) * ts;
+                        bd.makeupDb = std::clamp (ob.gainDb, -12.0f, 12.0f);
+                        const float lift = (t < 0.5f) ? (3.5f + (2.0f - 3.5f) * (t * 2.0f))
+                                                      : (2.0f + (4.5f - 2.0f) * ((t - 0.5f) * 2.0f));
+                        bd.ottDriveLiftDb = lift * intensity;
+                    }
+                }
+                return s;
+            }
+
+            s.mode = Mode::precision;
+            s.numBands = std::clamp (ext.mb.numBands, 2, static_cast<int> (maxBands));
+            s.mix01 = 1.0f;
+            s.inputGainDb = 0.0f;
+            s.outputGainDb = ext.mb.customPerBand ? 0.0f : globalMakeupDb;
+
+            float prevHz = 25.0f;
+            for (std::size_t k = 0; k < maxCrossovers; ++k)
+            {
+                const float clamped = std::clamp (std::max (ext.mb.crossoversHz[k], prevHz * 1.15f),
+                                                  25.0f, 18000.0f);
+                s.crossoversHz[k] = clamped;
+                prevHz = clamped;
+            }
+
+            for (std::size_t b = 0; b < maxBands; ++b)
+            {
+                const auto& mb = ext.mb.bands[b];
+                auto& bd = s.bands[b];
+                bd.enabled = true;
+                bd.bypass = mb.bypass;
+                bd.solo = mb.solo;
+                bd.midSide = mb.midSide;
+                bd.stereoLink01 = linkVal;
+                bd.upwardMaxGainDb = 12.0f;
+                bd.upwardFloorDb = -60.0f;
+                if (ext.mb.customPerBand)
+                {
+                    bd.thresholdDb = std::clamp (mb.thresholdDb, -60.0f, 0.0f);
+                    bd.ratio = std::clamp (mb.ratio, 1.0f, 20.0f);
+                    bd.attackMs = std::clamp (mb.attackMs, 0.1f, 100.0f);
+                    bd.releaseMs = std::clamp (mb.releaseMs, 10.0f, 1000.0f);
+                    bd.kneeDb = std::clamp (mb.kneeDb, 0.0f, 24.0f);
+                    bd.maxRangeDb = std::clamp (mb.rangeDb, 0.0f, 24.0f);
+                    bd.makeupDb = std::clamp (mb.makeupDb, -18.0f, 18.0f);
+                    bd.upwardRatio = 1.0f + std::clamp (mb.upward01, 0.0f, 1.0f) * 3.0f;
+                    bd.upwardThresholdDb = std::clamp (mb.upwardThreshDb, -60.0f, 0.0f);
+                }
+                else
+                {
+                    bd.thresholdDb = std::clamp (globalThreshDb, -60.0f, 0.0f);
+                    bd.ratio = std::clamp (globalRatio, 1.0f, 20.0f);
+                    bd.attackMs = std::clamp (globalAttackMs, 0.1f, 100.0f);
+                    bd.releaseMs = std::clamp (globalReleaseMs, 10.0f, 1000.0f);
+                    bd.kneeDb = std::clamp (globalKneeDb, 0.0f, 24.0f);
+                    bd.maxRangeDb = std::clamp (globalMbRangeDb, 0.0f, 24.0f);
+                    bd.makeupDb = 0.0f;
+                    bd.upwardRatio = 1.0f + std::clamp (globalUpward01, 0.0f, 1.0f) * 3.0f;
+                    bd.upwardThresholdDb = -36.0f;
+                }
             }
             return s;
         }
@@ -113,6 +338,7 @@ namespace j37dsp
         void prepare (double sampleRateIn) noexcept
         {
             sampleRate = sampleRateIn > 1.0 ? sampleRateIn : 48000.0;
+            ottGainSmoothAlpha = 1.0f - std::exp (-1.0f / (static_cast<float> (sampleRate) * 0.0015f));
             cachedNumBands = -1;
             cachedXovers.fill (-1.0f);
             cachedAttackMs.fill (-1.0f);
@@ -143,11 +369,17 @@ namespace j37dsp
                 }
             }
             bandGainDb.fill (0.0f);
+            bandInputDb.fill (-90.0f);
         }
 
         float getBandGainDb (std::size_t band) const noexcept
         {
             return band < maxBands ? bandGainDb[band] : 0.0f;
+        }
+
+        float getBandInputDb (std::size_t band) const noexcept
+        {
+            return band < maxBands ? bandInputDb[band] : -90.0f;
         }
 
         void processBlock (float* left, float* right, int numSamples, const Settings& s,
@@ -181,6 +413,7 @@ namespace j37dsp
             const bool hasExtSc = (scLeft != nullptr);
             std::array<float, maxBands> peakGainDb {};
             std::array<bool, maxBands> peakInit {};
+            std::array<float, maxBands> peakInLin {};
 
             for (int i = 0; i < numSamples; ++i)
             {
@@ -219,6 +452,10 @@ namespace j37dsp
                     const auto bi = static_cast<std::size_t> (b);
                     const auto& bd = s.bands[bi];
 
+                    const float bandPeak = static_cast<float> (std::max (std::abs (bL[bi]), std::abs (bR[bi])));
+                    if (bandPeak > peakInLin[bi])
+                        peakInLin[bi] = bandPeak;
+
                     if (anySolo && ! bd.solo)
                         continue;
 
@@ -249,8 +486,8 @@ namespace j37dsp
                         const double sdA = 0.5 * (bL[bi] - bR[bi]);
                         const double mD = 0.5 * (detSrcL + detSrcR);
                         const double sdD = 0.5 * (detSrcL - detSrcR);
-                        const float gM = computeBandGain (0, bi, static_cast<float> (std::abs (mD)), bd);
-                        const float gS = computeBandGain (1, bi, static_cast<float> (std::abs (sdD)), bd);
+                        const float gM = computeBandGain (0, bi, static_cast<float> (std::abs (mD)), bd, s.mode);
+                        const float gS = computeBandGain (1, bi, static_cast<float> (std::abs (sdD)), bd, s.mode);
                         const float mk = j37math::fastDbToGain (std::clamp (bd.makeupDb, -24.0f, 24.0f));
                         const double oM = mA * static_cast<double> (gM * mk);
                         const double oS = sdA * static_cast<double> (gS * mk);
@@ -268,8 +505,8 @@ namespace j37dsp
                         const float detL = absL + (linked - absL) * link;
                         const float detR = absR + (linked - absR) * link;
 
-                        const float gL = computeBandGain (0, bi, detL, bd);
-                        const float gR = stereo ? computeBandGain (1, bi, detR, bd) : gL;
+                        const float gL = computeBandGain (0, bi, detL, bd, s.mode);
+                        const float gR = stereo ? computeBandGain (1, bi, detR, bd, s.mode) : gL;
                         const float mk = j37math::fastDbToGain (std::clamp (bd.makeupDb, -24.0f, 24.0f));
                         sumL += bL[bi] * static_cast<double> (gL * mk);
                         sumR += bR[bi] * static_cast<double> (gR * mk);
@@ -281,17 +518,31 @@ namespace j37dsp
                     }
                 }
 
-                const float wetL = static_cast<float> (sumL) * outGain;
+                float wetL = static_cast<float> (sumL) * outGain;
+                if (s.mode == Mode::expressive)
+                    wetL = softGlueCeiling (wetL);
                 left[i] = dryL + (wetL - dryL) * mix;
                 if (stereo)
                 {
-                    const float wetR = static_cast<float> (sumR) * outGain;
+                    float wetR = static_cast<float> (sumR) * outGain;
+                    if (s.mode == Mode::expressive)
+                        wetR = softGlueCeiling (wetR);
                     right[i] = dryR + (wetR - dryR) * mix;
                 }
             }
 
             for (int b = 0; b < numBands; ++b)
-                bandGainDb[static_cast<std::size_t> (b)] = peakGainDb[static_cast<std::size_t> (b)];
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                bandGainDb[bi] = peakInit[bi] ? peakGainDb[bi] : 0.0f;
+                bandInputDb[bi] = j37math::fastGainToDb (std::max (peakInLin[bi], 1.0e-5f), -90.0f);
+            }
+            for (int b = numBands; b < static_cast<int> (maxBands); ++b)
+            {
+                const auto bi = static_cast<std::size_t> (b);
+                bandGainDb[bi] = 0.0f;
+                bandInputDb[bi] = -90.0f;
+            }
         }
 
     private:
@@ -382,7 +633,7 @@ namespace j37dsp
             for (int k = 0; k < numBands - 1; ++k)
             {
                 const auto ki = static_cast<std::size_t> (k);
-                if (std::abs (xovers[ki] - cachedXovers[ki]) > 0.5f)
+                if (std::abs (xovers[ki] - cachedXovers[ki]) > 0.1f)
                     dirty = true;
             }
             if (! dirty)
@@ -433,7 +684,19 @@ namespace j37dsp
             }
         }
 
-        float computeBandGain (std::size_t ch, std::size_t b, float detAbs, const BandSettings& bd) noexcept
+        static float softGlueCeiling (float x) noexcept
+        {
+            constexpr float kKnee = 0.92f;
+            const float ax = std::abs (x);
+            if (ax <= kKnee)
+                return x;
+            const float excess = (ax - kKnee) / (1.0f - kKnee);
+            const float y = kKnee + (1.0f - kKnee) * std::tanh (excess);
+            return x >= 0.0f ? y : -y;
+        }
+
+        float computeBandGain (std::size_t ch, std::size_t b, float detAbs,
+                               const BandSettings& bd, Mode mode) noexcept
         {
             float& e = env[ch][b];
             const float eCoeff = detAbs > e ? attackAlpha[b] : releaseAlpha[b];
@@ -474,9 +737,18 @@ namespace j37dsp
                 gainDb += boostDb;
             }
 
+            // Floor-gated OTT forwardness/presence lift so silence stays unboosted.
+            if (mode == Mode::expressive && bd.ottDriveLiftDb > 0.001f && levelDb > bd.upwardFloorDb)
+            {
+                const float gate01 = std::clamp ((levelDb - bd.upwardFloorDb) / 10.0f, 0.0f, 1.0f);
+                gainDb += bd.ottDriveLiftDb * gate01;
+            }
+
             const float targetLin = j37math::fastDbToGain (gainDb);
             float& g = gainLin[ch][b];
-            const float gCoeff = targetLin < g ? attackAlpha[b] : releaseAlpha[b];
+            const float gCoeff = (mode == Mode::expressive)
+                                     ? ottGainSmoothAlpha
+                                     : (targetLin < g ? attackAlpha[b] : releaseAlpha[b]);
             g += gCoeff * (targetLin - g);
             if (! std::isfinite (g))
                 g = 1.0f;
@@ -499,6 +771,7 @@ namespace j37dsp
         std::array<float, maxBands> cachedReleaseMs {};
         std::array<float, maxBands> attackAlpha {};
         std::array<float, maxBands> releaseAlpha {};
+        float ottGainSmoothAlpha = 0.014f;
 
         XoverBank lpA {}, lpB {}, hpA {}, hpB {};
         XoverBank scLpA {}, scLpB {}, scHpA {}, scHpB {};
@@ -507,5 +780,6 @@ namespace j37dsp
         std::array<std::array<float, maxBands>, 2> env {};
         std::array<std::array<float, maxBands>, 2> gainLin {};
         std::array<float, maxBands> bandGainDb {};
+        std::array<float, maxBands> bandInputDb { -90.0f, -90.0f, -90.0f, -90.0f, -90.0f, -90.0f };
     };
 } // namespace j37dsp

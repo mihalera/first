@@ -94,6 +94,7 @@ void FirstAudioProcessor::replaceParameterState (const juce::ValueTree& newState
     if (newState.getChildWithName (mibox::chainRootId).isValid())
         restoreChainStateFromTree (newState);
     restoreAutoEqRefFromTree (newState);
+    restoreMultibandConfigFromTree (newState);
 
     // replaceState pushes every parameter change to the host and the editor, so the
     // UI, the DAW automation display and the engine all agree after a swap.
@@ -119,6 +120,7 @@ void FirstAudioProcessor::applyStateWithUndo (const juce::ValueTree& targetState
     auto stateBefore = parameters.copyState().createCopy();
     attachChainStateToTree (stateBefore);
     attachAutoEqRefToTree (stateBefore);
+    attachMultibandConfigToTree (stateBefore);
     auto stateAfter = juce::ValueTree (targetState).createCopy();
     if (! stateAfter.getChildWithName (mibox::chainRootId).isValid())
         attachChainStateToTree (stateAfter);
@@ -529,6 +531,7 @@ void FirstAudioProcessor::copyToCompareSlot (int slot)
     auto tree = parameters.copyState().createCopy();
     attachChainStateToTree (tree);
     attachAutoEqRefToTree (tree);
+    attachMultibandConfigToTree (tree);
     compareSlots[static_cast<std::size_t> (slotIndex)] = tree;
     updateCompareDirty();
 }
@@ -540,6 +543,7 @@ void FirstAudioProcessor::toggleCompare()
     auto stateBefore = parameters.copyState().createCopy();
     attachChainStateToTree (stateBefore);
     attachAutoEqRefToTree (stateBefore);
+    attachMultibandConfigToTree (stateBefore);
     auto stateAfter = compareSlots[static_cast<std::size_t> (nextSlot)].createCopy();
     if (! stateAfter.getChildWithName (mibox::chainRootId).isValid())
         attachChainStateToTree (stateAfter);
@@ -563,6 +567,7 @@ void FirstAudioProcessor::updateActiveCompareSlot()
     auto liveState = parameters.copyState().createCopy();
     attachChainStateToTree (liveState);
     attachAutoEqRefToTree (liveState);
+    attachMultibandConfigToTree (liveState);
     if (compareSlots[slotIndex].isEquivalentTo (liveState))
         return;
 
@@ -693,6 +698,7 @@ bool FirstAudioProcessor::saveUserPreset (const juce::String& name)
     auto state = captureState (parameters);
     attachChainStateToTree (state);
     attachAutoEqRefToTree (state);
+    attachMultibandConfigToTree (state);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     if (xml == nullptr)
         return false;

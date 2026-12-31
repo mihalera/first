@@ -123,11 +123,11 @@ def build_potted_transformer(
                 radius=0.0018, height=0.0014, mat=bolt_mat, col=col,
             )
 
-    # Optional engraved brass serial nameplate on front face of core/bell
+    # Optional engraved brass serial nameplate seated flush on front face of top end-bell
     if badge_mat is not None:
         sc.add_uv_plane(
             f"{name}_Badge", width * 0.72, width * 0.27,
-            (cx, cy - depth * 0.5 - 0.0012, top_z0 + top_h * 0.48),
+            (cx, cy - depth * 0.5 - 0.00018, top_z0 + top_h * 0.48),
             rot=(math.pi * 0.5, 0.0, 0.0), mat=badge_mat, col=col,
         )
 
@@ -224,7 +224,7 @@ def build_chassis(theme: str):
                                  roughness=0.36 if not is_light else 0.72,
                                  specular=0.14 if is_light else None)
     vu_mat = sc.make_image_mat("Amp_VUDial", TEX_DIR / "amp_vu_dial.png", roughness=0.36, emission_strength=0.32)
-    badge_mat = sc.make_image_mat("Amp_Badge", TEX_DIR / "amp_badge.png", metallic=0.88, roughness=0.26)
+    badge_mat = sc.make_image_mat("Amp_Badge", TEX_DIR / "amp_badge.png", metallic=0.88, roughness=0.26, engraved_bump=0.18)
     vu_glass = sc.make_arch_glass("Amp_VUGlass", roughness=0.02, max_refl=0.16)
     red_ins = sc.make_pbr_mat("Amp_RedIns", (0.76, 0.10, 0.08), 0.0, 0.28, coat_weight=0.3)
 
@@ -237,11 +237,11 @@ def build_chassis(theme: str):
     top_deck = sc.add_beveled_box("TopDeck", (CW - th * 1.85, CD - th * 1.85, 0.008), (0.0, 0.0, TOP_Z - 0.005), bevel=0.0006, segments=2, mat=deck_mat, col=chassis_col)
     under_box = sc.add_beveled_box("UnderBox", (CW - th * 1.85, CD - th * 1.85, BODY_H - 0.010), (0.0, 0.0, FOOT_H + (BODY_H - 0.010) * 0.5), bevel=0.0009, segments=2, mat=sh["black_metal"], col=chassis_col)
 
-    # Chamfered brass corner inlay strips on front corners
+    # Exterior chamfered brass corner inlay strips cleanly seated outside front corners (zero cheek clipping!)
     for sx in (-1.0, 1.0):
-        sc.add_beveled_box(f"BrassCorner_{int(sx)}", (0.006, 0.006, BODY_H - 0.008),
-                           (sx * (CW * 0.5 - 0.002), FRONT_Y + 0.002, FOOT_H + BODY_H * 0.5),
-                           bevel=0.0005, segments=2, mat=sh["brass"], col=chassis_col)
+        sc.add_beveled_box(f"BrassCorner_{int(sx)}", (0.0024, 0.0024, BODY_H - 0.008),
+                           (sx * (CW * 0.5 + 0.0007), FRONT_Y - 0.0007, FOOT_H + BODY_H * 0.5),
+                           bevel=0.0004, segments=2, mat=sh["brass"], col=chassis_col)
         # Flush side cheek vent louvers
         sc.add_vent_louvers(
             f"CheekLouvers_{int(sx)}", 5, 0.120, 0.0040, 0.0095,
@@ -253,16 +253,22 @@ def build_chassis(theme: str):
     for sx in (-1.0, 1.0):
         for sy in (-1.0, 1.0):
             fx, fy = sx * (CW * 0.5 - 0.044), sy * (CD * 0.5 - 0.044)
-            sc.add_knurled_cylinder(f"FootRub_{int(sx)}_{int(sy)}", 0.019, FOOT_H * 0.45, ribs=20, rib_depth=0.0005,
+            sc.add_knurled_cylinder(f"FootRub_{int(sx)}_{int(sy)}", 0.019, FOOT_H * 0.45, ribs=28, rib_depth=0.00045,
                                     location=(fx, fy, FOOT_H * 0.225), bevel=0.0004, mat=sh["rubber"], col=chassis_col)
             sc.add_cylinder(f"BrassFoot_{int(sx)}_{int(sy)}", 0.021, FOOT_H * 0.58,
-                            (fx, fy, FOOT_H * 0.71), segments=36, bevel=0.0016, mat=sh["brass"], col=chassis_col)
+                            (fx, fy, FOOT_H * 0.71), segments=64, bevel=0.0016, mat=sh["brass"], col=chassis_col)
 
-    # Machined top deck cooling louver grilles cleanly BETWEEN Choke, Center Xfmr & Sockets (zero overlap!)
+    # REAL cut-through top deck cooling louver bays cleanly BETWEEN Choke, Center Xfmr & Sockets!
     for sx in (-1.0, 1.0):
-        sc.add_vent_louvers(f"DeckLouvers_{int(sx)}", 5, 0.032, 0.0034, 0.0080,
-                            location=(sx * 0.048, -0.064, TOP_Z - 0.0008),
-                            axis="top_x", mat=recess_mat, col=chassis_col, thickness=0.0016)
+        vx, vy = sx * 0.048, -0.064
+        vcut = sc.add_beveled_box(f"_DeckVentCut_{int(sx)}", (0.030, 0.034, 0.012), (vx, vy, TOP_Z - 0.004), bevel=0.0, col=chassis_col)
+        sc.apply_boolean_cut(top_deck, vcut, operation="DIFFERENCE", remove_cutter=False)
+        sc.apply_boolean_cut(under_box, vcut, operation="DIFFERENCE", remove_cutter=True)
+        sc.add_beveled_box(f"DeckVentFloor_{int(sx)}", (0.034, 0.038, 0.002), (vx, vy, TOP_Z - 0.011), bevel=0.0, mat=recess_mat, col=chassis_col)
+        for li in range(5):
+            ly = vy - 0.013 + li * 0.0065
+            sc.add_beveled_box(f"DeckSlat_{int(sx)}_{li}", (0.030, 0.0026, 0.0014), (vx, ly, TOP_Z - 0.0014),
+                               rot=(0.28, 0.0, 0.0), bevel=0.00025, mat=sh["steel"], col=chassis_col)
 
     # 18 perimeter button-head stainless deck bolts WITH flat washers
     for xi in range(7):
@@ -285,21 +291,21 @@ def build_chassis(theme: str):
         build_potted_transformer(f"TransSide_{int(sx)}", 0.084, 0.082, 0.108, sx * 0.108, 0.104, TOP_Z, bell_mat, core_mat, sh["brass"], chassis_col)
         build_clamped_cap_can(f"CapCan_{int(sx)}", 0.030, 0.098, sx * 0.121, 0.006, TOP_Z, can_mat, bell_mat, blue_halo, sh["chrome"], chassis_col)
         # Stepped choke can (strictly clear of TransCenter bolts, CapCan clamp tab & DeckLouvers!)
-        sc.add_cylinder(f"ChokeBase_{int(sx)}", 0.020, 0.006, (sx * 0.088, -0.048, TOP_Z + 0.003), segments=36, bevel=0.0008, mat=bell_mat, col=chassis_col)
-        sc.add_cylinder(f"ChokeCan_{int(sx)}", 0.0175, 0.028, (sx * 0.088, -0.048, TOP_Z + 0.018), segments=36, bevel=0.0016, mat=can_mat, col=chassis_col)
-        # Brass bias test jack w/ colored insulator ring
-        sc.add_cylinder(f"BiasNut_{int(sx)}", 0.0055, 0.005, (sx * 0.146, -0.062, TOP_Z + 0.0025), segments=6, mat=sh["brass"], col=chassis_col)
-        sc.add_cylinder(f"BiasIns_{int(sx)}", 0.0040, 0.006, (sx * 0.146, -0.062, TOP_Z + 0.005), segments=20, mat=red_ins if sx < 0 else sh["rubber"], col=chassis_col)
-        sc.add_cylinder(f"BiasHole_{int(sx)}", 0.0018, 0.0065, (sx * 0.146, -0.062, TOP_Z + 0.0055), segments=14, mat=recess_mat, col=chassis_col)
+        sc.add_cylinder(f"ChokeBase_{int(sx)}", 0.020, 0.006, (sx * 0.088, -0.048, TOP_Z + 0.003), segments=64, bevel=0.0008, mat=bell_mat, col=chassis_col)
+        sc.add_cylinder(f"ChokeCan_{int(sx)}", 0.0175, 0.028, (sx * 0.088, -0.048, TOP_Z + 0.018), segments=64, bevel=0.0016, mat=can_mat, col=chassis_col)
+        # Brass bias test jack w/ beveled hex nut & colored insulator ring
+        sc.add_cylinder(f"BiasNut_{int(sx)}", 0.0055, 0.005, (sx * 0.146, -0.062, TOP_Z + 0.0025), segments=6, bevel=0.00045, mat=sh["brass"], col=chassis_col)
+        sc.add_cylinder(f"BiasIns_{int(sx)}", 0.0040, 0.006, (sx * 0.146, -0.062, TOP_Z + 0.005), segments=48, mat=red_ins if sx < 0 else sh["rubber"], col=chassis_col)
+        sc.add_cylinder(f"BiasHole_{int(sx)}", 0.0018, 0.0006, (sx * 0.146, -0.062, TOP_Z + 0.0081), segments=32, mat=recess_mat, col=chassis_col)
 
-    # 3. Front brushed-aluminum faceplate w/ 4 brass corner bolts, stepped VU bezels & 24-flute knobs
+    # 3. Front brushed-aluminum faceplate w/ 4 vintage slotted brass bolts, stepped VU bezels & 24-flute knobs
     fy = FRONT_Y - 0.002
     sc.add_uv_plane("FrontFaceplate", CW - 0.044, 0.052, (0.0, fy, FOOT_H + BODY_H * 0.5),
                     rot=(math.pi * 0.5, 0.0, 0.0), mat=face_mat, col=chassis_col)
-    for sx in (-1.0, 1.0):
-        for sz in (-1.0, 1.0):
-            sc.add_hex_screw(f"AmpFaceBolt_{int(sx)}_{int(sz)}", (sx * (CW * 0.5 - 0.028), fy - 0.0006, FOOT_H + BODY_H * 0.5 + sz * 0.019),
-                             radius=0.0020, height=0.0014, rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["brass"], col=chassis_col)
+    for si_f, (sx, sz) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+        sc.add_slotted_screw(f"AmpFaceBolt_{int(sx)}_{int(sz)}", (sx * (CW * 0.5 - 0.028), fy - 0.00005, FOOT_H + BODY_H * 0.5 + sz * 0.019),
+                             radius=0.0022, height=0.0014, rot=(math.pi * 0.5, 0.0, 0.0),
+                             slot_angle=0.32 + si_f * 0.44, mat=sh["brass"], col=chassis_col)
     sc.add_knurled_cylinder("PowerBezel", 0.0118, 0.008, ribs=22, rib_depth=0.00035,
                             location=(-0.146, fy - 0.002, FOOT_H + BODY_H * 0.5),
                             rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["brass"], col=chassis_col)
@@ -328,10 +334,10 @@ def build_chassis(theme: str):
         vz = FOOT_H + BODY_H * 0.5 - 0.002
         # Stepped machined brass outer bezel + dark inner trim ring behind amber VU dial
         sc.add_cylinder(f"VUBrassOuter_{mx:.2f}", 0.0196, 0.005, (mx, fy - 0.0002, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.0012, mat=sh["brass"], col=chassis_col)
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=64, bevel=0.0012, mat=sh["brass"], col=chassis_col)
         sc.add_cylinder(f"VURing_{mx:.2f}", 0.0174, 0.0062, (mx, fy - 0.0008, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.0008, mat=sh["black_metal"], col=chassis_col)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.0156, depth=0.0005,
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=64, bevel=0.0008, mat=sh["black_metal"], col=chassis_col)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.0156, depth=0.0005,
                                             location=(mx, fy - 0.0042, vz), rotation=(math.pi * 0.5, 0.0, 0.0))
         vud = bpy.context.active_object
         vud.name = f"VUDialP_{mx:.2f}"
@@ -349,20 +355,20 @@ def build_chassis(theme: str):
         r_vu = 0.0156
         piv_z = vz - r_vu * 0.72
         sc.add_cylinder(f"VUPivotOuter_{mx:.2f}", r_vu * 0.16, 0.0014, (mx, fy - 0.0051, piv_z),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=24, bevel=0.0003, mat=sh["black_metal"], col=chassis_col)
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.0003, mat=sh["black_metal"], col=chassis_col)
         sc.add_cylinder(f"VUPivotPin_{mx:.2f}", r_vu * 0.06, 0.0018, (mx, fy - 0.0053, piv_z),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=16, mat=sh["brass"], col=chassis_col)
-        sc.add_cylinder(f"VULens_{mx:.2f}", r_vu + 0.0002, 0.0013, (mx, fy - 0.0062, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.00025, mat=vu_glass, col=chassis_col)
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=32, mat=sh["brass"], col=chassis_col)
+        sc.add_domed_vu_lens(f"VULens_{mx:.2f}", r_vu + 0.0002, (mx, fy - 0.0056, vz),
+                             rot=(math.pi * 0.5, 0.0, 0.0), mat=vu_glass, col=chassis_col)
 
         # Dual-tone 24-flute brass/black knurled volume knob
         sc.add_cylinder(f"VolSkirt_{kx:.2f}", 0.0150, 0.007, (kx, fy - 0.0025, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=40, bevel=0.0012, mat=sh["brass"], col=chassis_col)
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=64, bevel=0.0012, mat=sh["brass"], col=chassis_col)
         sc.add_knurled_cylinder(f"VolBody_{kx:.2f}", 0.0124, 0.022, ribs=24, rib_depth=0.0006,
                                 location=(kx, fy - 0.012, vz), rot=(math.pi * 0.5, 0.0, 0.0),
                                 bevel=0.0005, mat=sh["brass"], col=chassis_col)
         sc.add_cylinder(f"VolCap_{kx:.2f}", 0.0102, 0.003, (kx, fy - 0.023, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=36, mat=sh["bakelite_black"], col=chassis_col)
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=64, mat=sh["bakelite_black"], col=chassis_col)
         # Radial brass indicator bar aligned strictly along knob center-to-rim vector (-0.45 rad ≈ 11 o'clock!)
         v_ang = -0.45
         sc.add_beveled_box(f"VolDot_{kx:.2f}", (0.0018, 0.0018, 0.0062),
@@ -424,16 +430,18 @@ def build_chassis(theme: str):
     rz = FOOT_H + BODY_H * 0.50
     amp_rear = sc.add_beveled_box("AmpRearPlate", (0.278, 0.0035, 0.050), (0.0, ry, rz),
                                   bevel=0.0008, segments=2, mat=sh["black_metal"], col=chassis_col)
-    sc.add_hollow_rca_jack("AmpRcaL", (-0.108, ry + 0.0017, rz), "+Y", False, [amp_rear, cheek_b, under_box], sh, chassis_col)
-    sc.add_hollow_rca_jack("AmpRcaR", (-0.088, ry + 0.0017, rz), "+Y", True,  [amp_rear, cheek_b, under_box], sh, chassis_col)
-    sc.add_gnd_thumbscrew("AmpGnd", (-0.064, ry + 0.0017, rz), "+Y", sh, chassis_col, scale=0.95)
+    amp_rear_lbl = sc.add_rear_silkscreen("AmpRearSilk", 0.274, 0.047, (0.0, ry + 0.00182, rz), TEX_DIR / "rear_valves.png", chassis_col)
+    rear_tgts = [o for o in (amp_rear_lbl, amp_rear, cheek_b, under_box) if o is not None]
+    sc.add_hollow_rca_jack("AmpRcaL", (-0.108, ry + 0.0019, rz), "+Y", False, rear_tgts, sh, chassis_col)
+    sc.add_hollow_rca_jack("AmpRcaR", (-0.088, ry + 0.0019, rz), "+Y", True,  rear_tgts, sh, chassis_col)
+    sc.add_gnd_thumbscrew("AmpGnd", (-0.064, ry + 0.0019, rz), "+Y", sh, chassis_col, scale=0.95)
     for tag, px, is_r in (("SpkLN", -0.032, False), ("SpkLP", -0.010, True), ("SpkRN", 0.016, False), ("SpkRP", 0.038, True)):
-        sc.add_binding_post(f"Amp{tag}", (px, ry + 0.0017, rz), "+Y", is_r, sh, chassis_col, scale=0.95)
-    sc.add_fuse_holder("AmpFuse", (0.068, ry + 0.0017, rz), "+Y", sh, chassis_col, scale=0.95)
-    sc.add_hollow_iec_c14((0.106, ry + 0.0017, rz), "+Y", [amp_rear, cheek_b, under_box], sh, chassis_col, name_pfx="AmpIEC")
+        sc.add_binding_post(f"Amp{tag}", (px, ry + 0.0019, rz), "+Y", is_r, sh, chassis_col, scale=0.95)
+    sc.add_fuse_holder("AmpFuse", (0.068, ry + 0.0019, rz), "+Y", sh, chassis_col, scale=0.95)
+    sc.add_hollow_iec_c14((0.106, ry + 0.0019, rz), "+Y", rear_tgts, sh, chassis_col, name_pfx="AmpIEC")
     for sx in (-1.0, 1.0):
         for sz in (-1.0, 1.0):
-            sc.add_hex_screw(f"AmpRearScr_{int(sx)}_{int(sz)}", (sx * 0.131, ry + 0.0017, rz + sz * 0.018),
+            sc.add_hex_screw(f"AmpRearScr_{int(sx)}_{int(sz)}", (sx * 0.131, ry + 0.0019, rz + sz * 0.018),
                              radius=0.0018, height=0.0013, rot=(-math.pi * 0.5, 0.0, 0.0), mat=sh["chrome"], col=chassis_col)
 
     return scene, chassis_col, tubes_col
@@ -445,6 +453,7 @@ def _make_tube_glass_with_getter(
     z_flash_full: float,
     roughness: float = 0.014,
     max_refl: float = 0.84,
+    heat_tint: bool = False,
 ) -> bpy.types.Material:
     """Physically refractive thick borosilicate vacuum-tube glass (Principled BSDF,
     Transmission=1.0, IOR=1.51) with subtle studio smudge/heat patina roughness
@@ -462,8 +471,9 @@ def _make_tube_glass_with_getter(
     lw.inputs["Blend"].default_value = 0.25
     tint_mix = nt.nodes.new("ShaderNodeMix")
     tint_mix.data_type = "RGBA"
-    tint_mix.inputs["A"].default_value = (0.965, 0.990, 0.996, 1.0)
-    tint_mix.inputs["B"].default_value = (0.82, 0.91, 0.93, 1.0)
+    # Power tubes get subtle vintage straw-amber thermal tinting from years of anode heat!
+    tint_mix.inputs["A"].default_value = (0.985, 0.962, 0.920, 1.0) if heat_tint else (0.965, 0.990, 0.996, 1.0)
+    tint_mix.inputs["B"].default_value = (0.86, 0.84, 0.78, 1.0) if heat_tint else (0.82, 0.91, 0.93, 1.0)
     nt.links.new(lw.outputs["Facing"], tint_mix.inputs["Factor"])
     nt.links.new(tint_mix.outputs["Result"], glass_bsdf.inputs["Base Color"])
     sc.set_bsdf_input(glass_bsdf, "Metallic", 0.0)
@@ -543,19 +553,19 @@ def _make_tube_glass_with_getter(
     g_fac.inputs["From Min"].default_value = float(z_flash_start)
     g_fac.inputs["From Max"].default_value = float(z_flash_full)
     g_fac.inputs["To Min"].default_value = 0.0
-    g_fac.inputs["To Max"].default_value = 0.90
+    g_fac.inputs["To Max"].default_value = 0.97
     nt.links.new(z_add.outputs["Value"], g_fac.inputs["Value"])
 
-    # Slight smoky-brown edge halo turning into bright mirror chrome at top dome
+    # Authentic smoky-brown lower barium halo transitioning into liquid-mercury mirror chrome at dome crown!
     g_col = nt.nodes.new("ShaderNodeMix")
     g_col.data_type = "RGBA"
-    g_col.inputs["A"].default_value = (0.14, 0.12, 0.11, 1.0)
-    g_col.inputs["B"].default_value = (0.72, 0.75, 0.78, 1.0)
+    g_col.inputs["A"].default_value = (0.12, 0.09, 0.07, 1.0)
+    g_col.inputs["B"].default_value = (0.88, 0.90, 0.92, 1.0)
     nt.links.new(g_fac.outputs["Result"], g_col.inputs["Factor"])
 
     getter_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    getter_bsdf.inputs["Metallic"].default_value = 0.96
-    getter_bsdf.inputs["Roughness"].default_value = 0.11
+    getter_bsdf.inputs["Metallic"].default_value = 1.0
+    getter_bsdf.inputs["Roughness"].default_value = 0.045
     nt.links.new(g_col.outputs["Result"], getter_bsdf.inputs["Base Color"])
 
     mix_vis = nt.nodes.new("ShaderNodeMixShader")
@@ -749,6 +759,11 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
         sc.add_turned_lathe(f"MetalEnv_{tag}", prof, segments=64, location=(x, y, z0), mat=m_mat, col=col, cap_top=True)
         sc.add_knurled_cylinder(f"MetalCollar_{tag}", rbase * 1.06, 0.008, ribs=28, rib_depth=0.0004,
                                 location=(x, y, z0 + 0.004), mat=sh["chrome"], col=col)
+        g_stamp = TEX_DIR / f"tube_glass_{kind.lower()}.png"
+        if g_stamp.exists():
+            r_sh = 0.01595 if kind == "EF86" else 0.01618
+            sc.add_label_band_cylinder(f"ShieldStamp_{tag}", r_sh, 0.024, (x, y, z0 + 0.042),
+                                       sc.make_image_mat(f"ShieldStampM_{kind}", g_stamp, roughness=0.38, use_alpha=True), col=col)
         return
 
     z_int = z0 + hbase + 0.012
@@ -808,12 +823,12 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
     # Base + translucent pinched borosilicate glass stem press + nickel lead wires
     if hbase > 0.001:
         bmat = sc.make_pbr_mat(f"Base_{kind}", base_rgb, 0.0, 0.26, coat_weight=0.45, ao_strength=0.42)
-        sc.add_cylinder(f"TubeBase_{tag}", rbase, hbase, (x, y, z0 + hbase * 0.5), segments=48, bevel=0.0012, mat=bmat, col=col)
-        sc.add_cylinder(f"BaseCollar_{tag}", rbase * 1.03, 0.0032, (x, y, z0 + hbase), segments=48, bevel=0.0006, mat=sh["chrome"], col=col)
+        sc.add_cylinder(f"TubeBase_{tag}", rbase, hbase, (x, y, z0 + hbase * 0.5), segments=64, bevel=0.0012, mat=bmat, col=col)
+        sc.add_cylinder(f"BaseCollar_{tag}", rbase * 1.03, 0.0032, (x, y, z0 + hbase), segments=64, bevel=0.0006, mat=sh["chrome"], col=col)
         _add_pinch_stem(f"StemPress_{tag}", x, y, z0 + hbase - 0.0008, z_bot_mica - 0.0026, rbase * 0.72, stem_glass_mat, col)
         lead_h = z_bot_mica - (z0 + hbase)
         for lx_o in (-rbase * 0.28, -rbase * 0.10, rbase * 0.10, rbase * 0.28):
-            sc.add_cylinder(f"Lead_{tag}_{lx_o:.3f}", 0.00058, lead_h, (x + lx_o, y, z0 + hbase + lead_h * 0.5), segments=8, mat=sh["chrome"], col=col)
+            sc.add_cylinder(f"Lead_{tag}_{lx_o:.3f}", 0.00058, lead_h, (x + lx_o, y, z0 + hbase + lead_h * 0.5), segments=12, mat=sh["chrome"], col=col)
         if lbl_tex and (TEX_DIR / lbl_tex).exists():
             sc.add_label_band_cylinder(f"TubeLbl_{tag}", rbase + 0.0003, hbase * 0.72, (x, y, z0 + hbase * 0.52),
                                        sc.make_image_mat(f"TubeLblM_{kind}", TEX_DIR / lbl_tex, roughness=0.40, use_alpha=True), col=col)
@@ -821,10 +836,7 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
         _add_pinch_stem(f"StemPress_{tag}", x, y, z0 - 0.0004, z_bot_mica - 0.0022, 0.0095, stem_glass_mat, col)
         lead_h = z_bot_mica - z0
         for lx_o in (-0.0032, -0.0011, 0.0011, 0.0032):
-            sc.add_cylinder(f"Lead_{tag}_{lx_o:.3f}", 0.00042, lead_h, (x + lx_o, y, z0 + lead_h * 0.5), segments=8, mat=sh["chrome"], col=col)
-        if lbl_tex and (TEX_DIR / lbl_tex).exists():
-            sc.add_label_band_cylinder(f"GlassLbl_{tag}", 0.0122, 0.018, (x, y, z0 + 0.022),
-                                       sc.make_image_mat(f"GlassLblM_{kind}", TEX_DIR / lbl_tex, roughness=0.32, use_alpha=True), col=col)
+            sc.add_cylinder(f"Lead_{tag}_{lx_o:.3f}", 0.00042, lead_h, (x + lx_o, y, z0 + lead_h * 0.5), segments=12, mat=sh["chrome"], col=col)
 
     # True wound control-grid helix wrapped around twin grid side-rods!
     grid_rx = pr * 0.44
@@ -907,13 +919,85 @@ def build_single_tube(kind: str, loc: tuple[float, float], col: bpy.types.Collec
     top_z_local = prof[-1][1]
     flash_start = top_z_local * (0.74 if is_dht else 0.71)
     flash_full = top_z_local * (0.86 if is_dht else 0.84)
-    glass_mat = _make_tube_glass_with_getter(f"TubeGlass_{kind}", flash_start, flash_full, roughness=0.010, max_refl=0.84)
+    glass_mat = _make_tube_glass_with_getter(
+        f"TubeGlass_{kind}", flash_start, flash_full,
+        roughness=0.010, max_refl=0.84,
+        heat_tint=(kind in ("300B", "KT88", "EL34", "6L6", "2A3")),
+    )
 
-    glass_obj = sc.add_turned_lathe(f"Glass_{tag}", _smooth_prof(prof, 4), segments=64, location=(x, y, z0), mat=glass_mat, col=col, cap_top=True)
+    glass_prof = _smooth_prof(prof, 4)
+    glass_obj = sc.add_turned_lathe(f"Glass_{tag}", glass_prof, segments=64, location=(x, y, z0), mat=glass_mat, col=col, cap_top=True)
     # Give every glass vacuum tube REAL physical borosilicate wall thickness (~1.1-1.6mm)!
     sol = glass_obj.modifiers.new("GlassWall", "SOLIDIFY")
     sol.thickness = 0.0016 if kind in ("300B", "KT88", "2A3") else (0.0013 if kind in ("EL34", "6L6", "6SN7") else 0.00095)
     sol.offset = -1.0
+
+    # Individual vintage silkscreen tube designation directly on the outer glass bulb!
+    g_stamp = TEX_DIR / f"tube_glass_{kind.lower()}.png"
+    if g_stamp.exists():
+        # Sample exact straight-belly radius & height from the glass profile (zero floating/clipping!)
+        if kind in ("300B", "2A3"):
+            z_st = 0.088 if kind == "300B" else 0.082
+            h_st = 0.026
+        elif kind == "KT88":
+            z_st = 0.072
+            h_st = 0.028
+        elif hbase > 0.001:
+            z_st = hbase + (top_z_local - hbase) * 0.42
+            h_st = 0.022
+        else:
+            z_st = top_z_local * 0.38
+            h_st = 0.018
+        # Conformal curved silkscreen sleeve hugging exact glass_prof contour (+0.18 mm clearance — zero floating!)
+        def _interp_glass_r(z_q: float) -> float:
+            pts_sorted = sorted(glass_prof, key=lambda p: p[1])
+            if z_q <= pts_sorted[0][1]:
+                return pts_sorted[0][0]
+            if z_q >= pts_sorted[-1][1]:
+                return pts_sorted[-1][0]
+            for k in range(len(pts_sorted) - 1):
+                r0, z0p = pts_sorted[k]
+                r1, z1p = pts_sorted[k + 1]
+                if z0p <= z_q <= z1p and (z1p - z0p) > 1e-7:
+                    t = (z_q - z0p) / (z1p - z0p)
+                    return r0 * (1.0 - t) + r1 * t
+            return pts_sorted[0][0]
+
+        n_rings, n_segs = 10, 64
+        z_lo, z_hi = z_st - h_st * 0.5, z_st + h_st * 0.5
+        sbm = bmesh.new()
+        s_rings = []
+        for ri in range(n_rings + 1):
+            tv = ri / float(n_rings)
+            zq = z_lo + tv * h_st
+            rq = _interp_glass_r(zq) + 0.00018
+            s_rings.append([
+                sbm.verts.new((rq * math.cos(2.0 * math.pi * si / n_segs),
+                               rq * math.sin(2.0 * math.pi * si / n_segs), zq))
+                for si in range(n_segs)
+            ])
+        suv = sbm.loops.layers.uv.verify()
+        for ri in range(n_rings):
+            v0 = ri / float(n_rings)
+            v1 = (ri + 1) / float(n_rings)
+            for si in range(n_segs):
+                sj = (si + 1) % n_segs
+                u0 = si / float(n_segs)
+                u1 = (si + 1) / float(n_segs)
+                f = sbm.faces.new((s_rings[ri][si], s_rings[ri][sj], s_rings[ri + 1][sj], s_rings[ri + 1][si]))
+                f.loops[0][suv].uv = (u0, v0)
+                f.loops[1][suv].uv = (u1, v0)
+                f.loops[2][suv].uv = (u1, v1)
+                f.loops[3][suv].uv = (u0, v1)
+        bmesh.ops.recalc_face_normals(sbm, faces=sbm.faces)
+        sme = bpy.data.meshes.new(f"GlassStamp_{tag}")
+        sbm.to_mesh(sme)
+        sbm.free()
+        sobj = bpy.data.objects.new(f"GlassStamp_{tag}", sme)
+        sobj.location = Vector((x, y, z0))
+        sobj.data.materials.append(sc.make_image_mat(f"GlassStampM_{kind}", g_stamp, roughness=0.34, use_alpha=True))
+        sc.smooth_shade(sobj)
+        sc.link_obj(sobj, col)
     sol.use_even_offset = True
     sol.use_rim = True
 
