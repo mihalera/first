@@ -1055,8 +1055,92 @@ def make_component_markings() -> None:
     im.save(OUT_DIR / "tr_2n3906_mark.png")
 
 
+def make_sat_trio_textures() -> None:
+    """Original CC0-1.0 2048px silkscreens for satFold (WF-259), satGlass (CR-1),
+    and satDigital (AD-12) — exact 0.266 x 0.072 m faceplate AR."""
+    S = 2
+    PW, PH, IW, IH = 0.266, 0.072, 2048 * S, 554 * S
+    px_per_m = IW / PW
+
+    def _base_plate(bg: tuple[int, int, int, int]) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+        im = Image.new("RGBA", (IW, IH), bg)
+        d = ImageDraw.Draw(im)
+        for y in range(0, IH, 2 * S):
+            dl = ((y // S) * 13) % 7 - 3
+            d.line((0, y, IW, y), fill=tuple(max(0, min(255, bg[k] + dl)) for k in range(3)) + (255,), width=S)
+        return im, d
+
+    def _draw_ticks(d: ImageDraw.ImageDraw, cx: float, cy: float, r_in: float, r_out: float,
+                    n: int, ink, acc, hot_from: int = 99) -> None:
+        for i in range(n):
+            deg = -130.0 + i * (260.0 / max(1, n - 1))
+            rad = math.radians(deg - 90.0)
+            col = acc if i >= hot_from else ink
+            w = (6 if i % 2 == 0 else 4) * S
+            d.line((cx + r_in * math.cos(rad), cy + r_in * math.sin(rad),
+                    cx + r_out * math.cos(rad), cy + r_out * math.sin(rad)), fill=col, width=w)
+
+    # 1. WF-259 West-Coast Wavefolder
+    for fn, bg, ink, acc, acc2 in (
+        ("fold_face_dark.png",  (22, 24, 32, 255),    (242, 244, 248, 255), (234, 88, 62, 255),  (56, 189, 248, 255)),
+        ("fold_face_light.png", (206, 200, 188, 255), (14, 16, 20, 255),    (178, 42, 26, 255),  (24, 102, 148, 255)),
+    ):
+        im, d = _base_plate(bg)
+        d.rectangle((74 * S, 16 * S, IW - 74 * S, IH - 10 * S), outline=ink, width=4 * S)
+        d.text((IW // 2, 46 * S), "MIBOX  WF-259  WEST-COAST  WAVEFOLDER", fill=ink, font=font(32 * S, bold=True), anchor="mm")
+        for xm, lbl, col in ((-0.094, "FOLD", acc), (-0.044, "SYM", acc2), (0.006, "SHAPE", ink)):
+            cx, cy = _plane_px(PW, PH, IW, IH, xm, -0.004)
+            _draw_ticks(d, cx, cy, 0.0175 * px_per_m, 0.0212 * px_per_m, 11, ink, col, hot_from=7)
+            d.text((cx, IH - 44 * S), lbl, fill=col if lbl != "SHAPE" else ink, font=font(26 * S, bold=True), anchor="mm")
+        # Mini wavefold glyph header over oscilloscope + patch labels
+        sx, _ = _plane_px(PW, PH, IW, IH, 0.056, -0.004)
+        d.text((sx, 112 * S), "SCOPE", fill=acc2, font=mono(20 * S, bold=True), anchor="mm")
+        px, _ = _plane_px(PW, PH, IW, IH, 0.104, -0.004)
+        d.text((px, 112 * S), "PATCH", fill=acc, font=mono(20 * S, bold=True), anchor="mm")
+        d.text((px, IH - 44 * S), "IN / FOLD / FB", fill=ink, font=mono(17 * S, bold=True), anchor="mm")
+        im.resize((2048, 554), Image.Resampling.LANCZOS).save(OUT_DIR / fn)
+
+    # 2. CR-1 Optical Crystal Saturator
+    for fn, bg, ink, acc in (
+        ("glass_face_dark.png",  (18, 24, 34, 255),    (240, 246, 252, 255), (104, 212, 255, 255)),
+        ("glass_face_light.png", (212, 208, 198, 255), (12, 16, 24, 255),    (24, 112, 168, 255)),
+    ):
+        im, d = _base_plate(bg)
+        d.rectangle((74 * S, 16 * S, IW - 74 * S, IH - 10 * S), outline=acc, width=4 * S)
+        d.text((IW // 2, 46 * S), "MIBOX  CR-1  OPTICAL  CRYSTAL  SATURATOR", fill=ink, font=font(32 * S, bold=True), anchor="mm")
+        for xm, lbl in ((-0.088, "DRIVE"), (-0.022, "PRISM"), (0.044, "TONE")):
+            cx, cy = _plane_px(PW, PH, IW, IH, xm, -0.004)
+            _draw_ticks(d, cx, cy, 0.0175 * px_per_m, 0.0212 * px_per_m, 11, ink, acc, hot_from=8)
+            d.text((cx, IH - 44 * S), lbl, fill=ink, font=font(26 * S, bold=True), anchor="mm")
+        bx, _ = _plane_px(PW, PH, IW, IH, 0.098, -0.004)
+        d.text((bx, IH - 44 * S), "OPTICAL BENCH", fill=acc, font=mono(18 * S, bold=True), anchor="mm")
+        im.resize((2048, 554), Image.Resampling.LANCZOS).save(OUT_DIR / fn)
+
+    # 3. AD-12 Vintage Studio PCM Converter
+    for fn, bg, ink, acc in (
+        ("digital_face_dark.png",  (24, 26, 30, 255),    (238, 242, 246, 255), (52, 211, 153, 255)),
+        ("digital_face_light.png", (198, 196, 190, 255), (14, 16, 20, 255),    (16, 118, 86, 255)),
+    ):
+        im, d = _base_plate(bg)
+        d.rectangle((74 * S, 16 * S, IW - 74 * S, IH - 10 * S), outline=ink, width=4 * S)
+        d.text((IW // 2, 46 * S), "MIBOX  AD-12  STUDIO  PCM  CONVERTER", fill=ink, font=font(32 * S, bold=True), anchor="mm")
+        mx, _ = _plane_px(PW, PH, IW, IH, -0.056, -0.002)
+        d.text((mx, 110 * S), "QUANTIZE  METER  /  DAC  BAY", fill=acc, font=mono(18 * S, bold=True), anchor="mm")
+        d.text((mx, IH - 44 * S), "16 / 12 / 8-BIT  ·  S&H", fill=ink, font=mono(20 * S, bold=True), anchor="mm")
+        kx, _ = _plane_px(PW, PH, IW, IH, 0.044, -0.002)
+        d.text((kx, IH - 44 * S), "BIT DEPTH  /  MODE", fill=ink, font=font(22 * S, bold=True), anchor="mm")
+        cx, _ = _plane_px(PW, PH, IW, IH, 0.104, -0.002)
+        d.text((cx, IH - 44 * S), "CLOCK", fill=acc, font=mono(22 * S, bold=True), anchor="mm")
+        im.resize((2048, 554), Image.Resampling.LANCZOS).save(OUT_DIR / fn)
+
+
 def main() -> None:
+    import sys
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if "--sat-trio" in sys.argv:
+        make_sat_trio_textures()
+        print(f"Generated 6 sat-trio silkscreen textures in {OUT_DIR}")
+        return
     make_tape_vu_dial()
     make_tape_lcd()
     make_tape_counter()
@@ -1070,6 +1154,7 @@ def main() -> None:
     make_transistor_pcb_texture()
     make_rear_panel_textures()
     make_component_markings()
+    make_sat_trio_textures()
     files = sorted(OUT_DIR.glob("*.png"))
     print(f"Generated {len(files)} original CC0-1.0 textures in {OUT_DIR}")
 

@@ -568,8 +568,11 @@ int main()
             if (kind == mibox::ModuleKind::preamp
                 || kind == mibox::ModuleKind::diBox
                 || kind == mibox::ModuleKind::satValve
+                || kind == mibox::ModuleKind::satPentode
+                || kind == mibox::ModuleKind::satTriode
                 || kind == mibox::ModuleKind::satTransformer
                 || kind == mibox::ModuleKind::satFold
+                || kind == mibox::ModuleKind::satGlass
                 || kind == mibox::ModuleKind::satDigital
                 || kind == mibox::ModuleKind::ampCab
                 || kind == mibox::ModuleKind::fxChorus
@@ -812,6 +815,72 @@ int main()
     setParamRaw ("sat_valve_tone", 0.50f);
     setParamRaw ("sat_valve_bias", 0.50f);
     probe.removeModuleAt (probe.rackEntryCount() - 1);
+
+    // Extra 3D hardware variability captures (Tape BASF 30IPS 3-trk, Vinyl Belt+Direct clamp, Fold cables, Glass glow, Digital S&H, AmpCab Ribbon)
+    probe.useTheme (j37panel::ThemeChoice::darkMetal);
+    setParamRaw ("tape_type", 6.0f);  // BASF cobalt 6-window
+    setParamRaw ("tracks", 2.0f);     // 3-track brass bridge
+    setParamRaw ("speed", 2.0f);      // 30 IPS brass flywheel
+    probe.selectEntry (0);
+    saveEvidence (evidenceDir, "v4-3d-tape-basf-30ips-3trk.png", renderComponent (*editor));
+    setParamRaw ("tape_type", 0.0f);
+    setParamRaw ("tracks", 0.0f);
+    setParamRaw ("speed", 1.0f);
+
+    setParamRaw ("vinyl_type", 0.0f);
+    setParamRaw ("vinyl_turntable", 0.0f); // Belt-Drive exposed pulley + belt
+    setParamRaw ("vinyl_generation", 1.0f); // Direct-Metal heavy brass weight puck
+    probe.selectEntry (3);
+    saveEvidence (evidenceDir, "v4-3d-vinyl-belt-brassclamp.png", renderComponent (*editor));
+    setParamRaw ("vinyl_turntable", 2.0f); // Idler-Drive brass rim + speed lever
+    setParamRaw ("vinyl_generation", 2.0f); // Printed carbon clamp
+    probe.selectEntry (3);
+    saveEvidence (evidenceDir, "v4-3d-vinyl-idler-carbonclamp.png", renderComponent (*editor));
+    setParamRaw ("vinyl_turntable", 0.0f);
+    setParamRaw ("vinyl_generation", 0.0f);
+
+    probe.restoreCoreModule (mibox::ModuleKind::satFold);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    setParamRaw ("sat_fold_drive", 0.90f);
+    setParamRaw ("sat_fold_bias", 0.85f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-3d-fold-highdrive-patched.png", renderComponent (*editor));
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
+
+    probe.restoreCoreModule (mibox::ModuleKind::satGlass);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    setParamRaw ("sat_glass_drive", 0.85f);
+    setParamRaw ("sat_glass_tone", 0.15f); // violet-amber prism glow
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-3d-glass-prism-violet.png", renderComponent (*editor));
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
+
+    probe.restoreCoreModule (mibox::ModuleKind::satDigital);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    setParamRaw ("digital_type", 4.0f); // Sample Hold cyan clock turret
+    setParamRaw ("sat_digital_drive", 0.72f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-3d-digital-samplehold.png", renderComponent (*editor));
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
+
+    probe.restoreCoreModule (mibox::ModuleKind::ampCab);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    probe.setSubView (static_cast<int> (mibox::ModuleKind::ampCab), 0);
+    setParamRaw ("cabinet", 1.0f);    // 4x12 stack
+    setParamRaw ("presence", 0.15f);  // Royer R-121 Ribbon mic
+    setParamRaw ("amp", 0.80f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-3d-ampcab-stack-ribbon.png", renderComponent (*editor));
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
+
+    probe.restoreCoreModule (mibox::ModuleKind::preamp);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    setParamRaw ("preamp", 0.78f);
+    setParamRaw ("distortion", 0.82f);
+    probe.selectEntry (probe.rackEntryCount() - 1);
+    saveEvidence (evidenceDir, "v4-3d-preamp-xlr-drive.png", renderComponent (*editor));
+    probe.removeModuleAt (probe.rackEntryCount() - 1);
+    probe.selectEntry (0);
 
     // Tape across themes, stocks, tracks & wear
     probe.selectEntry (0);

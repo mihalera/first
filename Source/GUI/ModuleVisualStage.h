@@ -1031,6 +1031,9 @@ namespace mibox::ui
                                             || state.kind == mibox::ModuleKind::diBox
                                             || state.kind == mibox::ModuleKind::satTransformer
                                             || state.kind == mibox::ModuleKind::satTransistor
+                                            || state.kind == mibox::ModuleKind::satFold
+                                            || state.kind == mibox::ModuleKind::satGlass
+                                            || state.kind == mibox::ModuleKind::satDigital
                                             || state.kind == mibox::ModuleKind::ampCab);
 
             if (! is3DHardwareStage)
@@ -1362,6 +1365,12 @@ namespace mibox::ui
                 extraSlot = "xfmr_3d_themes_png";
             else if (state.kind == mibox::ModuleKind::satTransistor)
                 extraSlot = "transistor_3d_themes_png";
+            else if (state.kind == mibox::ModuleKind::satFold)
+                extraSlot = "fold_3d_themes_png";
+            else if (state.kind == mibox::ModuleKind::satGlass)
+                extraSlot = "glass_3d_themes_png";
+            else if (state.kind == mibox::ModuleKind::satDigital)
+                extraSlot = "digital_3d_themes_png";
 
             const auto chassisAtlas = tubeKind ? j37panel::assets::cachedImage ("valves_3d_chassis_png") : juce::Image {};
             const auto valvesAtlas = tubeKind ? j37panel::assets::cachedImage ("valves_3d_models_png") : juce::Image {};
@@ -1447,9 +1456,79 @@ namespace mibox::ui
                     }
                     const float vuPre = juce::jlimit (0.0f, 1.0f, level01 * 0.62f + state.drive * 0.42f);
                     drawLiveVuNeedle (g, artDst, hw::kPreampVu, vuPre);
+                    const auto togAtlas = j37panel::assets::cachedImage ("preamp_3d_toggles_png");
+                    if (togAtlas.isValid())
+                    {
+                        if (state.drive > 0.08f)
+                            g.drawImage (togAtlas, dstX, dstY, dstW, dstH,
+                                         0 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+                        if (state.preampDistortion > 0.05f)
+                            g.drawImage (togAtlas, dstX, dstY, dstW, dstH,
+                                         1 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+                        if (state.preampDistortion > 0.50f)
+                            g.drawImage (togAtlas, dstX, dstY, dstW, dstH,
+                                         2 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+                    }
                     drawJewelGlow (g, artDst, hw::kPreampLeds[0], juce::Colour (0xffef4444), 0.35f + state.drive * 0.60f, 0.014f);
                     drawJewelGlow (g, artDst, hw::kPreampLeds[1], juce::Colour (0xfff59e0b), 0.12f + state.preampDistortion * 0.85f, 0.014f);
                     drawJewelGlow (g, artDst, hw::kPreampLeds[2], juce::Colour (0xffef4444), vuPre > 0.78f ? 0.92f : 0.08f, 0.014f);
+                }
+                else if (state.kind == mibox::ModuleKind::satFold)
+                {
+                    const auto stAtlas = j37panel::assets::cachedImage ("fold_3d_states_png");
+                    if (stAtlas.isValid())
+                    {
+                        const int cableTile = (state.drive < 0.30f) ? 0 : (state.drive < 0.68f ? 1 : 2);
+                        g.drawImage (stAtlas, dstX, dstY, dstW, dstH,
+                                     cableTile * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+                        if (std::abs (state.bias) > 0.25f)
+                            g.drawImage (stAtlas, dstX, dstY, dstW, dstH,
+                                         3 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+                    }
+                    drawJewelGlow (g, artDst, hw::kFoldLeds[0], juce::Colour (0xffef4444), 0.25f + state.drive * 0.72f, 0.014f);
+                    drawJewelGlow (g, artDst, hw::kFoldLeds[1], juce::Colour (0xff38bdf8), 0.20f + std::abs (state.bias) * 0.75f, 0.014f);
+                    drawJewelGlow (g, artDst, hw::kFoldLeds[2], juce::Colour (0xfff59e0b), 0.18f + state.tone * 0.78f, 0.014f);
+                }
+                else if (state.kind == mibox::ModuleKind::satGlass)
+                {
+                    const auto ggAtlas = j37panel::assets::cachedImage ("glass_3d_glow_png");
+                    if (ggAtlas.isValid())
+                    {
+                        const int gIdx = (state.tone > 0.60f) ? 0 : (state.tone < 0.40f ? 2 : 1);
+                        const float hot = std::pow (juce::jlimit (0.0f, 1.0f, state.drive), 0.85f);
+                        const float breath = 0.03f * std::sin (animPhaseSec * 2.0f);
+                        const float themeScale = state.darkTheme ? 1.0f : 0.82f;
+                        const float gAlpha = juce::jlimit (0.16f, 1.0f, 0.22f + hot * 0.72f + level01 * 0.14f + breath) * themeScale;
+                        g.setOpacity (gAlpha);
+                        g.drawImage (ggAtlas, dstX, dstY, dstW, dstH,
+                                     gIdx * hw::kExtraHwGlowW, 0, hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
+                        if (hot > 0.24f)
+                        {
+                            g.setOpacity (juce::jlimit (0.0f, 0.80f, (hot - 0.24f) * 1.05f) * themeScale);
+                            g.drawImage (ggAtlas, dstX - 2, dstY - 2, dstW + 4, dstH + 4,
+                                         gIdx * hw::kExtraHwGlowW, 0, hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
+                        }
+                        g.setOpacity (1.0f);
+                    }
+                    const juce::Colour pCol = (state.tone > 0.60f) ? juce::Colour (0xff38bdf8)
+                                              : (state.tone < 0.40f ? juce::Colour (0xffe879f9) : juce::Colour (0xfffde68a));
+                    drawJewelGlow (g, artDst, hw::kGlassPilot, pCol, 0.35f + state.drive * 0.62f, 0.018f);
+                }
+                else if (state.kind == mibox::ModuleKind::satDigital)
+                {
+                    const auto dmAtlas = j37panel::assets::cachedImage ("digital_3d_models_png");
+                    const int dIdx = juce::jlimit (0, 4, state.hwModelIndex);
+                    if (dmAtlas.isValid())
+                        g.drawImage (dmAtlas, dstX, dstY, dstW, dstH,
+                                     dIdx * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+                    const int lit = juce::jlimit (1, 8, juce::roundToInt (1.0f + state.drive * 5.0f + level01 * 2.5f));
+                    for (int li = 0; li < lit; ++li)
+                    {
+                        const juce::Colour lc = (li >= 6) ? juce::Colour (0xffef4444)
+                                                : (li >= 4 ? juce::Colour (0xfff59e0b)
+                                                           : (dIdx == 4 ? juce::Colour (0xff22d3ee) : juce::Colour (0xff34d399)));
+                        drawJewelGlow (g, artDst, hw::kDigitalLeds[static_cast<std::size_t> (li)], lc, 0.85f, 0.011f);
+                    }
                 }
                 else if (state.kind == mibox::ModuleKind::diBox)
                 {
@@ -1503,6 +1582,17 @@ namespace mibox::ui
                              tCol * hw::kValveTileW, tRow * hw::kValveTileH,
                              hw::kValveTileW, hw::kValveTileH, false);
 
+                // Layer 1b: Family-specific chassis hardware trim (Valve rails / Pentode RF collars / Triode dampers)
+                const auto varAtlas = j37panel::assets::cachedImage ("valves_3d_variants_png");
+                if (varAtlas.isValid())
+                {
+                    const int famIdx = (state.kind == mibox::ModuleKind::satValve) ? 0
+                                       : (state.kind == mibox::ModuleKind::satPentode ? 1 : 2);
+                    g.drawImage (varAtlas, dstX, dstY, dstW, dstH,
+                                 famIdx * hw::kValveTileW, 0,
+                                 hw::kValveTileW, hw::kValveTileH, false);
+                }
+
                 {
                     const int col = atlasIdx % hw::kValveCols;
                     const int row = atlasIdx / hw::kValveCols;
@@ -1511,6 +1601,17 @@ namespace mibox::ui
                     g.drawImage (valvesAtlas, dstX, dstY, dstW, dstH,
                                  col * hw::kValveTileW, row * hw::kValveTileH,
                                  hw::kValveTileW, hw::kValveTileH, false);
+
+                    // Layer 2b: Front-panel Bias Boost & Bright Presence switch overlays
+                    if (varAtlas.isValid())
+                    {
+                        if (state.bias > 0.20f)
+                            g.drawImage (varAtlas, dstX, dstY, dstW, dstH,
+                                         3 * hw::kValveTileW, 0, hw::kValveTileW, hw::kValveTileH, false);
+                        if (state.tone > 0.62f)
+                            g.drawImage (varAtlas, dstX, dstY, dstW, dstH,
+                                         4 * hw::kValveTileW, 0, hw::kValveTileW, hw::kValveTileH, false);
+                    }
 
                     // Layer 3: Volumetric glass-envelope glow + dual Cycles emissive filament pass driven by DRIVE
                     const float d = juce::jlimit (0.0f, 1.0f, state.drive);
@@ -1699,6 +1800,20 @@ namespace mibox::ui
             }
             drawJewelGlow (g, dst, hw::kAmpCabJewels[static_cast<std::size_t> (rigIdx)],
                            juce::Colour (0xffef4444), 0.28f + hot * 0.60f, 0.016f);
+
+            const auto micsAtlas = j37panel::assets::cachedImage ("ampcab_3d_mics_png");
+            if (micsAtlas.isValid())
+            {
+                int micIdx = -1;
+                if (rigIdx == 2)
+                    micIdx = (state.ampPresence >= 0.62f) ? 0 : (state.ampPresence < 0.35f ? 1 : 2);
+                else if (rigIdx == 1 && state.ampPresence >= 0.20f)
+                    micIdx = 3;
+                if (micIdx >= 0)
+                    g.drawImage (micsAtlas, dstX, dstY, dstW, dstH,
+                                 micIdx * hw::kExtraHwTileW, 0,
+                                 hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+            }
         }
 
         void paintVinylStage (juce::Graphics& g, juce::Rectangle<float> frame,
@@ -1741,6 +1856,16 @@ namespace mibox::ui
                              tCol * hw::kVinylTileW, tRow * hw::kVinylTileH,
                              hw::kVinylTileW, hw::kVinylTileH, false);
 
+                // Layer 1b: Real 3D turntable drive overlay (Belt pulley/belt, Direct quartz hood, Idler brass rim)
+                const auto drivesAtlas = j37panel::assets::cachedImage ("vinyl_3d_drives_png");
+                if (drivesAtlas.isValid())
+                {
+                    const int drvIdx = juce::jlimit (0, 2, state.vinylTurntable);
+                    g.drawImage (drivesAtlas, dstX, dstY, dstW, dstH,
+                                 drvIdx * hw::kVinylTileW, 0,
+                                 hw::kVinylTileW, hw::kVinylTileH, false);
+                }
+
                 // Layer 2: Real 3D Cycles holdout pressing (LP/45+spider/78/Worn/Dubplate/HalfSpeed)
                 const int vType = juce::jlimit (0, hw::kVinylDiscCount - 1, state.vinylType);
                 {
@@ -1757,6 +1882,20 @@ namespace mibox::ui
                                  juce::roundToInt (discDst.getHeight()),
                                  vType * hw::kVinylDiscW, 0,
                                  hw::kVinylDiscW, hw::kVinylDiscH, false);
+
+                    // Layer 2b: 3D Record stabilizer clamp matching vinyl_generation (skip on 45 spider & HalfSpeed puck)
+                    const auto clampsAtlas = j37panel::assets::cachedImage ("vinyl_3d_clamps_png");
+                    if (clampsAtlas.isValid() && vType != 1 && vType != 5)
+                    {
+                        const int genIdx = juce::jlimit (0, 2, state.vinylGeneration);
+                        g.drawImage (clampsAtlas,
+                                     juce::roundToInt (discDst.getX()),
+                                     juce::roundToInt (discDst.getY() + warpShiftY),
+                                     juce::roundToInt (discDst.getWidth()),
+                                     juce::roundToInt (discDst.getHeight()),
+                                     genIdx * hw::kVinylDiscW, 0,
+                                     hw::kVinylDiscW, hw::kVinylDiscH, false);
+                    }
                 }
 
                 // Layer 3: Cartridge-reactive Cycles holdout tonearm (MM / MC / DJ Concorde)

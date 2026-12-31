@@ -2066,9 +2066,168 @@ def run_full():
     _save_extra_layout(layout)
 
 
+def _add_sm57_mic(name_pfx: str, mx: float, my: float, mz: float, yaw_rad: float, sh, col) -> None:
+    """Compact Shure SM57-style dynamic mic + weighted studio tripod stand + XLR cable."""
+    # Tripod base resting cleanly at z = 0.000
+    sc.add_cylinder(f"{name_pfx}_Base", 0.015, 0.010, (mx, my, 0.005), segments=32, bevel=0.0012, mat=sh["black_metal"], col=col)
+    for li in range(3):
+        la = yaw_rad + li * (2.0 * math.pi / 3.0) + 0.52
+        sc.add_beveled_box(f"{name_pfx}_Leg_{li}", (0.044, 0.006, 0.005),
+                           (mx + math.cos(la) * 0.022, my + math.sin(la) * 0.022, 0.0025),
+                           rot=(0.0, 0.0, la), bevel=0.0008, mat=sh["black_metal"], col=col)
+    sc.add_cylinder(f"{name_pfx}_Pole", 0.0036, max(0.02, mz - 0.008), (mx, my, (mz + 0.008) * 0.5),
+                    segments=24, mat=sh["chrome"], col=col)
+    sc.add_beveled_box(f"{name_pfx}_Clip", (0.013, 0.016, 0.016), (mx, my, mz),
+                       rot=(0.0, 0.0, yaw_rad), bevel=0.0015, mat=sh["black_metal"], col=col)
+    # Tapered black body angled toward speaker grille (+Y)
+    body = sc.add_turned_lathe(
+        f"{name_pfx}_Body",
+        [(0.0068, -0.042), (0.0076, -0.016), (0.0086, 0.016), (0.0096, 0.028), (0.0096, 0.042)],
+        segments=32, location=(mx, my, mz + 0.006), mat=sh["black_metal"], col=col, cap_top=True,
+    )
+    body.rotation_euler = Euler((-math.pi * 0.5, 0.0, yaw_rad))
+    grille = sc.add_cylinder(f"{name_pfx}_Grille", 0.0098, 0.016,
+                             (mx - math.sin(yaw_rad) * 0.048, my + math.cos(yaw_rad) * 0.048, mz + 0.006),
+                             rot=(math.pi * 0.5, 0.0, yaw_rad), segments=32, bevel=0.0010, mat=sh["steel"], col=col)
+    grille.name = f"{name_pfx}_Grille"
+    # Trailing black XLR mic cable to studio floor
+    sc.add_swept_tube(
+        f"{name_pfx}_Cable",
+        [
+            (mx + math.sin(yaw_rad) * 0.042, my - math.cos(yaw_rad) * 0.042, mz + 0.004),
+            (mx + math.sin(yaw_rad) * 0.058, my - math.cos(yaw_rad) * 0.062, max(0.012, mz * 0.45)),
+            (mx - 0.032, my - 0.072, 0.004),
+            (mx - 0.088, my - 0.068, 0.004),
+        ],
+        0.0028, mat=sh["rubber"], col=col,
+    )
+
+
+def _add_ribbon_mic(name_pfx: str, mx: float, my: float, mz: float, yaw_rad: float, sh, col) -> None:
+    """Royer R-121-style vertical brushed-silver ribbon mic on compact stand."""
+    sc.add_cylinder(f"{name_pfx}_Base", 0.017, 0.011, (mx, my, 0.0055), segments=32, bevel=0.0014, mat=sh["black_metal"], col=col)
+    for li in range(3):
+        la = yaw_rad + li * (2.0 * math.pi / 3.0) + 0.35
+        sc.add_beveled_box(f"{name_pfx}_Leg_{li}", (0.048, 0.006, 0.005),
+                           (mx + math.cos(la) * 0.024, my + math.sin(la) * 0.024, 0.0025),
+                           rot=(0.0, 0.0, la), bevel=0.0008, mat=sh["black_metal"], col=col)
+    sc.add_cylinder(f"{name_pfx}_Pole", 0.0038, max(0.02, mz - 0.026), (mx, my, (mz - 0.010) * 0.5),
+                    segments=24, mat=sh["black_metal"], col=col)
+    sc.add_beveled_box(f"{name_pfx}_Mount", (0.028, 0.012, 0.016), (mx, my, mz - 0.026),
+                       rot=(0.0, 0.0, yaw_rad), bevel=0.0015, mat=sh["black_metal"], col=col)
+    sc.add_cylinder(f"{name_pfx}_Body", 0.0105, 0.086, (mx, my, mz + 0.018),
+                    segments=36, bevel=0.0016, mat=sh["chrome"], col=col)
+    for si in range(6):
+        sc.add_beveled_box(f"{name_pfx}_Slot_{si}", (0.013, 0.022, 0.0028),
+                           (mx, my, mz + 0.006 + si * 0.0075),
+                           rot=(0.0, 0.0, yaw_rad), bevel=0.0003, mat=sh["black_metal"], col=col)
+    sc.add_cylinder(f"{name_pfx}_TopCap", 0.0106, 0.005, (mx, my, mz + 0.062),
+                    segments=36, bevel=0.0012, mat=sh["steel"], col=col)
+
+
+def _add_condenser_mic(name_pfx: str, mx: float, my: float, mz: float, yaw_rad: float, sh, col) -> None:
+    """U47/C414-style large-diaphragm brushed-nickel/brass studio condenser mic."""
+    sc.add_cylinder(f"{name_pfx}_Base", 0.016, 0.010, (mx, my, 0.005), segments=32, bevel=0.0012, mat=sh["black_metal"], col=col)
+    for li in range(3):
+        la = yaw_rad + li * (2.0 * math.pi / 3.0)
+        sc.add_beveled_box(f"{name_pfx}_Leg_{li}", (0.044, 0.006, 0.005),
+                           (mx + math.cos(la) * 0.022, my + math.sin(la) * 0.022, 0.0025),
+                           rot=(0.0, 0.0, la), bevel=0.0008, mat=sh["black_metal"], col=col)
+    sc.add_cylinder(f"{name_pfx}_Pole", 0.0038, max(0.02, mz - 0.032), (mx, my, (mz - 0.016) * 0.5),
+                    segments=24, mat=sh["chrome"], col=col)
+    # Shock mount basket
+    sc.add_turned_lathe(f"{name_pfx}_Shock", [
+        (0.024, -0.006), (0.028, -0.006), (0.028, 0.006), (0.024, 0.006),
+    ], segments=36, location=(mx, my, mz - 0.008), mat=sh["black_metal"], col=col)
+    sc.add_cylinder(f"{name_pfx}_Body", 0.0165, 0.068, (mx, my, mz + 0.002),
+                    segments=40, bevel=0.0014, mat=sh["steel"], col=col)
+    sc.add_cylinder(f"{name_pfx}_Head", 0.0175, 0.038, (mx, my, mz + 0.054),
+                    segments=40, bevel=0.0032, mat=sh["brass"], col=col)
+    sc.add_cylinder(f"{name_pfx}_HeadBand", 0.0182, 0.004, (mx, my, mz + 0.036),
+                    segments=40, mat=sh["chrome"], col=col)
+
+
+def run_variants():
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    sh = sc.make_shared_mats()
+
+    # 1. Preamp 3 holdout toggle / XLR cable overlays
+    for pi in range(3):
+        scene, rig, cam, col, knob_col, meta = build_preamp("darkMetal", 27.0)
+        sc.set_collection_holdout(col, True)
+        sc.set_collection_visibility(knob_col, False)
+        rig["ground"].hide_render = True
+        ov_col = sc.create_collection("PreToggleOverlay")
+        sh = sc.make_shared_mats()
+        W, D, FH, BH = 0.312, 0.214, 0.016, 0.088
+        FY, CZ = -D * 0.5, FH + BH * 0.5
+        if pi == 0:
+            # Neutrik male XLR mic plug + braided studio cable curving out of (-0.105, FY-0.0024, CZ-0.002)
+            jx, jz = -0.105, CZ - 0.002
+            sc.add_cylinder("PreXlrSleeve", 0.0086, 0.032, (jx, FY - 0.018, jz),
+                            rot=(math.pi * 0.5, 0.0, 0.0), segments=32, bevel=0.0010, mat=sh["black_metal"], col=ov_col)
+            sc.add_cylinder("PreXlrRing", 0.0092, 0.0045, (jx, FY - 0.004, jz),
+                            rot=(math.pi * 0.5, 0.0, 0.0), segments=32, mat=sh["chrome"], col=ov_col)
+            sc.add_cylinder("PreXlrBoot", 0.0068, 0.018, (jx, FY - 0.042, jz),
+                            rot=(math.pi * 0.5, 0.0, 0.0), segments=24, bevel=0.0012, mat=sh["rubber"], col=ov_col)
+            sc.add_swept_tube("PreXlrCable", [
+                (jx, FY - 0.050, jz),
+                (jx - 0.006, FY - 0.072, jz - 0.008),
+                (jx - 0.024, FY - 0.098, 0.014),
+                (jx - 0.056, FY - 0.118, 0.0045),
+                (jx - 0.094, FY - 0.126, 0.0045),
+            ], 0.0034, mat=sh["rubber"], col=ov_col)
+        elif pi == 1:
+            # Distortion / Drive engaged: center toggle UP + glowing warm amber bezel ring
+            tx = 0.024
+            amb_em = sc.make_pbr_mat("Pre_DriveEm", (1.0, 0.44, 0.06), 0.0, 0.08,
+                                     emission_color=(1.0, 0.48, 0.08), emission_strength=4.5)
+            sc.add_turned_lathe("PreDrvRing", [(0.0048, 0.0), (0.0076, 0.0), (0.0076, 0.0022), (0.0048, 0.0022)],
+                                segments=32, location=(tx, FY - 0.0030, CZ - 0.017), rot=(math.pi * 0.5, 0.0, 0.0), mat=amb_em, col=ov_col)
+            bat = sc.add_cylinder("PreDrvBat", 0.0022, 0.018, (tx, FY - 0.010, CZ + 0.006),
+                                  segments=20, bevel=0.0007, mat=sh["chrome"], col=ov_col)
+            bat.rotation_euler = Euler((math.pi * 0.5 + 0.48, 0.0, 0.0))
+        else:
+            # Heavy crunch / pad engaged: right toggle UP + crimson overdrive bezel ring
+            tx = 0.046
+            red_em = sc.make_pbr_mat("Pre_CrunchEm", (1.0, 0.14, 0.08), 0.0, 0.08,
+                                     emission_color=(1.0, 0.16, 0.08), emission_strength=4.8)
+            sc.add_turned_lathe("PreCrRing", [(0.0048, 0.0), (0.0076, 0.0), (0.0076, 0.0022), (0.0048, 0.0022)],
+                                segments=32, location=(tx, FY - 0.0030, CZ - 0.017), rot=(math.pi * 0.5, 0.0, 0.0), mat=red_em, col=ov_col)
+            bat = sc.add_cylinder("PreCrBat", 0.0022, 0.018, (tx, FY - 0.010, CZ + 0.006),
+                                  segments=20, bevel=0.0007, mat=sh["chrome"], col=ov_col)
+            bat.rotation_euler = Euler((math.pi * 0.5 + 0.48, 0.0, 0.0))
+        out_p = TMP_DIR / f"preamp_toggle_{pi}.png"
+        sc.render_to(scene, out_p)
+        print(f"  [preamp] {out_p.name}")
+
+    # 2. Amp & Cab 4 holdout microphone overlays (0..2 = stack cam, 3 = combo cam)
+    for mi, (rig_mode, kind) in enumerate((("stack", "sm57"), ("stack", "ribbon"), ("stack", "dual"), ("combo", "sm57"))):
+        scene, rig, cam, col, glow_col, _ = build_ampcab("darkMetal", rig_mode, glow_only=False)
+        sc.set_collection_holdout(col, True)
+        sc.set_collection_visibility(glow_col, False)
+        rig["ground"].hide_render = True
+        mic_col = sc.create_collection("AmpMicOverlay")
+        sh = sc.make_shared_mats()
+        if kind == "sm57":
+            mz = 0.095 if rig_mode == "stack" else 0.072
+            _add_sm57_mic(f"Mic_{mi}", -0.078, -0.172, mz, -0.14, sh, mic_col)
+        elif kind == "ribbon":
+            _add_ribbon_mic(f"Mic_{mi}", 0.068, -0.176, 0.092, 0.16, sh, mic_col)
+        else:
+            _add_sm57_mic(f"Mic_{mi}_A", -0.088, -0.172, 0.094, -0.16, sh, mic_col)
+            _add_condenser_mic(f"Mic_{mi}_B", 0.096, -0.186, 0.096, 0.22, sh, mic_col)
+        out_m = TMP_DIR / f"ampcab_mic_{mi}.png"
+        sc.render_to(scene, out_m)
+        print(f"  [ampcab] {out_m.name}")
+
+
 if __name__ == "__main__":
     mode = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "preview"
     if mode in ("full", "--batch", "batch"):
         run_full()
+        run_variants()
+    elif mode == "variants":
+        run_variants()
     else:
         run_preview()

@@ -723,9 +723,143 @@ def run_full():
         print(f"  [vinyl] cart_{ci}_{cmode}_raw.png")
 
 
+def build_drive_overlay(drive_mode: int, col: bpy.types.Collection) -> None:
+    """Holdout 3D turntable drive hardware overlays composited between plinth & disc."""
+    sh = sc.make_shared_mats()
+    if drive_mode == 0:
+        # Belt-Drive: exposed turned-brass outboard motor pulley at rear-left + taut rubber belt + bronze lip
+        mx, my = -0.170, 0.088
+        sc.add_cylinder("BeltMotorHousing", 0.017, 0.008, (mx, my, TOP_Z + 0.004),
+                        segments=48, bevel=0.0010, mat=sh["black_metal"], col=col)
+        sc.add_cylinder("BeltMotorRing", 0.014, 0.004, (mx, my, TOP_Z + 0.0095),
+                        segments=48, bevel=0.0006, mat=sh["brass"], col=col)
+        pulley_prof = [(0.004, 0.0), (0.0092, 0.0), (0.0092, 0.003), (0.0076, 0.0045),
+                       (0.0076, 0.0095), (0.0092, 0.0110), (0.0092, 0.0140), (0.004, 0.0140)]
+        sc.add_turned_lathe("BeltPulley", pulley_prof, segments=48,
+                            location=(mx, my, TOP_Z + 0.0115), mat=sh["brass"], col=col, cap_top=True)
+        # Matte-black taut drive belt wrapping around outboard pulley and platter sub-rim
+        belt_mat = sc.make_pbr_mat("TT_DriveBelt", (0.014, 0.015, 0.018), 0.0, 0.72)
+        dx, dy = PLATTER_CX - mx, PLATTER_CY - my
+        dist = math.hypot(dx, dy)
+        ang_c = math.atan2(dy, dx)
+        # Tangent belt loop (flat vertical ribbon)
+        rp = 0.0079
+        r_pl = PLATTER_R + 0.0008
+        z_belt = TOP_Z + 0.0155
+        pts = []
+        for k in range(10):
+            a = ang_c + math.pi * 0.55 + math.pi * 0.90 * k / 9.0
+            pts.append((mx + rp * math.cos(a), my + rp * math.sin(a), z_belt))
+        for k in range(18):
+            a = ang_c - math.pi * 0.45 + math.pi * 0.90 * k / 17.0
+            pts.append((PLATTER_CX + r_pl * math.cos(a), PLATTER_CY + r_pl * math.sin(a), z_belt))
+        pts.append(pts[0])
+        sc.add_swept_tube("DriveBeltLoop", pts, 0.0018, mat=belt_mat, col=col)
+        # Warm brushed bronze platter accent ring
+        sc.add_turned_lathe("BeltPlatterLip", [
+            (PLATTER_R - 0.0020, TOP_Z + 0.0096), (PLATTER_R + 0.0022, TOP_Z + 0.0096),
+            (PLATTER_R + 0.0018, TOP_Z + 0.0124), (PLATTER_R - 0.0020, TOP_Z + 0.0124),
+        ], segments=96, location=(PLATTER_CX, PLATTER_CY, 0.0), mat=sh["brass"], col=col)
+    elif drive_mode == 1:
+        # Direct-Drive: precision chrome/black Quartz-Lock strobe turret hood + glowing amber-cyan optical window
+        sc.add_beveled_box("DD_StrobeTurret", (0.016, 0.020, 0.018), (-0.1505, -0.0745, TOP_Z + 0.010),
+                           rot=(0.0, 0.0, -0.68), bevel=0.0012, segments=2, mat=sh["black_metal"], col=col)
+        sc.add_beveled_box("DD_StrobeCap", (0.014, 0.018, 0.003), (-0.1505, -0.0745, TOP_Z + 0.020),
+                           rot=(0.0, 0.0, -0.68), bevel=0.0008, mat=sh["chrome"], col=col)
+        amber_em = sc.make_pbr_mat("DD_StrobePrism", (1.0, 0.45, 0.08), 0.0, 0.08,
+                                   emission_color=(1.0, 0.48, 0.10), emission_strength=3.8)
+        sc.add_beveled_box("DD_StrobeWindow", (0.0055, 0.0095, 0.0085), (-0.1455, -0.0705, TOP_Z + 0.0095),
+                           rot=(0.0, 0.0, -0.68), bevel=0.0008, mat=amber_em, col=col)
+        sc.add_turned_lathe("DD_QuartzBezel", [
+            (0.0062, TOP_Z + 0.0002), (0.0096, TOP_Z + 0.0002),
+            (0.0092, TOP_Z + 0.0038), (0.0062, TOP_Z + 0.0038),
+        ], segments=48, location=(0.146, -0.016, 0.0), mat=sh["chrome"], col=col)
+        cyan_em = sc.make_pbr_mat("DD_QuartzGlow", (0.10, 0.72, 1.0), 0.0, 0.10,
+                                  emission_color=(0.14, 0.78, 1.0), emission_strength=2.8)
+        sc.add_cylinder("DD_QuartzRing", 0.0068, 0.0012, (0.146, -0.016, TOP_Z + 0.0040),
+                        segments=48, mat=cyan_em, col=col)
+    elif drive_mode == 2:
+        # Idler-Drive: vintage stepped champagne-brass heavy cast platter skirt + chrome speed-gate lever
+        sc.add_turned_lathe("IdlerBrassSkirt", [
+            (PLATTER_R - 0.003, TOP_Z + 0.0006), (PLATTER_R + 0.0060, TOP_Z + 0.0006),
+            (PLATTER_R + 0.0052, TOP_Z + 0.0058), (PLATTER_R + 0.0022, TOP_Z + 0.0066),
+            (PLATTER_R + 0.0018, TOP_Z + 0.0112), (PLATTER_R - 0.003, TOP_Z + 0.0112),
+        ], segments=96, location=(PLATTER_CX, PLATTER_CY, 0.0), mat=sh["brass"], col=col)
+        # Slotted vintage speed-gate plate & chrome lever on left deck (clear of power dial & platter!)
+        gx, gy = -0.168, -0.022
+        sc.add_beveled_box("IdlerGatePlate", (0.024, 0.044, 0.0030), (gx, gy, TOP_Z + 0.0015),
+                           bevel=0.0006, segments=2, mat=sh["brass"], col=col)
+        sc.add_beveled_box("IdlerGateSlot", (0.0042, 0.030, 0.0016), (gx, gy, TOP_Z + 0.0031),
+                           bevel=0.0, mat=sh["black_metal"], col=col)
+        lever = sc.add_cylinder("IdlerLeverShaft", 0.0022, 0.022, (gx, gy - 0.004, TOP_Z + 0.012),
+                                segments=24, bevel=0.0004, mat=sh["chrome"], col=col)
+        lever.rotation_euler = Euler((0.28, 0.0, 0.0))
+        sc.add_beveled_box("IdlerLeverKnob", (0.010, 0.014, 0.007), (gx, gy - 0.009, TOP_Z + 0.022),
+                           bevel=0.0018, segments=2, mat=sh["bakelite_black"], col=col)
+
+
+def build_clamp_overlay(gen_mode: int, col: bpy.types.Collection) -> None:
+    """Holdout 3D record stabilizer clamps resting cleanly atop a 12\" disc."""
+    sh = sc.make_shared_mats()
+    z0 = MAT_TOP_Z + 0.00265
+    if gen_mode == 0:
+        # Lacquer: low-profile brushed-silver CNC clamp ring + emerald bubble spirit-level cap
+        prof = [(0.0042, 0.0), (0.022, 0.0), (0.022, 0.006), (0.019, 0.011), (0.0042, 0.011)]
+        sc.add_turned_lathe("ClampLacquer", prof, segments=64,
+                            location=(PLATTER_CX, PLATTER_CY, z0), mat=sh["chrome"], col=col)
+        em_glass = sc.make_pbr_mat("ClampLevelGlass", (0.06, 0.85, 0.45), 0.0, 0.08,
+                                   coat_weight=1.0, emission_color=(0.08, 0.72, 0.40), emission_strength=0.45)
+        sc.add_cylinder("ClampBubble", 0.0075, 0.0022, (PLATTER_CX + 0.0095, PLATTER_CY, z0 + 0.0114),
+                        segments=32, bevel=0.0005, mat=em_glass, col=col)
+    elif gen_mode == 1:
+        # Direct-Metal: heavy knurled champagne-brass mastering weight puck + matte-black rubber damping band
+        prof = [(0.0042, 0.0), (0.024, 0.0), (0.024, 0.008), (0.021, 0.016), (0.016, 0.0185), (0.0042, 0.0185)]
+        sc.add_turned_lathe("ClampBrassWeight", prof, segments=64,
+                            location=(PLATTER_CX, PLATTER_CY, z0), mat=sh["brass"], col=col)
+        sc.add_knurled_cylinder("ClampBrassKnurl", 0.0242, 0.0072, ribs=36, rib_depth=0.00045,
+                                location=(PLATTER_CX, PLATTER_CY, z0 + 0.0045), bevel=0.0004,
+                                mat=sh["brass"], col=col)
+        sc.add_cylinder("ClampRubberBand", 0.0226, 0.0032, (PLATTER_CX, PLATTER_CY, z0 + 0.0110),
+                        segments=64, bevel=0.0004, mat=sh["rubber"], col=col)
+    elif gen_mode == 2:
+        # Printed: sleek matte-black anodized carbon-steel clamp + silver strobe top ring
+        prof = [(0.0042, 0.0), (0.0225, 0.0), (0.0225, 0.0075), (0.0185, 0.0125), (0.0042, 0.0125)]
+        sc.add_turned_lathe("ClampCarbon", prof, segments=64,
+                            location=(PLATTER_CX, PLATTER_CY, z0), mat=sh["black_metal"], col=col)
+        sc.add_turned_lathe("ClampSilverRing", [
+            (0.012, z0 + 0.0122), (0.0172, z0 + 0.0122), (0.0172, z0 + 0.0132), (0.012, z0 + 0.0132),
+        ], segments=64, location=(PLATTER_CX, PLATTER_CY, 0.0), mat=sh["chrome"], col=col)
+
+
+def run_variants():
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    for di, dname in enumerate(("belt", "direct", "idler")):
+        scene, plinth_col, arm_col, disc_col = build_turntable("darkMetal")
+        sc.set_collection_holdout(plinth_col, True)
+        sc.set_collection_holdout(arm_col, True)
+        build_drive_overlay(di, disc_col)
+        rig, _ = setup_studio(scene, 0.14, True, 68)
+        rig["ground"].hide_render = True
+        sc.render_to(scene, TMP_DIR / f"drive_{di}_{dname}.png")
+        print(f"  [vinyl] drive_{di}_{dname}.png")
+
+    for gi, gname in enumerate(("lacquer", "direct", "printed")):
+        scene, plinth_col, arm_col, disc_col = build_turntable("darkMetal")
+        sc.set_collection_holdout(plinth_col, True)
+        sc.set_collection_holdout(arm_col, True)
+        build_clamp_overlay(gi, disc_col)
+        rig, _ = setup_studio(scene, 0.14, True, 68)
+        rig["ground"].hide_render = True
+        sc.render_to(scene, TMP_DIR / f"clamp_{gi}_{gname}_raw.png")
+        print(f"  [vinyl] clamp_{gi}_{gname}_raw.png")
+
+
 if __name__ == "__main__":
     mode = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "preview"
     if mode in ("full", "--batch", "batch"):
         run_full()
+        run_variants()
+    elif mode == "variants":
+        run_variants()
     else:
         run_preview()

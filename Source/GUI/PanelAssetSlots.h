@@ -230,6 +230,61 @@ inline constexpr Slot slots[] = {
     {"ampcab_3d_glow", "ampcab_3d_glow.png", "ampcab_3d_glow_png", 840, 160,
      "Three 280x160 straight-alpha RGBA pure Cycles emissive power-tube & jewel glow passes "
      "for Head-only, 2x12 Combo, and 4x12 Half-Stack rigs."},
+
+    {"tape_3d_reels_revox", "tape_3d_reels_revox.png", "tape_3d_reels_revox_png", 2048, 512,
+     "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
+     "3-window warm bronze-titanium Revox NAB reels."},
+
+    {"tape_3d_reels_basf", "tape_3d_reels_basf.png", "tape_3d_reels_basf_png", 2048, 512,
+     "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
+     "6-window anodized cobalt-gunmetal BASF mastering NAB reels."},
+
+    {"tape_3d_reels_master", "tape_3d_reels_master.png", "tape_3d_reels_master_png", 2048, 512,
+     "Eight 512x256 Cycles holdout 3D perspective rotation frames (4x2 grid) of twin "
+     "3-window satin-silver crimson-ring mastering NAB reels."},
+
+    {"tape_3d_states", "tape_3d_states.png", "tape_3d_states_png", 3072, 384,
+     "Four 768x384 Cycles holdout 3D deck overlays: 2-track, 2+3 sync, 3-track brass "
+     "headblock bridges, and 30 IPS knurled capstan flywheel."},
+
+    {"vinyl_3d_drives", "vinyl_3d_drives.png", "vinyl_3d_drives_png", 2304, 432,
+     "Three 768x432 Cycles holdout 3D turntable drive hardware overlays matching "
+     "vinyl_turntable: Belt-Drive pulley/belt, Direct-Drive quartz hood, Idler-Drive brass rim."},
+
+    {"vinyl_3d_clamps", "vinyl_3d_clamps.png", "vinyl_3d_clamps_png", 1536, 320,
+     "Three 512x320 Cycles holdout 3D record stabilizer clamps matching vinyl_generation: "
+     "Lacquer silver ring, Direct-Metal heavy brass puck, Printed carbon-steel clamp."},
+
+    {"valves_3d_variants", "valves_3d_variants.png", "valves_3d_variants_png", 2800, 320,
+     "Five 560x320 Cycles holdout tube-amp chassis variants: Valve guard rails, Pentode RF "
+     "shields, Triode brass damping rings, hot Bias toggle, and Bright tone toggle."},
+
+    {"preamp_3d_toggles", "preamp_3d_toggles.png", "preamp_3d_toggles_png", 1680, 320,
+     "Three 560x320 Cycles holdout preamp overlays: Neutrik male XLR mic cable, Distortion "
+     "amber toggle, and heavy crunch crimson toggle."},
+
+    {"ampcab_3d_mics", "ampcab_3d_mics.png", "ampcab_3d_mics_png", 2240, 320,
+     "Four 560x320 Cycles holdout studio mic overlays: 4x12 SM57, 4x12 Royer R-121 ribbon, "
+     "4x12 dual-mic blend, and 2x12 combo close SM57."},
+
+    {"fold_3d_themes", "fold_3d_themes.png", "fold_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 MiBoX WF-259 West-Coast wavefolders in ThemeChoice order."},
+
+    {"fold_3d_states", "fold_3d_states.png", "fold_3d_states_png", 2240, 320,
+     "Four 560x320 Cycles holdout wavefolder banana patch-cable and bias-offset overlays."},
+
+    {"glass_3d_themes", "glass_3d_themes.png", "glass_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 MiBoX CR-1 optical crystal prism saturators in ThemeChoice order."},
+
+    {"glass_3d_glow", "glass_3d_glow.png", "glass_3d_glow_png", 840, 160,
+     "Three 280x160 straight-alpha RGBA pure Cycles emissive crystal prism dispersion glow passes."},
+
+    {"digital_3d_themes", "digital_3d_themes.png", "digital_3d_themes_png", 1680, 640,
+     "Six 560x320 Blender Cycles OptiX 3/4 MiBoX AD-12 vintage PCM converters in ThemeChoice order."},
+
+    {"digital_3d_models", "digital_3d_models.png", "digital_3d_models_png", 2800, 320,
+     "Five 560x320 Cycles holdout 3D DAC/IC bay loadouts matching digital_type: "
+     "16-bit R-2R, 12-bit EPROM, 8-bit DIP-40, Bit Crush pins, and Sample Hold turret."},
 };
 
 inline constexpr int slotCount = static_cast<int> (sizeof (slots) / sizeof (slots[0]));

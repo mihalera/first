@@ -157,9 +157,9 @@
     "semantic_hash": ""
   },
   "Assets/manifest.json": {
-    "mtime": 1798627470.2008598,
-    "seen": 1798627961.930107,
-    "ast_hash": "802016d91d949ead5eb67aa13b01b4e7",
+    "mtime": 1798753576.2916234,
+    "seen": 1798760272.0502439,
+    "ast_hash": "70f11de0f7302ae1aec13daf92b5b385",
     "semantic_hash": ""
   },
   "Source/DSP/AmpVoicing.h": {
@@ -769,9 +769,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PanelAssetSlots.h": {
-    "mtime": 1798627469.989514,
-    "seen": 1798627961.9314406,
-    "ast_hash": "2045162da78a44fe5fc5ef8e9bbc8536",
+    "mtime": 1798753575.9751618,
+    "seen": 1798760272.0514772,
+    "ast_hash": "594a8084a85b1e931d847a11e0450457",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -865,9 +865,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/TapeScene.cpp": {
-    "mtime": 1798731232.1493766,
-    "seen": 1798731490.8080804,
-    "ast_hash": "19adb75b09f26d6438454be103273945",
+    "mtime": 1798753942.1919222,
+    "seen": 1798760272.051622,
+    "ast_hash": "2e50850fd14d3a273937e7ba04ef973c",
     "semantic_hash": ""
   },
   "Source/GUI/TapeScene.h": {
@@ -2871,9 +2871,9 @@
     "language": "language=.cpp"
   },
   "tests/header_render.cpp": {
-    "mtime": 1798748752.275117,
-    "seen": 1798748830.3820026,
-    "ast_hash": "b4aa0cf4c20e4c0bc90ea771e37a1e9b",
+    "mtime": 1798760165.6720502,
+    "seen": 1798760272.052542,
+    "ast_hash": "923e2665dae19f1ee4365d38fcdffada",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {
@@ -8569,9 +8569,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1798748604.7426417,
-    "seen": 1798748830.380477,
-    "ast_hash": "e91c95c7a0f5611132b6a60fcfb8b02c",
+    "mtime": 1798753942.4699028,
+    "seen": 1798760272.051316,
+    "ast_hash": "c574c5b5c0add62639119c16e90d8ea2",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
@@ -8613,9 +8613,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/ModuleVisualStage.h": {
-    "mtime": 1798748604.5181036,
-    "seen": 1798748830.3805327,
-    "ast_hash": "3ba8c3c71a83a54904732ec1df503414",
+    "mtime": 1798753958.1232255,
+    "seen": 1798760272.0513577,
+    "ast_hash": "6ee95a7936257d0aa714e2fc8817c0b7",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -9884,33 +9884,33 @@
     "semantic_hash": ""
   },
   "Source/GUI/Hardware3DLayout.h": {
-    "mtime": 1798746195.4148908,
-    "seen": 1798747433.8626218,
-    "ast_hash": "f32e39d7cfd1573ae4146042570b5c20",
+    "mtime": 1798759931.1998682,
+    "seen": 1798760272.0513299,
+    "ast_hash": "e9b78834e51cb9dbdd2cba1d219fa955",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Assets/tape_3d_themes.png": {
-    "mtime": 1798746189.6591506,
-    "seen": 1798747433.8823624,
+    "mtime": 1798759921.5343103,
+    "seen": 1798760272.065294,
     "ast_hash": "c9fd985450c3f72e542d7b20023abbc7",
     "semantic_hash": ""
   },
   "Assets/valves_3d_models.png": {
-    "mtime": 1798746185.2678006,
-    "seen": 1798747433.8824267,
+    "mtime": 1798759917.024993,
+    "seen": 1798760272.0653462,
     "ast_hash": "4b9ccbf3332acb2277056690a2ce2842",
     "semantic_hash": ""
   },
   "Assets/vinyl_3d_parts.png": {
-    "mtime": 1798746188.188301,
-    "seen": 1798747433.8824513,
+    "mtime": 1798759919.9522219,
+    "seen": 1798760272.065385,
     "ast_hash": "b6af00cc575c3fcc516b635f4d66b75d",
     "semantic_hash": ""
   },
   "Assets/vinyl_3d_themes.png": {
-    "mtime": 1798746187.144149,
-    "seen": 1798747433.882459,
+    "mtime": 1798759918.998994,
+    "seen": 1798760272.065391,
     "ast_hash": "e35b03691192d8fb2fe1347cc2e96e48",
     "semantic_hash": ""
   },
@@ -9921,39 +9921,39 @@
     "semantic_hash": ""
   },
   "Assets/valves_3d_chassis.png": {
-    "mtime": 1798746184.786349,
-    "seen": 1798747433.8824103,
+    "mtime": 1798759916.5378506,
+    "seen": 1798760272.0653334,
     "ast_hash": "f437ba9d5253e8e62e90b7b628e274ca",
     "semantic_hash": ""
   },
   "Assets/vinyl_3d_discs.png": {
-    "mtime": 1798746187.8825917,
-    "seen": 1798747433.8824427,
+    "mtime": 1798759919.696709,
+    "seen": 1798760272.0653725,
     "ast_hash": "dc8a94efff0be304abd5d33b0960f118",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/build_tape_3d.py": {
-    "mtime": 1798745368.1423302,
-    "seen": 1798747433.861251,
-    "ast_hash": "56a49051cb04e58a8476f6025827feaf",
+    "mtime": 1798753465.8734531,
+    "seen": 1798760272.0502677,
+    "ast_hash": "8393c53bfc0183fa4e34ba79666f6de9",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/build_valves_3d.py": {
-    "mtime": 1798740616.4066575,
-    "seen": 1798747433.8612597,
-    "ast_hash": "f87cf1484805ff1c24e2d3faa7b044a1",
+    "mtime": 1798753497.5117838,
+    "seen": 1798760272.050275,
+    "ast_hash": "5397d9d537f078beb474588e3ca5131b",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/build_vinyl_3d.py": {
-    "mtime": 1798745368.0050013,
-    "seen": 1798747433.8612697,
-    "ast_hash": "7ab7dd1bdb2ea880b78d65cd0ef63f45",
+    "mtime": 1798753497.2879393,
+    "seen": 1798760272.0502818,
+    "ast_hash": "f8b22fb0572d847c7c430f79c4a12d17",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/compose_cycles_atlases.py": {
-    "mtime": 1798627440.273671,
-    "seen": 1798627961.930146,
-    "ast_hash": "84efae0e3a94cef170152d9cac06ba2b",
+    "mtime": 1798753575.6255412,
+    "seen": 1798760272.0502882,
+    "ast_hash": "800c1c8861a77a5c5b749ff0dd2324e2",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/studio_common.py": {
@@ -9981,68 +9981,68 @@
     "semantic_hash": ""
   },
   "Assets/tape_3d_reels_ampex.png": {
-    "mtime": 1798746190.540959,
-    "seen": 1798747433.8823302,
+    "mtime": 1798759922.4251473,
+    "seen": 1798760272.065242,
     "ast_hash": "8d40e24bdf840317b013c4268267de70",
     "semantic_hash": ""
   },
   "Assets/tape_3d_reels_studer.png": {
-    "mtime": 1798746190.1648602,
-    "seen": 1798747433.8823383,
+    "mtime": 1798759922.0402007,
+    "seen": 1798760272.0652678,
     "ast_hash": "a5e6bffa71bdb398bea39f699cd26341",
     "semantic_hash": ""
   },
   "Assets/tape_3d_ribbon.png": {
-    "mtime": 1798746189.7908278,
-    "seen": 1798747433.8823543,
+    "mtime": 1798759921.6651068,
+    "seen": 1798760272.0652807,
     "ast_hash": "6172583f3042e4aa7be0755e862f05fd",
     "semantic_hash": ""
   },
   "Assets/valves_3d_glow.png": {
-    "mtime": 1798746185.6352105,
-    "seen": 1798747433.8824182,
+    "mtime": 1798759917.4074862,
+    "seen": 1798760272.0653398,
     "ast_hash": "882fd2d40e0cd1af9c7f0a5b5090fe87",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/make_cc0_textures.py": {
-    "mtime": 1798745592.3532238,
-    "seen": 1798747433.861296,
-    "ast_hash": "8764f3737a7378d21f1d191bfd0d185f",
+    "mtime": 1798753450.267203,
+    "seen": 1798760272.050301,
+    "ast_hash": "4c24b3dbe11e7e776ac08427ecd78419",
     "semantic_hash": ""
   },
   "Assets/models/Cycles3D/build_extra_hardware_3d.py": {
-    "mtime": 1798745367.862616,
-    "seen": 1798747433.8612392,
-    "ast_hash": "24260a7aeed0e1fb6d202c607d39b85f",
+    "mtime": 1798753497.7758918,
+    "seen": 1798760272.0502524,
+    "ast_hash": "e59fb965a1baae6e727cdcf3c7570540",
     "semantic_hash": ""
   },
   "Assets/ampcab_3d_themes.png": {
-    "mtime": 1798746193.770828,
-    "seen": 1798747433.8788428,
+    "mtime": 1798759927.0299587,
+    "seen": 1798760272.0618467,
     "ast_hash": "64d86bdb6586e5b75471e85645f6c7e1",
     "semantic_hash": ""
   },
   "Assets/dibox_3d_themes.png": {
-    "mtime": 1798746192.1493201,
-    "seen": 1798747433.8788853,
+    "mtime": 1798759925.3748171,
+    "seen": 1798760272.0618794,
     "ast_hash": "81c84afaa45e71cd2798cb416a7747fa",
     "semantic_hash": ""
   },
   "Assets/preamp_3d_themes.png": {
-    "mtime": 1798746191.5356166,
-    "seen": 1798747433.8822734,
+    "mtime": 1798759924.735686,
+    "seen": 1798760272.06519,
     "ast_hash": "e808a31451801bbbec04534409e08453",
     "semantic_hash": ""
   },
   "Assets/transistor_3d_themes.png": {
-    "mtime": 1798746193.292319,
-    "seen": 1798747433.882386,
+    "mtime": 1798759926.5402389,
+    "seen": 1798760272.0653138,
     "ast_hash": "85819a4cad0545d180690c4186d13d6e",
     "semantic_hash": ""
   },
   "Assets/xfmr_3d_themes.png": {
-    "mtime": 1798746192.6960514,
-    "seen": 1798747433.8825006,
+    "mtime": 1798759925.9289634,
+    "seen": 1798760272.0654233,
     "ast_hash": "2d1b8e27e7708ab585eb3fe75428e478",
     "semantic_hash": ""
   },
@@ -12957,56 +12957,56 @@
     "semantic_hash": ""
   },
   "Assets/ampcab_3d_combo.png": {
-    "mtime": 1798746194.7657278,
-    "seen": 1798747433.8788168,
+    "mtime": 1798759928.045177,
+    "seen": 1798760272.0618203,
     "ast_hash": "3b14096ef28d91e08999c307d317d74a",
     "semantic_hash": ""
   },
   "Assets/ampcab_3d_glow.png": {
-    "mtime": 1798746195.4133823,
-    "seen": 1798747433.878826,
+    "mtime": 1798759928.7277617,
+    "seen": 1798760272.0618265,
     "ast_hash": "0c90a755447d28a3c247bbcc10f47f39",
     "semantic_hash": ""
   },
   "Assets/ampcab_3d_head.png": {
-    "mtime": 1798746194.2791975,
-    "seen": 1798747433.8788345,
+    "mtime": 1798759927.5492015,
+    "seen": 1798760272.061833,
     "ast_hash": "c80742a741c7af8326f8df51295aa6ef",
     "semantic_hash": ""
   },
   "Assets/dibox_3d_states.png": {
-    "mtime": 1798746195.0236313,
-    "seen": 1798747433.8788774,
+    "mtime": 1798759928.3190508,
+    "seen": 1798760272.061873,
     "ast_hash": "72ea2d95be8c6d2546aeb413952b4952",
     "semantic_hash": ""
   },
   "Assets/preamp_3d_controls.png": {
-    "mtime": 1798746194.8507516,
-    "seen": 1798747433.8822653,
+    "mtime": 1798759928.140529,
+    "seen": 1798760272.065184,
     "ast_hash": "65ea9b95f5b6b9e28653a014a03ab766",
     "semantic_hash": ""
   },
   "Assets/tape_3d_reels_vintage.png": {
-    "mtime": 1798746190.9144833,
-    "seen": 1798747433.8823464,
+    "mtime": 1798759922.7965038,
+    "seen": 1798760272.065274,
     "ast_hash": "d7532420d33351326a6b54e2e4fb91a9",
     "semantic_hash": ""
   },
   "Assets/transistor_3d_models.png": {
-    "mtime": 1798746195.332986,
-    "seen": 1798747433.8823786,
+    "mtime": 1798759928.6398425,
+    "seen": 1798760272.0653079,
     "ast_hash": "bade31316db023cb6b4702e4217d27cd",
     "semantic_hash": ""
   },
   "Assets/vinyl_3d_cartridges.png": {
-    "mtime": 1798746188.3054214,
-    "seen": 1798747433.8824348,
+    "mtime": 1798759920.0676632,
+    "seen": 1798760272.0653596,
     "ast_hash": "31b0728a1566192d401fe385e63329ac",
     "semantic_hash": ""
   },
   "Assets/xfmr_3d_models.png": {
-    "mtime": 1798746195.221678,
-    "seen": 1798747433.8824923,
+    "mtime": 1798759928.5203097,
+    "seen": 1798760272.0654173,
     "ast_hash": "cae1398ef57b3424aa0ef2e62a1d4774",
     "semantic_hash": ""
   },
@@ -14742,6 +14742,600 @@
     "mtime": 1798745684.9504068,
     "seen": 1798747433.8816612,
     "ast_hash": "e7edcfec66ba82f5efa45655df7fa32f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/build_sat_trio_3d.py": {
+    "mtime": 1798753537.468946,
+    "seen": 1798760272.05026,
+    "ast_hash": "0e39019694094a2c23bd4ae9a5b02a4e",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/sat_trio_layout.json": {
+    "mtime": 1798759894.544144,
+    "seen": 1798760272.0503368,
+    "ast_hash": "9cbbb5ce7c7b28274c58eeb658859165",
+    "semantic_hash": ""
+  },
+  "Assets/ampcab_3d_mics.png": {
+    "mtime": 1798759928.951593,
+    "seen": 1798760272.0618398,
+    "ast_hash": "405078cf888f7f903c8b74041822cbf0",
+    "semantic_hash": ""
+  },
+  "Assets/digital_3d_models.png": {
+    "mtime": 1798759931.197356,
+    "seen": 1798760272.0618927,
+    "ast_hash": "95912894b2cc5e943d66138568342813",
+    "semantic_hash": ""
+  },
+  "Assets/digital_3d_themes.png": {
+    "mtime": 1798759930.8488176,
+    "seen": 1798760272.0618994,
+    "ast_hash": "dd4e0ef7e732521b0acc6f3617780d07",
+    "semantic_hash": ""
+  },
+  "Assets/fold_3d_states.png": {
+    "mtime": 1798759930.957439,
+    "seen": 1798760272.061912,
+    "ast_hash": "78ad0812a4e10da3b6b3d9228ca6c12d",
+    "semantic_hash": ""
+  },
+  "Assets/fold_3d_themes.png": {
+    "mtime": 1798759929.5794737,
+    "seen": 1798760272.061919,
+    "ast_hash": "68a598a07040cdeb9affe6f6aa59881d",
+    "semantic_hash": ""
+  },
+  "Assets/glass_3d_glow.png": {
+    "mtime": 1798759931.0474539,
+    "seen": 1798760272.0619252,
+    "ast_hash": "b176e00fd5e10b501e622d2b763c180d",
+    "semantic_hash": ""
+  },
+  "Assets/glass_3d_themes.png": {
+    "mtime": 1798759930.2267778,
+    "seen": 1798760272.0619316,
+    "ast_hash": "10436cb4b73a099ca2fdea8296fabbc9",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_cc0_tex/digital_face_dark.png": {
+    "mtime": 1798753465.2578712,
+    "seen": 1798760272.0621092,
+    "ast_hash": "86bcbfd91bae250b9ace399f49d7bbb5",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_cc0_tex/digital_face_light.png": {
+    "mtime": 1798753465.421278,
+    "seen": 1798760272.0621161,
+    "ast_hash": "23bf5df13ac6d3b767692ac715e5f511",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_cc0_tex/fold_face_dark.png": {
+    "mtime": 1798753464.59064,
+    "seen": 1798760272.062123,
+    "ast_hash": "bbaf31ef428dd4117f3082239b8fde22",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_cc0_tex/fold_face_light.png": {
+    "mtime": 1798753464.754406,
+    "seen": 1798760272.0621295,
+    "ast_hash": "b5a8fc85a8ff58a7c7992d2d5338c8d7",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_cc0_tex/glass_face_dark.png": {
+    "mtime": 1798753464.9240417,
+    "seen": 1798760272.0621367,
+    "ast_hash": "27f05bc38ee81de27d767cbcaf4b8d65",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_cc0_tex/glass_face_light.png": {
+    "mtime": 1798753465.0889096,
+    "seen": 1798760272.0621436,
+    "ast_hash": "10894bad14d79823d83edf8a48473196",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/ampcab_mic_0.png": {
+    "mtime": 1798754067.2220657,
+    "seen": 1798760272.0628495,
+    "ast_hash": "4cb4b6e0de96e9456159ca5951506000",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/ampcab_mic_1.png": {
+    "mtime": 1798754077.1755254,
+    "seen": 1798760272.0628564,
+    "ast_hash": "582b00dea9c4e90d5df663e9eee384ec",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/ampcab_mic_2.png": {
+    "mtime": 1798754104.2150524,
+    "seen": 1798760272.0628636,
+    "ast_hash": "4e04c872217cfcb27222ad57deff042c",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/ampcab_mic_3.png": {
+    "mtime": 1798754349.532609,
+    "seen": 1798760272.0628703,
+    "ast_hash": "c4d173593053188fc7be167e44dae85f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/preamp_toggle_0.png": {
+    "mtime": 1798754026.9771001,
+    "seen": 1798760272.0630434,
+    "ast_hash": "0fe76aaba8fb30630f732db203fd2315",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/preamp_toggle_1.png": {
+    "mtime": 1798754038.65131,
+    "seen": 1798760272.0630498,
+    "ast_hash": "970809cdd8382b2233da18ddb7b353b2",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_extra/preamp_toggle_2.png": {
+    "mtime": 1798754054.101405,
+    "seen": 1798760272.063057,
+    "ast_hash": "91e001b88a20387e57f61d8f3aae4d5d",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_0_ivory.png": {
+    "mtime": 1798759856.0842302,
+    "seen": 1798760272.0632093,
+    "ast_hash": "5a42942d26e78527133b4de19a5be631",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_1_charcoal.png": {
+    "mtime": 1798759861.744967,
+    "seen": 1798760272.0632162,
+    "ast_hash": "88f8d81a7c936c6692828aba027216fc",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_2_metal.png": {
+    "mtime": 1798759867.7119267,
+    "seen": 1798760272.063223,
+    "ast_hash": "7b2552f4e7e609d90172e578f249a202",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_3_darkMetal.png": {
+    "mtime": 1798759873.373829,
+    "seen": 1798760272.0632298,
+    "ast_hash": "bcaa51c5dcaba5dd22a30051a9c57204",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_4_whiteMonster.png": {
+    "mtime": 1798759878.989016,
+    "seen": 1798760272.063236,
+    "ast_hash": "4264fb6a619c680d363f60e1b7eb980e",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_5_user.png": {
+    "mtime": 1798759884.4837315,
+    "seen": 1798760272.0632427,
+    "ast_hash": "54d698634f0576ac3fe4de672d5855c0",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_model_0.png": {
+    "mtime": 1798759886.4584901,
+    "seen": 1798760272.0632496,
+    "ast_hash": "69bf64c6edc6425c00c5c0e6c68abdff",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_model_1.png": {
+    "mtime": 1798759888.4391687,
+    "seen": 1798760272.0632565,
+    "ast_hash": "6588aecfc725540ede7c8c385705c350",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_model_2.png": {
+    "mtime": 1798759890.3960845,
+    "seen": 1798760272.063263,
+    "ast_hash": "66226d936a566e9f4c3f49d4996ca732",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_model_3.png": {
+    "mtime": 1798759892.4779081,
+    "seen": 1798760272.0632696,
+    "ast_hash": "cecb8ea9848f7242dd0f7ae7d369585f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/digital_model_4.png": {
+    "mtime": 1798759894.542126,
+    "seen": 1798760272.0632758,
+    "ast_hash": "75f13e1777b3451bb307ea1bd6756c32",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_0_ivory.png": {
+    "mtime": 1798754795.5265696,
+    "seen": 1798760272.0632825,
+    "ast_hash": "1577521b3db8e1515d882cfe6c970a44",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_1_charcoal.png": {
+    "mtime": 1798755889.046492,
+    "seen": 1798760272.0632892,
+    "ast_hash": "aadb0effe07fecd496a907e0cc4f937d",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_2_metal.png": {
+    "mtime": 1798757093.4401686,
+    "seen": 1798760272.0632951,
+    "ast_hash": "580242cdabe70c7b42f787dce84a821c",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_3_darkMetal.png": {
+    "mtime": 1798757864.313492,
+    "seen": 1798760272.0633018,
+    "ast_hash": "b8d31b560a1df306b79ed793e431b511",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_4_whiteMonster.png": {
+    "mtime": 1798758127.4733212,
+    "seen": 1798760272.0633085,
+    "ast_hash": "e5cc55c0ea1f07558d23de200b52295f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_5_user.png": {
+    "mtime": 1798758387.4967146,
+    "seen": 1798760272.0633152,
+    "ast_hash": "a9f8005b99898d19ac36a5f4e2e2b985",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_state_0.png": {
+    "mtime": 1798758419.8305502,
+    "seen": 1798760272.0633216,
+    "ast_hash": "38fd677ad26e9f5ac09a304e4bfdcf17",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_state_1.png": {
+    "mtime": 1798758487.2850027,
+    "seen": 1798760272.0633285,
+    "ast_hash": "0205528036dfca432ae0acf0b4062c3a",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_state_2.png": {
+    "mtime": 1798758518.8861437,
+    "seen": 1798760272.0633347,
+    "ast_hash": "5e50ac0856f820eab861ea8b02ae4af7",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/fold_state_3.png": {
+    "mtime": 1798758627.0838275,
+    "seen": 1798760272.0633411,
+    "ast_hash": "219b5ba9f8e5bfdf6b227c7c4fd7123b",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_0_ivory.png": {
+    "mtime": 1798759625.6992853,
+    "seen": 1798760272.0633473,
+    "ast_hash": "6ed2c9fcc739673e63b4bfd25a4578e9",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_1_charcoal.png": {
+    "mtime": 1798759820.6243765,
+    "seen": 1798760272.0633547,
+    "ast_hash": "6c17034c5829a2c6780223408a61db1d",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_2_metal.png": {
+    "mtime": 1798759827.3848555,
+    "seen": 1798760272.0633616,
+    "ast_hash": "79adc886a56c2044fa2029f3210f6745",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_3_darkMetal.png": {
+    "mtime": 1798759834.3119574,
+    "seen": 1798760272.063368,
+    "ast_hash": "9278e54e77796427de5db43778c5e06d",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_4_whiteMonster.png": {
+    "mtime": 1798759840.883502,
+    "seen": 1798760272.0633745,
+    "ast_hash": "73a5070f60bd48638ee8dabc5849c8b4",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_5_user.png": {
+    "mtime": 1798759847.5121613,
+    "seen": 1798760272.0633872,
+    "ast_hash": "db28da5a1755c679ee89110f72e4442a",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_glow_0.png": {
+    "mtime": 1798759848.577225,
+    "seen": 1798760272.0633936,
+    "ast_hash": "02eb072e2c4386c7142063804b3c61da",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_glow_1.png": {
+    "mtime": 1798759849.66027,
+    "seen": 1798760272.0634007,
+    "ast_hash": "064e150f41594c02c6728409e5c2cfaf",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_sat_trio/glass_glow_2.png": {
+    "mtime": 1798759850.703023,
+    "seen": 1798760272.0634072,
+    "ast_hash": "fe93a636cdd5b71a1d8c02c93ea58e20",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_0_raw.png": {
+    "mtime": 1798753629.6287746,
+    "seen": 1798760272.0635123,
+    "ast_hash": "23b1515589d63cad28bad574a09be93c",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_1_raw.png": {
+    "mtime": 1798753635.5494916,
+    "seen": 1798760272.063519,
+    "ast_hash": "3ad765a5de832439b6d2d45a8b28eef8",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_2_raw.png": {
+    "mtime": 1798753641.453991,
+    "seen": 1798760272.063526,
+    "ast_hash": "5b5171cbce19aeea72e5c680272ec384",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_3_raw.png": {
+    "mtime": 1798753647.3138926,
+    "seen": 1798760272.0635328,
+    "ast_hash": "5ba5077c32c2ffebfd696e071d9be584",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_4_raw.png": {
+    "mtime": 1798753653.0553613,
+    "seen": 1798760272.0635393,
+    "ast_hash": "cbf5d72a6e4c840430dd3af5faa3af43",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_5_raw.png": {
+    "mtime": 1798753658.4967608,
+    "seen": 1798760272.063546,
+    "ast_hash": "7b6aa5d2069241fbda167da51797bd7f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_6_raw.png": {
+    "mtime": 1798753672.9144595,
+    "seen": 1798760272.0635521,
+    "ast_hash": "3c283c976902bd6fda0e87be0564a824",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_basf_7_raw.png": {
+    "mtime": 1798753684.2403228,
+    "seen": 1798760272.0635583,
+    "ast_hash": "eaa7547c856d190a3595ef2199acee8c",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_0_raw.png": {
+    "mtime": 1798753704.4347973,
+    "seen": 1798760272.0635653,
+    "ast_hash": "4f5ac919f916d6b8910a636bf6919b4f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_1_raw.png": {
+    "mtime": 1798753710.3015928,
+    "seen": 1798760272.063572,
+    "ast_hash": "2285143270abd8d365bef9a7a4ed18d9",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_2_raw.png": {
+    "mtime": 1798753718.4953659,
+    "seen": 1798760272.0635786,
+    "ast_hash": "a68522d325aae7819cfe7cd9e9c87ace",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_3_raw.png": {
+    "mtime": 1798753724.5951424,
+    "seen": 1798760272.0635848,
+    "ast_hash": "a32eaaca7fdc870a45fb6a8287db9346",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_4_raw.png": {
+    "mtime": 1798753737.0860162,
+    "seen": 1798760272.0635915,
+    "ast_hash": "71e3ae1c50f830e2d44c60be1e3557e6",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_5_raw.png": {
+    "mtime": 1798753745.6130426,
+    "seen": 1798760272.063598,
+    "ast_hash": "6984aab18b7a26d4d1d7045cfa12f648",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_6_raw.png": {
+    "mtime": 1798753748.5443604,
+    "seen": 1798760272.0636046,
+    "ast_hash": "ed74bb6622a9f716dd8dc4745fd3ed99",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_master_7_raw.png": {
+    "mtime": 1798753751.3734055,
+    "seen": 1798760272.063611,
+    "ast_hash": "a5eb7a4eda2e2400f641f906d48d50db",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_0_raw.png": {
+    "mtime": 1798753573.9552526,
+    "seen": 1798760272.0636177,
+    "ast_hash": "0f90a4ba645293edd628660957f54163",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_1_raw.png": {
+    "mtime": 1798753576.9663725,
+    "seen": 1798760272.0636241,
+    "ast_hash": "5c0811d58a373a0ec90567181addd6bf",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_2_raw.png": {
+    "mtime": 1798753580.196575,
+    "seen": 1798760272.0636306,
+    "ast_hash": "40b32c611a039faa364d0bfc172aa295",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_3_raw.png": {
+    "mtime": 1798753584.6740606,
+    "seen": 1798760272.063637,
+    "ast_hash": "26bd623fdf8d87a9281701c533d09678",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_4_raw.png": {
+    "mtime": 1798753592.4156458,
+    "seen": 1798760272.0636437,
+    "ast_hash": "a171d5b2d68ad3b0c373456a3df54ca6",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_5_raw.png": {
+    "mtime": 1798753598.529225,
+    "seen": 1798760272.0636508,
+    "ast_hash": "ac741e14e02ecbcf319bc471dfec5949",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_6_raw.png": {
+    "mtime": 1798753604.8146696,
+    "seen": 1798760272.0636578,
+    "ast_hash": "5d5c828b2da0d4d699ef24cc2ee356ca",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/reel_revox_7_raw.png": {
+    "mtime": 1798753610.7639856,
+    "seen": 1798760272.0636644,
+    "ast_hash": "78cc95450a62766bf019f9207ec1d9e3",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/tape_state_0.png": {
+    "mtime": 1798753763.742377,
+    "seen": 1798760272.063805,
+    "ast_hash": "78e7b57d0f450b1a9d2e4be433f337e2",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/tape_state_1.png": {
+    "mtime": 1798753776.7500758,
+    "seen": 1798760272.0638115,
+    "ast_hash": "38c5e374961e64304b9051cbb0565bed",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/tape_state_2.png": {
+    "mtime": 1798753792.8794968,
+    "seen": 1798760272.063818,
+    "ast_hash": "4d6a66fdc01dd62169a9b7e420309141",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_tape/tape_state_3.png": {
+    "mtime": 1798753804.3097148,
+    "seen": 1798760272.0638244,
+    "ast_hash": "f29c6074ca3912b02cb48b1549b633c3",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_valves/variant_0.png": {
+    "mtime": 1798753885.1680007,
+    "seen": 1798760272.064076,
+    "ast_hash": "773fa2b85bc9e29141631603a6a9e167",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_valves/variant_1.png": {
+    "mtime": 1798753912.165663,
+    "seen": 1798760272.0640824,
+    "ast_hash": "79fd93796b819e00b239855442575378",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_valves/variant_2.png": {
+    "mtime": 1798753942.1338186,
+    "seen": 1798760272.0640895,
+    "ast_hash": "110b152e2bfaba841eca39fa250e987c",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_valves/variant_3.png": {
+    "mtime": 1798753975.58675,
+    "seen": 1798760272.064096,
+    "ast_hash": "87ffa6b948a80404245693dfa674bfd2",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_valves/variant_4.png": {
+    "mtime": 1798754009.3181336,
+    "seen": 1798760272.064103,
+    "ast_hash": "f52975034f5e937e458a763e17d995f3",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_vinyl/clamp_0_lacquer_raw.png": {
+    "mtime": 1798753838.634668,
+    "seen": 1798760272.06418,
+    "ast_hash": "4ccb8763af0fa0215af546028836bad8",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_vinyl/clamp_1_direct_raw.png": {
+    "mtime": 1798753845.018906,
+    "seen": 1798760272.0641863,
+    "ast_hash": "5fa7780550606f98c29580511831106c",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_vinyl/clamp_2_printed_raw.png": {
+    "mtime": 1798753851.4666157,
+    "seen": 1798760272.0641932,
+    "ast_hash": "50ec96745f4aede4c9dc2ceae44f0b8a",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_vinyl/drive_0_belt.png": {
+    "mtime": 1798753818.968304,
+    "seen": 1798760272.0642507,
+    "ast_hash": "8829790322a9e8d62870177251b4a14f",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_vinyl/drive_1_direct.png": {
+    "mtime": 1798753825.7239444,
+    "seen": 1798760272.064257,
+    "ast_hash": "a4d3d2596323437dba96485a998c69de",
+    "semantic_hash": ""
+  },
+  "Assets/models/Cycles3D/_tmp_vinyl/drive_2_idler.png": {
+    "mtime": 1798753832.1522894,
+    "seen": 1798760272.0642638,
+    "ast_hash": "5ba845ec18b174734a576ac063b9a6c6",
+    "semantic_hash": ""
+  },
+  "Assets/preamp_3d_toggles.png": {
+    "mtime": 1798759928.8186927,
+    "seen": 1798760272.0651965,
+    "ast_hash": "331102d3b8cc82ae806a74cc0253ac6d",
+    "semantic_hash": ""
+  },
+  "Assets/tape_3d_reels_basf.png": {
+    "mtime": 1798759923.5541923,
+    "seen": 1798760272.0652485,
+    "ast_hash": "a703e5be2dc0ba42a6a65fdd883a5afa",
+    "semantic_hash": ""
+  },
+  "Assets/tape_3d_reels_master.png": {
+    "mtime": 1798759923.9468706,
+    "seen": 1798760272.0652544,
+    "ast_hash": "ce797810bd053216d6f40faf45a4057a",
+    "semantic_hash": ""
+  },
+  "Assets/tape_3d_reels_revox.png": {
+    "mtime": 1798759923.175983,
+    "seen": 1798760272.065261,
+    "ast_hash": "21214d76d0062369c2f8e81ea83e45f5",
+    "semantic_hash": ""
+  },
+  "Assets/tape_3d_states.png": {
+    "mtime": 1798759924.1045854,
+    "seen": 1798760272.0652869,
+    "ast_hash": "7b8ec9bc492e79f6b76e53cc6605846f",
+    "semantic_hash": ""
+  },
+  "Assets/valves_3d_variants.png": {
+    "mtime": 1798759917.5569053,
+    "seen": 1798760272.0653527,
+    "ast_hash": "c8460d28133682da3ff5d69b6d51b52d",
+    "semantic_hash": ""
+  },
+  "Assets/vinyl_3d_clamps.png": {
+    "mtime": 1798759920.3148744,
+    "seen": 1798760272.0653658,
+    "ast_hash": "69eb6c5a1b5bc8c9f4aa43eff06aef64",
+    "semantic_hash": ""
+  },
+  "Assets/vinyl_3d_drives.png": {
+    "mtime": 1798759920.236269,
+    "seen": 1798760272.0653787,
+    "ast_hash": "6590b4fbd517bc81be32db5b94249e6d",
     "semantic_hash": ""
   }
 }

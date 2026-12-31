@@ -1126,9 +1126,99 @@ def run_full():
         print(f"  [valves] glow_{i}_{mname}.png")
 
 
+def build_variant_overlay(var_idx: int, col: bpy.types.Collection) -> None:
+    """Holdout 3D family chassis trim & front-panel toggle switch overlays."""
+    sh = sc.make_shared_mats()
+    if var_idx == 0:
+        # satValve Power Amp: twin low-profile brushed-brass/chrome side guard rails + gold front trim bar
+        for sx in (-1.0, 1.0):
+            rx = sx * 0.152
+            for ry in (-0.132, -0.056):
+                sc.add_cylinder(f"V0_Post_{sx:.0f}_{ry:.3f}", 0.0042, 0.036, (rx, ry, TOP_Z + 0.018),
+                                segments=28, bevel=0.0006, mat=sh["chrome"], col=col)
+            sc.add_cylinder(f"V0_Rail_{sx:.0f}", 0.0032, 0.080, (rx, -0.094, TOP_Z + 0.036),
+                            rot=(math.pi * 0.5, 0.0, 0.0), segments=28, bevel=0.0005, mat=sh["brass"], col=col)
+        sc.add_beveled_box("V0_FrontTrim", (0.284, 0.0036, 0.0040), (0.0, FRONT_Y - 0.0036, FOOT_H + BODY_H - 0.008),
+                           bevel=0.0006, mat=sh["brass"], col=col)
+    elif var_idx == 1:
+        # satPentode Studio Pentode: machined gunmetal RF shield collars around PL/PR + red bias test collars
+        gunmetal = sc.make_pbr_mat("V1_RFGunmetal", (0.24, 0.27, 0.32), 0.96, 0.24, anisotropic=0.72)
+        red_anod = sc.make_pbr_mat("V1_BiasRed", (0.62, 0.045, 0.040), 0.80, 0.26)
+        for tag in ("PL", "PR"):
+            sx, sy = SOCKETS[tag]
+            sc.add_turned_lathe(f"V1_RFCollar_{tag}", [
+                (0.0156, TOP_Z + 0.0005), (0.0186, TOP_Z + 0.0005),
+                (0.0186, TOP_Z + 0.0185), (0.0168, TOP_Z + 0.0205),
+                (0.0156, TOP_Z + 0.0205),
+            ], segments=48, location=(sx, sy, 0.0), mat=gunmetal, col=col)
+        for sx in (-1.0, 1.0):
+            sc.add_turned_lathe(f"V1_TestCol_{sx:.0f}", [
+                (0.0062, TOP_Z + 0.0004), (0.0094, TOP_Z + 0.0004),
+                (0.0094, TOP_Z + 0.0052), (0.0062, TOP_Z + 0.0052),
+            ], segments=32, location=(sx * 0.146, -0.062, 0.0), mat=red_anod, col=col)
+    elif var_idx == 2:
+        # satTriode Audiophile DHT: champagne-brass anti-microphonic damping rings on all 5 sockets + copper VU rings
+        copper = sc.make_pbr_mat("V2_CopperVU", (0.80, 0.44, 0.26), 0.98, 0.18, anisotropic=0.68)
+        for tag, (sx, sy) in SOCKETS.items():
+            rad = 0.021 if tag in ("L", "R", "M") else 0.0145
+            sc.add_turned_lathe(f"V2_DampRing_{tag}", [
+                (rad + 0.0018, TOP_Z + 0.0004), (rad + 0.0056, TOP_Z + 0.0004),
+                (rad + 0.0052, TOP_Z + 0.0072), (rad + 0.0018, TOP_Z + 0.0072),
+            ], segments=48, location=(sx, sy, 0.0), mat=sh["brass"], col=col)
+        fy = FRONT_Y - 0.002
+        vz = FOOT_H + BODY_H * 0.5 - 0.002
+        for mx in (-0.022, 0.078):
+            sc.add_turned_lathe(f"V2_VuTrim_{mx:.2f}", [
+                (0.0196, 0.0), (0.0218, 0.0), (0.0218, 0.0054), (0.0196, 0.0054),
+            ], segments=64, location=(mx, fy - 0.0004, vz), rot=(math.pi * 0.5, 0.0, 0.0), mat=copper, col=col)
+    elif var_idx == 3:
+        # Hot Class-A Bias (bias > 0.20): left-front chrome toggle flipped UP + warm amber Class-A jewel collar
+        fy = FRONT_Y - 0.002
+        fz = FOOT_H + BODY_H * 0.5
+        amber_em = sc.make_pbr_mat("V3_AmberBias", (1.0, 0.48, 0.08), 0.0, 0.08,
+                                   emission_color=(1.0, 0.50, 0.08), emission_strength=4.2)
+        sc.add_turned_lathe("V3_BiasCollar", [
+            (0.0078, 0.0), (0.0124, 0.0), (0.0124, 0.0046), (0.0078, 0.0046),
+        ], segments=40, location=(-0.146, fy - 0.0018, fz), rot=(math.pi * 0.5, 0.0, 0.0), mat=amber_em, col=col)
+        sc.add_cylinder("V3_BiasWash", 0.0068, 0.0012, (-0.082, fy - 0.0008, fz),
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=32, mat=sh["brass"], col=col)
+        bat = sc.add_cylinder("V3_BiasBat", 0.0022, 0.018, (-0.082, fy - 0.0085, fz + 0.006),
+                              segments=20, bevel=0.0007, mat=sh["chrome"], col=col)
+        bat.rotation_euler = Euler((math.pi * 0.5 + 0.46, 0.0, 0.0))
+    elif var_idx == 4:
+        # Bright Presence Tone (tone > 0.62): right-front chrome toggle flipped UP + ice-blue jewel ring
+        fy = FRONT_Y - 0.002
+        fz = FOOT_H + BODY_H * 0.5
+        ice_em = sc.make_pbr_mat("V4_IceBright", (0.20, 0.78, 1.0), 0.0, 0.08,
+                                 emission_color=(0.24, 0.84, 1.0), emission_strength=4.2)
+        sc.add_cylinder("V4_BrightWash", 0.0068, 0.0012, (0.162, fy - 0.0008, fz),
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=32, mat=sh["chrome"], col=col)
+        sc.add_turned_lathe("V4_BrightRing", [
+            (0.0052, 0.0), (0.0084, 0.0), (0.0084, 0.0026), (0.0052, 0.0026),
+        ], segments=32, location=(0.162, fy - 0.0012, fz), rot=(math.pi * 0.5, 0.0, 0.0), mat=ice_em, col=col)
+        bat = sc.add_cylinder("V4_BrightBat", 0.0022, 0.018, (0.162, fy - 0.0085, fz + 0.006),
+                              segments=20, bevel=0.0007, mat=sh["chrome"], col=col)
+        bat.rotation_euler = Euler((math.pi * 0.5 + 0.46, 0.0, 0.0))
+
+
+def run_variants():
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    for vi in range(5):
+        scene, chassis_col, tubes_col = build_chassis("darkMetal")
+        sc.set_collection_holdout(chassis_col, True)
+        build_variant_overlay(vi, tubes_col)
+        rig, _ = setup_studio(scene, exp=0.16, transparent=True, samples=68)
+        rig["ground"].hide_render = True
+        sc.render_to(scene, TMP_DIR / f"variant_{vi}.png")
+        print(f"  [valves] variant_{vi}.png")
+
+
 if __name__ == "__main__":
     mode = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "preview"
     if mode in ("full", "--batch", "batch"):
         run_full()
+        run_variants()
+    elif mode == "variants":
+        run_variants()
     else:
         run_preview()

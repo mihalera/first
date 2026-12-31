@@ -2060,6 +2060,11 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
             st.hwModelIndex = juce::jlimit (0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transformer_type", 0.0f))));
             st.tubeModelName = transformerTypeBox.getText().isNotEmpty() ? transformerTypeBox.getText().toUpperCase() : juce::String ("JENSEN JT-11P");
         }
+        else if (kind == mibox::ModuleKind::satDigital)
+        {
+            st.hwModelIndex = juce::jlimit (0, 4, static_cast<int> (std::lround (v4ReadApvtsDenorm ("digital_type", 0.0f))));
+            st.tubeModelName = digitalTypeBox.getText().isNotEmpty() ? digitalTypeBox.getText().toUpperCase() : juce::String ("16-BIT");
+        }
         st.hudLeft = (st.tubeModelName.isNotEmpty() ? (st.tubeModelName + sep) : juce::String {})
                      + "DRIVE " + juce::String (juce::roundToInt (st.drive * 100.0f))
                      + "%" + sep + "BIAS " + juce::String (juce::roundToInt (biasRaw * 100.0f)) + "%";

@@ -579,12 +579,16 @@ void TapeScene::paint(juce::Graphics &g) {
     const float hudReserve = showHud ? 28.0f : 4.0f;
     const float stageH = height - hudReserve;
 
-    // 2. Pure Blender Cycles OptiX 3/4 mastering tape deck (6 themes + 3 reel styles + 3 oxide ribbons + 4 live VU needles)
+    // 2. Pure Blender Cycles OptiX 3/4 mastering tape deck (6 themes + 6 reel styles + 3 oxide ribbons + 4 deck-state overlays + 4 live VU needles)
     const auto themesAtlas = j37panel::assets::cachedImage ("tape_3d_themes_png");
     const auto ribbonAtlas = j37panel::assets::cachedImage ("tape_3d_ribbon_png");
     const auto studerReels = j37panel::assets::cachedImage ("tape_3d_reels_studer_png");
     const auto ampexReels = j37panel::assets::cachedImage ("tape_3d_reels_ampex_png");
     const auto vintageReels = j37panel::assets::cachedImage ("tape_3d_reels_vintage_png");
+    const auto revoxReels = j37panel::assets::cachedImage ("tape_3d_reels_revox_png");
+    const auto basfReels = j37panel::assets::cachedImage ("tape_3d_reels_basf_png");
+    const auto masterReels = j37panel::assets::cachedImage ("tape_3d_reels_master_png");
+    const auto statesAtlas = j37panel::assets::cachedImage ("tape_3d_states_png");
     bool drewHeroArt = false;
 
     if (themesAtlas.isValid() && studerReels.isValid() && ampexReels.isValid()) {
@@ -629,12 +633,15 @@ void TapeScene::paint(juce::Graphics &g) {
                      hw::kTapeTileW, hw::kTapeTileH, false);
 
         const int stockIdx = juce::jlimit (0, 11, hwState.tapeType);
-        // 0 = Studer 6-window silver, 1 = Ampex 3-window black, 2 = Vintage 3-spoke champagne-gold
-        const int reelStyle = (stockIdx == 1 || stockIdx == 4 || stockIdx == 8 || stockIdx == 10) ? 1
-                              : ((stockIdx == 2 || stockIdx == 5 || stockIdx == 6 || stockIdx == 9) ? 2 : 0);
+        // 6 unique 3D NAB reel styles across the 12 tape stocks:
+        // 0=Studer (6w silver), 1=Ampex (3w black), 2=Vintage (3w gold),
+        // 3=Revox (3w bronze),  4=BASF (6w cobalt), 5=Master (3w silver+crimson)
+        static constexpr int kStockToReel[12] { 0, 1, 2, 0, 1, 5, 4, 4, 3, 2, 5, 3 };
+        static constexpr int kReelToRib[6]    { 0, 2, 1, 1, 2, 0 };
+        const int reelStyle = kStockToReel[stockIdx];
         const int ribIdx = (ribbonAtlas.getWidth() >= hw::kTapeTileW * 3)
-                               ? ((reelStyle == 1) ? 2 : ((reelStyle == 2) ? 1 : 0))
-                               : ((reelStyle == 1) ? 1 : 0);
+                               ? kReelToRib[reelStyle]
+                               : ((reelStyle == 1 || reelStyle == 4) ? 1 : 0);
 
         // Layer 2: Real 3D Cycles holdout magnetic tape ribbon wrapped around rollers & 3 heads
         if (ribbonAtlas.isValid()) {
@@ -644,15 +651,19 @@ void TapeScene::paint(juce::Graphics &g) {
         }
 
         // Layer 3: True 3D perspective Cycles 8-frame rotating NAB reel filmstrip (zero 2D affine distortion!)
-        const float symRad = (reelStyle == 0) ? (juce::MathConstants<float>::twoPi / 6.0f)
-                                              : (juce::MathConstants<float>::twoPi / 3.0f);
+        const bool sixWindow = (reelStyle == 0 || reelStyle == 4);
+        const float symRad = sixWindow ? (juce::MathConstants<float>::twoPi / 6.0f)
+                                       : (juce::MathConstants<float>::twoPi / 3.0f);
         const float phase = std::fmod (std::fmod (angle, symRad) + symRad, symRad) / symRad;
         const int frameIdx = juce::jlimit (0, hw::kTapeReelFrames - 1,
                                            static_cast<int> (std::floor (phase * static_cast<float> (hw::kTapeReelFrames))));
         const int rCol = frameIdx % hw::kTapeReelCols;
         const int rRow = frameIdx / hw::kTapeReelCols;
         const auto& reelsAtlas = (reelStyle == 1) ? ampexReels
-                                 : ((reelStyle == 2 && vintageReels.isValid()) ? vintageReels : studerReels);
+                                 : ((reelStyle == 2 && vintageReels.isValid()) ? vintageReels
+                                 : ((reelStyle == 3 && revoxReels.isValid()) ? revoxReels
+                                 : ((reelStyle == 4 && basfReels.isValid()) ? basfReels
+                                 : ((reelStyle == 5 && masterReels.isValid()) ? masterReels : studerReels))));
         const auto reelDst = juce::Rectangle<float> (
             dst.getX() + hw::kTapeReelCrop.u0 * dw,
             dst.getY() + hw::kTapeReelCrop.v0 * dh,
@@ -663,6 +674,19 @@ void TapeScene::paint(juce::Graphics &g) {
                      juce::roundToInt (reelDst.getWidth()), juce::roundToInt (reelDst.getHeight()),
                      rCol * hw::kTapeReelTileW, rRow * hw::kTapeReelTileH,
                      hw::kTapeReelTileW, hw::kTapeReelTileH, false);
+
+        // Layer 3a: Track-mode headblock bridge (0=2trk, 1=2+3, 2=3trk) & 30-IPS brass capstan flywheel
+        if (statesAtlas.isValid()) {
+            const int trkIdx = juce::jlimit (0, 2, hwState.tracksIndex);
+            g.drawImage (statesAtlas, dstX, dstY, dstW, dstH,
+                         trkIdx * hw::kTapeTileW, 0,
+                         hw::kTapeTileW, hw::kTapeTileH, false);
+            if (hwState.speedIndex == 2) {
+                g.drawImage (statesAtlas, dstX, dstY, dstW, dstH,
+                             3 * hw::kTapeTileW, 0,
+                             hw::kTapeTileW, hw::kTapeTileH, false);
+            }
+        }
 
         // Layer 3b: 4 live deflecting analog VU galvanometer needles driven by level/drive/flux
         const float vuDrive = juce::jlimit (0.0f, 1.0f, level * 0.85f + hwState.drive * 0.35f);

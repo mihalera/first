@@ -638,6 +638,156 @@
       "licence": "CC0-1.0",
       "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/ampcab_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
       "author": "MiBoX Project"
+    },
+    {
+      "name": "tape_3d_reels_revox",
+      "file": "tape_3d_reels_revox.png",
+      "width": 2048,
+      "height": 512,
+      "used_by": "Source/GUI/TapeScene.cpp (8-frame 3D perspective rotation strip of bronze-titanium Revox NAB reels)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "tape_3d_reels_basf",
+      "file": "tape_3d_reels_basf.png",
+      "width": 2048,
+      "height": 512,
+      "used_by": "Source/GUI/TapeScene.cpp (8-frame 3D perspective rotation strip of cobalt-gunmetal BASF mastering NAB reels)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "tape_3d_reels_master",
+      "file": "tape_3d_reels_master.png",
+      "width": 2048,
+      "height": 512,
+      "used_by": "Source/GUI/TapeScene.cpp (8-frame 3D perspective rotation strip of silver crimson-ring mastering NAB reels)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "tape_3d_states",
+      "file": "tape_3d_states.png",
+      "width": 3072,
+      "height": 384,
+      "used_by": "Source/GUI/TapeScene.cpp (four Cycles holdout 3D track headblock bridges and 30 IPS capstan flywheel overlay)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/tape_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_tape_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "vinyl_3d_drives",
+      "file": "vinyl_3d_drives.png",
+      "width": 2304,
+      "height": 432,
+      "used_by": "Source/GUI/ModuleVisualStage.h (three Cycles holdout 3D turntable drive overlays: Belt, Direct, Idler)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/vinyl_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "vinyl_3d_clamps",
+      "file": "vinyl_3d_clamps.png",
+      "width": 1536,
+      "height": 320,
+      "used_by": "Source/GUI/ModuleVisualStage.h (three Cycles holdout 3D record stabilizer clamps matching vinyl_generation)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/vinyl_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_vinyl_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "valves_3d_variants",
+      "file": "valves_3d_variants.png",
+      "width": 2800,
+      "height": 320,
+      "used_by": "Source/GUI/ModuleVisualStage.h (five Cycles holdout tube-amp family trim and front-panel toggle overlays)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/valves_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_valves_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "preamp_3d_toggles",
+      "file": "preamp_3d_toggles.png",
+      "width": 1680,
+      "height": 320,
+      "used_by": "Source/GUI/ModuleVisualStage.h (three Cycles holdout preamp XLR mic cable and drive toggle overlays)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/preamp_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "ampcab_3d_mics",
+      "file": "ampcab_3d_mics.png",
+      "width": 2240,
+      "height": 320,
+      "used_by": "Source/GUI/ModuleVisualStage.h (four Cycles holdout studio microphone overlays for 4x12 stack and 2x12 combo)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/ampcab_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_extra_hardware_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "fold_3d_themes",
+      "file": "fold_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 MiBoX WF-259 West-Coast wavefolders)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/fold_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_sat_trio_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "fold_3d_states",
+      "file": "fold_3d_states.png",
+      "width": 2240,
+      "height": 320,
+      "used_by": "Source/GUI/ModuleVisualStage.h (four Cycles holdout wavefolder banana patch-cable and bias overlays)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/fold_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_sat_trio_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "glass_3d_themes",
+      "file": "glass_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 MiBoX CR-1 optical crystal prism saturators)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/glass_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_sat_trio_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "glass_3d_glow",
+      "file": "glass_3d_glow.png",
+      "width": 840,
+      "height": 160,
+      "used_by": "Source/GUI/ModuleVisualStage.h (three straight-alpha RGBA pure Cycles emissive crystal dispersion glow passes)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/glass_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_sat_trio_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "digital_3d_themes",
+      "file": "digital_3d_themes.png",
+      "width": 1680,
+      "height": 640,
+      "used_by": "Source/GUI/ModuleVisualStage.h (six Cycles OptiX 3/4 MiBoX AD-12 vintage studio PCM converters)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/digital_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_sat_trio_3d.py.",
+      "author": "MiBoX Project"
+    },
+    {
+      "name": "digital_3d_models",
+      "file": "digital_3d_models.png",
+      "width": 2800,
+      "height": 320,
+      "used_by": "Source/GUI/ModuleVisualStage.h (five Cycles holdout 3D DAC/IC loadouts matching digital_type)",
+      "licence": "CC0-1.0",
+      "source": "Original CC0-1.0 3D model (Assets/models/Cycles3D/digital_master.blend) built and rendered locally in Blender 5.3.1 Cycles OptiX via Assets/models/Cycles3D/build_sat_trio_3d.py.",
+      "author": "MiBoX Project"
     }
   ]
 }

@@ -486,6 +486,7 @@ def build_deck(theme: str):
 
 def add_reels(style: str, col: bpy.types.Collection):
     sh = sc.make_shared_mats()
+    ring_mat = None
     if style == "studer":
         flange_mat = sc.make_lathe_metal_mat("MD4_StuderFlange", (0.76, 0.78, 0.82), roughness=0.22, ring_scale=240.0, bump_strength=0.030)
         tape_mat = sc.make_coiled_tape_mat("MD4_OxideRust", (0.075, 0.024, 0.010))
@@ -494,6 +495,19 @@ def add_reels(style: str, col: bpy.types.Collection):
         flange_mat = sc.make_lathe_metal_mat("MD4_VintageFlange", (0.78, 0.62, 0.34), roughness=0.24, ring_scale=230.0, bump_strength=0.032)
         tape_mat = sc.make_coiled_tape_mat("MD4_OxideDark", (0.040, 0.024, 0.016))
         hub_mat, nwin = sh["brass"], 3
+    elif style == "revox":
+        flange_mat = sc.make_lathe_metal_mat("MD4_RevoxFlange", (0.56, 0.44, 0.30), roughness=0.23, ring_scale=245.0, bump_strength=0.030)
+        tape_mat = sc.make_coiled_tape_mat("MD4_OxideEspresso", (0.036, 0.020, 0.012))
+        hub_mat, nwin = sh["brass"], 3
+    elif style == "basf":
+        flange_mat = sc.make_lathe_metal_mat("MD4_BasfFlange", (0.14, 0.22, 0.36), roughness=0.22, ring_scale=240.0, bump_strength=0.030)
+        tape_mat = sc.make_coiled_tape_mat("MD4_OxideCobalt", (0.052, 0.022, 0.014))
+        hub_mat, nwin = sh["chrome"], 6
+    elif style == "master":
+        flange_mat = sc.make_lathe_metal_mat("MD4_MasterFlange", (0.70, 0.72, 0.76), roughness=0.20, ring_scale=250.0, bump_strength=0.026)
+        tape_mat = sc.make_coiled_tape_mat("MD4_OxideOxblood", (0.064, 0.016, 0.014))
+        hub_mat, nwin = sh["steel"], 3
+        ring_mat = sc.make_pbr_mat("MD4_MasterCrimson", (0.52, 0.04, 0.05), 0.72, 0.24, coat_weight=0.45)
     else:
         flange_mat = sc.make_lathe_metal_mat("MD4_AmpexFlange", (0.13, 0.14, 0.165), roughness=0.26, ring_scale=220.0, bump_strength=0.032)
         tape_mat = sc.make_coiled_tape_mat("MD4_OxideChrome", (0.022, 0.021, 0.028))
@@ -511,8 +525,64 @@ def add_reels(style: str, col: bpy.types.Collection):
         tuple(deck_pt(*RIGHT_REEL_LOCAL)),
         rot_axis="Z", tilt_x_rad=TILT, col=col,
     )
+    if ring_mat is not None:
+        for tag, rotor in (("L", lp[1]), ("R", rp[1])):
+            ring = sc.add_turned_lathe(
+                f"MasterRing_{tag}",
+                [(0.0235, 0.0080), (0.0272, 0.0080), (0.0272, 0.0094), (0.0235, 0.0094)],
+                segments=64, location=(0.0, 0.0, 0.0), mat=ring_mat, col=col,
+            )
+            ring.parent = rotor
     # Return rotor empties (index 1) so spinning around local Z stays 100% flush!
     return lp[1], rp[1]
+
+
+def build_deck_state_overlay(state_idx: int, col: bpy.types.Collection) -> None:
+    """Holdout headblock / capstan 3D state overlays cleanly clear of both reels."""
+    sh = sc.make_shared_mats()
+    if state_idx == 0:
+        # 2-Track stereo low-profile brushed steel headbridge cap
+        steel_cap = sc.make_pbr_mat("MD4_2TrkCap", (0.68, 0.72, 0.76), 0.96, 0.22, anisotropic=0.72)
+        sc.add_beveled_box("State_2TrkPlate", (0.098, 0.018, 0.0028), deck_pt(0.0, -0.075, 0.0306),
+                           rot=DECK_ROT, bevel=0.0006, segments=2, mat=steel_cap, col=col)
+        for sx in (-0.041, 0.041):
+            sc.add_hex_screw(f"State_2TrkScr_{sx:.3f}", deck_pt(sx, -0.075, 0.0324),
+                             radius=0.0020, height=0.0014, rot=DECK_ROT, mat=sh["chrome"], col=col)
+    elif state_idx == 1:
+        # 2+3 auxiliary sync headblock bridge & micro azimuth thumb-cap
+        copper = sc.make_pbr_mat("MD4_CopperAux", (0.76, 0.42, 0.24), 0.95, 0.24, anisotropic=0.68)
+        sc.add_beveled_box("State_23Bridge", (0.104, 0.022, 0.0044), deck_pt(0.0, -0.075, 0.0314),
+                           rot=DECK_ROT, bevel=0.0008, segments=2, mat=copper, col=col)
+        sc.add_knurled_cylinder("State_23Azim", 0.0058, 0.0072, ribs=22, rib_depth=0.0003,
+                                location=deck_pt(0.0, -0.075, 0.0366), rot=DECK_ROT, bevel=0.0005, mat=sh["brass"], col=col)
+        for sx in (-0.044, 0.044):
+            sc.add_cylinder(f"State_23Post_{sx:.3f}", 0.0036, 0.0068, deck_pt(sx, -0.075, 0.0340),
+                            rot=DECK_ROT, segments=24, bevel=0.0006, mat=sh["chrome"], col=col)
+    elif state_idx == 2:
+        # 3-Track mastering shield arch + twin chrome tie-bars
+        brass_m = sc.make_pbr_mat("MD4_3TrkBrass", (0.82, 0.64, 0.32), 0.98, 0.20, anisotropic=0.70)
+        sc.add_beveled_box("State_3TrkArch", (0.108, 0.028, 0.0062), deck_pt(0.0, -0.075, 0.0322),
+                           rot=DECK_ROT, bevel=0.0011, segments=2, mat=brass_m, col=col)
+        for sy in (-0.083, -0.067):
+            sc.add_cylinder(f"State_3TrkBar_{sy:.3f}", 0.0020, 0.100, deck_pt(0.0, sy, 0.0372),
+                            rot=deck_obj_rot(0.0, math.pi * 0.5, 0.0), segments=24, bevel=0.0004, mat=sh["chrome"], col=col)
+        for sx in (-0.046, 0.046):
+            for sy in (-0.083, -0.067):
+                sc.add_cylinder(f"State_3TrkSt_{sx:.3f}_{sy:.3f}", 0.0032, 0.0052, deck_pt(sx, sy, 0.0355),
+                                rot=DECK_ROT, segments=24, mat=sh["steel"], col=col)
+    elif state_idx == 3:
+        # 30 IPS high-speed oversized knurled brass capstan flywheel collar + emerald indicator ring
+        led_em = sc.make_pbr_mat("MD4_30IpsLed", (0.04, 0.88, 0.44), 0.0, 0.10,
+                                 emission_color=(0.08, 0.95, 0.52), emission_strength=2.2)
+        sc.add_knurled_cylinder("State_30Cap", 0.0112, 0.0092, ribs=28, rib_depth=0.00045,
+                                location=deck_pt(0.072, -0.0540, 0.0258), rot=DECK_ROT, bevel=0.0008,
+                                mat=sh["brass"], col=col)
+        sc.add_turned_lathe("State_30Ring",
+                            [(0.0098, 0.0195), (0.0124, 0.0195), (0.0124, 0.0218), (0.0098, 0.0218)],
+                            segments=48, location=deck_pt(0.072, -0.0540, 0.0), mat=led_em, col=col)
+        for obj in list(col.objects):
+            if obj.name == "State_30Ring":
+                obj.rotation_euler = DECK_ROT
 
 
 def add_ribbon(col: bpy.types.Collection, col_rgb: tuple[float, float, float]):
@@ -710,9 +780,39 @@ def run_full():
         print(f"  [tape] {rname}")
 
 
+def run_variants():
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    for style in ("revox", "basf", "master"):
+        scene, deck_col, reels_col, rib_col = build_deck("darkMetal")
+        exp = 0.14 if style == "master" else (0.18 if style == "revox" else 0.20)
+        rig, _ = setup_studio(scene, exp, True, 68)
+        rig["ground"].hide_render = True
+        sc.set_collection_holdout(deck_col, True)
+        lr, rr = add_reels(style, reels_col)
+        sym = (2.0 * math.pi / 6.0) if style == "basf" else (2.0 * math.pi / 3.0)
+        for fi in range(8):
+            ang = sym * fi / 8.0
+            lr.rotation_euler.z = ang
+            rr.rotation_euler.z = ang * 1.18
+            sc.render_to(scene, TMP_DIR / f"reel_{style}_{fi}_raw.png")
+            print(f"  [tape] reel_{style}_{fi}_raw.png")
+
+    for si in range(4):
+        scene, deck_col, reels_col, rib_col = build_deck("darkMetal")
+        rig, _ = setup_studio(scene, 0.14, True, 64)
+        rig["ground"].hide_render = True
+        sc.set_collection_holdout(deck_col, True)
+        build_deck_state_overlay(si, rib_col)
+        sc.render_to(scene, TMP_DIR / f"tape_state_{si}.png")
+        print(f"  [tape] tape_state_{si}.png")
+
+
 if __name__ == "__main__":
     mode = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "preview"
     if mode in ("full", "--batch", "batch"):
         run_full()
+        run_variants()
+    elif mode == "variants":
+        run_variants()
     else:
         run_preview()
