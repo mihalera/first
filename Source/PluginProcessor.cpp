@@ -26,6 +26,7 @@
 // the window is closed and only the engine is left. The physics itself is
 // Source/OscBall.h, included by the processor header.
 #include "ScaleDegrees.h"
+#include <map>
 
 #if JUCE_ANDROID
  #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
@@ -410,6 +411,7 @@ FirstAudioProcessor::FirstAudioProcessor()
 #if DEBUG
     auditFactoryPresets();
 #endif
+    lastKnownUiState = captureFullUndoSnapshot();
 }
 
 // -----------------------------------------------------------------------------
@@ -853,6 +855,10 @@ void FirstAudioProcessor::auditFactoryPresets()
     //  which is nothing to pay for while developing and nothing to pay for at
     //  all in a shipping build.
     // =======================================================================
+    static std::atomic<bool> alreadyAudited { false };
+    if (alreadyAudited.exchange (true, std::memory_order_acq_rel))
+        return;
+
     const auto names = getPresetNames();
         jassert (names.size() == FactoryPresets::count());
 
@@ -1092,24 +1098,11 @@ void FirstAudioProcessor::auditFactoryPresets()
         // exists; afterwards the "no preset loaded" state is put back, so the host
         // state lands on top of a clean tree, not on the last audited preset.
         {
-            // A FRESH copy per read: replaceState installs a new tree object, so a
-            // tree captured once would go stale after the very first apply.
+            // A FRESH snapshot per preset: replaceState installs a new tree object,
+            // so build a key->value map once per preset instead of copying and
+            // linearly scanning the whole ValueTree for every key.
             const auto idProperty = juce::Identifier ("id");
             const auto valueProperty = juce::Identifier ("value");
-            auto readBack = [&] (const juce::String& key) -> float
-            {
-                const auto state = parameters.copyState();
-
-                for (int i = 0; i < state.getNumChildren(); ++i)
-                {
-                    const auto child = state.getChild (i);
-                    if (child.hasProperty (idProperty)
-                        && child.getProperty (idProperty).toString() == key)
-                        return static_cast<float> (child.getProperty (valueProperty));
-                }
-
-                return std::numeric_limits<float>::quiet_NaN();
-            };
 
             const auto initialState = parameters.copyState().createCopy();
             const auto initialChain = getChainState();
@@ -1118,9 +1111,22 @@ void FirstAudioProcessor::auditFactoryPresets()
             {
                 applyFactoryPreset (i);
 
+                const auto state = parameters.copyState();
+                std::map<juce::String, float> landedByKey;
+                for (int c = 0; c < state.getNumChildren(); ++c)
+                {
+                    const auto child = state.getChild (c);
+                    if (child.hasProperty (idProperty))
+                        landedByKey[child.getProperty (idProperty).toString()]
+                            = static_cast<float> (child.getProperty (valueProperty));
+                }
+
                 for (const auto& entry : factoryPresetValues (i))
                 {
-                    const auto landed = readBack (entry.first);
+                    const auto it = landedByKey.find (entry.first);
+                    const auto landed = (it != landedByKey.end())
+                                            ? it->second
+                                            : std::numeric_limits<float>::quiet_NaN();
                     if (! juce::approximatelyEqual (landed, entry.second))
                         DBG ("[presets] preset " << i << " key " << entry.first
                              << ": wanted " << entry.second << ", tree holds " << landed);
@@ -1133,6 +1139,7 @@ void FirstAudioProcessor::auditFactoryPresets()
             lastPresetIndex.store (-1, std::memory_order_relaxed);
             markPresetClean ({});
             undoManager.clearUndoHistory();
+            lastKnownUiState = captureFullUndoSnapshot();
         }
 }
 #endif
@@ -1365,8 +1372,11 @@ void FirstAudioProcessor::prepareToPlay (double sampleRateToUse, int samplesPerB
     antiResonantProcessor.prepare (sampleRateToUse);
     dehumProcessor.prepare (sampleRateToUse);
     dehumDryScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
-    autoGainPreScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
+    autoGainPreScratch.setSize (2, juce::jmax (1, samplesPerBlock * 8), false, true, true);
     autoGainPreScratch.clear();
+    bypassDelayRing.setSize (2, 32768, false, true, true);
+    bypassDelayRing.clear();
+    bypassDelayWritePos = 0;
     prepareModuleAutoGains (sampleRateToUse,
                             static_cast<double> (sampleRateToUse * oversamplingRateFactor));
     spectralDenoiseProcessor.prepare (sampleRateToUse);
@@ -1568,10 +1578,7 @@ void FirstAudioProcessor::prepareModuleAutoGains (double hostSampleRate, double 
 {
     const auto isSessionRateKind = [] (mibox::ModuleKind kind) noexcept -> bool
     {
-        return kind == mibox::ModuleKind::autotune
-               || kind == mibox::ModuleKind::space
-               || kind == mibox::ModuleKind::vinyl
-               || kind == mibox::ModuleKind::antiResonant
+        return kind == mibox::ModuleKind::antiResonant
                || kind == mibox::ModuleKind::fxSpectral
                || kind == mibox::ModuleKind::exciter
                || kind == mibox::ModuleKind::unmask
@@ -1587,11 +1594,11 @@ void FirstAudioProcessor::prepareModuleAutoGains (double hostSampleRate, double 
     }
     tapePlaybackAutoGain.prepare (engineRate);
     ampCabNeuralAutoGain.prepare (engineRate);
-    ampCabIrAutoGain.prepare (hostSampleRate);
+    ampCabIrAutoGain.prepare (engineRate);
     cleanupSessionAutoGain.prepare (hostSampleRate);
     tapePlaybackStereoLink.prepare (engineRate);
     ampCabNeuralStereoLink.prepare (engineRate);
-    ampCabIrStereoLink.prepare (hostSampleRate);
+    ampCabIrStereoLink.prepare (engineRate);
     cleanupSessionStereoLink.prepare (hostSampleRate);
 }
 
@@ -1825,6 +1832,10 @@ void FirstAudioProcessor::seedControlSmoothers()
         ? juce::jlimit (0.0f, 2.0f, widthParam->load() * 2.0f) : 1.0f);
     bypassSmoothed.setCurrentAndTargetValue (bypassParam != nullptr && bypassParam->load() >= 0.5f ? 0.0f : 1.0f);
     deltaListenSmoothed.setCurrentAndTargetValue (deltaParam != nullptr && deltaParam->load() >= 0.5f ? 1.0f : 0.0f);
+    monitorMonoBlend.reset (sampleRate, 0.005);
+    monitorMonoBlend.setCurrentAndTargetValue (monitorMono.load (std::memory_order_relaxed) ? 1.0f : 0.0f);
+    monitorDimGain.reset (sampleRate, 0.005);
+    monitorDimGain.setCurrentAndTargetValue (monitorDim.load (std::memory_order_relaxed) ? 0.25118864f : 1.0f);
 
     toneShelfGainSmoothed.setCurrentAndTargetValue (toneShelfGain);
     toneShelfBoostSmoothed.setCurrentAndTargetValue (toneShelfBoost);
@@ -2073,10 +2084,7 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     for (std::size_t i = 0; i < mibox::coreKindCount; ++i)
     {
         const auto kind = static_cast<mibox::ModuleKind> (i);
-        const bool sessionRateKind = (kind == mibox::ModuleKind::autotune
-                                      || kind == mibox::ModuleKind::space
-                                      || kind == mibox::ModuleKind::vinyl
-                                      || kind == mibox::ModuleKind::antiResonant
+        const bool sessionRateKind = (kind == mibox::ModuleKind::antiResonant
                                       || kind == mibox::ModuleKind::fxSpectral
                                       || kind == mibox::ModuleKind::exciter
                                       || kind == mibox::ModuleKind::unmask
@@ -2090,8 +2098,10 @@ void FirstAudioProcessor::setOversamplingFactor (OversamplingFactor factor, int 
     }
     tapePlaybackAutoGain.setSampleRate (engineRate);
     ampCabNeuralAutoGain.setSampleRate (engineRate);
+    ampCabIrAutoGain.setSampleRate (engineRate);
     tapePlaybackStereoLink.setSampleRate (engineRate);
     ampCabNeuralStereoLink.setSampleRate (engineRate);
+    ampCabIrStereoLink.setSampleRate (engineRate);
     for (auto& s : satStages)
         s.prepare (static_cast<float> (engineRate));
 
@@ -2281,10 +2291,10 @@ void FirstAudioProcessor::updateToneCoefficients (float toneValue, float engineS
     // the record-side curve), so at the 50 percent pivot u is exactly 0, both
     // gains are unity and the playback passes through untouched.
     const auto tiltU = 2.0f * toneValue - 1.0f;
-    const auto tiltGive = 0.75f * juce::jmax (0.0f, tiltU);   // the band that opens: up to +15 dB
-    const auto tiltTake = 0.1875f * juce::jmin (0.0f, tiltU); // the band that yields: max ~-3.75 dB
-    toneShelfGain  = std::pow (10.0f, -tiltGive - tiltTake);  // low:  +15 dB warm .. -3.75 dB bright
-    toneShelfBoost = std::pow (10.0f,  tiltGive + tiltTake);  // high: -3.75 dB warm .. +15 dB bright
+    const auto lowExp  = (tiltU < 0.0f) ? (-0.75f * tiltU) : (-0.1875f * tiltU);
+    const auto highExp = (tiltU > 0.0f) ? ( 0.75f * tiltU) : ( 0.1875f * tiltU);
+    toneShelfGain  = std::pow (10.0f, lowExp);  // low:  +15 dB warm .. -3.75 dB bright
+    toneShelfBoost = std::pow (10.0f, highExp); // high: -3.75 dB warm .. +15 dB bright
     previousTone = toneValue;
     previousToneSampleRate = engineSampleRate;
 
@@ -2770,6 +2780,8 @@ void FirstAudioProcessor::setStateInformation (const void* data, int sizeInBytes
     // the badge starts clean and unnamed, exactly like a freshly opened plugin.
     markPresetClean ({});
     lastPresetIndex.store (-1, std::memory_order_relaxed);
+    undoManager.clearUndoHistory();
+    lastKnownUiState = captureFullUndoSnapshot();
 }
 
 //==============================================================================

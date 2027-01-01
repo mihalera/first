@@ -24,7 +24,7 @@ tests/layout/render.sh    # the state badge on the PIXELS: the real editor paint
 tests/tooltip/run.sh      # the tooltip dwell, at exact millisecond boundaries
 tests/state/run.sh        # session state round trip, format-14 versioning, and canonical miboxChain normalization (pre-release < 14 migrations retired in Stage 7)
 tests/eq/run.sh           # ParametricEq 5-12 band DSP response, flat bypass, high-Q stability, and ChainModel/MixNode checks
-tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (556 total)
+tests/parameters/run.sh   # every parameter ID, type, range, default, choice, and legal value, plus one unique pinned test per parameter (603 total)
 tests/transport/run.sh    # the transport rig, frame by frame
 tests/pitch/run.sh        # the pitch tracker, the corrector stage, and BOTH of its engines
 tests/phase/run.sh        # the three-band output anti-phase guard, band by band
@@ -67,7 +67,7 @@ bash tests/presets/check_ranges.sh               # every preset value against it
 python3 tests/theme/check_theme_wiring.py        # theme re-inking coverage
 python3 tests/translations/check_translations.py # the shipped translation tables
 python3 tests/parameters/check_parameters.py     # the table and the code that reads it
-python3 tests/parameters/check_containers.py     # the 48-container partition of all 176 controlSpecs knobs
+python3 tests/parameters/check_containers.py     # the 45-container partition of all 177 controlSpecs knobs
 python3 tests/parameters/check_mix_wiring.py     # SATURATION CORE 9 SOURCE knobs and 7 voice/speed selectors against APVTS and SaturationCore
 python3 tests/shaders/check_shaders.py           # the GLSL and the uniforms it is fed
 python3 tests/definitions/check_definitions.py   # the macros the build defines, and who reads them

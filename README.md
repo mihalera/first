@@ -10,7 +10,7 @@
 | **Platforms** | Windows x64 + arm64, macOS universal (arm64 + x86_64), Linux x64 + arm64, Android arm64-v8a |
 | **Framework** | JUCE `9.0.5`, pinned as a git submodule |
 | **Build** | CMake 3.22+, MSVC on Windows, Xcode on macOS |
-| **Parameters** | 147, in 23 groups, with 35 factory presets |
+| **Parameters** | 603, in 40 groups (`640` host ceiling), 45 core modules + 3 modular inserts, 65 factory presets + 209 per-module mini-presets |
 | **Checked by** | thirteen harnesses and seven text checks that need no JUCE, on every pull request |
 | **Licence** | MIT for this repository's own source; a *binary* also links JUCE (AGPLv3 or commercial) and the third-party libraries listed below - see [Licensing, and what ships in a binary](#licensing-and-what-ships-in-a-binary) |
 
@@ -20,7 +20,7 @@
 | --- | --- |
 | know what the plugin does and how it sounds | this file - start at [Overview](#overview) |
 | build it | [Getting the source](#getting-the-source) and [Build](#build) |
-| hear what each factory preset is for | [docs/presets.md](docs/presets.md) - all thirty-five, what each one sets and what a preset cannot carry |
+| hear what each factory preset is for | [docs/presets.md](docs/presets.md) - all sixty-five, plus 209 per-module mini-presets and what a preset cannot carry |
 | change the code and know what will catch you | [docs/architecture.md](docs/architecture.md) and [tests/README.md](tests/README.md) |
 | follow one sample through the plugin | [docs/signal-path.md](docs/signal-path.md) - every stage, in order, with its rate domain and its controls |
 | know what the code is actually like | [docs/plugin-analysis.md](docs/plugin-analysis.md) - the review, with the numbers |
@@ -48,25 +48,16 @@ This is, first and foremost, a **bus / mastering tool**: two independent glue co
 ## Overview
 
 This project is a mastering-oriented audio effect plugin built with JUCE for Windows (x64 and arm64), macOS (universal), Linux (x64 and arm64 VST3), and Android (arm64-v8a Standalone).
-It provides a tape-saturation mastering workflow with:
+It provides a modular mixing, mastering, vocal and creative audio studio workflow with:
 
-- drive and harmonic character controls
-- a **TONE macro** that crossfades the whole machine state (tape stock, head gap, pre-bias, flutter) between the classic slow machine and the fast/hot machine
-- **oversampling** (Off / 2x / 4x / 8x) around the nonlinear engine, with the filter delay reported to the host
-- a **transient shaper** (ATTACK / SUSTAIN), which changes the signal's *envelope* rather than its waveform - punch or softness without adding a harmonic
-- an optional **neural stage**: a learned model loaded from a file (RTNeural's JSON, or a NeuralAmpModeler `.nam` through RTNeural or NAM Core), run per channel as a nonlinearity, blendable with a wet/dry control
-- **factory presets** covering the machine's real range, plus **user presets** saved to disk, A/B compare and full-state undo/redo
-- **polarity invert** and **auto gain** output switches, the two mastering staples
-- tape-type selection
-- speed influences and modulation
-- wow / flutter behavior
-- bias, brightness, mix, and calibrated output staging in dB
-- two independent always-on tape glue compressors, one after the input trim and one
-  before the output trim, driven by the signal and by the Input / Output controls
-- **compressor-coupled saturation**: the harder the glue stages squeeze, the hotter the record head is driven, so dense programme saturates more than sparse programme - like real tape
-- glue attack/release time constants that follow the loaded **tape type** and the selected **transport speed**
-- four VU-style meters: input and output level, plus one reduction meter per compressor
-- a vintage analog-inspired UI with animated knobs, reel and level meters
+- **45 core modules + 3 modular inserts** (`EQ`, `COMP`, `FILTER`, up to 2 instances each) freely reorderable across `PRE` / `MID` / `POST` zones with per-module `MIX`, `AUTO GAIN` (default ON), `ST LINK` (0–100%), bypass, and solo
+- **Interactive 3D hardware stages** with live parameter-reactive models, model swapping, and 2-way power ON/OFF switches (`TAPE`, `VALVE`, `PENTODE`, `TRIODE`, `TRANSISTOR`, `TRANSFORMER`, `FOLD`, `GLASS`, `DIGITAL`, `AMP & CAB`, `VINYL`, `DI`, `PREAMP`)
+- **8-mode insert compressor** (`VCA`, `FET`, `OPTO`, `TUBE`, `BUS`, `CLEAN`, `MB`, `OTT`) with configurable up-to-6-band precision multiband & expressive OTT editors, plus a 5–12-band dynamic parametric EQ
+- **oversampling** (Off / 2x / 4x / 8x) around the nonlinear engine and global `DITHER` in the `ENGINE` drawer, with exact filter delay reported to the host
+- **65 tagged factory presets** + **209 curated per-module mini-presets** (all 48 modules) in a studio floating popover with group filter chips, sonic subtitles, live click audition, `<`/`>` steppers, and right-click cycling
+- **Full-history `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` undo/redo** across presets, A/B compare, chain edits, knob drags, 3D stage edits, EQ nodes, ComboBoxes, toggles, right-click exact-value edits, wheel adjustments, resets, and mini-presets
+- **DAW-safe keyboard shortcuts** (`Alt+B` bypass, `Alt+S` solo, `Alt+A` A/B compare, `Alt+R` reset, `Alt+M` monitor `MONO`, `Alt+D` monitor `DIM -12 dB`, `←`/`→` select, `Shift+←`/`→` reorder), plus universal right-click menus on every knob and rack card
+- a **transient shaper**, **limiter** (`Transparent` / `Punch` / `True Peak`), **clipper** (hard/soft), **gate/expander/ducker**, **anti-resonant suppressor**, **rider**, **cleanup** (`RESTORE`/`DE-HUM`/`DE-NOISE`), **exciter**, **unmask**, **vocal voices**, **spectral blur**, **master auto-EQ**, and optional **neural / IR** loaders
 
 ## Saturation: nine principles, not one curve
 
@@ -1060,16 +1051,22 @@ selects an already-prepared slot and allocates nothing on the audio thread.
 
 ## Presets, A/B compare and undo
 
-Thirty-five factory presets cover the machine's range from gentle bus warmth to slammed drum
-tape, including vocal, bass and mastering-safety starting points. Three of them - **Transient
-Punch**, **Soft Touch** and **Tight Bus** - are built around the transient shaper on the DYN
-tab, so the two directions of both ATK and SUS are demonstrated by a preset rather than only
-by a tooltip. **Minimum** is the null test - every machine Off, every amount at zero, the
-filters open - and **Maximum** is the ceiling of the bank, every parameter at the top of its
-range. [docs/presets.md](docs/presets.md) names each of the thirty-five and what it sets.
+**Sixty-five factory presets** cover modern mixing, mastering, vocal, drum, bass, bus, guitar,
+saturation, space, restoration, lo-fi, creative, and workflow template starting points.
+**Minimum** is the bit-exact null test - every machine Off, every amount at zero, the filters
+open - and **Maximum** is the numeric ceiling of the entire bank.
+[docs/presets.md](docs/presets.md) names all sixty-five and what each one sets.
 
-A preset replaces the whole machine state in a single undoable transaction -
-Ctrl+Z brings back exactly what was on screen before.
+Every single one of the **48 modules** also includes curated local **mini-presets** (**209
+total**) accessible from the **`PRESETS`** pill in the module header: left-click opens the
+floating studio popover (with group filter chips, tag badges, sonic subtitles, `<`/`>` steppers,
+and live single-click auditioning) and right-click cycles directly to the next mini-preset.
+
+Every user edit - factory or user preset loads, A/B recalls, chain reorders/bypasses, knob drags,
+3D hardware interactions, EQ node drags, ComboBox selections, parameter toggles, right-click
+exact-value entry, wheel tweaks, resets, and mini-presets - is recorded cleanly in the undo
+stack. **`Ctrl+Z`** undoes the last gesture and **`Ctrl+Shift+Z`** / **`Ctrl+Y`** redoes it
+(native text undo is preserved whenever a text input holds focus).
 
 A preset **does not** carry a neural model. A model is a file the user loads, not a setting,
 so NEURAL is stated by every preset as 0 % and a preset load never touches whatever model is

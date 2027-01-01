@@ -23,6 +23,7 @@
 "PARAMETERS" = "PARAMETERS";
 "OPEN" = "OPEN";
 "CLOSE" = "CLOSE";
+"ALL" = "ALL";
 "GUIDE" = "GUIDE";
 "UNDO" = "UNDO";
 "REDO" = "REDO";
@@ -73,3 +74,6 @@
 "LEARN" = "LEARN";
 "LEARNING REF" = "LEARNING REF";
 "AUTO GAIN" = "AUTO GAIN";
+"PRESETS" = "PRESETS";
+"MONO" = "MONO";
+"DIM" = "DIM";

@@ -58,14 +58,16 @@ void FirstAudioProcessorEditor::attachInterfaceSounds()
 
 void FirstAudioProcessorEditor::attachButtonSounds()
 {
-    const auto attachVoice = [this] (juce::Button& button, UiSoundEngine::Voice voice)
+    const auto attachVoice = [this] (juce::Button& button, UiSoundEngine::Voice voice, bool recordUndo)
     {
         const auto previous = button.onClick;
-        button.onClick = [this, voice, previous]
+        button.onClick = [this, voice, previous, recordUndo]
         {
             uiSounds.trigger (voice);
             if (previous != nullptr)
                 previous();
+            if (recordUndo)
+                audioProcessor.commitPendingUiSnapshotIfChanged ("Toggle Option");
         };
     };
 
@@ -76,13 +78,16 @@ void FirstAudioProcessorEditor::attachButtonSounds()
         &v4ModuleAutoGainButton
     } };
     for (auto* button : stateButtons)
-        attachVoice (*button, UiSoundEngine::Voice::click);
+    {
+        const bool isUndoableToggle = (button == &polarityButton || button == &delaySyncButton);
+        attachVoice (*button, UiSoundEngine::Voice::click, isUndoableToggle);
+    }
 
     const std::array<juce::Button*, 4> transportKeys { {
         &transportStopButton, &transportPlayButton, &transportStartButton, &spindownButton
     } };
     for (auto* button : transportKeys)
-        attachVoice (*button, UiSoundEngine::Voice::press);
+        attachVoice (*button, UiSoundEngine::Voice::press, false);
 
     const auto utilityButtons = std::to_array<juce::Button*> ({
         &uiSoundsButton, &antiPhaseGuardButton, &reducedMotionButton, &parameterSheetButton,
@@ -98,9 +103,16 @@ void FirstAudioProcessorEditor::attachButtonSounds()
         &assistCaptureButton, &assistAnalyzeButton, &assistApplyButton, &assistUndoButton
     });
     for (auto* button : utilityButtons)
-        attachVoice (*button, UiSoundEngine::Voice::click);
+    {
+        const bool isParamToggle = (button == &antiResDeltaButton || button == &gateFlipButton
+                                    || button == &dehumAdaptiveButton || button == &dehumDeltaButton
+                                    || button == &denoiseLearnButton || button == &denoiseAdaptiveButton
+                                    || button == &denoiseDeltaButton || button == &unmaskDeltaButton
+                                    || button == &spectralFreezeButton || button == &autoEqLearnButton);
+        attachVoice (*button, UiSoundEngine::Voice::click, isParamToggle);
+    }
     for (auto& b : v4CompModeButtons)
-        attachVoice (b, UiSoundEngine::Voice::click);
+        attachVoice (b, UiSoundEngine::Voice::click, false);
 }
 
 void FirstAudioProcessorEditor::attachSliderSounds()
@@ -137,10 +149,11 @@ void FirstAudioProcessorEditor::attachComboBoxSounds()
         if (box != nullptr)
         {
             const auto previous = box->onChange;
-            box->onChange = [playClick, previous]
+            box->onChange = [this, playClick, previous]
             {
                 if (previous != nullptr)
                     previous();
+                audioProcessor.commitPendingUiSnapshotIfChanged ("Change Selection");
                 playClick();
             };
         }
@@ -203,6 +216,7 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     parameterSheetButton.setButtonText (xlat ("OPEN"));
     parameterSheetLabel.setText (xlat ("PARAMETERS").toUpperCase(), juce::dontSendNotification);
     v4EngineButton.setButtonText (xlat ("ENGINE"));
+    v4AssistButton.setButtonText (xlat ("ASSIST"));
     v4SettingsButton.setButtonText (xlat ("SETTINGS"));
     v4DrawerCloseButton.setButtonText (xlat ("CLOSE"));
     v4BackButton.setButtonText (xlat ("< CHAIN"));
@@ -242,6 +256,11 @@ void FirstAudioProcessorEditor::applyLanguage (int languageIndex)
     updateTooltips();
     syncV4RackFromProcessor();
     updateV4SelectionWidgets();
+    refreshV4ModulePresetPillCaption();
+    if (v4ModulePresetPopover != nullptr)
+        v4ModulePresetPopover->setLabels (xlat ("RESET TO DEFAULT"),
+                                          xlat ("Click to audition"),
+                                          xlat ("ALL"));
     refreshV4PresetPillCaption();
     refreshStatusLabel (currentBypassDisplay);
     resized();
@@ -537,6 +556,9 @@ FirstAudioProcessorEditor::FirstAudioProcessorEditor (FirstAudioProcessor& p)
     setUpSceneAndMeters();
     setUpV4Shell();
     updateLevelsVisibility();
+    applyUiScaleToLabels();
+    if (getWidth() > 0 && getHeight() > 0)
+        resized();
     setUpOpenGlRendering();
     finishConstruction();
 
@@ -582,6 +604,14 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     noiseFileChooser.reset();
     randomButton.removeMouseListener (&v4DiceHoverBridge);
     removeMouseListener (&v4DiceHoverBridge);
+    for (auto& s : controls)
+        s.removeMouseListener (&knobContextMenu);
+    for (auto& s : v4InsertSliders)
+        s.removeMouseListener (&knobContextMenu);
+    for (auto& s : v4MasterSliders)
+        s.removeMouseListener (&knobContextMenu);
+    v4ModuleMixSlider.removeMouseListener (&knobContextMenu);
+    v4ModuleStLinkSlider.removeMouseListener (&knobContextMenu);
     neuralFileChooser = {};
     irFileChooser = {};
     noiseFileChooser = {};
@@ -694,7 +724,12 @@ FirstAudioProcessorEditor::~FirstAudioProcessorEditor()
     v4BypassInsertButton.setLookAndFeel (nullptr);
     v4RemoveInsertButton.setLookAndFeel (nullptr);
     v4ResetModuleButton.setLookAndFeel (nullptr);
+    // Remove from v4ModulePresetButton before destroying v4ModulePresetMouseBridge
+    v4ModulePresetButton.removeMouseListener (&v4ModulePresetMouseBridge);
+    v4ModulePresetButton.setLookAndFeel (nullptr);
     v4ResetOrderButton.setLookAndFeel (nullptr);
+    v4MonitorMonoButton.setLookAndFeel (nullptr);
+    v4MonitorDimButton.setLookAndFeel (nullptr);
     v4RestoreChainButton.setLookAndFeel (nullptr);
     v4EqTypeBox.setLookAndFeel (nullptr);
     v4EqAddBandButton.setLookAndFeel (nullptr);
@@ -757,10 +792,66 @@ void FirstAudioProcessorEditor::parentHierarchyChanged()
         }
 
     juce::AudioProcessorEditor::parentHierarchyChanged();
+
+    if (v4Bounds.topBar.empty() && getWidth() > 0 && getHeight() > 0)
+        resized();
+}
+
+void FirstAudioProcessorEditor::invalidateTransientSelectionState()
+{
+    closeV4ModulePresetPopover();
+    closeDicePopover();
+    v4LastMiniPresetIndex.clear();
+    v4SoloActive = false;
+    v4PreSoloBypassedCore.clear();
+    v4PreSoloInsertBypass.clear();
+    refreshV4ModulePresetPillCaption();
+}
+
+void FirstAudioProcessorEditor::performEditorUndo()
+{
+    if (audioProcessor.getUndoManager().canUndo())
+        audioProcessor.getUndoManager().undo();
+    invalidateTransientSelectionState();
+    updateWorkflowButtons();
+    syncV4RackFromProcessor();
+    updateV4SelectionWidgets();
+    syncV4ActiveControlsFromApvts();
+    if (v4SelectedIsEq() && v4SelectedIndex >= 0
+        && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+    {
+        loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+    }
+    refreshV4ModuleVisualStage();
+    refreshV4PresetPillCaption();
+    resized();
+    repaint();
+}
+
+void FirstAudioProcessorEditor::performEditorRedo()
+{
+    if (audioProcessor.getUndoManager().canRedo())
+        audioProcessor.getUndoManager().redo();
+    invalidateTransientSelectionState();
+    updateWorkflowButtons();
+    syncV4RackFromProcessor();
+    updateV4SelectionWidgets();
+    syncV4ActiveControlsFromApvts();
+    if (v4SelectedIsEq() && v4SelectedIndex >= 0
+        && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+    {
+        loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+    }
+    refreshV4ModuleVisualStage();
+    refreshV4PresetPillCaption();
+    resized();
+    repaint();
 }
 
 bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 {
+    const bool textFocused = dynamic_cast<juce::TextEditor*> (
+                                 juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     const auto commandDown = key.getModifiers().isCommandDown();
     if (commandDown && (key.isKeyCode ('P') || key.isKeyCode ('F')))
     {
@@ -769,6 +860,11 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
     }
     if (key == juce::KeyPress::escapeKey)
     {
+        if (v4ModulePresetPopoverOpen)
+        {
+            closeV4ModulePresetPopover();
+            return true;
+        }
         if (v4DicePopoverOpen)
         {
             closeDicePopover();
@@ -794,28 +890,108 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
             return true;
         }
     }
-    if (commandDown && key.isKeyCode ('Y'))
+
+    // Never steal typing or native text undo/redo while any TextEditor holds focus.
+    if (textFocused)
+        return false;
+
+    const auto keyCode = key.getKeyCode();
+    const auto textChar = key.getTextCharacter();
+    const bool isZ = key.isKeyCode ('Z') || key.isKeyCode ('z') || keyCode == 26
+                     || textChar == 'z' || textChar == 'Z' || textChar == 26;
+    const bool isY = key.isKeyCode ('Y') || key.isKeyCode ('y') || keyCode == 25
+                     || textChar == 'y' || textChar == 'Y' || textChar == 25;
+    if (commandDown && isY)
     {
-        audioProcessor.getUndoManager().redo();
-        updateWorkflowButtons();
-        syncV4RackFromProcessor();
-        syncV4ActiveControlsFromApvts();
+        performEditorRedo();
         return true;
     }
-    if (commandDown && key.isKeyCode ('Z'))
+    if (commandDown && isZ)
     {
         if (key.getModifiers().isShiftDown())
-            audioProcessor.getUndoManager().redo();
+            performEditorRedo();
         else
-            audioProcessor.getUndoManager().undo();
-        updateWorkflowButtons();
-        syncV4RackFromProcessor();
-        syncV4ActiveControlsFromApvts();
+            performEditorUndo();
         return true;
     }
 
+    const auto altDown = key.getModifiers().isAltDown();
+    const auto shiftDown = key.getModifiers().isShiftDown();
+
+    // DAW-safe Alt-modified module & monitor shortcuts (never bare letters or Space)
+    if (altDown && ! commandDown)
+    {
+        const int code = key.getKeyCode();
+        if (code == 'B' || code == 'b')
+        {
+            toggleV4BypassAt (v4SelectedIndex);
+            return true;
+        }
+        if (code == 'S' || code == 's')
+        {
+            toggleV4SoloAt (v4SelectedIndex);
+            return true;
+        }
+        if (code == 'A' || code == 'a')
+        {
+            audioProcessor.toggleCompare();
+            invalidateTransientSelectionState();
+            updateWorkflowButtons();
+            syncV4RackFromProcessor();
+            updateV4SelectionWidgets();
+            syncV4ActiveControlsFromApvts();
+            if (v4SelectedIsEq() && v4SelectedIndex >= 0
+                && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+                loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+            refreshV4ModuleVisualStage();
+            return true;
+        }
+        if (code == 'R' || code == 'r')
+        {
+            resetV4SelectedModule();
+            return true;
+        }
+        if (code == 'M' || code == 'm')
+        {
+            const bool next = ! audioProcessor.isMonitorMono();
+            audioProcessor.setMonitorMono (next);
+            v4MonitorMonoButton.setToggleState (next, juce::dontSendNotification);
+            v4MonitorMonoButton.repaint();
+            return true;
+        }
+        if (code == 'D' || code == 'd')
+        {
+            const bool next = ! audioProcessor.isMonitorDim();
+            audioProcessor.setMonitorDim (next);
+            v4MonitorDimButton.setToggleState (next, juce::dontSendNotification);
+            v4MonitorDimButton.repaint();
+            return true;
+        }
+    }
+
+    // Arrow keys navigate rack modules; Shift+Arrow reorders the active module
+    if (! commandDown && ! altDown && ! v4RackEntries.empty())
+    {
+        if (key.getKeyCode() == juce::KeyPress::leftKey)
+        {
+            if (shiftDown)
+                moveV4Selected (-1);
+            else if (v4SelectedIndex > 0)
+                selectV4RackEntry (v4SelectedIndex - 1);
+            return true;
+        }
+        if (key.getKeyCode() == juce::KeyPress::rightKey)
+        {
+            if (shiftDown)
+                moveV4Selected (1);
+            else if (v4SelectedIndex + 1 < static_cast<int> (v4RackEntries.size()))
+                selectV4RackEntry (v4SelectedIndex + 1);
+            return true;
+        }
+    }
+
     // Number keys 1..9 and 0 jump straight to rack slots 0..9 when no modifier is held.
-    if (! commandDown && ! key.getModifiers().isShiftDown())
+    if (! commandDown && ! altDown && ! shiftDown)
     {
         const int code = key.getKeyCode();
         if (code >= '1' && code <= '9')
@@ -1311,6 +1487,7 @@ void FirstAudioProcessorEditor::randomiseAllParametersWithMode (DiceMode mode)
     }
 
     audioProcessor.applyStateWithUndo (targetState, txName);
+    invalidateTransientSelectionState();
     syncV4RackFromProcessor();
     resized();
     repaint();

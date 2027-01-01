@@ -765,6 +765,18 @@ namespace j37dsp
                 hasCustomRefAtomic.store (true, std::memory_order_release);
                 learningAtomic.store (true, std::memory_order_relaxed);
                 smoothedEqDb.fill (0.0f);
+                // Keep outRing continuously primed with unity COLA output so releasing
+                // LEARN never drops to silence (~42.7 ms click/dropout).
+                static constexpr float olaScaleLearn = 0.5f;
+                for (std::size_t ch = 0; ch < chCount; ++ch)
+                {
+                    runFftStatic (specRe[ch], specIm[ch], bitRev, twiddleCos, twiddleSin, true);
+                    for (std::size_t n = 0; n < fftSize; ++n)
+                    {
+                        const std::size_t dst = (ringPos + n) % fftSize;
+                        outRing[ch][dst] += specRe[ch][n] * window[n] * olaScaleLearn;
+                    }
+                }
                 return;
             }
             wasLearning = false;

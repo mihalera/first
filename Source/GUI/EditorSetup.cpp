@@ -347,6 +347,7 @@ void configureControlSlider (juce::Slider& slider, const juce::String& id)
 #include <vector>
 
 void FirstAudioProcessorEditor::setUpWindowAndSize() {
+    setWantsKeyboardFocus(true);
     setResizable(true, true);
 
     // The editor is deliberately sized in logical units. JUCE and the host apply
@@ -667,6 +668,8 @@ void FirstAudioProcessorEditor::setUpLanguageAndTuning() {
         slider.setScrollWheelEnabled(true);
         slider.setLookAndFeel(&customLookAndFeel);
         slider.setTitle(caption);
+        slider.onDragStart = [this, caption] { audioProcessor.beginUndoableEdit (juce::String ("Adjust ") + caption); };
+        slider.onDragEnd = [this] { audioProcessor.commitUndoableEdit(); };
         autoTuneAttachments[slot] =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, id, slider);
@@ -933,7 +936,11 @@ void FirstAudioProcessorEditor::setUpControlStrip() {
         controlAttachments[i] =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, controlIds[static_cast<int>(i)], slider);
+        slider.addMouseListener (&knobContextMenu, false);
         const auto &id = controlIds[static_cast<int>(i)];
+        const auto ctrlTitle = controlNames[static_cast<int>(i)];
+        slider.onDragStart = [this, ctrlTitle] { audioProcessor.beginUndoableEdit ("Adjust " + ctrlTitle); };
+        slider.onDragEnd = [this] { audioProcessor.commitUndoableEdit(); };
         configureControlSlider(slider, id);
         slider.updateText();
     }
@@ -1880,27 +1887,39 @@ void FirstAudioProcessorEditor::toggleHelpSheet() {
 }
 
 void FirstAudioProcessorEditor::togglePresetBrowser() {
+    closeV4ModulePresetPopover();
+    closeDicePopover();
     if (presetBrowserOverlay == nullptr) {
         mibox::ui::PresetBrowserOverlay::Callbacks cb;
         cb.onPickFactory = [this](int index) {
             audioProcessor.applyFactoryPreset(index);
+            invalidateTransientSelectionState();
             lastShownUserPreset.clear();
             updateWorkflowButtons();
             refreshV4PresetPillCaption();
             syncV4RackFromProcessor();
             updateV4SelectionWidgets();
             syncV4ActiveControlsFromApvts();
+            if (v4SelectedIsEq() && v4SelectedIndex >= 0
+                && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+                loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+            refreshV4ModuleVisualStage();
             if (presetBrowserOverlay != nullptr)
                 presetBrowserOverlay->setVisible(false);
         };
         cb.onPickUser = [this](const juce::String &name) {
             if (audioProcessor.applyUserPreset(name)) {
+                invalidateTransientSelectionState();
                 lastShownUserPreset = name;
                 updateWorkflowButtons();
                 refreshV4PresetPillCaption();
                 syncV4RackFromProcessor();
                 updateV4SelectionWidgets();
                 syncV4ActiveControlsFromApvts();
+                if (v4SelectedIsEq() && v4SelectedIndex >= 0
+                    && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+                    loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+                refreshV4ModuleVisualStage();
                 if (presetBrowserOverlay != nullptr)
                     presetBrowserOverlay->setVisible(false);
             }
@@ -2493,34 +2512,27 @@ void FirstAudioProcessorEditor::setUpWorkflowButtons() {
     workflowButtonSetup(compareButton, "Toggle between slots A and B to compare settings "
                                        "with identical level, bypass state and oversampling.");
     compareButton.setComponentID("mibox.btn.ab_toggle");
-    workflowButtonSetup(undoButton, "Undo the last preset or A/B change (Ctrl+Z).");
-    workflowButtonSetup(redoButton, "Redo an undone preset or A/B change (Ctrl+Y).");
+    workflowButtonSetup(undoButton, "Undo the last change (Ctrl+Z).");
+    workflowButtonSetup(redoButton, "Redo an undone change (Ctrl+Shift+Z / Ctrl+Y).");
 
     copyBButton.onClick = [this] {
-        audioProcessor.copyToCompareSlot(1);
+        audioProcessor.copyToCompareSlot (1 - audioProcessor.getActiveCompareSlot());
         updateWorkflowButtons();
     };
     compareButton.onClick = [this] {
         audioProcessor.toggleCompare();
+        invalidateTransientSelectionState();
         updateWorkflowButtons();
         syncV4RackFromProcessor();
         updateV4SelectionWidgets();
         syncV4ActiveControlsFromApvts();
+        if (v4SelectedIsEq() && v4SelectedIndex >= 0
+            && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+            loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+        refreshV4ModuleVisualStage();
     };
-    undoButton.onClick = [this] {
-        audioProcessor.getUndoManager().undo();
-        updateWorkflowButtons();
-        syncV4RackFromProcessor();
-        updateV4SelectionWidgets();
-        syncV4ActiveControlsFromApvts();
-    };
-    redoButton.onClick = [this] {
-        audioProcessor.getUndoManager().redo();
-        updateWorkflowButtons();
-        syncV4RackFromProcessor();
-        updateV4SelectionWidgets();
-        syncV4ActiveControlsFromApvts();
-    };
+    undoButton.onClick = [this] { performEditorUndo(); };
+    redoButton.onClick = [this] { performEditorRedo(); };
 
     addAndMakeVisible(tapeTypeBox);
     addAndMakeVisible(valveTypeBox);
@@ -2838,12 +2850,8 @@ void FirstAudioProcessorEditor::submitNativeSceneFrame() {
 }
 
 void FirstAudioProcessorEditor::finishConstruction() {
-    // The panel is complete, so a saved UI scale can be applied to the widgets
-    // that set their own fonts during construction (the knob captions above all).
-    // This also makes the 100 % path a no-op: every base size resolves to the one
-    // it had before UI SCALE existed.
-    applyUiScaleToLabels();
-
+    // applyUiScaleToLabels() already ran right before the initial resized() in the
+    // constructor so layoutV4Shell() can preserve the V4 titleLabel font.
     // The interface sounds are attached LAST, after every control they watch
     // exists AND after every existing onClick handler has been installed - so a
     // control's own handler is always the one that runs first and the sound
@@ -3029,6 +3037,13 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         mibox::ui::RackStripComponent::Callbacks {
             [this] (int idx) { selectV4RackEntry (idx, true); },
             [this] (int idx) { toggleV4BypassAt (idx); },
+            [this] (int idx) { toggleV4SoloAt (idx); },
+            [this] (int idx) { selectV4RackEntry (idx); resetV4SelectedModule(); },
+            [this] (int idx) { copyV4ModuleSettingsAt (idx); },
+            [this] (int idx) { pasteV4ModuleSettingsAt (idx); },
+            [this] (int idx) { return canPasteV4ModuleSettingsAt (idx); },
+            [this] (int idx) { duplicateV4InsertAt (idx); },
+            [this] (int idx) { return canDuplicateV4InsertAt (idx); },
             [this] {
                 v4PickerOpen = ! v4PickerOpen;
                 if (v4PickerOpen)
@@ -3169,13 +3184,19 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4ModuleMixSlider.setTitle ("Module wet/dry mix");
     v4ModuleMixSlider.setSliderStyle (juce::Slider::LinearBar);
     v4ModuleMixSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    knobContextMenu.onBeginEdit = [this] (const juce::String& name) { audioProcessor.beginUndoableEdit (name); };
+    knobContextMenu.onEndEdit = [this] { audioProcessor.commitUndoableEdit(); };
+    knobContextMenu.onInstantEdit = [this] (const juce::String& name) { audioProcessor.commitPendingUiSnapshotIfChanged (name); };
+
     v4ModuleMixSlider.setRange (0.0, 100.0, 0.1);
     v4ModuleMixSlider.setValue (100.0, juce::dontSendNotification);
     v4ModuleMixSlider.setDoubleClickReturnValue (true, 100.0);
     v4ModuleMixSlider.setScrollWheelEnabled (true);
     v4ModuleMixSlider.setVelocityBasedMode (false);
     v4ModuleMixSlider.setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+    v4ModuleMixSlider.setPopupDisplayEnabled (true, true, this);
     v4ModuleMixSlider.setTextValueSuffix ("%");
+    v4ModuleMixSlider.addMouseListener (&knobContextMenu, false);
     v4ModuleMixSlider.onDragStart = [this] { v4BeginGesture (v4SelectedMixParamId()); };
     v4ModuleMixSlider.onValueChange = [this] {
         const float val = static_cast<float> (v4ModuleMixSlider.getValue());
@@ -3197,7 +3218,9 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4ModuleStLinkSlider.setScrollWheelEnabled (true);
     v4ModuleStLinkSlider.setVelocityBasedMode (false);
     v4ModuleStLinkSlider.setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+    v4ModuleStLinkSlider.setPopupDisplayEnabled (true, true, this);
     v4ModuleStLinkSlider.setTextValueSuffix ("%");
+    v4ModuleStLinkSlider.addMouseListener (&knobContextMenu, false);
     setTip (v4ModuleStLinkSlider, "Stereo channel link for this module: 100% linked stereo, 0% independent dual-mono (L/R).");
     v4ModuleStLinkSlider.onDragStart = [this] { v4BeginGesture (v4SelectedStLinkParamId()); };
     v4ModuleStLinkSlider.onValueChange = [this] {
@@ -3257,6 +3280,53 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     setTip (v4ResetModuleButton, "Reset the active module's controls to their default values.");
     addChildComponent (v4ResetModuleButton);
 
+    v4ModulePresetButton.setButtonText (xlat ("PRESETS"));
+    v4ModulePresetButton.setComponentID ("mibox.btn.module_preset_pill");
+    v4ModulePresetButton.setLookAndFeel (&customLookAndFeel);
+    v4ModulePresetButton.onClick = [this] { openV4ModulePresetMenu(); };
+    v4ModulePresetMouseBridge.onRightClick = [this] { cycleV4ModuleMiniPreset(); };
+    v4ModulePresetButton.addMouseListener (&v4ModulePresetMouseBridge, false);
+    setTip (v4ModulePresetButton, "Module presets (left-click: menu, right-click: next preset).");
+    addChildComponent (v4ModulePresetButton);
+
+    v4ModulePresetPopover = std::make_unique<mibox::ui::ModuleMiniPresetPopover>();
+    v4ModulePresetPopover->onSelectPreset = [this] (int presetIdx)
+    {
+        applyV4ModuleMiniPreset (presetIdx);
+    };
+    v4ModulePresetPopover->onResetModule = [this]
+    {
+        resetV4SelectedModule();
+    };
+    v4ModulePresetPopover->onRequestClose = [this]
+    {
+        closeV4ModulePresetPopover();
+    };
+    addChildComponent (*v4ModulePresetPopover);
+    v4ModulePresetPopover->setVisible (false);
+
+    v4MonitorMonoButton.setButtonText (xlat ("MONO"));
+    v4MonitorMonoButton.setComponentID ("mibox.btn.ghost");
+    v4MonitorMonoButton.setClickingTogglesState (true);
+    v4MonitorMonoButton.setLookAndFeel (&inlineLookAndFeel);
+    setTip (v4MonitorMonoButton, "Sum the monitor output to mono to check phase compatibility (Alt+M).");
+    v4MonitorMonoButton.onClick = [this] {
+        audioProcessor.setMonitorMono (v4MonitorMonoButton.getToggleState());
+        v4MonitorMonoButton.repaint();
+    };
+    addAndMakeVisible (v4MonitorMonoButton);
+
+    v4MonitorDimButton.setButtonText (xlat ("DIM"));
+    v4MonitorDimButton.setComponentID ("mibox.btn.ghost");
+    v4MonitorDimButton.setClickingTogglesState (true);
+    v4MonitorDimButton.setLookAndFeel (&inlineLookAndFeel);
+    setTip (v4MonitorDimButton, "Attenuate the monitor output by -12 dB without affecting meters (Alt+D).");
+    v4MonitorDimButton.onClick = [this] {
+        audioProcessor.setMonitorDim (v4MonitorDimButton.getToggleState());
+        v4MonitorDimButton.repaint();
+    };
+    addAndMakeVisible (v4MonitorDimButton);
+
     v4ResetOrderButton.setButtonText (xlat ("RESET ORDER"));
     v4ResetOrderButton.setLookAndFeel (&inlineLookAndFeel);
     v4ResetOrderButton.onClick = [this] { resetV4CoreOrder(); };
@@ -3270,6 +3340,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     // 5. Parametric EQ insert graph + touch-native docked selected-band controls
     v4EqView = std::make_unique<mibox::ui::ParametricEqComponent>();
+    v4EqView->onToggleBypass = [this] { toggleV4BypassAt (v4SelectedIndex); };
     v4ModuleVisualStage = std::make_unique<mibox::ui::ModuleVisualStage>();
     v4ModuleVisualStage->onBeginGesture = [this] (const juce::String& id) { v4BeginGesture (id); };
     v4ModuleVisualStage->onSetParam = [this] (const juce::String& id, float value)
@@ -3295,10 +3366,12 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         int instance, const j37dsp::MultibandDynamics::ExtendedConfig& cfg,
         int selectedBand, bool linkAll)
     {
+        audioProcessor.beginUndoableEdit ("Multiband Config");
         const auto idx = static_cast<std::size_t> (juce::jlimit (0, 1, instance - 1));
         v4CompMbSelectedBand[idx] = juce::jlimit (0, juce::jmax (0, cfg.mb.numBands - 1), selectedBand);
         v4CompMbLinkAll[idx] = linkAll;
         audioProcessor.setInsertCompMultibandConfig (instance, cfg);
+        audioProcessor.commitUndoableEdit();
         if (v4LastCompModeShown == 6)
             syncV4MbBandSlidersFromConfig (instance);
         refreshV4ModuleVisualStage();
@@ -3338,27 +3411,45 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
 
     v4EqTypeBox.setLookAndFeel (&inlineLookAndFeel);
     v4EqTypeBox.addItemList ({ "BELL", "LOW SHELF", "HIGH SHELF", "HP", "LP", "NOTCH" }, 1);
-    v4EqTypeBox.onChange = [this] { applyV4EqDockedControls(); };
+    v4EqTypeBox.onChange = [this]
+    {
+        applyV4EqDockedControls();
+        audioProcessor.commitPendingUiSnapshotIfChanged ("EQ Band Type");
+    };
     addChildComponent (v4EqTypeBox);
 
     v4EqAddBandButton.setLookAndFeel (&inlineLookAndFeel);
     v4EqAddBandButton.onClick = [this] {
-        if (v4EqView != nullptr && v4EqView->addBandAt (1500.0f, 0.0f) >= 0)
-            syncV4EqDockedControls();
+        if (v4EqView != nullptr)
+        {
+            audioProcessor.beginUndoableEdit ("Add EQ Band");
+            if (v4EqView->addBandAt (1500.0f, 0.0f) >= 0)
+                syncV4EqDockedControls();
+            audioProcessor.commitUndoableEdit();
+        }
     };
     addChildComponent (v4EqAddBandButton);
 
     v4EqRemoveBandButton.setLookAndFeel (&inlineLookAndFeel);
     v4EqRemoveBandButton.onClick = [this] {
-        if (v4EqView != nullptr && v4EqView->removeBand (v4EqView->getSelectedBand()))
-            syncV4EqDockedControls();
+        if (v4EqView != nullptr)
+        {
+            audioProcessor.beginUndoableEdit ("Remove EQ Band");
+            if (v4EqView->removeBand (v4EqView->getSelectedBand()))
+                syncV4EqDockedControls();
+            audioProcessor.commitUndoableEdit();
+        }
     };
     addChildComponent (v4EqRemoveBandButton);
 
     v4EqFlatButton.setLookAndFeel (&inlineLookAndFeel);
     v4EqFlatButton.onClick = [this] {
         if (v4EqView != nullptr)
+        {
+            audioProcessor.beginUndoableEdit ("Flatten EQ");
             v4EqView->resetFlat();
+            audioProcessor.commitUndoableEdit();
+        }
     };
     addChildComponent (v4EqFlatButton);
 
@@ -3481,8 +3572,17 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         const int cur = audioProcessor.getLastPresetIndex();
         const int next = (cur < 0) ? 0 : ((cur + delta + total) % total);
         audioProcessor.applyFactoryPreset (next);
+        invalidateTransientSelectionState();
+        lastShownUserPreset.clear();
+        updateWorkflowButtons();
         refreshV4PresetPillCaption();
         syncV4RackFromProcessor();
+        updateV4SelectionWidgets();
+        syncV4ActiveControlsFromApvts();
+        if (v4SelectedIsEq() && v4SelectedIndex >= 0
+            && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+            loadV4EqFromApvts (v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.instance);
+        refreshV4ModuleVisualStage();
         resized();
         repaint();
     };
@@ -3529,6 +3629,8 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4InsertSliders[i].setMouseDragSensitivity (280);
         v4InsertSliders[i].setVelocityBasedMode (false);
         v4InsertSliders[i].setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+        v4InsertSliders[i].setPopupDisplayEnabled (true, true, this);
+        v4InsertSliders[i].addMouseListener (&knobContextMenu, false);
         v4InsertSliders[i].onDragStart = [this, i] {
             if (i < v4ActiveInsertParamIds.size())
                 v4BeginGesture (v4ActiveInsertParamIds[i]);
@@ -3670,6 +3772,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
                 return;
             const juce::String pfx = "ins_comp" + juce::String (entry.instance) + "_";
             const juce::String modeId = pfx + "mode";
+            audioProcessor.beginUndoableEdit (juce::String ("Comp Mode: ") + compModeLabels[m]);
             v4BeginGesture (modeId);
             v4SetApvtsDenorm (modeId, static_cast<float> (m));
             v4EndGesture (modeId);
@@ -3679,6 +3782,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
                 v4SetApvtsDenorm (pfx + "upward", 0.50f);
                 v4EndGesture (pfx + "upward");
             }
+            audioProcessor.commitUndoableEdit();
             for (std::size_t k = 0; k < v4CompModeButtons.size(); ++k)
                 v4CompModeButtons[k].setToggleState (k == m, juce::dontSendNotification);
             configureV4InsertSliders (entry.kind, entry.instance);
@@ -3708,6 +3812,11 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
         v4MasterSliders[i].setMouseDragSensitivity (260);
         v4MasterSliders[i].setVelocityBasedMode (false);
         v4MasterSliders[i].setVelocityModeParameters (0.6, 1, 0.08, true, juce::ModifierKeys::shiftModifier);
+        v4MasterSliders[i].setPopupDisplayEnabled (true, true, this);
+        v4MasterSliders[i].addMouseListener (&knobContextMenu, false);
+        const auto mName = juce::String (masterNames[i]);
+        v4MasterSliders[i].onDragStart = [this, mName] { audioProcessor.beginUndoableEdit ("Adjust " + mName); };
+        v4MasterSliders[i].onDragEnd = [this] { audioProcessor.commitUndoableEdit(); };
         setTippedSentence (v4MasterSliders[i], j37panel::parameterTooltipText (masterIds[i]),
                            " Hold Shift for fine control, mouse wheel for small steps, double-click to reset.");
         addAndMakeVisible (v4MasterSliders[i]);

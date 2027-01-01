@@ -347,11 +347,13 @@ namespace mibox
                                && ctx.sidechain != nullptr
                                && ctx.sidechain->getNumChannels() > 0;
             const int scChs = useExtSc ? ctx.sidechain->getNumChannels() : 0;
-            const int scLen = useExtSc ? ctx.sidechain->getNumSamples() : 0;
-            const float* scPtrL = useExtSc ? (ctx.sidechain->getReadPointer (0) + ctx.sidechainOffset) : nullptr;
-            const float* scPtrR = (useExtSc && scChs > 1)
-                                      ? (ctx.sidechain->getReadPointer (1) + ctx.sidechainOffset)
-                                      : scPtrL;
+            const int scTotal = useExtSc ? ctx.sidechain->getNumSamples() : 0;
+            const int scOff = useExtSc ? juce::jlimit (0, scTotal, ctx.sidechainOffset) : 0;
+            const int scLen = useExtSc ? (scTotal - scOff) : 0;
+            const float* scPtrL = (useExtSc && scLen > 0) ? (ctx.sidechain->getReadPointer (0) + scOff) : nullptr;
+            const float* scPtrR = (useExtSc && scLen > 0)
+                                      ? ((scChs > 1 ? ctx.sidechain->getReadPointer (1) : ctx.sidechain->getReadPointer (0)) + scOff)
+                                      : nullptr;
 
             if (isMultiband || isOtt)
             {
@@ -795,7 +797,7 @@ namespace mibox
                 compNodes[i] = comp.get();
                 filterNodes[i] = filter.get();
                 eqPool[i] = std::make_unique<MixNode> (std::move (eq));
-                compPool[i] = std::make_unique<MixNode> (std::move (comp), 2048);
+                compPool[i] = std::make_unique<MixNode> (std::move (comp), 8192);
                 compPool[i]->setSkipPostStereoLink (true);
                 filterPool[i] = std::make_unique<MixNode> (std::move (filter));
             }

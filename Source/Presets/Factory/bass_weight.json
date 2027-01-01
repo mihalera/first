@@ -155,7 +155,9 @@
   "chain": {
     "activeModules": [
       "preamp",
-      "di_box"
+      "di_box",
+      "subfund",
+      "clipper"
     ]
   },
   "core_fx_chorus_mix": 100.0,
@@ -188,11 +190,11 @@
   "limiter_release": 80.0,
   "limiter_lookahead": 1.5,
   "limiter_mode": 0,
-  "clipper_drive": 0.0,
-  "clipper_ceiling": 0.0,
-  "clipper_knee": 0.5,
+  "clipper_drive": 2.2,
+  "clipper_ceiling": -0.6,
+  "clipper_knee": 0.55,
   "clipper_out": 0.0,
-  "clipper_soft_mode": 0.0,
+  "clipper_soft_mode": 1,
   "clipper_curve": 0,
   "core_limiter_mix": 100.0,
   "core_clipper_mix": 100.0,

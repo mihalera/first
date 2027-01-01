@@ -390,7 +390,7 @@ namespace
     void testPresetTagsCategoriesAndSearch()
     {
         const int total = FirstAudioProcessor::numFactoryPresets();
-        expect (total == 38, "38 factory presets loaded");
+        expect (total == 65, "65 factory presets loaded");
 
         const auto cats = FirstAudioProcessor::getAllPresetCategories();
         const auto tags = FirstAudioProcessor::getAllPresetTags();
@@ -438,8 +438,8 @@ namespace
         std::vector<mibox::ui::RackCardModel> cards;
         for (const auto& spec : j37panel::containerSpecs)
             cards.push_back ({ mibox::ModuleKind::tape, 0, mibox::InsertZone::mid,
-                               spec.stageBadge, spec.name, 100.0f, false, false,
-                               juce::Colour (0xff34d399), {} });
+                               spec.stageBadge, spec.name, 100.0f, false, false, false,
+                               0.0f, false, juce::Colour (0xff34d399), {} });
         strip.setCards (std::move (cards), 1);
         strip.setBounds (0, 0, 1180, 84);
         const int expectedCards = static_cast<int> (j37panel::numContainers);

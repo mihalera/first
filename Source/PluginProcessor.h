@@ -592,6 +592,9 @@ public:
     bool processBypassedBlock (juce::dsp::AudioBlock<float>&, const BlockContext&);
     bool processPostMachineStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
                                    const juce::MidiBuffer* midiMessages = nullptr);
+    void processSessionRatePostStages (juce::AudioBuffer<float>& mainBuffer,
+                                       const juce::MidiBuffer* midiMessages) noexcept;
+    void applyBypassLatencyCompensation (juce::AudioBuffer<float>& mainBuffer) noexcept;
     bool processIrStage (juce::dsp::AudioBlock<float>&, int channels, int samples, float irMix);
     bool processReverbAndVinylStages (juce::dsp::AudioBlock<float>&, const BlockContext&,
                                       float irMix, bool irActive);
@@ -826,6 +829,18 @@ public:
         UndoManager instead. */
     void replaceParameterState (const juce::ValueTree& newState);
 
+    /** Captures a full Undo/Redo snapshot (APVTS + chain + AutoEQ ref + MB config). */
+    juce::ValueTree captureFullUndoSnapshot();
+
+    /** Begins a coalesced undoable UI edit gesture (safe to nest; message thread only). */
+    void beginUndoableEdit (const juce::String& actionName);
+
+    /** Commits the pending undoable UI edit gesture if state actually changed. */
+    void commitUndoableEdit();
+
+    /** Commits a state change made immediately before this call (e.g. ComboBox/ToggleButton). */
+    void commitPendingUiSnapshotIfChanged (const juce::String& actionName);
+
     /** Applies a state tree as a single undoable transaction. */
     void applyStateWithUndo (const juce::ValueTree& targetState, const juce::String& transactionName);
 
@@ -1054,6 +1069,13 @@ public:
 
     /** True when the last processed block was fully bypassed. */
     bool isBypassed() const noexcept { return bypassActive.load (std::memory_order_relaxed); }
+
+    /** Lock-free output monitor switches (post-metering, smoothed 5 ms ramp). */
+    void setMonitorMono (bool on) noexcept { monitorMono.store (on, std::memory_order_relaxed); }
+    bool isMonitorMono() const noexcept { return monitorMono.load (std::memory_order_relaxed); }
+    void setMonitorDim (bool on) noexcept { monitorDim.store (on, std::memory_order_relaxed); }
+    bool isMonitorDim() const noexcept { return monitorDim.load (std::memory_order_relaxed); }
+    void applyOutputMonitorControls (juce::AudioBuffer<float>& buffer) noexcept;
 
     //==============================================================================
     //  Subharmonic tracking telemetry.
@@ -2096,6 +2118,10 @@ private:
     std::atomic<float> transportDrift { 0.5f };
     std::atomic<float> harmonicCharacter { 0.0f };
     std::atomic<bool> bypassActive { false };
+    std::atomic<bool> monitorMono { false };
+    std::atomic<bool> monitorDim { false };
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> monitorMonoBlend;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> monitorDimGain;
 
     // Subharmonic telemetry, published so the panel can show whether the cascade
     // is actually locked and to what. Without it the only way to tell a stage that
@@ -2161,6 +2187,10 @@ private:
     // Undo history for every parameter change the editor makes. Parameter gestures
     // from hosts are NOT recorded, so automation stays authoritative.
     juce::UndoManager undoManager;
+    juce::ValueTree lastKnownUiState;
+    juce::ValueTree undoPendingBefore;
+    juce::String undoPendingName;
+    int undoEditDepth = 0;
 
     // The last factory preset selection, published so the editor combo can restore
     // its display after a preset or session change.
@@ -2483,6 +2513,8 @@ private:
     std::atomic<int> publishedAntiResLatencySamples { 0 };
     j37dsp::DeHumProcessor dehumProcessor;
     juce::AudioBuffer<float> dehumDryScratch;
+    juce::AudioBuffer<float> bypassDelayRing;
+    int bypassDelayWritePos = 0;
     j37dsp::AdaptiveSpectralDenoise spectralDenoiseProcessor;
     std::atomic<int> publishedDenoiseLatencySamples { 0 };
     j37dsp::SpectralBlur spectralBlurProcessor;

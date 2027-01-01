@@ -430,7 +430,10 @@ namespace mibox::ui
                 }
             }
 
+            listBox.setVisible (! rows.empty());
             clearFiltersButton.setVisible (rows.empty());
+            if (rows.empty())
+                clearFiltersButton.toFront (false);
             const auto currentName = processor.getCurrentPresetName();
             const bool isCurrentUser = currentName.isNotEmpty()
                                        && processor.getUserPresetNames().contains (currentName);

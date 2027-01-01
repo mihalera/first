@@ -404,10 +404,12 @@ void FirstAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 juce::dsp::AudioBlock<float> block (mainBuffer);
                 processTapeEngine (oversampler->processSamplesUp (block), midiMessages);
                 oversampler->processSamplesDown (block);
+                processSessionRatePostStages (mainBuffer, &midiMessages);
                 masteringMeter.pushBlock (
                     mainBuffer.getReadPointer (0),
                     mainBuffer.getNumChannels() >= 2 ? mainBuffer.getReadPointer (1) : nullptr,
                     mainBuffer.getNumChannels(), mainBuffer.getNumSamples());
+                applyOutputMonitorControls (mainBuffer);
                 // Autotune is part of the engine's final sample path, so it is
                 // already processed at the same rate as the tape stage before
                 // processSamplesDown(). Do not run a second post-downsample path.
@@ -421,10 +423,49 @@ void FirstAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     }
 
     processTapeEngine (mainBuffer, midiMessages);
+    processSessionRatePostStages (mainBuffer, &midiMessages);
     masteringMeter.pushBlock (
         mainBuffer.getReadPointer (0),
         mainBuffer.getNumChannels() >= 2 ? mainBuffer.getReadPointer (1) : nullptr,
         mainBuffer.getNumChannels(), mainBuffer.getNumSamples());
+    applyOutputMonitorControls (mainBuffer);
+}
+
+void FirstAudioProcessor::applyOutputMonitorControls (juce::AudioBuffer<float>& buffer) noexcept
+{
+    const float monoTarget = monitorMono.load (std::memory_order_relaxed) ? 1.0f : 0.0f;
+    const float dimTarget = monitorDim.load (std::memory_order_relaxed) ? 0.25118864f : 1.0f; // -12 dB
+    monitorMonoBlend.setTargetValue (monoTarget);
+    monitorDimGain.setTargetValue (dimTarget);
+
+    if (! monitorMonoBlend.isSmoothing() && ! monitorDimGain.isSmoothing()
+        && monoTarget <= 0.0f && dimTarget >= 0.9999f)
+        return;
+
+    const int numCh = buffer.getNumChannels();
+    const int numSamples = buffer.getNumSamples();
+    if (numCh <= 0 || numSamples <= 0)
+        return;
+
+    float* ch0 = buffer.getWritePointer (0);
+    float* ch1 = (numCh >= 2) ? buffer.getWritePointer (1) : nullptr;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float m = monitorMonoBlend.getNextValue();
+        const float g = monitorDimGain.getNextValue();
+        if (ch1 != nullptr && m > 0.0f)
+        {
+            const float mid = 0.5f * (ch0[i] + ch1[i]);
+            ch0[i] += (mid - ch0[i]) * m;
+            ch1[i] += (mid - ch1[i]) * m;
+        }
+        if (g < 0.9999f)
+        {
+            ch0[i] *= g;
+            if (ch1 != nullptr)
+                ch1[i] *= g;
+        }
+    }
 }
 
 void FirstAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
@@ -475,6 +516,7 @@ void FirstAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer
     outputCombinedDb.store (combined, std::memory_order_relaxed);
     inputClipping.store (metrics.peak > 1.0f, std::memory_order_relaxed);
     outputClipping.store (metrics.peak > 1.0f, std::memory_order_relaxed);
+    applyBypassLatencyCompensation (mainBuffer);
     inputGainReductionDb.store (0.0f, std::memory_order_relaxed);
     outputGainReductionDb.store (0.0f, std::memory_order_relaxed);
     inputCompressorActivity.store (0.0f, std::memory_order_relaxed);
@@ -977,6 +1019,143 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
                                         activeSidechainBuffer != nullptr, 0 };
         insertRackEngine.processPost (postCtx);
     }
+
+    // Apply BYPASS / DELTA after post-machine stages & POST inserts so bypassing
+    // or auditing delta covers the full chain with zero abrupt hard-cut clicks.
+    const bool bypassTarget = bypassParam != nullptr && bypassParam->load() >= 0.5f;
+    const bool deltaTarget = deltaParam != nullptr && deltaParam->load() >= 0.5f;
+    bypassPostSmoothed.setTargetValue (bypassTarget ? 0.0f : 1.0f);
+    deltaPostSmoothed.setTargetValue (deltaTarget ? 1.0f : 0.0f);
+    const bool needBypassDelta = bypassPostSmoothed.isSmoothing()
+                                 || bypassPostSmoothed.getCurrentValue() < 0.999999f
+                                 || deltaPostSmoothed.isSmoothing()
+                                 || deltaPostSmoothed.getCurrentValue() > 1.0e-6f;
+    if (needBypassDelta && bypassDryScratch.getNumSamples() >= samples
+        && machineDryScratch.getNumSamples() >= samples)
+    {
+        const int frameWidth = juce::jmin (2, channels);
+        for (int i = 0; i < samples; ++i)
+        {
+            const float bMix = bypassPostSmoothed.getNextValue();
+            const float dMix = deltaPostSmoothed.getNextValue();
+            for (int c = 0; c < frameWidth; ++c)
+            {
+                auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
+                const float dryRef = bypassDryScratch.getSample (c, i);
+                const float mDry = machineDryScratch.getSample (c, i);
+                const float wet = data[i];
+                const float delta = wet - mDry;
+                const float monitored = dryRef + (wet - dryRef) * bMix;
+                const float deltaMonitored = delta * bMix;
+                data[i] = monitored + (deltaMonitored - monitored) * dMix;
+            }
+        }
+    }
+    else
+    {
+        bypassPostSmoothed.skip (samples);
+        deltaPostSmoothed.skip (samples);
+    }
+
+    if (anyStageRan)
+        sanitizePostEffectsBlock (block, channels, samples);
+
+    return anyStageRan;
+}
+
+void FirstAudioProcessor::applyBypassLatencyCompensation (juce::AudioBuffer<float>& mainBuffer) noexcept
+{
+    const int ringLen = bypassDelayRing.getNumSamples();
+    const int chCount = juce::jmin (2, mainBuffer.getNumChannels());
+    const int numSamples = mainBuffer.getNumSamples();
+    if (ringLen <= 1 || chCount <= 0 || numSamples <= 0)
+        return;
+
+    const int delaySamples = juce::jlimit (
+        0, ringLen - 1, requestedLatencySamples.load (std::memory_order_acquire));
+    if (delaySamples <= 0)
+        return;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const int readPos = (bypassDelayWritePos - delaySamples + ringLen) % ringLen;
+        for (int c = 0; c < chCount; ++c)
+        {
+            auto* data = mainBuffer.getWritePointer (c);
+            const float in = data[i];
+            const float out = bypassDelayRing.getSample (c, readPos);
+            bypassDelayRing.setSample (c, bypassDelayWritePos, std::isfinite (in) ? in : 0.0f);
+            data[i] = out;
+        }
+        bypassDelayWritePos = (bypassDelayWritePos + 1) % ringLen;
+    }
+}
+
+void FirstAudioProcessor::processSessionRatePostStages (juce::AudioBuffer<float>& mainBuffer,
+                                                        const juce::MidiBuffer* midiMessages) noexcept
+{
+    const int channels = mainBuffer.getNumChannels();
+    const int samples = mainBuffer.getNumSamples();
+    if (channels <= 0 || samples <= 0)
+        return;
+
+    juce::dsp::AudioBlock<float> block (mainBuffer);
+    const double sessionRate = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
+    const auto mutedCore = mutedCoreMask.load (std::memory_order_acquire);
+    const bool internallyBypassed = bypassParam != nullptr && bypassParam->load() >= 0.5f;
+    bool anyStageRan = false;
+
+    const auto isAgOn = [this, mutedCore] (mibox::ModuleKind kind) noexcept -> bool
+    {
+        if ((mutedCore & (std::uint64_t { 1 } << static_cast<unsigned> (kind))) != 0u)
+            return false;
+        return isCoreAutoGainOn (kind);
+    };
+    const auto runWithSessionAutoGain = [this, &block, channels, samples] (
+        mibox::ModuleKind kind, j37dsp::ModuleAutoGain& ag, j37dsp::ModuleStereoLink& sl,
+        bool agOn, auto&& stageFn) noexcept
+    {
+        const int frameWidth = juce::jmin (2, channels);
+        const float stLink = loadCoreStLink (kind);
+        const bool needLink = frameWidth >= 2 && stLink < 0.999f;
+        const bool needAg = agOn || ag.isActive();
+        const bool needPre = (needAg || needLink) && frameWidth > 0
+                             && autoGainPreScratch.getNumSamples() >= samples;
+        if (needPre)
+        {
+            for (int c = 0; c < frameWidth; ++c)
+                autoGainPreScratch.copyFrom (c, 0,
+                                             block.getChannelPointer (static_cast<std::size_t> (c)),
+                                             samples);
+        }
+        stageFn();
+        if (needPre && needLink)
+        {
+            sl.processBlock (autoGainPreScratch.getReadPointer (0),
+                             autoGainPreScratch.getReadPointer (1),
+                             block.getChannelPointer (0),
+                             block.getChannelPointer (1),
+                             samples, frameWidth, stLink);
+        }
+        if (needPre && needAg)
+        {
+            ag.processBlock (autoGainPreScratch.getReadPointer (0),
+                             frameWidth > 1 ? autoGainPreScratch.getReadPointer (1) : nullptr,
+                             block.getChannelPointer (0),
+                             frameWidth > 1 ? block.getChannelPointer (1) : nullptr,
+                             samples, frameWidth, agOn, stLink);
+        }
+    };
+
+    if (! internallyBypassed)
+    {
+        const bool antiResAgOn = isAgOn (mibox::ModuleKind::antiResonant);
+        const bool cleanupAgOn = isAgOn (mibox::ModuleKind::cleanup);
+        const bool spectralAgOn = isAgOn (mibox::ModuleKind::fxSpectral);
+        const bool exciterAgOn = isAgOn (mibox::ModuleKind::exciter);
+        const bool unmaskAgOn = isAgOn (mibox::ModuleKind::unmask);
+        const bool voicesAgOn = isAgOn (mibox::ModuleKind::vocalVoices);
+        const bool masterAutoEqAgOn = isAgOn (mibox::ModuleKind::masterAutoEq);
 
     // Dynamic spectral resonance suppressor (ANTI-RESONANT module, session rate).
     {
@@ -1512,45 +1691,10 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
         }
     }
 
-    // Apply BYPASS / DELTA after post-machine stages & POST inserts so bypassing
-    // or auditing delta covers the full chain with zero abrupt hard-cut clicks.
-    const bool bypassTarget = bypassParam != nullptr && bypassParam->load() >= 0.5f;
-    const bool deltaTarget = deltaParam != nullptr && deltaParam->load() >= 0.5f;
-    bypassPostSmoothed.setTargetValue (bypassTarget ? 0.0f : 1.0f);
-    deltaPostSmoothed.setTargetValue (deltaTarget ? 1.0f : 0.0f);
-    const bool needBypassDelta = bypassPostSmoothed.isSmoothing()
-                                 || bypassPostSmoothed.getCurrentValue() < 0.999999f
-                                 || deltaPostSmoothed.isSmoothing()
-                                 || deltaPostSmoothed.getCurrentValue() > 1.0e-6f;
-    if (needBypassDelta && bypassDryScratch.getNumSamples() >= samples
-        && machineDryScratch.getNumSamples() >= samples)
-    {
-        const int frameWidth = juce::jmin (2, channels);
-        for (int i = 0; i < samples; ++i)
-        {
-            const float bMix = bypassPostSmoothed.getNextValue();
-            const float dMix = deltaPostSmoothed.getNextValue();
-            for (int c = 0; c < frameWidth; ++c)
-            {
-                auto* data = block.getChannelPointer (static_cast<std::size_t> (c));
-                const float dryRef = bypassDryScratch.getSample (c, i);
-                const float mDry = machineDryScratch.getSample (c, i);
-                const float wet = data[i];
-                const float delta = wet - mDry;
-                const float monitored = dryRef + (wet - dryRef) * bMix;
-                const float deltaMonitored = delta * bMix;
-                data[i] = monitored + (deltaMonitored - monitored) * dMix;
-            }
-        }
-    }
-    else
-    {
-        bypassPostSmoothed.skip (samples);
-        deltaPostSmoothed.skip (samples);
-    }
 
-    if (anyStageRan)
-        sanitizePostEffectsBlock (block, channels, samples);
+        if (anyStageRan)
+            sanitizePostEffectsBlock (block, channels, samples);
+    }
 
     // Lock-free DSP Assistant audio capture (strictly gated by atomic flag; zero overhead when off).
     if (assistantCapturing.load (std::memory_order_acquire) && ! assistantCaptureL.empty()
@@ -1574,7 +1718,7 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
     // Click-free loudness-matched Reference A/B monitoring (bit-exact bypass when off and fade tail finished).
     const bool listenRef = referenceListen.load (std::memory_order_acquire);
     if (listenRef && referenceAb.hasTrack())
-        referenceFadeTailSamples = static_cast<int> (context.sampleRate * 0.015) + 64;
+        referenceFadeTailSamples = static_cast<int> (sessionRate * 0.015) + 64;
 
     if (listenRef || referenceFadeTailSamples > 0)
     {
@@ -1596,7 +1740,6 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
             referenceFadeTailSamples = juce::jmax (0, referenceFadeTailSamples - samples);
     }
 
-    return anyStageRan;
 }
 
 bool FirstAudioProcessor::processIrStage (juce::dsp::AudioBlock<float>& block,
@@ -4098,12 +4241,17 @@ void FirstAudioProcessor::processOneSample (EngineBlockContext& state, int sampl
         const int midCh = juce::jmin (2, state.activeChannels);
         float* ptrs[2] { &outputSignal[0], midCh > 1 ? &outputSignal[1] : &outputSignal[0] };
         juce::AudioBuffer<float> midView (ptrs, midCh, 1);
+        const int scOff = (activeSidechainBuffer != nullptr && activeSidechainBuffer->getNumSamples() > 0)
+                              ? juce::jlimit (0, activeSidechainBuffer->getNumSamples() - 1,
+                                              static_cast<int> (static_cast<float> (sample)
+                                                                / juce::jmax (1.0f, oversamplingRateFactor)))
+                              : 0;
         mibox::ProcessContext midCtx { midView, state.midiMessages, nullptr,
                                        static_cast<double> (state.engineSampleRate),
                                        hostTempoBpm.load (std::memory_order_relaxed),
                                        hostRollingPublished.load (std::memory_order_relaxed),
                                        activeSidechainBuffer,
-                                       activeSidechainBuffer != nullptr, 0 };
+                                       activeSidechainBuffer != nullptr, scOff };
         insertRackEngine.processMid (midCtx);
     }
 

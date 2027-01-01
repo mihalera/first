@@ -170,7 +170,7 @@
   "rider_target": -18.0,
   "rider_speed": 0.5,
   "rider_range": 12.0,
-  "rider_auto": 0.0,
+  "rider_auto": 0,
   "rider_mode": 0,
   "core_rider_mix": 100.0,
   "fx_de_box": 0.0,
@@ -226,9 +226,9 @@
   "stereo_high_width": 100.0,
   "stereo_low_split": 250.0,
   "stereo_high_split": 3500.0,
-  "stereo_bass_mono": 0.0,
+  "stereo_bass_mono": 90.0,
   "stereo_min_corr": -1.0,
-  "stereo_multiband": 0,
+  "stereo_multiband": 1,
   "dither_on": 0,
   "dither_bits": 1,
   "dither_shaping": 1,
@@ -280,5 +280,13 @@
   "autoeq_speed": 0.35,
   "autoeq_tilt": 0.0,
   "autoeq_learn": 0.0,
-  "core_master_autoeq_mix": 100.0
+  "core_master_autoeq_mix": 100.0,
+  "chain": {
+    "activeModules": [
+      "cleanup",
+      "gate",
+      "rider",
+      "stereo_control"
+    ]
+  }
 }

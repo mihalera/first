@@ -2792,10 +2792,10 @@
     },
     {
       "file": "factory_preset_art.png",
-      "columns": 38,
+      "columns": 65,
       "rows": 1,
       "tile_size": 64,
-      "width": 2432,
+      "width": 4160,
       "height": 64,
       "items": [
         {
@@ -3025,6 +3025,168 @@
           "label": "Template: Mastering",
           "family": "factory_preset",
           "tile": 37
+        },
+        {
+          "key": "preset.vocal_modern_pop",
+          "label": "Modern Pop Lead",
+          "family": "factory_preset",
+          "tile": 38
+        },
+        {
+          "key": "preset.vocal_intimate_warm",
+          "label": "Intimate Warm Vocal",
+          "family": "factory_preset",
+          "tile": 39
+        },
+        {
+          "key": "preset.vocal_radio_broadcast",
+          "label": "Broadcast Voiceover",
+          "family": "factory_preset",
+          "tile": 40
+        },
+        {
+          "key": "preset.vocal_rap_punch",
+          "label": "Rap Front & Punch",
+          "family": "factory_preset",
+          "tile": 41
+        },
+        {
+          "key": "preset.vocal_thick_doubler",
+          "label": "Wide Pop Stack",
+          "family": "factory_preset",
+          "tile": 42
+        },
+        {
+          "key": "preset.vocal_hard_tune",
+          "label": "Modern Hard Tune",
+          "family": "factory_preset",
+          "tile": 43
+        },
+        {
+          "key": "preset.master_streaming_loud",
+          "label": "Streaming -1 dBTP",
+          "family": "factory_preset",
+          "tile": 44
+        },
+        {
+          "key": "preset.master_club_impact",
+          "label": "Club Master Impact",
+          "family": "factory_preset",
+          "tile": 45
+        },
+        {
+          "key": "preset.master_analog_silk",
+          "label": "Analog Silk Master",
+          "family": "factory_preset",
+          "tile": 46
+        },
+        {
+          "key": "preset.master_auto_balance",
+          "label": "AutoEQ Pink Balance",
+          "family": "factory_preset",
+          "tile": 47
+        },
+        {
+          "key": "preset.drums_tight_kit",
+          "label": "Tight Gated Kit",
+          "family": "factory_preset",
+          "tile": 48
+        },
+        {
+          "key": "preset.drums_808_sub_punch",
+          "label": "808 Sub & Clip",
+          "family": "factory_preset",
+          "tile": 49
+        },
+        {
+          "key": "preset.drums_overhead_silk",
+          "label": "Overhead Silk & De-Harsh",
+          "family": "factory_preset",
+          "tile": 50
+        },
+        {
+          "key": "preset.drums_parallel_crush",
+          "label": "Parallel Drum Crush",
+          "family": "factory_preset",
+          "tile": 51
+        },
+        {
+          "key": "preset.bass_sub_foundation",
+          "label": "Sub Foundation 808",
+          "family": "factory_preset",
+          "tile": 52
+        },
+        {
+          "key": "preset.bass_di_growl",
+          "label": "DI Bass Growl",
+          "family": "factory_preset",
+          "tile": 53
+        },
+        {
+          "key": "preset.bass_clean_pocket",
+          "label": "Clean Mix Pocket",
+          "family": "factory_preset",
+          "tile": 54
+        },
+        {
+          "key": "preset.bus_mix_unmask",
+          "label": "Vocal Pocket Unmask",
+          "family": "factory_preset",
+          "tile": 55
+        },
+        {
+          "key": "preset.bus_console_mojo",
+          "label": "Console Sum Mojo",
+          "family": "factory_preset",
+          "tile": 56
+        },
+        {
+          "key": "preset.guitar_clean_shimmer",
+          "label": "Clean Boutique Shimmer",
+          "family": "factory_preset",
+          "tile": 57
+        },
+        {
+          "key": "preset.sat_glass_harmonics",
+          "label": "Glass & Fold Harmonics",
+          "family": "factory_preset",
+          "tile": 58
+        },
+        {
+          "key": "preset.space_vocal_plate",
+          "label": "Ducking Vocal Plate",
+          "family": "factory_preset",
+          "tile": 59
+        },
+        {
+          "key": "preset.space_ethereal_hall",
+          "label": "Ethereal Shimmer Hall",
+          "family": "factory_preset",
+          "tile": 60
+        },
+        {
+          "key": "preset.cleanup_dialog_rescue",
+          "label": "Dialog Rescue",
+          "family": "factory_preset",
+          "tile": 61
+        },
+        {
+          "key": "preset.cleanup_hum_noise_fix",
+          "label": "De-Hum & De-Noise",
+          "family": "factory_preset",
+          "tile": 62
+        },
+        {
+          "key": "preset.creative_spectral_drift",
+          "label": "Spectral Granular Drift",
+          "family": "factory_preset",
+          "tile": 63
+        },
+        {
+          "key": "preset.template_vocal",
+          "label": "Template: Vocal",
+          "family": "factory_preset",
+          "tile": 64
         }
       ],
       "tintable": false,
@@ -3066,7 +3228,34 @@
         "bass_console",
         "template_empty",
         "template_mixing",
-        "template_mastering"
+        "template_mastering",
+        "vocal_modern_pop",
+        "vocal_intimate_warm",
+        "vocal_radio_broadcast",
+        "vocal_rap_punch",
+        "vocal_thick_doubler",
+        "vocal_hard_tune",
+        "master_streaming_loud",
+        "master_club_impact",
+        "master_analog_silk",
+        "master_auto_balance",
+        "drums_tight_kit",
+        "drums_808_sub_punch",
+        "drums_overhead_silk",
+        "drums_parallel_crush",
+        "bass_sub_foundation",
+        "bass_di_growl",
+        "bass_clean_pocket",
+        "bus_mix_unmask",
+        "bus_console_mojo",
+        "guitar_clean_shimmer",
+        "sat_glass_harmonics",
+        "space_vocal_plate",
+        "space_ethereal_hall",
+        "cleanup_dialog_rescue",
+        "cleanup_hum_noise_fix",
+        "creative_spectral_drift",
+        "template_vocal"
       ]
     },
     {

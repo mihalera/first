@@ -33,6 +33,7 @@ using namespace juce;
 
 #include "Diagnostics/ShutdownWatchdog.h"
 #include "GUI/DiceModePopover.h"
+#include "GUI/ModuleMiniPresetPopover.h"
 #include "GUI/DwellTooltipWindow.h"
 #include "GUI/FormFactor.h"
 #include "GUI/HelpSheet.h"
@@ -513,6 +514,22 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::String computeCardStatusNote (const V4RackItem& item) const;
     void selectV4RackEntry (int index, bool openPortraitDetail = false);
     void toggleV4BypassAt (int index);
+    void toggleV4SoloAt (int index);
+    void copyV4ModuleSettingsAt (int index);
+    void pasteV4ModuleSettingsAt (int index);
+    bool canPasteV4ModuleSettingsAt (int index) const;
+    void duplicateV4InsertAt (int index);
+    bool canDuplicateV4InsertAt (int index) const;
+    void openV4ModulePresetMenu();
+    void closeV4ModulePresetPopover();
+    void positionV4ModulePresetPopover();
+    void refreshV4ModulePresetPillCaption();
+    void applyV4ModuleMiniPreset (int presetIndex);
+    void cycleV4ModuleMiniPreset();
+    void performEditorUndo();
+    void performEditorRedo();
+    void invalidateTransientSelectionState();
+    std::vector<juce::String> collectV4ModuleParamKeys (mibox::ModuleKind kind, int instance) const;
     void addV4Insert (mibox::ModuleKind kind);
     void removeV4ModuleAt (int index);
     void restoreV4CoreModule (mibox::ModuleKind kind);
@@ -521,6 +538,7 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     void reorderV4Card (int fromIdx, int toIdx);
     void resetV4CoreOrder();
     void resetV4SelectedModule();
+    void resetV4SelectedModuleInternal (bool preserveHeaderParams = false);
     void toggleV4Drawer (int drawerKind);
     void updateV4SelectionWidgets();
     void syncV4ActiveControlsFromApvts();
@@ -642,7 +660,10 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     juce::TextButton v4BypassInsertButton{ "BYPASS" };
     juce::TextButton v4RemoveInsertButton{ "REMOVE" };
     juce::TextButton v4ResetModuleButton{ "RESET" };
+    juce::TextButton v4ModulePresetButton{ "PRESETS" };
     juce::TextButton v4ResetOrderButton{ "RESET ORDER" };
+    juce::TextButton v4MonitorMonoButton{ "MONO" };
+    juce::TextButton v4MonitorDimButton{ "DIM" };
     std::unique_ptr<mibox::ui::ParametricEqComponent> v4EqView;
     std::unique_ptr<mibox::ui::ModuleVisualStage> v4ModuleVisualStage;
     juce::ComboBox v4EqTypeBox;
@@ -688,6 +709,144 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
     int v4LastDelayBpmTenths = -1;
     mibox::ui::V4ShellBounds v4Bounds{};
     juce::String v4LastChainSignature;
+
+    // Module Solo state (restores prior bypass states when un-soloed)
+    bool v4SoloActive = false;
+    mibox::ModuleKind v4SoloKind = mibox::ModuleKind::tape;
+    int v4SoloInstance = 0;
+    std::vector<mibox::ModuleKind> v4PreSoloBypassedCore;
+    struct SavedInsertBypass { mibox::ModuleKind kind; int instance; bool bypass; };
+    std::vector<SavedInsertBypass> v4PreSoloInsertBypass;
+
+    // Module Settings Clipboard (parameter suffix -> denorm value, portable across instances)
+    bool v4HasCopiedModule = false;
+    mibox::ModuleKind v4CopiedModuleKind = mibox::ModuleKind::tape;
+    std::vector<std::pair<juce::String, float>> v4CopiedModuleParams;
+
+    // Tracks last-applied mini-preset index per (ModuleKind, instance) for checkmarks & right-click cycle
+    std::map<std::pair<mibox::ModuleKind, int>, int> v4LastMiniPresetIndex;
+    std::unique_ptr<mibox::ui::ModuleMiniPresetPopover> v4ModulePresetPopover;
+    bool v4ModulePresetPopoverOpen = false;
+
+    struct ModulePresetMouseBridge final : public juce::MouseListener
+    {
+        std::function<void()> onRightClick;
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu() && onRightClick)
+                onRightClick();
+        }
+    };
+    ModulePresetMouseBridge v4ModulePresetMouseBridge;
+
+    // Universal right-click context menu & exact value entry for all knobs/sliders
+    struct KnobContextMenuHandler final : public juce::MouseListener
+    {
+        double copiedValue = 0.0;
+        bool hasCopiedValue = false;
+        std::function<void (const juce::String&)> onBeginEdit;
+        std::function<void()> onEndEdit;
+        std::function<void (const juce::String&)> onInstantEdit;
+        bool wheelUndoPending = false;
+        double lastWheelMs = 0.0;
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            auto* slider = dynamic_cast<juce::Slider*> (e.eventComponent);
+            if (slider == nullptr || ! onInstantEdit)
+                return;
+            juce::Component::SafePointer<juce::Slider> safeSlider (slider);
+            juce::MessageManager::callAsync ([this, safeSlider]
+            {
+                if (safeSlider != nullptr && onInstantEdit)
+                    onInstantEdit ("Reset Parameter");
+            });
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails&) override
+        {
+            if (dynamic_cast<juce::Slider*> (e.eventComponent) == nullptr)
+                return;
+            wheelUndoPending = true;
+            lastWheelMs = juce::Time::getMillisecondCounterHiRes();
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! e.mods.isPopupMenu())
+                return;
+            auto* slider = dynamic_cast<juce::Slider*> (e.eventComponent);
+            if (slider == nullptr || ! slider->isEnabled())
+                return;
+
+            juce::PopupMenu menu;
+            menu.addItem (1, "Enter Exact Value...");
+            menu.addItem (2, "Reset to Default", slider->isDoubleClickReturnEnabled());
+            menu.addSeparator();
+            menu.addItem (3, "Copy Value");
+            menu.addItem (4, "Paste Value", hasCopiedValue);
+
+            juce::Component::SafePointer<juce::Slider> safeSlider (slider);
+            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slider),
+                                [this, safeSlider] (int result)
+                                {
+                                    if (safeSlider == nullptr)
+                                        return;
+                                    if (result == 1)
+                                    {
+                                        auto editorComp = std::make_unique<juce::TextEditor>();
+                                        editorComp->setSize (130, 26);
+                                        editorComp->setText (safeSlider->getTextFromValue (safeSlider->getValue()), false);
+                                        editorComp->selectAll();
+                                        auto* edPtr = editorComp.get();
+                                        edPtr->onReturnKey = [this, safeSlider, edPtr]
+                                        {
+                                            if (safeSlider != nullptr)
+                                            {
+                                                if (onBeginEdit) onBeginEdit ("Edit " + safeSlider->getTitle());
+                                                const double parsed = safeSlider->getValueFromText (edPtr->getText());
+                                                safeSlider->setValue (juce::jlimit (safeSlider->getMinimum(),
+                                                                                    safeSlider->getMaximum(), parsed),
+                                                                      juce::sendNotificationSync);
+                                                if (onEndEdit) onEndEdit();
+                                            }
+                                            if (auto* box = edPtr->findParentComponentOfClass<juce::CallOutBox>())
+                                                box->dismiss();
+                                        };
+                                        edPtr->onEscapeKey = [edPtr]
+                                        {
+                                            if (auto* box = edPtr->findParentComponentOfClass<juce::CallOutBox>())
+                                                box->dismiss();
+                                        };
+                                        auto& callout = juce::CallOutBox::launchAsynchronously (
+                                            std::move (editorComp), safeSlider->getScreenBounds(), nullptr);
+                                        callout.setDismissalMouseClicksAreAlwaysConsumed (true);
+                                        edPtr->grabKeyboardFocus();
+                                    }
+                                    else if (result == 2 && safeSlider->isDoubleClickReturnEnabled())
+                                    {
+                                        if (onBeginEdit) onBeginEdit ("Reset " + safeSlider->getTitle());
+                                        safeSlider->setValue (safeSlider->getDoubleClickReturnValue(),
+                                                              juce::sendNotificationSync);
+                                        if (onEndEdit) onEndEdit();
+                                    }
+                                    else if (result == 3)
+                                    {
+                                        copiedValue = safeSlider->getValue();
+                                        hasCopiedValue = true;
+                                    }
+                                    else if (result == 4 && hasCopiedValue)
+                                    {
+                                        if (onBeginEdit) onBeginEdit ("Paste " + safeSlider->getTitle());
+                                        safeSlider->setValue (juce::jlimit (safeSlider->getMinimum(),
+                                                                            safeSlider->getMaximum(), copiedValue),
+                                                              juce::sendNotificationSync);
+                                        if (onEndEdit) onEndEdit();
+                                    }
+                                });
+        }
+    };
+    KnobContextMenuHandler knobContextMenu;
     juce::TextButton v4RestoreChainButton{ "RESTORE DEFAULT CHAIN" };
 
     // Core parameter controls
@@ -954,13 +1113,20 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
                 owner.openDicePopover (true);
                 return;
             }
-            if (! owner.v4DicePopoverOpen || owner.v4DicePopover == nullptr)
-                return;
-            const auto posInEditor = e.getEventRelativeTo (&owner).getPosition();
-            if (owner.v4DicePopover->getBounds().contains (posInEditor)
-                || owner.randomButton.getBounds().contains (posInEditor))
-                return;
-            owner.closeDicePopover();
+            if (owner.v4DicePopoverOpen && owner.v4DicePopover != nullptr)
+            {
+                const auto posInEditor = e.getEventRelativeTo (&owner).getPosition();
+                if (! owner.v4DicePopover->getBounds().contains (posInEditor)
+                    && ! owner.randomButton.getBounds().contains (posInEditor))
+                    owner.closeDicePopover();
+            }
+            if (owner.v4ModulePresetPopoverOpen && owner.v4ModulePresetPopover != nullptr)
+            {
+                const auto posInEditor = e.getEventRelativeTo (&owner).getPosition();
+                if (! owner.v4ModulePresetPopover->getBounds().contains (posInEditor)
+                    && ! owner.v4ModulePresetButton.getBounds().contains (posInEditor))
+                    owner.closeV4ModulePresetPopover();
+            }
         }
     };
     DiceHoverBridge v4DiceHoverBridge { *this };

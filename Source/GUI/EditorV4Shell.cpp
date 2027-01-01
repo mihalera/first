@@ -9,6 +9,7 @@
 #include "PluginEditor.h"
 
 #include "DSP/DelayTime.h"
+#include "GUI/ModuleMiniPresets.h"
 #include "GUI/PanelAssets.h"
 #include "GUI/PanelContainers.h"
 #include "GUI/PanelPaint.h"
@@ -400,6 +401,7 @@ void FirstAudioProcessorEditor::v4SetApvtsDenorm (const juce::String& id, float 
 
 void FirstAudioProcessorEditor::v4BeginGesture (const juce::String& id)
 {
+    audioProcessor.beginUndoableEdit ("Edit " + id);
     if (auto* param = audioProcessor.parameters.getParameter (id))
         param->beginChangeGesture();
 }
@@ -408,6 +410,7 @@ void FirstAudioProcessorEditor::v4EndGesture (const juce::String& id)
 {
     if (auto* param = audioProcessor.parameters.getParameter (id))
         param->endChangeGesture();
+    audioProcessor.commitUndoableEdit();
 }
 
 void FirstAudioProcessorEditor::v4ResetApvtsToDefault (const juce::String& id)
@@ -500,6 +503,8 @@ void FirstAudioProcessorEditor::syncV4RackFromProcessor()
         card.zone = item.zone;
         card.bypassed = item.entry.bypass;
         card.isInsert = mibox::isInsertKind (item.entry.kind);
+        card.soloed = v4SoloActive && item.entry.kind == v4SoloKind
+                      && item.entry.instance == v4SoloInstance;
 
         if (card.isInsert)
         {
@@ -750,6 +755,7 @@ void FirstAudioProcessorEditor::selectV4RackEntry (int index, bool openPortraitD
     if (v4RackEntries.empty())
         return;
 
+    closeV4ModulePresetPopover();
     v4SelectedIndex = juce::jlimit (0, static_cast<int> (v4RackEntries.size()) - 1, index);
     if (v4RackStrip != nullptr)
         v4RackStrip->setSelectedIndex (v4SelectedIndex);
@@ -761,6 +767,7 @@ void FirstAudioProcessorEditor::selectV4RackEntry (int index, bool openPortraitD
             v4PortraitDetailOpen = true;
     }
 
+    refreshV4ModulePresetPillCaption();
     updateV4SelectionWidgets();
     resized();
     repaint();
@@ -771,6 +778,7 @@ void FirstAudioProcessorEditor::toggleV4BypassAt (int index)
     if (index < 0 || index >= static_cast<int> (v4RackEntries.size()))
         return;
     const auto target = v4RackEntries[static_cast<std::size_t> (index)];
+    v4SoloActive = false;
     auto st = audioProcessor.getChainState();
 
     if (mibox::isInsertKind (target.entry.kind))
@@ -819,6 +827,427 @@ void FirstAudioProcessorEditor::toggleV4BypassAt (int index)
         v4PortraitDetailOpen = false;
     resized();
     repaint();
+}
+
+void FirstAudioProcessorEditor::toggleV4SoloAt (int index)
+{
+    if (index < 0 || index >= static_cast<int> (v4RackEntries.size()))
+        return;
+
+    const auto target = v4RackEntries[static_cast<std::size_t> (index)].entry;
+    auto st = audioProcessor.getChainState();
+
+    if (v4SoloActive && v4SoloKind == target.kind && v4SoloInstance == target.instance)
+    {
+        st.bypassedCore = v4PreSoloBypassedCore;
+        auto restoreIn = [&] (std::vector<mibox::ChainEntry>& v)
+        {
+            for (auto& e : v)
+                for (const auto& sv : v4PreSoloInsertBypass)
+                    if (e.kind == sv.kind && e.instance == sv.instance)
+                        e.bypass = sv.bypass;
+        };
+        restoreIn (st.pre);
+        restoreIn (st.mid);
+        restoreIn (st.post);
+        v4SoloActive = false;
+        v4PreSoloBypassedCore.clear();
+        v4PreSoloInsertBypass.clear();
+        audioProcessor.applyChainStateWithUndo (st, "Un-Solo Module");
+    }
+    else
+    {
+        if (! v4SoloActive)
+        {
+            v4PreSoloBypassedCore = st.bypassedCore;
+            v4PreSoloInsertBypass.clear();
+            auto saveIn = [&] (const std::vector<mibox::ChainEntry>& v)
+            {
+                for (const auto& e : v)
+                    v4PreSoloInsertBypass.push_back ({ e.kind, e.instance, e.bypass });
+            };
+            saveIn (st.pre);
+            saveIn (st.mid);
+            saveIn (st.post);
+        }
+
+        st.bypassedCore.clear();
+        for (const auto& item : v4RackEntries)
+        {
+            const bool isTarget = (item.entry.kind == target.kind && item.entry.instance == target.instance);
+            if (! mibox::isInsertKind (item.entry.kind) && ! isTarget)
+                st.bypassedCore.push_back (item.entry.kind);
+        }
+        auto setIn = [&] (std::vector<mibox::ChainEntry>& v)
+        {
+            for (auto& e : v)
+                e.bypass = ! (e.kind == target.kind && e.instance == target.instance);
+        };
+        setIn (st.pre);
+        setIn (st.mid);
+        setIn (st.post);
+
+        v4SoloActive = true;
+        v4SoloKind = target.kind;
+        v4SoloInstance = target.instance;
+        audioProcessor.applyChainStateWithUndo (st, "Solo Module");
+    }
+
+    syncV4RackFromProcessor();
+    refreshV4ModuleVisualStage();
+    resized();
+    repaint();
+}
+
+std::vector<juce::String> FirstAudioProcessorEditor::collectV4ModuleParamKeys (
+    mibox::ModuleKind kind, int instance) const
+{
+    std::vector<juce::String> keys;
+    auto addIfExists = [&] (const juce::String& id)
+    {
+        if (audioProcessor.parameters.getParameter (id) != nullptr)
+            keys.push_back (id);
+    };
+
+    addIfExists (mixParamIdForModule (kind, instance));
+    if (mibox::isInsertKind (kind))
+    {
+        if (kind == mibox::ModuleKind::insertComp)
+        {
+            const auto pfx = "ins_comp" + juce::String (instance) + "_";
+            static constexpr const char* suffixes[] {
+                "autogain", "st_link", "thresh", "ratio", "attack", "release", "makeup",
+                "upward", "mode", "knee", "sc_hpf", "lookahead", "input", "peak_red",
+                "emphasis", "opto_limit", "fet_ratio", "tube_tc", "bus_ratio", "bus_attack",
+                "bus_release", "auto_rel", "mb_range", "ott_time", "ott_down", "ott_low",
+                "ott_mid", "ott_high"
+            };
+            for (const char* sfx : suffixes)
+                addIfExists (pfx + sfx);
+        }
+        else if (kind == mibox::ModuleKind::insertFilter)
+        {
+            const auto pfx = "ins_filter" + juce::String (instance) + "_";
+            for (const char* sfx : { "autogain", "st_link", "cutoff", "resonance", "mode" })
+                addIfExists (pfx + sfx);
+        }
+        else if (kind == mibox::ModuleKind::insertEq)
+        {
+            const auto pfx = "ins_eq" + juce::String (instance) + "_";
+            addIfExists (pfx + "autogain");
+            addIfExists (pfx + "st_link");
+            addIfExists (pfx + "out_gain");
+            for (std::size_t b = 1; b <= mibox::maxEqBands; ++b)
+            {
+                const auto bp = pfx + "b" + juce::String (b) + "_";
+                for (const char* sfx : { "en", "type", "freq", "gain", "q", "dyn_range", "dyn_thresh" })
+                    addIfExists (bp + sfx);
+            }
+        }
+        return keys;
+    }
+
+    const auto kindIdx = static_cast<std::size_t> (kind);
+    if (kindIdx < j37panel::numContainers)
+    {
+        const auto& spec = j37panel::containerSpecs[kindIdx];
+        for (std::size_t i = 0; i < spec.count; ++i)
+            if (spec.controls[i] < controlCount)
+                addIfExists (j37panel::controlSpecs[spec.controls[i]].id);
+    }
+    if (kind == mibox::ModuleKind::tape)
+        for (const char* id : { "tape_type", "speed", "tracks" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::delay)
+        for (const char* id : { "delay_type", "delay_sync" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::antiResonant)
+        for (const char* id : { "anti_res_mode", "anti_res_delta" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::gate)
+        for (const char* id : { "gate_mode", "gate_flip" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::utility)
+        for (const char* id : { "util_invert_l", "util_invert_r", "util_mono",
+                                "util_swap_lr", "util_ms_mode", "util_dc_block" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::stereoControl) addIfExists ("stereo_multiband");
+    else if (kind == mibox::ModuleKind::exciter)       addIfExists ("exciter_os");
+    else if (kind == mibox::ModuleKind::unmask)
+        for (const char* id : { "unmask_sc_source", "unmask_delta" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::fxSpectral)    addIfExists ("spectral_freeze");
+    else if (kind == mibox::ModuleKind::vocalVoices)
+        for (const char* id : { "voices_doubler_voices", "voices_harm_mode" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::masterAutoEq)
+        for (const char* id : { "autoeq_target", "autoeq_learn" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::vinyl)
+        for (const char* id : { "vinyl_type", "vinyl_speed", "vinyl_generation",
+                                "vinyl_turntable", "vinyl_cartridge" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::diBox)         addIfExists ("di_pad");
+    else if (kind == mibox::ModuleKind::satValve)      addIfExists ("valve_type");
+    else if (kind == mibox::ModuleKind::satPentode)    addIfExists ("pentode_type");
+    else if (kind == mibox::ModuleKind::satTriode)     addIfExists ("triode_type");
+    else if (kind == mibox::ModuleKind::satTransistor) addIfExists ("transistor_type");
+    else if (kind == mibox::ModuleKind::satTransformer) addIfExists ("transformer_type");
+    else if (kind == mibox::ModuleKind::satDigital)    addIfExists ("digital_type");
+    else if (kind == mibox::ModuleKind::rider)
+        for (const char* id : { "rider_auto", "rider_mode" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::cleanup)
+        for (const char* id : { "fx_de_esser", "fx_de_harsh", "fx_de_box",
+                                "fx_mouth_declick", "fx_anti_spike",
+                                "dehum_adaptive", "dehum_delta",
+                                "denoise_learn", "denoise_adaptive", "denoise_delta" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::limiter)       addIfExists ("limiter_mode");
+    else if (kind == mibox::ModuleKind::clipper)
+        for (const char* id : { "clipper_soft_mode", "clipper_curve" }) addIfExists (id);
+    else if (kind == mibox::ModuleKind::autotune)
+        for (const char* id : { "autotune_amount", "autotune_speed", "autotune_range",
+                                "autotune_octave", "autotune_tolerance", "autotune_gate",
+                                "tuning_tonic", "tuning_mode" }) addIfExists (id);
+    return keys;
+}
+
+void FirstAudioProcessorEditor::copyV4ModuleSettingsAt (int index)
+{
+    if (index < 0 || index >= static_cast<int> (v4RackEntries.size()))
+        return;
+    const auto& e = v4RackEntries[static_cast<std::size_t> (index)].entry;
+    v4CopiedModuleParams.clear();
+    v4CopiedModuleKind = e.kind;
+    const juce::String pfx = mibox::isInsertKind (e.kind)
+                                 ? (juce::String (mibox::moduleKindName (e.kind))
+                                    + juce::String (e.instance) + "_")
+                                 : juce::String {};
+    for (const auto& id : collectV4ModuleParamKeys (e.kind, e.instance))
+    {
+        const juce::String key = (pfx.isNotEmpty() && id.startsWith (pfx))
+                                     ? id.substring (pfx.length())
+                                     : id;
+        v4CopiedModuleParams.push_back ({ key, v4ReadApvtsDenorm (id, 0.0f) });
+    }
+    v4HasCopiedModule = ! v4CopiedModuleParams.empty();
+}
+
+bool FirstAudioProcessorEditor::canPasteV4ModuleSettingsAt (int index) const
+{
+    if (! v4HasCopiedModule || index < 0 || index >= static_cast<int> (v4RackEntries.size()))
+        return false;
+    return v4RackEntries[static_cast<std::size_t> (index)].entry.kind == v4CopiedModuleKind;
+}
+
+void FirstAudioProcessorEditor::pasteV4ModuleSettingsAt (int index)
+{
+    if (! canPasteV4ModuleSettingsAt (index))
+        return;
+    const auto& e = v4RackEntries[static_cast<std::size_t> (index)].entry;
+    const juce::String pfx = mibox::isInsertKind (e.kind)
+                                 ? (juce::String (mibox::moduleKindName (e.kind))
+                                    + juce::String (e.instance) + "_")
+                                 : juce::String {};
+    audioProcessor.beginUndoableEdit ("Paste Module Settings");
+    for (const auto& kv : v4CopiedModuleParams)
+    {
+        const juce::String targetId = pfx.isNotEmpty() ? (pfx + kv.first) : kv.first;
+        v4BeginGesture (targetId);
+        v4SetApvtsDenorm (targetId, kv.second);
+        v4EndGesture (targetId);
+    }
+    audioProcessor.commitUndoableEdit();
+    v4LastMiniPresetIndex.erase ({ e.kind, e.instance });
+    refreshV4ModulePresetPillCaption();
+    syncV4RackFromProcessor();
+    updateV4SelectionWidgets();
+    refreshV4ModuleVisualStage();
+    repaint();
+}
+
+bool FirstAudioProcessorEditor::canDuplicateV4InsertAt (int index) const
+{
+    if (index < 0 || index >= static_cast<int> (v4RackEntries.size()))
+        return false;
+    const auto& item = v4RackEntries[static_cast<std::size_t> (index)];
+    if (! mibox::isInsertKind (item.entry.kind))
+        return false;
+    int count = 0;
+    for (const auto& r : v4RackEntries)
+        if (r.entry.kind == item.entry.kind)
+            ++count;
+    return count < mibox::maxLaunchInsertInstances;
+}
+
+void FirstAudioProcessorEditor::duplicateV4InsertAt (int index)
+{
+    if (! canDuplicateV4InsertAt (index))
+        return;
+    const auto srcItem = v4RackEntries[static_cast<std::size_t> (index)];
+    copyV4ModuleSettingsAt (index);
+    v4PickerTargetZone = srcItem.zone;
+    addV4Insert (srcItem.entry.kind);
+    if (v4SelectedIndex >= 0 && canPasteV4ModuleSettingsAt (v4SelectedIndex))
+        pasteV4ModuleSettingsAt (v4SelectedIndex);
+}
+
+void FirstAudioProcessorEditor::applyV4ModuleMiniPreset (int presetIndex)
+{
+    if (v4SelectedIndex < 0 || v4SelectedIndex >= static_cast<int> (v4RackEntries.size()))
+        return;
+    const auto entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+    const auto presets = mibox::ui::getModuleMiniPresets (entry.kind);
+    if (presetIndex < 0 || presetIndex >= static_cast<int> (presets.size()))
+        return;
+
+    const auto& chosen = presets[static_cast<std::size_t> (presetIndex)];
+    juce::String pfx;
+    if (entry.kind == mibox::ModuleKind::insertComp)
+        pfx = "ins_comp" + juce::String (entry.instance) + "_";
+    else if (entry.kind == mibox::ModuleKind::insertEq)
+        pfx = "ins_eq" + juce::String (entry.instance) + "_";
+    else if (entry.kind == mibox::ModuleKind::insertFilter)
+        pfx = "ins_filter" + juce::String (entry.instance) + "_";
+
+    audioProcessor.beginUndoableEdit (juce::String ("Module Preset: ") + chosen.name);
+    // Reset target module parameters to defaults first (keeping header Mix/AutoGain/StLink
+    // unless the preset explicitly sets them) so stale settings never bleed between presets.
+    resetV4SelectedModuleInternal (true);
+    for (const auto& pp : chosen.params)
+    {
+        const juce::String fullId = pfx + pp.paramId;
+        v4BeginGesture (fullId);
+        v4SetApvtsDenorm (fullId, pp.denormValue);
+        v4EndGesture (fullId);
+    }
+    audioProcessor.commitUndoableEdit();
+
+    v4LastMiniPresetIndex[{ entry.kind, entry.instance }] = presetIndex;
+    refreshV4ModulePresetPillCaption();
+    if (v4ModulePresetPopover != nullptr && v4ModulePresetPopoverOpen)
+        v4ModulePresetPopover->setActiveIndex (presetIndex);
+
+    if (entry.kind == mibox::ModuleKind::insertComp || entry.kind == mibox::ModuleKind::insertFilter)
+        configureV4InsertSliders (entry.kind, entry.instance);
+    if (entry.kind == mibox::ModuleKind::insertEq)
+        loadV4EqFromApvts (entry.instance);
+    syncV4RackFromProcessor();
+    updateV4SelectionWidgets();
+    syncV4ActiveControlsFromApvts();
+    refreshV4ModuleVisualStage();
+    resized();
+    repaint();
+}
+
+void FirstAudioProcessorEditor::cycleV4ModuleMiniPreset()
+{
+    if (v4SelectedIndex < 0 || v4SelectedIndex >= static_cast<int> (v4RackEntries.size()))
+        return;
+    const auto entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+    const auto presets = mibox::ui::getModuleMiniPresets (entry.kind);
+    if (presets.empty())
+        return;
+    const auto it = v4LastMiniPresetIndex.find ({ entry.kind, entry.instance });
+    const int cur = (it != v4LastMiniPresetIndex.end()) ? it->second : -1;
+    const int next = (cur + 1) % static_cast<int> (presets.size());
+    applyV4ModuleMiniPreset (next);
+}
+
+void FirstAudioProcessorEditor::refreshV4ModulePresetPillCaption()
+{
+    bool hasActive = false;
+    juce::String label = xlat ("PRESETS");
+    if (v4SelectedIndex >= 0 && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))
+    {
+        const auto entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+        const auto it = v4LastMiniPresetIndex.find ({ entry.kind, entry.instance });
+        if (it != v4LastMiniPresetIndex.end())
+        {
+            const auto presets = mibox::ui::getModuleMiniPresets (entry.kind);
+            if (it->second >= 0 && it->second < static_cast<int> (presets.size()))
+            {
+                label = presets[static_cast<std::size_t> (it->second)].name;
+                hasActive = true;
+            }
+        }
+    }
+    v4ModulePresetButton.setButtonText (label);
+    v4ModulePresetButton.getProperties().set ("mibox_mini_active", hasActive);
+    v4ModulePresetButton.getProperties().set ("mibox_mini_open", v4ModulePresetPopoverOpen);
+    v4ModulePresetButton.repaint();
+}
+
+void FirstAudioProcessorEditor::positionV4ModulePresetPopover()
+{
+    if (v4ModulePresetPopover == nullptr || ! v4ModulePresetButton.isVisible())
+        return;
+    const int popW = juce::jmin (mibox::ui::ModuleMiniPresetPopover::preferredWidth,
+                                 juce::jmax (240, getWidth() - 16));
+    v4ModulePresetPopover->setSize (popW, v4ModulePresetPopover->computePreferredHeight());
+    const int popH = v4ModulePresetPopover->getHeight();
+    const int anchorCenterX = v4ModulePresetButton.getBounds().getCentreX();
+    const int popX = juce::jlimit (8, juce::jmax (8, getWidth() - popW - 8),
+                                   anchorCenterX - popW + 46);
+    const int popY = juce::jmin (juce::jmax (8, getHeight() - popH - 8),
+                                 v4ModulePresetButton.getBottom() + 4);
+    v4ModulePresetPopover->setBounds (popX, popY, popW, popH);
+    v4ModulePresetPopover->setAnchorX (static_cast<float> (anchorCenterX - popX));
+}
+
+void FirstAudioProcessorEditor::closeV4ModulePresetPopover()
+{
+    if (! v4ModulePresetPopoverOpen && (v4ModulePresetPopover == nullptr || ! v4ModulePresetPopover->isVisible()))
+        return;
+    v4ModulePresetPopoverOpen = false;
+    if (v4ModulePresetPopover != nullptr)
+        v4ModulePresetPopover->setVisible (false);
+    refreshV4ModulePresetPillCaption();
+}
+
+void FirstAudioProcessorEditor::openV4ModulePresetMenu()
+{
+    if (v4SelectedIndex < 0 || v4SelectedIndex >= static_cast<int> (v4RackEntries.size()))
+        return;
+    if (v4ModulePresetPopoverOpen)
+    {
+        closeV4ModulePresetPopover();
+        return;
+    }
+
+    const auto& item = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)];
+    const auto entry = item.entry;
+    const auto presets = mibox::ui::getModuleMiniPresets (entry.kind);
+    if (presets.empty() || v4ModulePresetPopover == nullptr)
+        return;
+
+    const auto it = v4LastMiniPresetIndex.find ({ entry.kind, entry.instance });
+    const int activeIdx = (it != v4LastMiniPresetIndex.end()) ? it->second : -1;
+
+    const auto& pal = j37panel::paletteFor (darkTheme);
+    const auto popSurface = darkTheme ? pal.panel.brighter (0.06f) : pal.panel.brighter (0.03f);
+    const auto popBorder = darkTheme ? juce::Colours::white.withAlpha (0.16f) : pal.border.withAlpha (0.60f);
+    v4ModulePresetPopover->setPalette (popSurface, popBorder, pal.text, pal.secondary, pal.accent, darkTheme);
+
+    const auto modAccent = mibox::isInsertKind (entry.kind)
+                               ? insertJewelAccent (darkTheme)
+                               : (entry.kind == mibox::ModuleKind::tape
+                                      ? pal.accent
+                                      : studioJewelAccent (
+                                            j37panel::containerSpecs[static_cast<std::size_t> (entry.kind)].accent,
+                                            darkTheme));
+    v4ModulePresetPopover->setModuleAccent (modAccent);
+
+    juce::String modTitle;
+    if (mibox::isInsertKind (entry.kind))
+        modTitle = juce::String (mibox::moduleKindName (entry.kind))
+                       .fromFirstOccurrenceOf ("ins_", false, true).toUpperCase()
+                   + " " + juce::String (entry.instance);
+    else
+        modTitle = xlat (j37panel::containerSpecs[static_cast<std::size_t> (entry.kind)].name);
+
+    v4ModulePresetPopover->setLabels (xlat ("RESET TO DEFAULT"),
+                                      xlat ("Click to audition"),
+                                      xlat ("ALL"));
+    v4ModulePresetPopover->setContent (modTitle, presets, activeIdx);
+
+    closeDicePopover();
+    v4ModulePresetPopoverOpen = true;
+    positionV4ModulePresetPopover();
+    v4ModulePresetPopover->setVisible (true);
+    v4ModulePresetPopover->toFront (true);
+    v4ModulePresetPopover->grabKeyboardFocus();
+    refreshV4ModulePresetPillCaption();
 }
 
 void FirstAudioProcessorEditor::addV4Insert (mibox::ModuleKind kind)
@@ -1185,6 +1614,26 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
     if (v4SelectedIndex < 0 || v4SelectedIndex >= static_cast<int> (v4RackEntries.size()))
         return;
 
+    const auto entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+    audioProcessor.beginUndoableEdit ("Reset Module");
+    resetV4SelectedModuleInternal (false);
+    audioProcessor.commitUndoableEdit();
+    v4LastMiniPresetIndex.erase ({ entry.kind, entry.instance });
+    refreshV4ModulePresetPillCaption();
+    if (v4ModulePresetPopover != nullptr && v4ModulePresetPopoverOpen)
+        v4ModulePresetPopover->setActiveIndex (-1);
+
+    syncV4RackFromProcessor();
+    refreshV4ModuleVisualStage();
+    resized();
+    repaint();
+}
+
+void FirstAudioProcessorEditor::resetV4SelectedModuleInternal (bool preserveHeaderParams)
+{
+    if (v4SelectedIndex < 0 || v4SelectedIndex >= static_cast<int> (v4RackEntries.size()))
+        return;
+
     const auto resetParam = [this] (const juce::String& id)
     {
         if (auto* param = audioProcessor.parameters.getParameter (id))
@@ -1195,14 +1644,30 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
         }
     };
 
-    resetParam (v4SelectedMixParamId());
-    resetParam (v4SelectedAutoGainParamId());
-    resetParam (v4SelectedStLinkParamId());
+    if (! preserveHeaderParams)
+    {
+        resetParam (v4SelectedMixParamId());
+        resetParam (v4SelectedAutoGainParamId());
+        resetParam (v4SelectedStLinkParamId());
+    }
 
     if (v4SelectedIsEq())
     {
-        if (v4EqView != nullptr)
-            v4EqView->resetFlat();
+        const auto& selEntry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
+        const juce::String pfx = "ins_eq" + juce::String (selEntry.instance) + "_";
+        resetParam (pfx + "out_gain");
+        for (int b = 1; b <= static_cast<int> (mibox::maxEqBands); ++b)
+        {
+            const juce::String bp = pfx + "b" + juce::String (b) + "_";
+            resetParam (bp + "freq");
+            resetParam (bp + "gain");
+            resetParam (bp + "q");
+            resetParam (bp + "type");
+            resetParam (bp + "dyn_range");
+            resetParam (bp + "dyn_thresh");
+        }
+        if (! preserveHeaderParams)
+            loadV4EqFromApvts (selEntry.instance);
     }
     else if (v4SelectedIsInsert())
     {
@@ -1344,13 +1809,12 @@ void FirstAudioProcessorEditor::resetV4SelectedModule()
             }
         }
     }
-
-    syncV4RackFromProcessor();
-    repaint();
 }
 
 void FirstAudioProcessorEditor::toggleV4Drawer (int drawerKind)
 {
+    closeV4ModulePresetPopover();
+    closeDicePopover();
     const int prevDrawer = v4ActiveDrawer;
     if (drawerKind == 0 || v4ActiveDrawer == drawerKind)
         v4ActiveDrawer = 0;
@@ -1833,6 +2297,8 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
     const auto kind = item.entry.kind;
     audioProcessor.setAutoTuneMonitorActive (kind == mibox::ModuleKind::autotune);
     audioProcessor.setSubfundMonitorActive (kind == mibox::ModuleKind::subfund);
+    if (kind == mibox::ModuleKind::insertEq && v4EqView != nullptr)
+        v4EqView->setBypassed (item.entry.bypass);
     if (kind == mibox::ModuleKind::tape || kind == mibox::ModuleKind::insertEq)
         return;
 
@@ -2062,7 +2528,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
     }
     else if (kind == mibox::ModuleKind::ampCab)
     {
-        st.ampDrive = v4ReadApvtsDenorm ("amp", 0.0f);
+        st.ampDrive = v4ReadApvtsDenorm ("sag", 0.0f);
         st.ampPresence = v4ReadApvtsDenorm ("presence", 0.5f);
         st.ampCabinet = v4ReadApvtsDenorm ("cabinet", 0.0f);
         st.ampBias = v4ReadApvtsDenorm ("amp_bias", 0.5f);
@@ -2070,7 +2536,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
         st.bias = (st.ampBias - 0.5f) * 2.0f;
         const juce::String rigLabel = (st.ampCabinet < 0.05f) ? "HEAD ONLY"
                                       : (st.ampCabinet < 0.55f ? "2x12 CAB" : "4x12 STACK");
-        st.hudLeft = rigLabel + sep + "AMP " + juce::String (juce::roundToInt (st.ampDrive * 100.0f)) + "%";
+        st.hudLeft = rigLabel + sep + "SAG " + juce::String (juce::roundToInt (st.ampDrive * 100.0f)) + "%";
         st.hudRight = "BIAS " + juce::String (juce::roundToInt (st.ampBias * 100.0f)) + "%" + sep
                       + "PRES " + juce::String (juce::roundToInt (st.ampPresence * 100.0f)) + "%";
     }
@@ -2764,6 +3230,11 @@ void FirstAudioProcessorEditor::updateV4SelectionWidgets()
     {
         const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
         v4BypassInsertButton.setToggleState (entry.bypass, juce::dontSendNotification);
+        const float ctrlAlpha = entry.bypass ? 0.58f : 1.0f;
+        for (auto& s : v4InsertSliders)
+            s.setAlpha (ctrlAlpha);
+        for (auto& c : controls)
+            c.setAlpha (ctrlAlpha);
 
         // Propagate the active module's jewel accent into MIX bar, sub-view tabs, and module knobs
         const auto activeAccent = isIns
@@ -2796,6 +3267,11 @@ void FirstAudioProcessorEditor::updateV4SelectionWidgets()
     {
         const auto& entry = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry;
         v4BypassInsertButton.setToggleState (entry.bypass, juce::dontSendNotification);
+        const float ctrlAlpha = entry.bypass ? 0.58f : 1.0f;
+        for (auto& s : v4InsertSliders)
+            s.setAlpha (ctrlAlpha);
+        for (auto& c : controls)
+            c.setAlpha (ctrlAlpha);
         for (auto& b : v4SubViewButtons)
             b.setVisible (false);
 
@@ -2911,8 +3387,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         placeTopRight (randomButton, isCompactDesktop ? 30 : 32);
         placeTopRight (redoButton, 28);
         placeTopRight (undoButton, 28);
-        if (! isCompactDesktop && ! isPhoneLandscape)
-            placeTopRight (copyBButton, 68);
+        if (! isPhoneLandscape)
+            placeTopRight (copyBButton, isCompactDesktop ? 44 : 68);
         placeTopRight (compareButton, isCompactDesktop ? 50 : 56);
     }
 
@@ -3147,10 +3623,34 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         {
             placeHdrRight (v4RemoveInsertButton, fitHdrBtnW (v4RemoveInsertButton, 54, 76));
             placeHdrRight (v4ResetModuleButton, fitHdrBtnW (v4ResetModuleButton, 48, 70));
+            const auto selKind = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind;
+            if (! isPhonePortrait && mibox::ui::hasModuleMiniPresets (selKind))
+            {
+                const bool hasMiniActive = static_cast<bool> (
+                    v4ModulePresetButton.getProperties().getWithDefault ("mibox_mini_active", false));
+                const int minPresetW = hasMiniActive ? 92 : 82;
+                const int maxPresetW = isCompactDesktop ? 124 : (hasMiniActive ? 156 : 98);
+                const int presetW = juce::jlimit (
+                    minPresetW, maxPresetW,
+                    juce::roundToInt (juce::GlyphArrangement::getStringWidth (
+                        j37panel::panelFont (10.0f, juce::Font::bold),
+                        v4ModulePresetButton.getButtonText())) + 38);
+                placeHdrRight (v4ModulePresetButton, presetW);
+                if (v4ModulePresetPopoverOpen)
+                    positionV4ModulePresetPopover();
+            }
+            else
+            {
+                v4ModulePresetButton.setVisible (false);
+            }
             // On desktop 02 · TAPE, bypass and drag-reorder live cleanly on the rack card directly above,
             // keeping the module header calm and uncrowded for [J37] [15 ips] [Master Bus] + MIX.
             if (! isPhonePortrait && ! isTapeDesktop)
                 placeHdrRight (v4BypassInsertButton, fitHdrBtnW (v4BypassInsertButton, 54, 72));
+        }
+        else
+        {
+            v4ModulePresetButton.setVisible (false);
         }
 
         if ((audioProcessor.isCustomCoreOrder() || audioProcessor.hasRemovedCoreModules())
@@ -4084,6 +4584,26 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             spindownButton.setVisible (true);
         }
 
+        // Optional Master Monitor MONO / DIM (-12 dB) buttons docked cleanly right of WIDTH
+        if (! isPhonePortrait && master.getWidth() >= 410)
+        {
+            const int monBtnW = isPhoneLandscape ? 38 : 44;
+            const int monBtnH = juce::jlimit (22, 26, mH);
+            const int monBtnY = master.getY() + (mH - monBtnH) / 2;
+            auto monBox = master.removeFromRight (monBtnW * 2 + 4);
+            master.removeFromRight (10);
+            v4MonitorMonoButton.setBounds (monBox.removeFromLeft (monBtnW).withY (monBtnY).withHeight (monBtnH));
+            monBox.removeFromLeft (4);
+            v4MonitorDimButton.setBounds (monBox.withWidth (monBtnW).withY (monBtnY).withHeight (monBtnH));
+            v4MonitorMonoButton.setVisible (true);
+            v4MonitorDimButton.setVisible (true);
+        }
+        else
+        {
+            v4MonitorMonoButton.setVisible (false);
+            v4MonitorDimButton.setVisible (false);
+        }
+
         // Four always-visible Master Controls (INPUT, MIX, OUTPUT, WIDTH):
         // Desktop/landscape: crisp 38x38 NoTextBox rotary mini-knob + stacked label & painted readout right beside it
         const int gap = isPhonePortrait ? 4 : 10;
@@ -4448,6 +4968,21 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             presetBrowserOverlay->toFront (false);
     }
 
+    if (v4ModulePresetPopover != nullptr && v4ModulePresetPopoverOpen)
+    {
+        if (v4ModulePresetButton.isVisible() && ! presetBrowserWasOpen
+            && ! parameterSheetWasOpen && ! helpSheetWasOpen && v4ActiveDrawer == 0)
+        {
+            positionV4ModulePresetPopover();
+            v4ModulePresetPopover->setVisible (true);
+            v4ModulePresetPopover->toFront (false);
+        }
+        else
+        {
+            closeV4ModulePresetPopover();
+        }
+    }
+
     if (v4DicePopover != nullptr && v4DicePopoverOpen && randomButton.isVisible())
     {
         const int popW = mibox::ui::DiceModePopover::preferredWidth;
@@ -4658,22 +5193,38 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
             g.drawText (title, tx, hdr.getY(), titleW, hdr.getHeight(),
                         juce::Justification::centredLeft, true);
 
-            // Crisp "IN PATH" / "OUT" status pill snugly beside module title
+            // Crisp "IN PATH" / "OUT" status pill snugly beside module title (hidden if header controls crowd it)
+            int rightCtrlMinX = hdr.getRight();
+            for (const juce::Component* c : { static_cast<const juce::Component*> (&v4ModulePresetButton),
+                                              static_cast<const juce::Component*> (&v4ResetOrderButton),
+                                              static_cast<const juce::Component*> (&v4MoveLeftButton),
+                                              static_cast<const juce::Component*> (&v4BypassInsertButton),
+                                              static_cast<const juce::Component*> (&v4ModuleMixSlider),
+                                              static_cast<const juce::Component*> (&v4ModuleStLinkSlider),
+                                              static_cast<const juce::Component*> (&v4ModuleAutoGainButton),
+                                              static_cast<const juce::Component*> (&tapeTypeBox),
+                                              static_cast<const juce::Component*> (&tracksBox) })
+                if (c->isVisible())
+                    rightCtrlMinX = juce::jmin (rightCtrlMinX, c->getX());
+
             if (v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait)
             {
                 const bool bypassed = item.entry.bypass;
                 const auto pillRect = juce::Rectangle<float> (
                     static_cast<float> (tx + titleW + 4), static_cast<float> (hdr.getCentreY() - 8),
                     56.0f, 16.0f);
-                g.setColour (bypassed ? palette.raised : accent.withAlpha (darkTheme ? 0.16f : 0.14f));
-                g.fillRoundedRectangle (pillRect, 4.0f);
-                auto pillFont = j37panel::panelFont (9.5f, juce::Font::bold);
-                pillFont.setExtraKerningFactor (0.06f);
-                g.setColour (bypassed ? palette.secondary
-                                      : j37panel::readableAccentInk (accent, darkTheme));
-                g.setFont (pillFont);
-                g.drawText (bypassed ? "OUT" : "IN PATH", pillRect.toNearestInt(),
-                            juce::Justification::centred, false);
+                if (pillRect.getRight() + 6.0f <= static_cast<float> (rightCtrlMinX))
+                {
+                    g.setColour (bypassed ? palette.raised : accent.withAlpha (darkTheme ? 0.16f : 0.14f));
+                    g.fillRoundedRectangle (pillRect, 4.0f);
+                    auto pillFont = j37panel::panelFont (9.5f, juce::Font::bold);
+                    pillFont.setExtraKerningFactor (0.06f);
+                    g.setColour (bypassed ? palette.secondary
+                                          : j37panel::readableAccentInk (accent, darkTheme));
+                    g.setFont (pillFont);
+                    g.drawText (bypassed ? "OUT" : "IN PATH", pillRect.toNearestInt(),
+                                juce::Justification::centred, false);
+                }
             }
         }
     }
@@ -4782,7 +5333,8 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
                 valStr = (clean >= 0.05 ? "+" : "") + juce::String (clean, 1) + " dB";
             }
             const bool dynActive = (i == 3 || i == 4) && std::abs (v4EqDynSlider.getValue()) >= 0.05;
-            g.setColour (dynActive ? juce::Colour (0xfffbbf24) : palette.text.withAlpha (0.94f));
+            g.setColour (dynActive ? (darkTheme ? juce::Colour (0xfffbbf24) : juce::Colour (0xff92400e))
+                                   : palette.text.withAlpha (0.94f));
             auto nf = j37panel::numericFont (11.0f, juce::Font::bold);
             const float tw = juce::GlyphArrangement::getStringWidth (nf, valStr);
             if (tw > static_cast<float> (valRect.getWidth()) && tw > 0.0f)

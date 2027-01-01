@@ -418,6 +418,13 @@ void FirstAudioProcessorEditor::timerCallback()
 
     const auto popupIsOpen = juce::Component::getCurrentlyModalComponent() != nullptr;
 
+    if (knobContextMenu.wheelUndoPending
+        && juce::Time::getMillisecondCounterHiRes() - knobContextMenu.lastWheelMs >= 220.0)
+    {
+        knobContextMenu.wheelUndoPending = false;
+        audioProcessor.commitPendingUiSnapshotIfChanged ("Adjust Parameter");
+    }
+
     const auto canUndoNow = popupIsOpen ? lastShownCanUndo : audioProcessor.getUndoManager().canUndo();
     const auto canRedoNow = popupIsOpen ? lastShownCanRedo : audioProcessor.getUndoManager().canRedo();
     const auto slotNow = popupIsOpen ? lastShownSlot : audioProcessor.getActiveCompareSlot();
@@ -481,6 +488,58 @@ void FirstAudioProcessorEditor::timerCallback()
             for (std::size_t i = 0; i < v4RackEntries.size(); ++i)
                 v4RackStrip->updateCardStatusNote (
                     static_cast<int> (i), computeCardStatusNote (v4RackEntries[i]));
+        }
+    }
+
+    if (v4RackStrip != nullptr && ! panelCovered)
+    {
+        const float outAct = juce::jlimit (0.0f, 1.0f, (telemetry.outputCombinedDb + 48.0f) / 42.0f);
+        for (std::size_t i = 0; i < v4RackEntries.size(); ++i)
+        {
+            const auto& e = v4RackEntries[i].entry;
+            if (e.bypass)
+            {
+                v4RackStrip->updateCardActivity (static_cast<int> (i), 0.0f, false);
+                continue;
+            }
+            float act = 0.0f;
+            bool isGr = false;
+            if (e.kind == mibox::ModuleKind::insertComp)
+            {
+                act = juce::jlimit (0.0f, 1.0f, audioProcessor.getInsertCompGainReductionDb (e.instance) / 18.0f);
+                isGr = true;
+            }
+            else if (e.kind == mibox::ModuleKind::limiter)
+            {
+                act = juce::jlimit (0.0f, 1.0f, audioProcessor.getLimiterGrDb() / 12.0f);
+                isGr = true;
+            }
+            else if (e.kind == mibox::ModuleKind::clipper)
+            {
+                act = juce::jlimit (0.0f, 1.0f, audioProcessor.getClipperClipDb() / 12.0f);
+                isGr = true;
+            }
+            else if (e.kind == mibox::ModuleKind::gate)
+            {
+                act = juce::jlimit (0.0f, 1.0f, audioProcessor.getGateGrDb() / 24.0f);
+                isGr = true;
+            }
+            else if (e.kind == mibox::ModuleKind::antiResonant)
+            {
+                act = juce::jlimit (0.0f, 1.0f, audioProcessor.getAntiResPeakReductionDb() / 12.0f);
+                isGr = true;
+            }
+            else
+            {
+                const float mix01 = juce::jlimit (0.0f, 1.0f,
+                                                  v4ReadApvtsDenorm (
+                                                      e.kind == mibox::ModuleKind::tape
+                                                          ? juce::String ("core_tape_mix")
+                                                          : juce::String {},
+                                                      100.0f) / 100.0f);
+                act = outAct * mix01;
+            }
+            v4RackStrip->updateCardActivity (static_cast<int> (i), act, isGr);
         }
     }
 

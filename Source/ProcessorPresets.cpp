@@ -48,12 +48,19 @@ namespace
                          const juce::ValueTree& stateBefore,
                          const juce::ValueTree& stateAfter,
                          int slotBeforeIn = -1,
-                         int slotAfterIn = -1)
+                         int slotAfterIn = -1,
+                         bool skipInitialPerformIn = false)
             : owner (ownerIn), before (stateBefore), after (stateAfter),
-              slotBefore (slotBeforeIn), slotAfter (slotAfterIn) {}
+              slotBefore (slotBeforeIn), slotAfter (slotAfterIn),
+              skipInitialPerform (skipInitialPerformIn) {}
 
         bool perform() override
         {
+            if (skipInitialPerform)
+            {
+                skipInitialPerform = false;
+                return true;
+            }
             owner.replaceParameterState (after);
             if (slotAfter >= 0)
             {
@@ -64,6 +71,7 @@ namespace
         }
         bool undo() override
         {
+            skipInitialPerform = false;
             owner.replaceParameterState (before);
             if (slotBefore >= 0)
             {
@@ -83,7 +91,73 @@ namespace
         juce::ValueTree before, after;
         int slotBefore = -1;
         int slotAfter = -1;
+        bool skipInitialPerform = false;
     };
+}
+
+juce::ValueTree FirstAudioProcessor::captureFullUndoSnapshot()
+{
+    auto state = parameters.copyState().createCopy();
+    attachChainStateToTree (state);
+    attachAutoEqRefToTree (state);
+    attachMultibandConfigToTree (state);
+    return state;
+}
+
+void FirstAudioProcessor::beginUndoableEdit (const juce::String& actionName)
+{
+    if (undoEditDepth == 0)
+    {
+        undoPendingBefore = captureFullUndoSnapshot();
+        undoPendingName = actionName.isNotEmpty() ? actionName : juce::String ("Parameter Edit");
+    }
+    ++undoEditDepth;
+}
+
+void FirstAudioProcessor::commitUndoableEdit()
+{
+    if (undoEditDepth <= 0)
+        return;
+
+    --undoEditDepth;
+    if (undoEditDepth > 0 || ! undoPendingBefore.isValid())
+        return;
+
+    auto stateAfter = captureFullUndoSnapshot();
+    auto stateBefore = undoPendingBefore;
+    const auto name = undoPendingName;
+    undoPendingBefore = {};
+    undoPendingName = {};
+
+    if (! stateAfter.isEquivalentTo (stateBefore))
+    {
+        undoManager.beginNewTransaction (name);
+        undoManager.perform (new StateSwapAction (*this, stateBefore, stateAfter, -1, -1, true));
+    }
+    lastKnownUiState = stateAfter.createCopy();
+    updateActiveCompareSlot();
+}
+
+void FirstAudioProcessor::commitPendingUiSnapshotIfChanged (const juce::String& actionName)
+{
+    if (undoEditDepth > 0)
+        return;
+
+    auto current = captureFullUndoSnapshot();
+    if (! lastKnownUiState.isValid())
+    {
+        lastKnownUiState = current.createCopy();
+        return;
+    }
+
+    if (! current.isEquivalentTo (lastKnownUiState))
+    {
+        const auto name = actionName.isNotEmpty() ? actionName : juce::String ("Parameter Edit");
+        undoManager.beginNewTransaction (name);
+        undoManager.perform (new StateSwapAction (*this, lastKnownUiState, current, -1, -1, true));
+        lastKnownUiState = current.createCopy();
+        updateActiveCompareSlot();
+    }
 }
 
 void FirstAudioProcessor::replaceParameterState (const juce::ValueTree& newState)
@@ -99,6 +173,12 @@ void FirstAudioProcessor::replaceParameterState (const juce::ValueTree& newState
     // replaceState pushes every parameter change to the host and the editor, so the
     // UI, the DAW automation display and the engine all agree after a swap.
     parameters.replaceState (newState.createCopy());
+
+    if (undoEditDepth == 0)
+    {
+        lastKnownUiState = captureFullUndoSnapshot();
+        updateActiveCompareSlot();
+    }
 
     // A state swap can include the oversampling switch, but this method runs on the
     // MESSAGE thread while the audio callback may be reading the active slot. Do
@@ -127,12 +207,13 @@ void FirstAudioProcessor::applyStateWithUndo (const juce::ValueTree& targetState
 
     undoManager.beginNewTransaction (transactionName);
     undoManager.perform (new StateSwapAction (*this, stateBefore, stateAfter));
+    lastKnownUiState = captureFullUndoSnapshot();
 }
 
 void FirstAudioProcessor::applyChainStateWithUndo (const mibox::ChainState& next,
                                                    const juce::String& actionName)
 {
-    auto stateAfter = parameters.copyState().createCopy();
+    auto stateAfter = captureFullUndoSnapshot();
     if (auto existing = stateAfter.getChildWithName (mibox::chainRootId); existing.isValid())
         stateAfter.removeChild (existing, nullptr);
     stateAfter.addChild (mibox::chainStateToTree (next), -1, nullptr);
@@ -459,13 +540,13 @@ void FirstAudioProcessor::applyFactoryPreset (int index)
     // Start from current state, reset all presettable parameters to default so
     // unlisted fields (e.g. transient_attack_time / transient_release_time) never
     // leak across factory presets, while preserving session-level preferences.
-    auto target = parameters.copyState().createCopy();
+    auto target = captureFullUndoSnapshot();
     const auto idProperty = juce::Identifier ("id");
     const auto valueProperty = juce::Identifier ("value");
 
     auto isSessionPref = [] (const juce::String& id) -> bool
     {
-        return id == "ui_theme" || id == "ui_language" || id == "ui_scale"
+        return id == "ui_theme" || id == "language" || id == "ui_scale"
                || id == "ui_sounds" || id == "reduced_motion" || id == "oversampling"
                || id == "bypass" || id == "delta" || id == "anti_phase_guard"
                || id == "transport" || id == "osc_on" || id == "spindown";
@@ -528,10 +609,12 @@ void FirstAudioProcessor::applyFactoryPreset (int index)
 void FirstAudioProcessor::copyToCompareSlot (int slot)
 {
     const auto slotIndex = juce::jlimit (0, 1, slot);
+    const auto liveIndex = juce::jlimit (0, 1, activeSlot.load (std::memory_order_relaxed));
     auto tree = parameters.copyState().createCopy();
     attachChainStateToTree (tree);
     attachAutoEqRefToTree (tree);
     attachMultibandConfigToTree (tree);
+    compareSlots[static_cast<std::size_t> (liveIndex)] = tree.createCopy();
     compareSlots[static_cast<std::size_t> (slotIndex)] = tree;
     updateCompareDirty();
 }

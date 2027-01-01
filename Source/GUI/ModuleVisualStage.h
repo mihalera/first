@@ -1185,6 +1185,23 @@ namespace mibox::ui
 
             if (! is3DHardwareStage)
             {
+                if (state.bypassed)
+                {
+                    g.setColour (state.darkTheme ? juce::Colour (0x62080b10) : juce::Colour (0x5cf2efe9));
+                    g.fillRoundedRectangle (frame, 8.0f);
+                    const auto badge = juce::Rectangle<float> (
+                        frame.getCentreX() - 38.0f, frame.getBottom() - 24.0f, 76.0f, 17.0f);
+                    g.setColour (juce::Colour (0xd80b0e13));
+                    g.fillRoundedRectangle (badge, 4.0f);
+                    g.setColour (juce::Colour (0x88ef4444));
+                    g.drawRoundedRectangle (badge, 4.0f, 0.9f);
+                    g.setColour (juce::Colour (0xff5a6270));
+                    g.fillEllipse (badge.getX() + 6.0f, badge.getCentreY() - 2.5f, 5.0f, 5.0f);
+                    g.setColour (juce::Colours::white.withAlpha (0.82f));
+                    g.setFont (j37panel::numericFont (8.2f, juce::Font::bold));
+                    g.drawText ("BYPASSED", badge.withTrimmedLeft (13.0f).toNearestInt(),
+                                juce::Justification::centred, false);
+                }
                 g.setColour (state.darkTheme ? juce::Colours::white.withAlpha (0.08f)
                                              : state.muted.withAlpha (0.24f));
                 g.drawRoundedRectangle (frame, 8.0f, 1.0f);
@@ -4144,7 +4161,7 @@ namespace mibox::ui
                 g.fillRoundedRectangle (pill, 4.0f);
                 g.setColour (cloudCol.withAlpha (0.75f));
                 g.drawRoundedRectangle (pill, 4.0f, 1.0f);
-                g.setColour (juce::Colour (0xffe0f2fe));
+                g.setColour (state.darkTheme ? juce::Colour (0xffe0f2fe) : juce::Colour (0xff0c4a6e));
                 g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
                 g.drawText ("FROZEN", pill.toNearestInt(), juce::Justification::centred, false);
             }
@@ -4317,7 +4334,7 @@ namespace mibox::ui
                 g.fillRoundedRectangle (pill, 4.0f);
                 g.setColour (learnCol.withAlpha (0.85f));
                 g.drawRoundedRectangle (pill, 4.0f, 1.0f);
-                g.setColour (juce::Colour (0xfffef9c3u));
+                g.setColour (state.darkTheme ? juce::Colour (0xfffef9c3u) : juce::Colour (0xff92400e));
                 g.setFont (j37panel::panelFont (9.0f, juce::Font::bold));
                 g.drawText ("LEARNING REF", pill.toNearestInt(), juce::Justification::centred, false);
             }
@@ -4909,7 +4926,7 @@ namespace mibox::ui
                 const auto area = plot.withTrimmedBottom (22.0f).reduced (8.0f, 6.0f);
                 if (area.getWidth() < 40.0f || area.getHeight() < 30.0f)
                     return out;
-                const float preFrac = juce::jlimit (0.02f, 0.24f, state.spacePreDelayMs / 250.0f);
+                const float preFrac = juce::jlimit (0.02f, 0.24f, state.spacePreDelayMs / 100.0f);
                 const float startX = area.getX() + preFrac * area.getWidth();
                 const float tailX = startX + (area.getRight() - startX) * (0.28f + 0.45f * juce::jlimit (0.0f, 1.0f, state.spaceSize));
                 const float tailY = area.getBottom() - 4.0f - (area.getHeight() - 10.0f) * (0.28f + 0.45f * (1.0f - juce::jlimit (0.0f, 1.0f, state.spaceDamp)));
@@ -4921,7 +4938,7 @@ namespace mibox::ui
                 body.drawHandle = true;
                 body.paramX = "reverb_size"; body.minX = 0.0f; body.maxX = 1.0f; body.unitX = "%01";
                 body.paramY = "reverb_damp"; body.minY = 0.0f; body.maxY = 1.0f; body.invertY = false; body.unitY = "%01";
-                body.wheelParam = "reverb_width"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
+                body.wheelParam = "reverb_width"; body.wheelMin = 0.0f; body.wheelMax = 2.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
                 body.label = juce::String::fromUTF8 ("DRAG: SIZE / DAMP  \xc2\xb7  WHEEL: WIDTH");
                 body.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (body);
@@ -4932,7 +4949,7 @@ namespace mibox::ui
                 preLine.mapRect = area;
                 preLine.handlePos = { startX, area.getCentreY() };
                 preLine.isVerticalLineHandle = true;
-                preLine.paramX = "reverb_predelay"; preLine.minX = 0.0f; preLine.maxX = 250.0f; preLine.unitX = "ms";
+                preLine.paramX = "reverb_predelay"; preLine.minX = 0.0f; preLine.maxX = 100.0f; preLine.unitX = "ms";
                 preLine.label = "DRAG: PRE-DELAY";
                 preLine.cursor = juce::MouseCursor::LeftRightResizeCursor;
                 out.push_back (preLine);
@@ -5500,9 +5517,9 @@ namespace mibox::ui
                 rig.hitRect = dst; rig.mapRect = dst;
                 rig.clickParam = "cabinet"; rig.cycleCount = 0;
                 // Handled directly via right-click/lower cab; use custom step below
-                rig.paramY = "amp"; rig.minY = 0.0f; rig.maxY = 1.0f; rig.unitY = "%01";
+                rig.paramY = "sag"; rig.minY = 0.0f; rig.maxY = 1.0f; rig.unitY = "%01";
                 rig.wheelParam = "amp_bias"; rig.wheelMin = 0.0f; rig.wheelMax = 1.0f; rig.wheelStep = 0.04f; rig.wheelUnit = "%01";
-                rig.label = juce::String::fromUTF8 ("DRAG: AMP DRIVE  \xc2\xb7  WHEEL: BIAS  \xc2\xb7  CLICK CAB: RIG");
+                rig.label = juce::String::fromUTF8 ("DRAG: SAG  \xc2\xb7  WHEEL: BIAS  \xc2\xb7  CLICK CAB: RIG");
                 rig.cursor = juce::MouseCursor::DraggingHandCursor;
                 rig.clickParam = "cabinet";
                 rig.clickValue = (state.ampCabinet < 0.05f) ? 0.40f
@@ -5694,6 +5711,25 @@ namespace mibox::ui
                 }
                 fx.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (fx);
+            }
+
+            if (state.bypassed)
+            {
+                const bool is3D = (k == K::vinyl || k == K::satValve || k == K::satPentode
+                                   || k == K::satTriode || k == K::preamp || k == K::diBox
+                                   || k == K::satTransformer || k == K::satTransistor
+                                   || k == K::satFold || k == K::satGlass || k == K::satDigital
+                                   || k == K::ampCab);
+                if (! is3D)
+                {
+                    StageHotspot bp;
+                    bp.mode = HotspotMode::clickBypass;
+                    bp.hitRect = juce::Rectangle<float> (
+                        frame.getCentreX() - 38.0f, frame.getBottom() - 24.0f, 76.0f, 17.0f);
+                    bp.label = juce::String::fromUTF8 ("POWER: OFF \xe2\x86\x92 ON");
+                    bp.cursor = juce::MouseCursor::PointingHandCursor;
+                    out.push_back (bp);
+                }
             }
 
             return out;
@@ -6901,6 +6937,17 @@ namespace mibox::ui
 
         void handleMbOttMouseDrag (juce::Rectangle<float> plot, const juce::MouseEvent& e)
         {
+            if (mbDragKind == MbDragKind::none)
+                return;
+            // Ensure every MB/OTT drag (including 4-6 band & crossovers) coalesces into ONE undo step.
+            if (activeGestureCount == 0)
+            {
+                const juce::String pfx = "ins_comp" + juce::String (juce::jmax (1, state.insertInstance)) + "_";
+                const juce::String gid = pfx + "mode";
+                beginGesture (gid);
+                activeGestures[0] = gid;
+                activeGestureCount = 1;
+            }
             const auto pos = e.position;
             const bool fine = e.mods.isShiftDown();
             auto cfg = state.compMbConfig;

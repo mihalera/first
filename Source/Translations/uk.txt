@@ -121,8 +121,8 @@
 
 "Store the current settings in slot B." = "Зберігає поточні налаштування в слот B.";
 "Toggle between slots A and B to compare settings with identical level, bypass state and oversampling." = "Перемикається між слотами A і B, щоб порівняти налаштування з однаковим рівнем, станом байпасу і оверсамплінгом.";
-"Undo the last preset or A/B change (Ctrl+Z)." = "Відміняє останню зміну пресету чи A/B (Ctrl+Z).";
-"Redo an undone preset or A/B change (Ctrl+Y)." = "Повертає відмінену зміну пресету чи A/B (Ctrl+Y).";
+"Undo the last change (Ctrl+Z)." = "Відміняє останню зміну (Ctrl+Z).";
+"Redo an undone change (Ctrl+Shift+Z / Ctrl+Y)." = "Повертає відмінену зміну (Ctrl+Shift+Z / Ctrl+Y).";
 
 // -----------------------------------------------------------------------------
 //  Parameter tooltips - the DRIVE / SPACE / NOISE / CHARACTER pages. Keys are
@@ -1242,3 +1242,12 @@
 "Insert EQ 1 ST Link" = "Інсерт EQ 1 — ST Link";
 "Insert EQ 2 ST Link" = "Інсерт EQ 2 — ST Link";
 "BAND GAIN" = "ПІДС. СМУГИ";
+"PRESETS" = "ПРЕСЕТИ";
+"MONO" = "МОНО";
+"DIM" = "DIM";
+"Module presets (left-click: menu, right-click: next preset)." = "Пресети модуля (ЛКМ: меню, ПКМ: наступний пресет).";
+"Sum the monitor output to mono to check phase compatibility (Alt+M)." = "Скласти моніторний вихід у моно для перевірки фазової сумісності (Alt+M).";
+"Attenuate the monitor output by -12 dB without affecting meters (Alt+D)." = "Притишити моніторний вихід на -12 дБ без впливу на індикатори рівня (Alt+D).";
+"ALL" = "УСІ";
+"RESET TO DEFAULT" = "СКИНУТИ ДО СТАНДАРТУ";
+"Click to audition" = "Клік для прослуховування";

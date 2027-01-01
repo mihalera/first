@@ -24,7 +24,7 @@ host block (session rate)
   |
   +-- oversampler up (x2 / x4 / x8, or OFF)
   |     |
-  |     +-- processTapeEngine()  (neutral defaults: drive=wow=flutter=noise=0, mix=100%, per-module AUTO GAIN off)
+  |     +-- processTapeEngine()  (neutral defaults: drive=wow=flutter=noise=0, mix=100%, per-module AUTO GAIN default ON, per-module ST LINK 100%)
   |           PRE zone:    InsertRackEngine::processPre()   <- before stage 1
   |           per sample:  processOneSample()               <- stages 1..21 + MID zone + stages 22..35 (with P6c Core MIX & P11 free order)
   |           per block:   processPostMachineStages()       <- AUTOTUNE / IR / SPACE / VINYL + POST zone (NaN/Inf sanitizer only)
@@ -32,6 +32,8 @@ host block (session rate)
   |     +-- oversampler down
   |
   +-- MasteringMeter::pushBlock()  (lock-free SPSC ring -> off-thread ThirdParty/libebur128)
+  |
+  +-- applyOutputMonitorControls() (post-metering lock-free MONO sum & DIM -12 dB with 5 ms smoothed ramps)
   |
 host block (session rate)
 ```
@@ -172,6 +174,7 @@ Numbers are the order; "per" is the rate domain.
 | 36 | IR cabinet | block | Convolution against a user impulse response, applied to a copy and blended by its amount. | CABINET |
 | 37 | SPACE reverb | frame, per block | Dattorro's plate on the protected signal: one tank fed the frame, its width taken from two taps of it. It runs at 48 kHz, the rate its delay lengths were chosen at, and the signal is carried to and from the session's rate - so the same SIZE decays for the same number of SECONDS at 44.1, 48 or 96 kHz rather than being a different room at each. | SPACE, SPACE SIZE |
 | 38 | VINYL | block | Surface crackle, rumble, dust, scratches, warp, electrical noise and the RIAA-style warmth, all scaled by the stage's own level. A user NOISE PRINT, if one is loaded, **replaces** the synthesised groove hiss - the surface becomes the file, while the damage model above keeps working over it - and its samples are read through one atomic pointer the loader swaps once per load (`Source/DSP/NoiseLoader.h`), never allocated or locked on the audio thread. | VINYL, and its six character controls |
+| 39 | Master Monitor `MONO` & `DIM` | block | Post-metering monitoring controls (`applyOutputMonitorControls()` in `PluginProcessor.cpp`): sums L+R identically when `MONO` is active and attenuates by `-12 dB` when `DIM` is active using 5 ms click-free smoothed ramps, without affecting peak/RMS/LUFS meters. | `MONO` (`Alt+M`), `DIM` (`Alt+D`) |
 
 ## What the panel meters read
 

@@ -726,9 +726,10 @@ void TapeScene::paint(juce::Graphics &g) {
         const float pwrLedR = juce::jmax (3.5f, dw * 0.0085f);
 
         if (! poweredOff) {
-            const int activeKey = hwState.spindown ? 4
-                                  : (hwState.transportMode == 2 ? 3
-                                     : (hwState.transportMode == 1 ? 2 : 0));
+            // Map active LED identically to physical transport keys (0=STOP, 1=PLAY, 2=START, 3=SPINDOWN, 4=SPEED).
+            const int activeKey = hwState.spindown ? 3
+                                  : (hwState.transportMode == 2 ? 2
+                                     : (hwState.transportMode == 1 ? 1 : 0));
             const auto kp = hw::kTapeKeyLeds[static_cast<std::size_t> (activeKey)];
             const float lx = dst.getX() + kp.x * dw;
             const float ly = dst.getY() + kp.y * dh;
@@ -743,8 +744,9 @@ void TapeScene::paint(juce::Graphics &g) {
             g.setColour (keyLed.brighter (0.18f));
             g.fillRoundedRectangle (lx - barW * 0.45f, ly - barH * 0.5f, barW * 0.9f, barH, barH * 0.5f);
 
-            if (hwState.mixPct < 99.5f) {
-                const auto mp = hw::kTapeKeyLeds[1];
+            // Subtle amber LED on key 4 (TAPE SPEED) when running non-default speed (not 15 ips).
+            if (hwState.speedIndex != 1) {
+                const auto mp = hw::kTapeKeyLeds[4];
                 const float mx = dst.getX() + mp.x * dw;
                 const float my = dst.getY() + mp.y * dh;
                 g.setColour (juce::Colour (0xfffbbf24).withAlpha (0.90f));

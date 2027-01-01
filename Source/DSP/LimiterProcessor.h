@@ -507,18 +507,6 @@ public:
         float wetL = delDryL * curInputGainLin;
         float wetR = delDryR * curInputGainLin;
 
-        // Subtle fastTanh pre-knee in Punch (96%) and Modern (94%) modes.
-        if (s.mode == Mode::punch)
-        {
-            wetL = softPreKnee (wetL, safeCeiling, 0.96f);
-            wetR = softPreKnee (wetR, safeCeiling, 0.96f);
-        }
-        else if (s.mode == Mode::modern)
-        {
-            wetL = softPreKnee (wetL, safeCeiling, 0.94f);
-            wetR = softPreKnee (wetR, safeCeiling, 0.94f);
-        }
-
         // Keep post-delay true-peak detector warm and catch residual ISP peaks
         // even when lookahead is set to 0 ms.
         const float outTpPeakL = outTpL.pushAndMeasure (wetL, s.truePeak8x);
@@ -550,8 +538,23 @@ public:
             gainR = gainR + link * (minCatch - gainR);
         }
 
-        wetL = clampVal (wetL * gainL, -safeCeiling, safeCeiling) * curMatchGainLin;
-        wetR = clampVal (wetR * gainR, -safeCeiling, safeCeiling) * curMatchGainLin;
+        // Apply gain reduction BEFORE soft pre-knee so Punch/Modern never
+        // double-attenuate or distort loud signals down below ceiling.
+        float outL = wetL * gainL;
+        float outR = wetR * gainR;
+        if (s.mode == Mode::punch)
+        {
+            outL = softPreKnee (outL, safeCeiling, 0.96f);
+            outR = softPreKnee (outR, safeCeiling, 0.96f);
+        }
+        else if (s.mode == Mode::modern)
+        {
+            outL = softPreKnee (outL, safeCeiling, 0.94f);
+            outR = softPreKnee (outR, safeCeiling, 0.94f);
+        }
+
+        wetL = clampVal (outL, -safeCeiling, safeCeiling) * curMatchGainLin;
+        wetR = clampVal (outR, -safeCeiling, safeCeiling) * curMatchGainLin;
 
         left = delDryL + (wetL - delDryL) * clampedMix;
         if (numChannels >= 2)

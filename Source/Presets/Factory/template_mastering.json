@@ -177,13 +177,13 @@
   "fx_mouth_declick": 0.0,
   "fx_anti_spike": 0.0,
   "limiter_gain": 0.0,
-  "limiter_ceiling": -1,
-  "limiter_release": 80.0,
+  "limiter_ceiling": -1.0,
+  "limiter_release": 90.0,
   "limiter_lookahead": 1.5,
   "limiter_mode": 2,
   "clipper_drive": 0.0,
   "clipper_ceiling": -0.3,
-  "clipper_knee": 0.5,
+  "clipper_knee": 0.35,
   "clipper_out": 0.0,
   "clipper_soft_mode": 1,
   "clipper_curve": 0,
@@ -226,9 +226,9 @@
   "stereo_high_width": 100.0,
   "stereo_low_split": 250.0,
   "stereo_high_split": 3500.0,
-  "stereo_bass_mono": 0.0,
+  "stereo_bass_mono": 100.0,
   "stereo_min_corr": -1.0,
-  "stereo_multiband": 0,
+  "stereo_multiband": 1,
   "dither_on": 0,
   "dither_bits": 1,
   "dither_shaping": 1,
@@ -280,5 +280,13 @@
   "autoeq_speed": 0.35,
   "autoeq_tilt": 0.0,
   "autoeq_learn": 0.0,
-  "core_master_autoeq_mix": 100.0
+  "core_master_autoeq_mix": 100.0,
+  "chain": {
+    "activeModules": [
+      "clipper",
+      "limiter",
+      "stereo_control",
+      "master_autoeq"
+    ]
+  }
 }

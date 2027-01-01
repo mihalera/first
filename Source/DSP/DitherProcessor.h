@@ -126,9 +126,9 @@ private:
             dither = nextUniform (ch) - nextUniform (ch);
         }
 
-        const double preQuant = xLsb + fb + dither;
+        const double preQuant = xLsb - fb + dither;
         const double q = std::clamp (std::rint (preQuant), -scale, scale - 1.0);
-        const double err = std::clamp (q - (xLsb + fb), -4.0, 4.0);
+        const double err = std::clamp (q - (xLsb - fb), -4.0, 4.0);
 
         e[4] = e[3];
         e[3] = e[2];

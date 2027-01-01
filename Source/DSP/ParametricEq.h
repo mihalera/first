@@ -395,14 +395,14 @@ namespace mibox
 
             const int chCount = std::min (numChannels, 2);
             const bool hasExtSc = (scData != nullptr && scChannels > 0 && scData[0] != nullptr);
-            const int scAvail = (scNumSamples > 0) ? scNumSamples : numSamples;
+            const int scTotal = (scNumSamples > 0) ? scNumSamples : numSamples;
+            const int scRem = hasExtSc ? std::max (0, scTotal - scOffset) : 0;
             auto readScPair = [&] (int i, double& scL, double& scR) noexcept
             {
-                if (! hasExtSc)
+                if (! hasExtSc || scRem <= 0)
                     return;
-                const int scIdx = (scAvail != numSamples)
-                                      ? std::min (scOffset + (i * scAvail) / numSamples, scOffset + scAvail - 1)
-                                      : (scOffset + i);
+                const int rel = (scRem != numSamples) ? (i * scRem) / std::max (1, numSamples) : i;
+                const int scIdx = std::clamp (scOffset + rel, 0, scTotal - 1);
                 const float rawL = scData[0][scIdx];
                 scL = std::isfinite (rawL) ? static_cast<double> (rawL) : 0.0;
                 if (scChannels > 1 && scData[1] != nullptr)
@@ -516,7 +516,7 @@ namespace mibox
             if (! anySpatialActive)
             {
                 processMinimumPhaseBlock (channelData, chCount, numSamples,
-                                          hasExtSc, scData, scChannels, scAvail, scOffset);
+                                          hasExtSc, scData, scChannels, scTotal, scOffset);
                 return;
             }
 

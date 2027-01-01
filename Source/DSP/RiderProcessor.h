@@ -123,7 +123,9 @@ public:
         if (! s.autoEnabled
             && std::abs (s.manualGainDb) < 1.0e-5f
             && std::abs (smoothedManualGainDb) < 1.0e-4f
-            && std::abs (appliedAutoGainDb) < 1.0e-4f)
+            && std::abs (appliedAutoGainDb) < 1.0e-4f
+            && std::abs (appliedAutoGainDbCh[0]) < 1.0e-4f
+            && std::abs (appliedAutoGainDbCh[1]) < 1.0e-4f)
             return;
 
         if (! manualPrimed)

@@ -10,6 +10,7 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "GUI/EditorPreferences.h"
+#include "GUI/ModuleMiniPresets.h"
 #include "GUI/PanelContainers.h"
 
 #include <cmath>
@@ -92,7 +93,27 @@ struct MixBoxRenderProbe
         return editor.v4DicePopover != nullptr && editor.v4DicePopover->isPinned();
     }
     void togglePresetBrowser() { editor.togglePresetBrowser(); }
+    bool hasInitialV4Layout() const
+    {
+        return ! editor.v4Bounds.topBar.empty()
+               && ! editor.v4Bounds.rackStrip.empty()
+               && ! editor.v4Bounds.moduleCanvas.empty()
+               && ! editor.v4Bounds.masterStrip.empty()
+               && editor.v4RackStrip != nullptr
+               && editor.v4RackStrip->isVisible()
+               && ! editor.v4RackStrip->getBounds().isEmpty()
+               && editor.titleLabel.isVisible()
+               && ! editor.titleLabel.getBounds().isEmpty();
+    }
     void toggleHelpSheet() { editor.toggleHelpSheet(); }
+    void applyMiniPreset (int idx) { editor.applyV4ModuleMiniPreset (idx); }
+    void cycleMiniPreset() { editor.cycleV4ModuleMiniPreset(); }
+    void openMiniPresetPopover() { editor.openV4ModulePresetMenu(); }
+    void closeMiniPresetPopover() { editor.closeV4ModulePresetPopover(); }
+    bool isMiniPresetPopoverOpen() const noexcept { return editor.v4ModulePresetPopoverOpen; }
+    bool isMiniPresetPopoverVisible() const noexcept { return editor.v4ModulePresetPopover != nullptr && editor.v4ModulePresetPopover->isVisible(); }
+    void setLanguage (int langIdx) { editor.applyLanguage (langIdx); }
+    juce::String miniPresetPillText() const { return editor.v4ModulePresetButton.getButtonText(); }
 
     juce::String spindownCaption() const { return editor.spindownButton.getButtonText(); }
     juce::String transportStatusWord() const { return editor.currentTransportStatusWord(); }
@@ -291,6 +312,10 @@ struct MixBoxRenderProbe
     {
         return editor.v4RackStrip != nullptr && editor.v4RackStrip->handleCardKeyPress (key);
     }
+    bool sendEditorKey (const juce::KeyPress& key)
+    {
+        return editor.keyPressed (key);
+    }
     void refreshStatus() { editor.refreshStatusLabel (false); }
     void seedLiveDemoMeters()
     {
@@ -436,6 +461,40 @@ int main()
         return 1;
 
     MixBoxRenderProbe probe (*editor);
+
+    // 0. Initial launch layout regression (Standalone/hosts that do not send a second resize)
+    expect (probe.hasInitialV4Layout(),
+            "editor constructs with full V4 layout bounds before any external resize");
+    {
+        const auto launchImg = editor->createComponentSnapshot (editor->getLocalBounds());
+        expect (launchImg.isValid() && launchImg.getWidth() > 0 && launchImg.getHeight() > 0,
+                "initial launch snapshot has valid non-zero dimensions");
+        if (launchImg.isValid() && launchImg.getWidth() > 0 && launchImg.getHeight() > 0)
+        {
+            // Confirm top bar, rack strip, inspector, and master strip are not blank/flat
+            int distinctSamples = 0;
+            const auto refPx = launchImg.getPixelAt (launchImg.getWidth() / 2,
+                                                     launchImg.getHeight() / 2);
+            for (int sy = 0; sy < 8; ++sy)
+            {
+                const int py = juce::jlimit (0, launchImg.getHeight() - 1,
+                                             (launchImg.getHeight() * (sy * 2 + 1)) / 16);
+                for (int sx = 0; sx < 8; ++sx)
+                {
+                    const int px = juce::jlimit (0, launchImg.getWidth() - 1,
+                                                 (launchImg.getWidth() * (sx * 2 + 1)) / 16);
+                    const auto c = launchImg.getPixelAt (px, py);
+                    if (std::abs (int (c.getRed()) - int (refPx.getRed()))
+                            + std::abs (int (c.getGreen()) - int (refPx.getGreen()))
+                            + std::abs (int (c.getBlue()) - int (refPx.getBlue())) > 18)
+                        ++distinctSamples;
+                }
+            }
+            expect (distinctSamples >= 12,
+                    "initial launch snapshot renders full UI panels rather than bare backdrop");
+            saveEvidence (evidenceDir, "ux_initial_launch.png", launchImg);
+        }
+    }
 
     const auto originalTheme = probe.theme();
     const auto originalUserPalette = j37panel::userPalette;
@@ -1634,6 +1693,301 @@ int main()
                 }
             }
 
+            probe.useTheme (savedTheme);
+            editor->setSize (savedW, savedH);
+        }
+
+        // Regression tests & evidence renders for the 8 studio UX & workflow upgrades
+        {
+            const auto savedTheme = probe.theme();
+            const int savedW = editor->getWidth();
+            const int savedH = editor->getHeight();
+            probe.useTheme (j37panel::ThemeChoice::darkMetal);
+            editor->setSize (1160, 740);
+            probe.seedLiveDemoMeters();
+
+            // 1. DAW-safe shortcuts: Alt+B bypass, Alt+S solo/un-solo, Alt+M/Alt+D monitor, bare letters ignored
+            const int startIdx = probe.findRackEntry (mibox::ModuleKind::tape);
+            probe.selectEntry (startIdx);
+            const bool initByp = processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape);
+            // Bare 'b' at editor root MUST NOT bypass (DAW-safe!)
+            probe.sendEditorKey (juce::KeyPress ('b'));
+            expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape) == initByp,
+                    "Bare 'b' at editor root does NOT steal shortcut / toggle bypass");
+            // Alt+B toggles bypass
+            probe.sendEditorKey (juce::KeyPress ('b', juce::ModifierKeys::altModifier, 0));
+            expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape) != initByp,
+                    "Alt+B toggles bypass on selected module");
+            probe.sendEditorKey (juce::KeyPress ('b', juce::ModifierKeys::altModifier, 0));
+            expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape) == initByp,
+                    "Alt+B toggles bypass back ON");
+
+            // Alt+M / Alt+D toggle monitor MONO and DIM
+            const bool monoBefore = processor.isMonitorMono();
+            probe.sendEditorKey (juce::KeyPress ('m', juce::ModifierKeys::altModifier, 0));
+            expect (processor.isMonitorMono() != monoBefore, "Alt+M toggles monitor MONO");
+            const bool dimBefore = processor.isMonitorDim();
+            probe.sendEditorKey (juce::KeyPress ('d', juce::ModifierKeys::altModifier, 0));
+            expect (processor.isMonitorDim() != dimBefore, "Alt+D toggles monitor DIM");
+
+            // 2. AudioProcessor monitor MONO sums L+R and DIM attenuates by -12 dB
+            {
+                processor.prepareToPlay (48000.0, 256);
+                processor.setMonitorMono (true);
+                processor.setMonitorDim (true);
+                juce::AudioBuffer<float> buf (2, 512);
+                for (int s = 0; s < 512; ++s)
+                {
+                    buf.setSample (0, s, 0.8f);
+                    buf.setSample (1, s, 0.0f);
+                }
+                processor.applyOutputMonitorControls (buf);
+                // After 5 ms ramp (240 samples at 48kHz), sample 500 should be ~0.4 * 0.25118864 = ~0.1005
+                const float lEnd = buf.getSample (0, 500);
+                const float rEnd = buf.getSample (1, 500);
+                expect (std::abs (lEnd - rEnd) < 1.0e-4f, "Monitor MONO sums L+R identically");
+                expect (std::abs (lEnd - (0.4f * 0.25118864f)) < 0.005f, "Monitor DIM attenuates by -12 dB");
+                processor.setMonitorMono (false);
+                processor.setMonitorDim (false);
+            }
+
+            // 3. Alt+S solo isolates active module and un-solos restoring prior bypass mask
+            const int vinylIdx = probe.findRackEntry (mibox::ModuleKind::vinyl);
+            if (vinylIdx >= 0 && startIdx >= 0 && vinylIdx != startIdx)
+            {
+                probe.sendDeckMove ({ 4.0f, 4.0f });
+                probe.selectEntry (startIdx);
+                probe.sendEditorKey (juce::KeyPress ('s', juce::ModifierKeys::altModifier, 0));
+                expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::vinyl),
+                        "Alt+S solo bypasses other modules");
+                expect (! processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape),
+                        "Alt+S solo keeps target module active");
+                // Capture desktop screenshot with SOLO + glowing amber MONO / coral DIM engaged
+                if (! processor.isMonitorMono())
+                    probe.sendEditorKey (juce::KeyPress ('m', juce::ModifierKeys::altModifier, 0));
+                if (! processor.isMonitorDim())
+                    probe.sendEditorKey (juce::KeyPress ('d', juce::ModifierKeys::altModifier, 0));
+                saveEvidence (evidenceDir, "ux_desktop_solo_full.png", renderComponent (*editor));
+                probe.sendEditorKey (juce::KeyPress ('m', juce::ModifierKeys::altModifier, 0));
+                probe.sendEditorKey (juce::KeyPress ('d', juce::ModifierKeys::altModifier, 0));
+                probe.sendEditorKey (juce::KeyPress ('s', juce::ModifierKeys::altModifier, 0));
+                expect (! processor.getChainState().isCoreBypassed (mibox::ModuleKind::vinyl),
+                        "Alt+S un-solo restores other modules");
+            }
+
+            // 3b. Verify A/B copy-to-other clears dirty flag and module mini-presets are populated
+            processor.copyToCompareSlot (1 - processor.getActiveCompareSlot());
+            expect (! processor.isCompareDirty(), "Copying active A/B slot to opposite slot clears dirty flag");
+            expect (mibox::ui::hasModuleMiniPresets (mibox::ModuleKind::tape), "Tape has local mini-presets");
+            expect (mibox::ui::hasModuleMiniPresets (mibox::ModuleKind::insertComp), "Comp has local mini-presets");
+
+            // 3c. Verify 100% of all 48 ModuleKinds have curated mini-presets
+            for (int mk = 0; mk <= static_cast<int> (mibox::ModuleKind::insertFilter); ++mk)
+                expect (mibox::ui::hasModuleMiniPresets (static_cast<mibox::ModuleKind> (mk)),
+                        "ModuleKind " + juce::String (mk) + " has mini-presets");
+
+            // 3d. Verify Ctrl+Z / Ctrl+Shift+Z on parameter edits (gesture undo/redo)
+            {
+                auto* driveParam = processor.parameters.getParameter ("drive");
+                expect (driveParam != nullptr, "drive param exists for undo test");
+                if (driveParam != nullptr)
+                {
+                    const float beforeDrive = driveParam->getValue();
+                    const float editedDrive = beforeDrive > 0.5f ? 0.15f : 0.85f;
+                    processor.beginUndoableEdit ("Adjust DRIVE");
+                    driveParam->setValueNotifyingHost (editedDrive);
+                    processor.commitUndoableEdit();
+                    expect (std::abs (driveParam->getValue() - editedDrive) < 0.01f,
+                            "DRIVE updated before Ctrl+Z");
+                    probe.sendEditorKey (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 26));
+                    expect (std::abs (driveParam->getValue() - beforeDrive) < 0.01f,
+                            "Ctrl+Z reverts knob edit");
+                    probe.sendEditorKey (juce::KeyPress (
+                        'Z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0));
+                    expect (std::abs (driveParam->getValue() - editedDrive) < 0.01f,
+                            "Ctrl+Shift+Z reapplies knob edit");
+                    // Restore original value cleanly
+                    probe.sendEditorKey (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 26));
+                }
+            }
+
+            // 3e. Verify Ctrl+Z / Ctrl+Shift+Z on module mini-preset (single atomic undo step)
+            {
+                const int tapeIdx = probe.findRackEntry (mibox::ModuleKind::tape);
+                probe.selectEntry (tapeIdx);
+                const float driveBefore = processor.parameters.getRawParameterValue ("drive")->load();
+                const float wearBefore = processor.parameters.getRawParameterValue ("wear")->load();
+                probe.applyMiniPreset (6); // Lo-Fi Cassette 7.5 IPS: drive=0.62, wear=0.55
+                expect (std::abs (processor.parameters.getRawParameterValue ("wear")->load() - 0.55f) < 0.02f,
+                        "Mini-preset applies wear=0.55");
+                probe.sendEditorKey (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 26));
+                expect (std::abs (processor.parameters.getRawParameterValue ("drive")->load() - driveBefore) < 0.02f
+                        && std::abs (processor.parameters.getRawParameterValue ("wear")->load() - wearBefore) < 0.02f,
+                        "Ctrl+Z reverts entire mini-preset in one step");
+                probe.sendEditorKey (juce::KeyPress (
+                    'Z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0));
+                expect (std::abs (processor.parameters.getRawParameterValue ("wear")->load() - 0.55f) < 0.02f,
+                        "Ctrl+Shift+Z reapplies mini-preset");
+                probe.sendEditorKey (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 26));
+            }
+
+            // 3f. Verify expanded 65 factory presets load & undo cleanly + capture Preset Browser PNG
+            {
+                expect (FirstAudioProcessor::numFactoryPresets() == 65,
+                        "Factory preset bank expanded to 65 presets");
+                int modernPopIdx = -1, streamingIdx = -1, dialogIdx = -1;
+                for (int pi = 0; pi < FirstAudioProcessor::numFactoryPresets(); ++pi)
+                {
+                    const auto pname = FirstAudioProcessor::getFactoryPresetMeta (pi).name;
+                    if (pname == "Modern Pop Lead") modernPopIdx = pi;
+                    else if (pname == "Streaming -1 dBTP") streamingIdx = pi;
+                    else if (pname == "Dialog Rescue") dialogIdx = pi;
+                }
+                expect (modernPopIdx >= 0 && streamingIdx >= 0 && dialogIdx >= 0,
+                        "New studio factory presets exist in bank");
+                if (modernPopIdx >= 0)
+                {
+                    processor.applyFactoryPreset (modernPopIdx);
+                    expect (processor.parameters.getRawParameterValue ("rider_auto")->load() > 0.5f,
+                            "Modern Pop Lead activates rider_auto");
+                    probe.sendEditorKey (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 26));
+                }
+                if (streamingIdx >= 0)
+                {
+                    processor.applyFactoryPreset (streamingIdx);
+                    expect (std::abs (processor.parameters.getRawParameterValue ("limiter_ceiling")->load() - (-1.0f)) < 0.05f,
+                            "Streaming -1 dBTP sets limiter_ceiling = -1.0");
+                }
+                probe.togglePresetBrowser();
+                saveEvidence (evidenceDir, "ux_preset_browser_65.png", renderComponent (*editor));
+                probe.togglePresetBrowser();
+                processor.applyFactoryPreset (0);
+            }
+
+            // 4. Graphic module & Parametric EQ BYPASSED dimming renders + Studio Mini-Preset Popover renders
+            probe.addInsert (mibox::ModuleKind::insertComp);
+            const int compIdx = probe.findRackEntry (mibox::ModuleKind::insertComp);
+            if (compIdx >= 0)
+            {
+                probe.selectEntry (compIdx);
+                probe.applyMiniPreset (1); // Opto Smooth Vocal
+                probe.openMiniPresetPopover();
+                expect (probe.isMiniPresetPopoverOpen() && probe.isMiniPresetPopoverVisible(),
+                        "Studio mini-preset popover opens & is visible on COMP");
+                expect (probe.miniPresetPillText() == "Opto Smooth Vocal",
+                        "Active mini-preset name displays in header pill");
+                // Regression (P0 #1): applying a mini-preset while open MUST keep popover open & visible!
+                probe.applyMiniPreset (3); // SSL Bus Glue
+                expect (probe.isMiniPresetPopoverOpen() && probe.isMiniPresetPopoverVisible(),
+                        "Mini-preset popover stays open & visible after live audition");
+                probe.applyMiniPreset (1);
+                saveEvidence (evidenceDir, "ux_mini_preset_popover_dark.png", renderComponent (*editor));
+                probe.sendEditorKey (juce::KeyPress (juce::KeyPress::escapeKey));
+                expect (! probe.isMiniPresetPopoverOpen(), "Escape closes mini-preset popover");
+
+                probe.toggleBypassAt (compIdx);
+                saveEvidence (evidenceDir, "ux_comp_bypassed.png", renderComponent (*editor));
+                probe.toggleBypassAt (compIdx);
+                probe.removeSelectedInsert();
+            }
+
+            probe.addInsert (mibox::ModuleKind::insertEq);
+            const int eqIdx = probe.findRackEntry (mibox::ModuleKind::insertEq);
+            if (eqIdx >= 0)
+            {
+                probe.selectEntry (eqIdx);
+                probe.toggleBypassAt (eqIdx);
+                saveEvidence (evidenceDir, "ux_eq_bypassed.png", renderComponent (*editor));
+                probe.toggleBypassAt (eqIdx);
+                probe.removeSelectedInsert();
+            }
+
+            // 5. Light Ivory full-shell screenshot + open Tape mini-preset popover render + Ukrainian footer render
+            probe.useTheme (j37panel::ThemeChoice::ivory);
+            probe.selectEntry (probe.findRackEntry (mibox::ModuleKind::tape));
+            probe.applyMiniPreset (1); // Warm Master 30 IPS
+            probe.openMiniPresetPopover();
+            saveEvidence (evidenceDir, "ux_mini_preset_popover_ivory.png", renderComponent (*editor));
+            probe.closeMiniPresetPopover();
+            saveEvidence (evidenceDir, "ux_light_ivory_full.png", renderComponent (*editor));
+
+            // Ukrainian localization regression: preset load preserves language=1 & footer button fits
+            if (auto* lp = processor.parameters.getParameter ("language"))
+            {
+                const float prevLang = lp->getValue();
+                lp->setValueNotifyingHost (lp->convertTo0to1 (1.0f));
+                processor.applyFactoryPreset (1);
+                expect (std::lround (processor.parameters.getRawParameterValue ("language")->load()) == 1,
+                        "applyFactoryPreset preserves Ukrainian language setting");
+                probe.setLanguage (1);
+                probe.openMiniPresetPopover();
+                saveEvidence (evidenceDir, "ux_mini_preset_popover_uk.png", renderComponent (*editor));
+                probe.closeMiniPresetPopover();
+                probe.setLanguage (0);
+                lp->setValueNotifyingHost (prevLang);
+            }
+
+            // 6. DSP & State Bug-Fix Regressions
+            {
+                // 6a. Limiter Punch mode must NOT double-attenuate below ceiling under +12 dB drive
+                j37dsp::LimiterProcessor lim;
+                lim.prepare (48000.0);
+                j37dsp::LimiterProcessor::Settings ls {};
+                ls.mode = j37dsp::LimiterProcessor::Mode::punch;
+                ls.inputGainDb = 12.0f;
+                ls.ceilingDb = -1.0f;
+                ls.lookaheadMs = 1.5f;
+                ls.releaseMs = 80.0f;
+                const auto limCoeffs = j37dsp::LimiterProcessor::computeBlockCoeffs (48000.0, ls);
+                const float ceilLin = std::pow (10.0f, -1.0f / 20.0f);
+                float maxOut = 0.0f;
+                for (int s = 0; s < 4096; ++s)
+                {
+                    float l = 0.5f * std::sin (2.0f * 3.14159265f * 200.0f * static_cast<float> (s) / 48000.0f);
+                    float r = l;
+                    lim.processFrame (l, r, 2, ls, 1.0f, limCoeffs);
+                    if (s > 1024)
+                        maxOut = std::max (maxOut, std::abs (l));
+                }
+                expect (maxOut <= ceilLin + 0.01f && maxOut >= ceilLin * 0.78f,
+                        "Limiter Punch mode tracks ceiling cleanly under +12 dB drive");
+
+                // 6b. DitherProcessor Lipshitz noise shaping must suppress DC/low-freq error (1-H(1) = 0.25)
+                j37dsp::DitherProcessor dith;
+                dith.reset();
+                j37dsp::DitherProcessor::Settings ds {};
+                ds.enabled = true;
+                ds.bitDepth = j37dsp::DitherProcessor::BitDepth::bit16;
+                ds.shaping = j37dsp::DitherProcessor::ShapingMode::lipshitz;
+                double sumSq = 0.0;
+                double lowAvg = 0.0;
+                const int N = 4096;
+                for (int s = 0; s < N; ++s)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    dith.processFrame (l, r, 1, ds);
+                    lowAvg = 0.99 * lowAvg + 0.01 * static_cast<double> (l);
+                    if (s > 512)
+                        sumSq += lowAvg * lowAvg;
+                }
+                // Unshaped 16-bit TPDF RMS ~ 2.49e-5; low-passed 1-H(z) Lipshitz should be far smaller
+                const double lowRms = std::sqrt (sumSq / static_cast<double> (N - 512));
+                expect (lowRms < 6.0e-6, "DitherProcessor Lipshitz suppresses low-frequency noise (correct sign)");
+
+                // 6c. applyChainStateWithUndo preserves insertComp custom Multiband/OTT config
+                auto mbCfg = processor.getInsertCompMultibandConfig (1);
+                mbCfg.mb.numBands = 5;
+                mbCfg.mb.customPerBand = true;
+                processor.setInsertCompMultibandConfig (1, mbCfg);
+                auto st = processor.getChainState();
+                processor.applyChainStateWithUndo (st, "Test Chain Keep MB");
+                expect (processor.getInsertCompMultibandConfig (1).mb.numBands == 5
+                        && processor.getInsertCompMultibandConfig (1).mb.customPerBand,
+                        "applyChainStateWithUndo preserves custom Multiband/OTT config");
+            }
+
+            processor.setMonitorMono (false);
+            processor.setMonitorDim (false);
             probe.useTheme (savedTheme);
             editor->setSize (savedW, savedH);
         }

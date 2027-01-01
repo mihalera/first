@@ -63,6 +63,18 @@ namespace mibox::ui
             repaint();
         }
 
+        void setBypassed (bool nextBypassed)
+        {
+            if (bypassed == nextBypassed)
+                return;
+            bypassed = nextBypassed;
+            repaint();
+        }
+
+        bool isBypassed() const noexcept { return bypassed; }
+
+        std::function<void ()> onToggleBypass;
+
         void setSpectrumBandsDb (const std::array<float, 24>& bandsDb)
         {
             bool changed = false;
@@ -342,7 +354,7 @@ namespace mibox::ui
                     else
                         livePath.lineTo (x, y);
                 }
-                g.setColour (juce::Colour (0xfffbbf24).withAlpha (0.90f));
+                g.setColour ((isDark ? juce::Colour (0xfffbbf24) : juce::Colour (0xff92400e)).withAlpha (0.90f));
                 g.strokePath (livePath, juce::PathStrokeType (1.75f, juce::PathStrokeType::curved,
                                                               juce::PathStrokeType::rounded));
             }
@@ -494,6 +506,24 @@ namespace mibox::ui
                             juce::Justification::centredLeft, true);
             }
 
+            if (bypassed)
+            {
+                const auto full = getLocalBounds().toFloat();
+                g.setColour (isDark ? juce::Colour (0x6e080b10) : juce::Colour (0x66f2efe9));
+                g.fillRoundedRectangle (full, 8.0f);
+                const auto badge = juce::Rectangle<float> (full.getX() + 10.0f, full.getBottom() - 26.0f, 76.0f, 18.0f);
+                g.setColour (juce::Colour (0xd80b0e13));
+                g.fillRoundedRectangle (badge, 4.0f);
+                g.setColour (juce::Colour (0x88ef4444));
+                g.drawRoundedRectangle (badge, 4.0f, 0.9f);
+                g.setColour (juce::Colour (0xff5a6270));
+                g.fillEllipse (badge.getX() + 6.0f, badge.getCentreY() - 2.5f, 5.0f, 5.0f);
+                g.setColour (juce::Colours::white.withAlpha (0.82f));
+                g.setFont (j37panel::numericFont (8.2f, juce::Font::bold));
+                g.drawText ("BYPASSED", badge.withTrimmedLeft (13.0f).toNearestInt(),
+                            juce::Justification::centred, false);
+            }
+
             if (hasKeyboardFocus (false))
             {
                 g.setColour (accentColour);
@@ -532,6 +562,16 @@ namespace mibox::ui
 
         void mouseDown (const juce::MouseEvent& e) override
         {
+            if (bypassed)
+            {
+                const auto full = getLocalBounds().toFloat();
+                const auto badge = juce::Rectangle<float> (full.getX() + 10.0f, full.getBottom() - 26.0f, 76.0f, 18.0f);
+                if (badge.contains (e.position) && onToggleBypass)
+                {
+                    onToggleBypass();
+                    return;
+                }
+            }
             const auto plot = plotBounds();
             const int dynHit = hitTestDynHandle (e.position, plot);
             if (dynHit >= 0)
@@ -565,7 +605,7 @@ namespace mibox::ui
                     onGestureBegin();
                 repaint();
             }
-            else if (plot.contains (e.position))
+            else if (plot.contains (e.position) && ! e.mods.isPopupMenu())
             {
                 if (addBandAt (xToHz (e.position.x, plot), yToDb (e.position.y, plot)) >= 0)
                 {
@@ -657,6 +697,8 @@ namespace mibox::ui
                     b.dynThresholdDb = -18.0f;
                 }
                 selectedBand = closest;
+                if (onGestureBegin)
+                    onGestureBegin();
                 previewEq.setParams (params, true);
                 recomputeCurve();
                 repaint();
@@ -664,6 +706,8 @@ namespace mibox::ui
                     onSelectionChanged (selectedBand);
                 if (onParamsChanged)
                     onParamsChanged (params);
+                if (onGestureEnd)
+                    onGestureEnd();
             }
         }
 
@@ -674,7 +718,10 @@ namespace mibox::ui
                                        : selectedBand;
             if (targetBand < 0 || targetBand >= params.activeBands || std::abs (wheel.deltaY) < 1e-4f)
                 return;
+            const bool bandChanged = (selectedBand != targetBand);
             selectedBand = targetBand;
+            if (bandChanged && onSelectionChanged)
+                onSelectionChanged (selectedBand);
             auto& band = params.bands[static_cast<std::size_t> (selectedBand)];
             const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown();
             const float factor = std::pow (2.0f, wheel.deltaY * (fine ? 0.25f : 0.90f));
@@ -707,6 +754,8 @@ namespace mibox::ui
             if (key.isKeyCode (']'))
             {
                 selectedBand = (selectedBand + 1) % params.activeBands;
+                if (onSelectionChanged)
+                    onSelectionChanged (selectedBand);
                 repaint();
                 if (onParamsChanged)
                     onParamsChanged (params);
@@ -895,6 +944,7 @@ namespace mibox::ui
 
         ParametricEq previewEq;
         ParametricEqParams params = ParametricEqParams::makeDefault();
+        bool bypassed = false;
         std::array<float, curvePoints> curveDb {};
         std::array<float, curvePoints> dynRangeCurveDb {};
         std::array<float, curvePoints> liveCurveDb {};

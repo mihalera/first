@@ -749,7 +749,34 @@ set(FACTORY_PRESET_FILES
     ${FACTORY_PRESET_DIR}/bass_console.json
     ${FACTORY_PRESET_DIR}/template_empty.json
     ${FACTORY_PRESET_DIR}/template_mixing.json
-    ${FACTORY_PRESET_DIR}/template_mastering.json)
+    ${FACTORY_PRESET_DIR}/template_mastering.json
+    ${FACTORY_PRESET_DIR}/vocal_modern_pop.json
+    ${FACTORY_PRESET_DIR}/vocal_intimate_warm.json
+    ${FACTORY_PRESET_DIR}/vocal_radio_broadcast.json
+    ${FACTORY_PRESET_DIR}/vocal_rap_punch.json
+    ${FACTORY_PRESET_DIR}/vocal_thick_doubler.json
+    ${FACTORY_PRESET_DIR}/vocal_hard_tune.json
+    ${FACTORY_PRESET_DIR}/master_streaming_loud.json
+    ${FACTORY_PRESET_DIR}/master_club_impact.json
+    ${FACTORY_PRESET_DIR}/master_analog_silk.json
+    ${FACTORY_PRESET_DIR}/master_auto_balance.json
+    ${FACTORY_PRESET_DIR}/drums_tight_kit.json
+    ${FACTORY_PRESET_DIR}/drums_808_sub_punch.json
+    ${FACTORY_PRESET_DIR}/drums_overhead_silk.json
+    ${FACTORY_PRESET_DIR}/drums_parallel_crush.json
+    ${FACTORY_PRESET_DIR}/bass_sub_foundation.json
+    ${FACTORY_PRESET_DIR}/bass_di_growl.json
+    ${FACTORY_PRESET_DIR}/bass_clean_pocket.json
+    ${FACTORY_PRESET_DIR}/bus_mix_unmask.json
+    ${FACTORY_PRESET_DIR}/bus_console_mojo.json
+    ${FACTORY_PRESET_DIR}/guitar_clean_shimmer.json
+    ${FACTORY_PRESET_DIR}/sat_glass_harmonics.json
+    ${FACTORY_PRESET_DIR}/space_vocal_plate.json
+    ${FACTORY_PRESET_DIR}/space_ethereal_hall.json
+    ${FACTORY_PRESET_DIR}/cleanup_dialog_rescue.json
+    ${FACTORY_PRESET_DIR}/cleanup_hum_noise_fix.json
+    ${FACTORY_PRESET_DIR}/creative_spectral_drift.json
+    ${FACTORY_PRESET_DIR}/template_vocal.json)
 
 # A guard, not a convention: a path that does not exist is a typo, and CMake
 # would otherwise pass it to the binary-data builder and fail with a message

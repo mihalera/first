@@ -7,7 +7,7 @@
     "Warm",
     "Punch"
   ],
-  "subfund": 0.0,
+  "subfund": 0.24,
   "input": 0.0,
   "drive": 0.5,
   "bias": 0.42,
@@ -33,7 +33,7 @@
   "pentode_type": 0,
   "triode_type": 0,
   "transistor_type": 0,
-  "transformer_type": 0,
+  "transformer_type": 1,
   "digital_type": 0,
   "vinyl_type": 0,
   "vinyl_speed": 0,
@@ -59,10 +59,10 @@
   "tracks": 0,
   "lofi_mode": 0,
   "modern_mode": 0,
-  "preamp": 0.0,
-  "di": 0.0,
+  "preamp": 0.42,
+  "di": 0.45,
   "di_load": 0.0,
-  "di_transformer": 0.0,
+  "di_transformer": 0.55,
   "di_pad": 0,
   "distortion": 0.0,
   "flux": 0.5,
@@ -133,9 +133,9 @@
   "sat_transistor_bias": 0.5,
   "sat_transistor_tone": 0.5,
   "core_sat_transistor_mix": 100.0,
-  "sat_transformer_drive": 0.35,
-  "sat_transformer_bias": 0.5,
-  "sat_transformer_tone": 0.5,
+  "sat_transformer_drive": 0.36,
+  "sat_transformer_bias": 0.4,
+  "sat_transformer_tone": 0.48,
   "core_sat_transformer_mix": 100.0,
   "sat_fold_drive": 0.35,
   "sat_fold_bias": 0.5,
@@ -152,7 +152,11 @@
   "core_amp_cab_mix": 100.0,
   "chain": {
     "activeModules": [
-      "amp_cab"
+      "amp_cab",
+      "preamp",
+      "di_box",
+      "sat_transformer",
+      "subfund"
     ]
   },
   "core_preamp_mix": 100.0,

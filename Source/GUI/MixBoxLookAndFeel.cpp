@@ -134,6 +134,52 @@ namespace
             return true;
         }
 
+        if (cid == "mibox.btn.module_preset_pill")
+        {
+            const bool isActive = static_cast<bool> (button.getProperties().getWithDefault ("mibox_mini_active", false));
+            const bool isOpen = static_cast<bool> (button.getProperties().getWithDefault ("mibox_mini_open", false));
+            const auto accCol = (isActive || isOpen)
+                                    ? j37panel::readableAccentInk (palette.accent, palette.panel.getPerceivedBrightness() < 0.5f)
+                                    : ink.withAlpha (0.85f);
+
+            // Crisp 2x2 studio preset-grid icon on the left
+            const float gx = bounds.getX() + 6.5f;
+            const float dotSz = 2.6f;
+            const float gap = 1.8f;
+            g.setColour ((isActive || isOpen) ? palette.accent : palette.secondary.withAlpha (0.82f));
+            g.fillRoundedRectangle (gx, cy - dotSz - gap * 0.5f, dotSz, dotSz, 0.7f);
+            g.fillRoundedRectangle (gx + dotSz + gap, cy - dotSz - gap * 0.5f, dotSz, dotSz, 0.7f);
+            g.fillRoundedRectangle (gx, cy + gap * 0.5f, dotSz, dotSz, 0.7f);
+            g.fillRoundedRectangle (gx + dotSz + gap, cy + gap * 0.5f, dotSz, dotSz, 0.7f);
+
+            // Crisp vector chevron on the right (flips up when popover is open)
+            const float chevX = bounds.getRight() - 6.5f;
+            juce::Path chev;
+            if (isOpen)
+            {
+                chev.startNewSubPath (chevX - 3.2f, cy + 1.5f);
+                chev.lineTo (chevX, cy - 1.8f);
+                chev.lineTo (chevX + 3.2f, cy + 1.5f);
+            }
+            else
+            {
+                chev.startNewSubPath (chevX - 3.2f, cy - 1.5f);
+                chev.lineTo (chevX, cy + 1.8f);
+                chev.lineTo (chevX + 3.2f, cy - 1.5f);
+            }
+            g.setColour ((isActive || isOpen) ? accCol : palette.secondary.withAlpha (0.86f));
+            g.strokePath (chev, juce::PathStrokeType (1.35f, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+
+            auto textArea = bounds.withTrimmedLeft (17.5f).withTrimmedRight (14.5f);
+            const auto titleFont = shrinkingFont (text, 10.0f, juce::Font::bold,
+                                                  juce::jmax (24.0f, textArea.getWidth()));
+            g.setColour (accCol);
+            g.setFont (titleFont);
+            g.drawText (text, textArea.toNearestInt(), juce::Justification::centredLeft, true);
+            return true;
+        }
+
         if (cid == "mibox.btn.settings")
         {
             const auto gearCol = button.getToggleState() ? palette.accent : ink;
@@ -267,11 +313,13 @@ namespace
             // Dual-segment recessed hardware [ A | B ] illuminated selector switch
             const bool dark = palette.panel.getPerceivedBrightness() < 0.5f;
             const int activeSlot = static_cast<int> (button.getProperties().getWithDefault ("mibox_ab_slot", 0));
+            const bool dirty = static_cast<bool> (button.getProperties().getWithDefault ("mibox_ab_dirty", false));
             const auto full = button.getLocalBounds().toFloat().reduced (button.isDown() ? 3.2f : 2.5f);
             const float halfW = full.getWidth() * 0.5f;
             const auto segA = full.withWidth (halfW);
             const auto segB = full.withTrimmedLeft (halfW);
             const auto activeSeg = (activeSlot == 0) ? segA : segB;
+            const auto otherSeg = (activeSlot == 0) ? segB : segA;
 
             // Elevated machined cap on active segment + crisp glowing accent bottom bar
             juce::ColourGradient capGrad (
@@ -286,6 +334,13 @@ namespace
             g.setColour (palette.accent);
             g.fillRoundedRectangle (activeSeg.getX() + 5.0f, activeSeg.getBottom() - 2.2f,
                                     activeSeg.getWidth() - 10.0f, 1.8f, 0.9f);
+
+            if (dirty)
+            {
+                // Tiny amber dot on the inactive slot indicates A and B hold different settings
+                g.setColour (juce::Colour (0xfff59e0b));
+                g.fillEllipse (otherSeg.getRight() - 6.0f, otherSeg.getY() + 3.0f, 3.6f, 3.6f);
+            }
 
             auto abFont = j37panel::panelFont (10.5f, juce::Font::bold);
             g.setFont (abFont);
@@ -308,23 +363,27 @@ namespace
             g.setFont (font);
 
             const auto full = button.getLocalBounds().toFloat().translated (0.0f, button.isDown() ? 0.5f : 0.0f);
-            const juce::String copyWord = "COPY";
+            const bool compact = full.getWidth() < 58.0f;
+            const juce::String copyWord = compact ? juce::String {} : juce::String ("COPY");
             const juce::String dstChar = (activeSlot == 0) ? (dirty ? "B*" : "B")
                                                            : (dirty ? "A*" : "A");
-            const float copyW = juce::GlyphArrangement::getStringWidth (font, copyWord);
+            const float copyW = compact ? 0.0f : juce::GlyphArrangement::getStringWidth (font, copyWord);
             const float dstW = juce::GlyphArrangement::getStringWidth (font, dstChar);
             const float arrowW = 9.0f;
-            const float gap = 4.5f;
-            const float totalW = copyW + gap + arrowW + gap + dstW;
+            const float gap = compact ? 3.5f : 4.5f;
+            const float totalW = (compact ? 0.0f : (copyW + gap)) + arrowW + gap + dstW;
             const float startX = std::round (full.getCentreX() - totalW * 0.5f);
 
-            g.setColour (col);
-            g.drawText (copyWord,
-                        juce::Rectangle<float> (startX - 1.0f, full.getY(), copyW + 2.0f, full.getHeight()).toNearestInt(),
-                        juce::Justification::centred, false);
+            if (! compact)
+            {
+                g.setColour (col);
+                g.drawText (copyWord,
+                            juce::Rectangle<float> (startX - 1.0f, full.getY(), copyW + 2.0f, full.getHeight()).toNearestInt(),
+                            juce::Justification::centred, false);
+            }
 
             // Crisp pixel-snapped horizontal shaft + solid filled triangle head aligned to exact cap midline
-            const float arrowX = std::round (startX + copyW + gap);
+            const float arrowX = std::round (startX + (compact ? 0.0f : (copyW + gap)));
             const float arrowY = std::floor (full.getCentreY()) + 0.5f;
             const auto accentInk = j37panel::readableAccentInk (palette.accent, dark);
             g.setColour (dirty ? accentInk : col.withAlpha (0.85f));
@@ -1050,13 +1109,20 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     if (isGhostToolbar && ! isOn && ! shouldDrawButtonAsHighlighted && ! shouldDrawButtonAsDown)
         return;
 
-    // Preset pill gets a sleek recessed dark capsule; other idle buttons stay whisper-quiet
+    // Preset pill gets a sleek recessed dark capsule; module mini-preset pill glows softly when active/open
     const bool isPresetPill = (cid == "mibox.btn.preset_pill");
-    auto face = isOn ? palette.accent.withAlpha (dark ? 0.18f : 0.16f)
-                     : (isPresetPill
-                            ? palette.readout.withAlpha (dark ? 0.65f : 0.96f)
-                            : (dark ? juce::Colours::white.withAlpha (0.045f)
-                                    : palette.readout.withAlpha (0.85f)));
+    const bool isMiniPresetPill = (cid == "mibox.btn.module_preset_pill");
+    const bool miniActive = isMiniPresetPill
+                            && (static_cast<bool> (button.getProperties().getWithDefault ("mibox_mini_active", false))
+                                || static_cast<bool> (button.getProperties().getWithDefault ("mibox_mini_open", false)));
+    auto face = (isOn || miniActive)
+                    ? palette.accent.withAlpha (dark ? 0.16f : 0.14f)
+                    : (isPresetPill
+                           ? palette.readout.withAlpha (dark ? 0.65f : 0.96f)
+                           : (isMiniPresetPill
+                                  ? (dark ? juce::Colour (0x98080b10) : palette.readout.withAlpha (0.94f))
+                                  : (dark ? juce::Colours::white.withAlpha (0.045f)
+                                          : palette.readout.withAlpha (0.85f))));
     if (! enabled)
         face = face.withMultipliedAlpha (0.45f);
     else if (shouldDrawButtonAsDown)
@@ -1067,16 +1133,16 @@ void MixBoxLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     g.setColour (face);
     g.fillRoundedRectangle (bounds, 6.0f);
 
-    const auto borderInk = isOn ? palette.accent.withAlpha (0.78f)
-                                : (button.hasKeyboardFocus (false)
-                                       ? palette.accent
-                                       : (dark
-                                              ? juce::Colours::white.withAlpha (
-                                                    isPresetPill ? 0.11f : (shouldDrawButtonAsHighlighted ? 0.15f : 0.07f))
-                                              : palette.border.withAlpha (
-                                                    isPresetPill ? 0.50f : (shouldDrawButtonAsHighlighted ? 0.55f : 0.38f))));
+    const auto borderInk = (isOn || miniActive) ? palette.accent.withAlpha (0.72f)
+                                                : (button.hasKeyboardFocus (false)
+                                                       ? palette.accent
+                                                       : (dark
+                                                              ? juce::Colours::white.withAlpha (
+                                                                    (isPresetPill || isMiniPresetPill) ? 0.12f : (shouldDrawButtonAsHighlighted ? 0.15f : 0.07f))
+                                                              : palette.border.withAlpha (
+                                                                    (isPresetPill || isMiniPresetPill) ? 0.50f : (shouldDrawButtonAsHighlighted ? 0.55f : 0.38f))));
     g.setColour (enabled ? borderInk : borderInk.withMultipliedAlpha (0.40f));
-    g.drawRoundedRectangle (bounds, 6.0f, isOn ? 1.15f : 1.0f);
+    g.drawRoundedRectangle (bounds, 6.0f, (isOn || miniActive) ? 1.15f : 1.0f);
 }
 
 void MixBoxLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button,

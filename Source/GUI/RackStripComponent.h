@@ -40,6 +40,9 @@ namespace mibox::ui
         float mixPercent = 100.0f;
         bool bypassed = false;
         bool isInsert = false;
+        bool soloed = false;
+        float activity01 = 0.0f;
+        bool isGainReduction = false;
         juce::Colour accent { 0xff34d399 };
         juce::String statusNote; // optional e.g. "3 ON" for RACK active stage count
     };
@@ -868,6 +871,13 @@ namespace mibox::ui
         {
             std::function<void (int)> onSelectCard;
             std::function<void (int)> onToggleBypass;
+            std::function<void (int)> onSoloCard;
+            std::function<void (int)> onResetCard;
+            std::function<void (int)> onCopyCardSettings;
+            std::function<void (int)> onPasteCardSettings;
+            std::function<bool (int)> canPasteCardSettings;
+            std::function<void (int)> onDuplicateCard;
+            std::function<bool (int)> canDuplicateCard;
             std::function<void()> onClickAdd;
             std::function<void()> onToggleAllDrawer;
             std::function<void (int, int)> onReorderCard;
@@ -946,6 +956,20 @@ namespace mibox::ui
             cards[static_cast<std::size_t> (index)].statusNote = note;
             if (index < static_cast<int> (cardWidgets.size()))
                 cardWidgets[static_cast<std::size_t> (index)]->setStatusNote (note);
+        }
+
+        void updateCardActivity (int index, float activity01, bool isGr)
+        {
+            if (index < 0 || index >= static_cast<int> (cards.size()))
+                return;
+            auto& m = cards[static_cast<std::size_t> (index)];
+            const float clamped = juce::jlimit (0.0f, 1.0f, activity01);
+            if (std::abs (m.activity01 - clamped) <= 0.025f && m.isGainReduction == isGr)
+                return;
+            m.activity01 = clamped;
+            m.isGainReduction = isGr;
+            if (index < static_cast<int> (cardWidgets.size()))
+                cardWidgets[static_cast<std::size_t> (index)]->setActivity (clamped, isGr);
         }
 
         juce::Rectangle<int> getAddButtonBounds() const noexcept { return addButton.getBounds(); }
@@ -1561,6 +1585,17 @@ namespace mibox::ui
                     g.drawText ("OFF", textLeft, footY, 44, 14,
                                 juce::Justification::centredLeft, true);
                 }
+                else if (model.soloed)
+                {
+                    const auto soloCol = juce::Colour (0xfff59e0b);
+                    const auto pillRect = juce::Rectangle<float> (
+                        static_cast<float> (textLeft), static_cast<float> (footY), 44.0f, 14.0f);
+                    g.setColour (soloCol.withAlpha (isDark ? 0.24f : 0.20f));
+                    g.fillRoundedRectangle (pillRect, 3.5f);
+                    g.setColour (isDark ? soloCol.brighter (0.20f) : soloCol.darker (0.35f));
+                    g.setFont (footFont);
+                    g.drawText ("SOLO", pillRect.toNearestInt(), juce::Justification::centred, true);
+                }
                 else if (selected)
                 {
                     const auto pillRect = juce::Rectangle<float> (
@@ -1594,6 +1629,49 @@ namespace mibox::ui
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
                             getWidth() / 2, footY, getWidth() / 2 - 8, 14,
                             juce::Justification::centredRight, true);
+
+                // Live compact GR / activity strip along bottom card edge
+                const auto track = juce::Rectangle<float> (
+                    r.getX() + 8.0f, r.getBottom() - 4.0f,
+                    juce::jmax (10.0f, r.getWidth() - 16.0f), 2.2f);
+                g.setColour (isDark ? juce::Colours::white.withAlpha (0.06f)
+                                    : owner.borderCol.withAlpha (0.16f));
+                g.fillRoundedRectangle (track, 1.1f);
+                if (! model.bypassed && model.activity01 > 0.015f)
+                {
+                    const float fillW = track.getWidth() * juce::jlimit (0.0f, 1.0f, model.activity01);
+                    if (model.isGainReduction)
+                    {
+                        const auto grCol = model.activity01 > 0.60f
+                                               ? juce::Colour (0xfff59e0b).interpolatedWith (
+                                                     juce::Colour (0xffef4444), (model.activity01 - 0.60f) / 0.40f)
+                                               : juce::Colour (0xfff59e0b);
+                        g.setColour (grCol.withAlpha (0.92f));
+                        g.fillRoundedRectangle (track.getRight() - fillW, track.getY(), fillW, track.getHeight(), 1.1f);
+                    }
+                    else
+                    {
+                        g.setColour (model.accent.withAlpha (0.82f));
+                        g.fillRoundedRectangle (track.getX(), track.getY(), fillW, track.getHeight(), 1.1f);
+                    }
+                }
+            }
+
+            void setActivity (float nextAct, bool nextIsGr)
+            {
+                model.activity01 = nextAct;
+                model.isGainReduction = nextIsGr;
+                repaint();
+            }
+
+            void mouseDoubleClick (const juce::MouseEvent& e) override
+            {
+                const bool isTouch = owner.isTouchLayout();
+                if ((! isTouch && e.x >= getWidth() - 50 && e.y <= 24)
+                    || (isTouch && e.x >= getWidth() - 44))
+                    return;
+                if (owner.callbacks.onToggleBypass)
+                    owner.callbacks.onToggleBypass (index);
             }
 
             void mouseDown (const juce::MouseEvent& e) override
@@ -1662,8 +1740,42 @@ namespace mibox::ui
 
                 if (e.mods.isRightButtonDown())
                 {
-                    if (owner.callbacks.onToggleBypass)
-                        owner.callbacks.onToggleBypass (index);
+                    juce::PopupMenu menu;
+                    const auto cardIdx = index;
+                    const int cardCount = static_cast<int> (owner.cardWidgets.size());
+                    menu.addItem (1, model.bypassed ? "Enable (Alt+B)" : "Bypass (Alt+B)");
+                    menu.addItem (2, model.soloed ? "Un-Solo Module (Alt+S)" : "Solo Module (Alt+S)");
+                    menu.addSeparator();
+                    menu.addItem (3, "Reset Module (Alt+R)", owner.callbacks.onResetCard != nullptr);
+                    menu.addItem (4, "Copy Settings", owner.callbacks.onCopyCardSettings != nullptr);
+                    const bool canPaste = owner.callbacks.canPasteCardSettings != nullptr
+                                          && owner.callbacks.canPasteCardSettings (cardIdx);
+                    menu.addItem (5, "Paste Settings", canPaste);
+                    if (model.isInsert)
+                    {
+                        const bool canDup = owner.callbacks.canDuplicateCard != nullptr
+                                            && owner.callbacks.canDuplicateCard (cardIdx);
+                        menu.addItem (6, "Duplicate Insert", canDup);
+                    }
+                    menu.addSeparator();
+                    menu.addItem (7, "Move Left", cardIdx > 0 && owner.callbacks.onReorderCard != nullptr);
+                    menu.addItem (8, "Move Right", cardIdx + 1 < cardCount && owner.callbacks.onReorderCard != nullptr);
+                    menu.addItem (9, "Remove Module", owner.callbacks.onRemoveCard != nullptr);
+
+                    auto& cb = owner.callbacks;
+                    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+                                        [&cb, cardIdx] (int result)
+                                        {
+                                            if (result == 1 && cb.onToggleBypass) cb.onToggleBypass (cardIdx);
+                                            else if (result == 2 && cb.onSoloCard) cb.onSoloCard (cardIdx);
+                                            else if (result == 3 && cb.onResetCard) cb.onResetCard (cardIdx);
+                                            else if (result == 4 && cb.onCopyCardSettings) cb.onCopyCardSettings (cardIdx);
+                                            else if (result == 5 && cb.onPasteCardSettings) cb.onPasteCardSettings (cardIdx);
+                                            else if (result == 6 && cb.onDuplicateCard) cb.onDuplicateCard (cardIdx);
+                                            else if (result == 7 && cb.onReorderCard) cb.onReorderCard (cardIdx, cardIdx - 1);
+                                            else if (result == 8 && cb.onReorderCard) cb.onReorderCard (cardIdx, cardIdx + 1);
+                                            else if (result == 9 && cb.onRemoveCard) cb.onRemoveCard (cardIdx);
+                                        });
                     return;
                 }
 

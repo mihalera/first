@@ -349,7 +349,16 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
     styleBtn (v4ModuleAutoGainButton);
     styleBtn (v4RemoveInsertButton);
     styleBtn (v4ResetModuleButton);
+    styleBtn (v4ModulePresetButton);
     styleBtn (v4ResetOrderButton);
+    v4MonitorMonoButton.setColour (juce::TextButton::buttonColourId, palette.raised);
+    v4MonitorMonoButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xfff59e0b));
+    v4MonitorMonoButton.setColour (juce::TextButton::textColourOffId, palette.secondary);
+    v4MonitorMonoButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff12100b));
+    v4MonitorDimButton.setColour (juce::TextButton::buttonColourId, palette.raised);
+    v4MonitorDimButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffef4444));
+    v4MonitorDimButton.setColour (juce::TextButton::textColourOffId, palette.secondary);
+    v4MonitorDimButton.setColour (juce::TextButton::textColourOnId, juce::Colours::white);
     styleBtn (v4RestoreChainButton);
     styleBtn (v4EqAddBandButton);
     styleBtn (v4EqRemoveBandButton);
@@ -433,6 +442,17 @@ void FirstAudioProcessorEditor::styleV4ShellWidgets (const j37panel::UiPalette& 
         const auto popSurface = darkTheme ? palette.panel.brighter (0.06f) : palette.panel.brighter (0.03f);
         const auto popBorder = darkTheme ? juce::Colours::white.withAlpha (0.16f) : palette.border.withAlpha (0.60f);
         v4DicePopover->setPalette (popSurface, popBorder, palette.text, palette.secondary, palette.accent, darkTheme);
+    }
+    if (v4ModulePresetPopover != nullptr)
+    {
+        const auto popSurface = darkTheme ? palette.panel.brighter (0.06f) : palette.panel.brighter (0.03f);
+        const auto popBorder = darkTheme ? juce::Colours::white.withAlpha (0.16f) : palette.border.withAlpha (0.60f);
+        v4ModulePresetPopover->setPalette (popSurface, popBorder, palette.text, palette.secondary, palette.accent, darkTheme);
+        if (v4ModulePresetPopoverOpen)
+        {
+            v4ModulePresetPopoverOpen = false;
+            openV4ModulePresetMenu();
+        }
     }
 
     if (v4RackStrip != nullptr)
@@ -545,6 +565,7 @@ void FirstAudioProcessorEditor::updateWorkflowButtons()
     copyBButton.repaint();
 
     compareButton.getProperties().set ("mibox_ab_slot", activeSlot);
+    compareButton.getProperties().set ("mibox_ab_dirty", dirty);
     compareButton.setButtonText (activeSlot == 0 ? "A / B" : "B / A");
     compareButton.repaint();
 
