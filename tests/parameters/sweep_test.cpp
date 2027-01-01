@@ -82,6 +82,13 @@ struct FirstAudioProcessor : public juce::AudioProcessor
     void restoreAutoEqRefFromTree (const juce::ValueTree&) {}
     void attachMultibandConfigToTree (juce::ValueTree&) const {}
     void restoreMultibandConfigFromTree (const juce::ValueTree&) {}
+
+    struct StubUndoManager
+    {
+        void clearUndoHistory() noexcept {}
+    } undoManager;
+    juce::ValueTree lastKnownUiState;
+    juce::ValueTree captureFullUndoSnapshot() const { return parameters.copyState().createCopy(); }
 };
 
 #include "extracted_members.inc"
