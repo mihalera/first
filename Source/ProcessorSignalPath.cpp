@@ -815,13 +815,6 @@ bool FirstAudioProcessor::processPostMachineStages (juce::dsp::AudioBlock<float>
     const bool ampCabAgOn = isAgOn (mibox::ModuleKind::ampCab);
     const bool spaceAgOn = isAgOn (mibox::ModuleKind::space);
     const bool vinylAgOn = isAgOn (mibox::ModuleKind::vinyl);
-    const bool antiResAgOn = isAgOn (mibox::ModuleKind::antiResonant);
-    const bool cleanupAgOn = isAgOn (mibox::ModuleKind::cleanup);
-    const bool spectralAgOn = isAgOn (mibox::ModuleKind::fxSpectral);
-    const bool exciterAgOn = isAgOn (mibox::ModuleKind::exciter);
-    const bool unmaskAgOn = isAgOn (mibox::ModuleKind::unmask);
-    const bool voicesAgOn = isAgOn (mibox::ModuleKind::vocalVoices);
-    const bool masterAutoEqAgOn = isAgOn (mibox::ModuleKind::masterAutoEq);
 
     if (! customCoreOrderActive.load (std::memory_order_acquire))
     {
