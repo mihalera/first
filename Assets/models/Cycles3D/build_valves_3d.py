@@ -230,8 +230,8 @@ def build_chassis(theme: str):
 
     # 1. Thick beveled cabinet cheeks w/ chamfered brass corner inlays + 4 stepped feet at z = 0.000
     th = 0.020
-    sc.add_beveled_box("CheekL", (th, CD, BODY_H), (-CW * 0.5 + th * 0.5, 0.0, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
-    sc.add_beveled_box("CheekR", (th, CD, BODY_H), (CW * 0.5 - th * 0.5, 0.0, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
+    cheek_l = sc.add_beveled_box("CheekL", (th, CD, BODY_H), (-CW * 0.5 + th * 0.5, 0.0, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
+    cheek_r = sc.add_beveled_box("CheekR", (th, CD, BODY_H), (CW * 0.5 - th * 0.5, 0.0, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
     cheek_b = sc.add_beveled_box("CheekB", (CW, th, BODY_H), (0.0, CD * 0.5 - th * 0.5, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
     sc.add_beveled_box("CheekF", (CW, th, BODY_H), (0.0, FRONT_Y + th * 0.5, FOOT_H + BODY_H * 0.5), bevel=0.0009, segments=2, mat=cheek_mat, col=chassis_col)
     top_deck = sc.add_beveled_box("TopDeck", (CW - th * 1.85, CD - th * 1.85, 0.008), (0.0, 0.0, TOP_Z - 0.005), bevel=0.0006, segments=2, mat=deck_mat, col=chassis_col)
@@ -242,11 +242,10 @@ def build_chassis(theme: str):
         sc.add_beveled_box(f"BrassCorner_{int(sx)}", (0.0024, 0.0024, BODY_H - 0.008),
                            (sx * (CW * 0.5 + 0.0007), FRONT_Y - 0.0007, FOOT_H + BODY_H * 0.5),
                            bevel=0.0004, segments=2, mat=sh["brass"], col=chassis_col)
-        # Flush side cheek vent louvers
-        sc.add_vent_louvers(
-            f"CheekLouvers_{int(sx)}", 5, 0.120, 0.0040, 0.0095,
-            location=(sx * (CW * 0.5 + 0.0003), 0.02, FOOT_H + BODY_H * 0.5),
-            axis="side", mat=recess_mat, col=chassis_col, thickness=0.0018,
+        # REAL milled recessed cooling vent channels in both side cheeks
+        sc.cut_recessed_side_vents(
+            cheek_l if sx < 0 else cheek_r, sx, CW * 0.5, 0.02, FOOT_H + BODY_H * 0.5,
+            count=4, slot_len=0.118, slot_h=0.0044, spacing=0.0102, depth=0.0038, col=chassis_col,
         )
 
     # 4 stepped brass + rubber isolation feet grounded cleanly at z = 0.000!
@@ -332,13 +331,16 @@ def build_chassis(theme: str):
 
     for mx, kx in ((-0.022, 0.036), (0.078, 0.132)):
         vz = FOOT_H + BODY_H * 0.5 - 0.002
-        # Stepped machined brass outer bezel + dark inner trim ring behind amber VU dial
-        sc.add_cylinder(f"VUBrassOuter_{mx:.2f}", 0.0196, 0.005, (mx, fy - 0.0002, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=64, bevel=0.0012, mat=sh["brass"], col=chassis_col)
-        sc.add_cylinder(f"VURing_{mx:.2f}", 0.0174, 0.0062, (mx, fy - 0.0008, vz),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=64, bevel=0.0008, mat=sh["black_metal"], col=chassis_col)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.0156, depth=0.0005,
-                                            location=(mx, fy - 0.0042, vz), rotation=(math.pi * 0.5, 0.0, 0.0))
+        r_vu = 0.0156
+        # True HOLLOW lathe optical bezel well (3/4-camera-clear optical depth under domed glass!)
+        sc.add_turned_lathe(f"VUBrassOuter_{mx:.2f}", [
+            (r_vu + 0.0014, 0.0), (r_vu + 0.0042, 0.0), (r_vu + 0.0042, 0.0046), (r_vu + 0.0035, 0.0052), (r_vu + 0.0014, 0.0052),
+        ], segments=64, location=(mx, fy, vz), rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["brass"], col=chassis_col)
+        sc.add_turned_lathe(f"VURing_{mx:.2f}", [
+            (r_vu + 0.00025, 0.0), (r_vu + 0.0016, 0.0), (r_vu + 0.0016, 0.0054), (r_vu + 0.0011, 0.0058), (r_vu + 0.00025, 0.0058),
+        ], segments=64, location=(mx, fy, vz), rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["black_metal"], col=chassis_col)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=r_vu, depth=0.0005,
+                                            location=(mx, fy - 0.0049, vz), rotation=(math.pi * 0.5, 0.0, 0.0))
         vud = bpy.context.active_object
         vud.name = f"VUDialP_{mx:.2f}"
         bm = bmesh.new()
@@ -346,19 +348,18 @@ def build_chassis(theme: str):
         uv = bm.loops.layers.uv.verify()
         for f in bm.faces:
             for loop in f.loops:
-                loop[uv].uv = (0.5 + loop.vert.co.x / 0.0312, 0.5 + loop.vert.co.y / 0.0312)
+                loop[uv].uv = (0.5 + loop.vert.co.x / (r_vu * 2.0), 0.5 + loop.vert.co.y / (r_vu * 2.0))
         bm.to_mesh(vud.data)
         bm.free()
         vud.data.materials.append(vu_mat)
         sc.link_obj(vud, chassis_col)
-        # Pivot cap sits cleanly at amp_vu_dial.png's arc center (-0.72 * r); JUCE draws live needle!
-        r_vu = 0.0156
-        piv_z = vz - r_vu * 0.72
-        sc.add_cylinder(f"VUPivotOuter_{mx:.2f}", r_vu * 0.16, 0.0014, (mx, fy - 0.0051, piv_z),
-                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.0003, mat=sh["black_metal"], col=chassis_col)
-        sc.add_cylinder(f"VUPivotPin_{mx:.2f}", r_vu * 0.06, 0.0018, (mx, fy - 0.0053, piv_z),
+        # Pivot cap sits cleanly at amp_vu_dial.png's arc center (-0.68 * r); JUCE draws live needle!
+        piv_z = vz - r_vu * 0.68
+        sc.add_cylinder(f"VUPivotOuter_{mx:.2f}", r_vu * 0.16, 0.0009, (mx, fy - 0.00525, piv_z),
+                        rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.00025, mat=sh["black_metal"], col=chassis_col)
+        sc.add_cylinder(f"VUPivotPin_{mx:.2f}", r_vu * 0.06, 0.0011, (mx, fy - 0.00535, piv_z),
                         rot=(math.pi * 0.5, 0.0, 0.0), segments=32, mat=sh["brass"], col=chassis_col)
-        sc.add_domed_vu_lens(f"VULens_{mx:.2f}", r_vu + 0.0002, (mx, fy - 0.0056, vz),
+        sc.add_domed_vu_lens(f"VULens_{mx:.2f}", r_vu + 0.0002, (mx, fy - 0.00585, vz),
                              rot=(math.pi * 0.5, 0.0, 0.0), mat=vu_glass, col=chassis_col)
 
         # Dual-tone 24-flute brass/black knurled volume knob

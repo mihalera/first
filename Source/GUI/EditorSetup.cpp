@@ -2325,7 +2325,7 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
 
     auto initCapsuleToggle = [this] (juce::ToggleButton& btn, const char* text, const char* paramId)
     {
-        btn.setButtonText (text);
+        btn.setButtonText (juce::String::fromUTF8 (text));
         btn.setClickingTogglesState (true);
         btn.getProperties().set ("mibox_capsule_toggle", true);
         btn.setLookAndFeel (&customLookAndFeel);
@@ -2344,10 +2344,10 @@ void FirstAudioProcessorEditor::setUpInlineLists() {
     utilMsModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         audioProcessor.parameters, "util_ms_mode", utilMsModeBox);
 
-    initCapsuleToggle (utilInvertLButton, "Ø L", "util_invert_l");
+    initCapsuleToggle (utilInvertLButton, "\xc3\x98 L", "util_invert_l");
     utilInvertLAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         audioProcessor.parameters, "util_invert_l", utilInvertLButton);
-    initCapsuleToggle (utilInvertRButton, "Ø R", "util_invert_r");
+    initCapsuleToggle (utilInvertRButton, "\xc3\x98 R", "util_invert_r");
     utilInvertRAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         audioProcessor.parameters, "util_invert_r", utilInvertRButton);
     initCapsuleToggle (utilMonoButton, "MONO", "util_mono");
@@ -2583,7 +2583,19 @@ void FirstAudioProcessorEditor::setUpSceneAndMeters() {
         hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
         hw.transportMode = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transport", 1.0f))));
         hw.spindown = v4ReadApvtsDenorm ("spindown", 0.0f) >= 0.5f;
+        hw.bypassed = audioProcessor.getChainState().isCoreBypassed (mibox::ModuleKind::tape);
         tapeScene.setTapeHardwareState (hw);
+    };
+    tapeScene.onToggleBypass = [this]
+    {
+        for (int i = 0; i < static_cast<int> (v4RackEntries.size()); ++i)
+        {
+            if (v4RackEntries[static_cast<std::size_t> (i)].entry.kind == mibox::ModuleKind::tape)
+            {
+                toggleV4BypassAt (i);
+                break;
+            }
+        }
     };
     tapeScene.onEndGesture = [this] (const juce::String& id) { v4EndGesture (id); };
     tapeScene.onResetParam = [this] (const juce::String& id) { v4ResetApvtsToDefault (id); };
@@ -3274,6 +3286,10 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4ModuleVisualStage->onReadParam = [this] (const juce::String& id, float fallback)
     {
         return v4ReadApvtsDenorm (id, fallback);
+    };
+    v4ModuleVisualStage->onToggleBypass = [this]
+    {
+        toggleV4BypassAt (v4SelectedIndex);
     };
     v4ModuleVisualStage->onMultibandConfigChanged = [this] (
         int instance, const j37dsp::MultibandDynamics::ExtendedConfig& cfg,

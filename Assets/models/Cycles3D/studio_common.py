@@ -374,17 +374,17 @@ def setup_studio_rig(
     rig_col = col or create_collection("StudioRig")
     rig = {}
 
-    # SINGLE shadow-casting upper-front-left studio key softbox -> crisp, physically
-    # believable directional shadow falling cleanly back-right!
+    # SINGLE shadow-casting upper-front-left studio key softbox -> velvety soft
+    # directional shadow falling cleanly back-right without harsh UI shadow edges!
     rig["key"] = add_area_light(
         "KeySoftbox",
         t + Vector((-0.62 * sc, -0.46 * sc, 0.92 * sc)),
         t,
         energy=6.3 * sc * sc * key_mult,
-        size_x=0.38 * sc,
-        size_y=0.28 * sc,
+        size_x=0.45 * sc,
+        size_y=0.33 * sc,
         color=(1.0, 0.962, 0.905),
-        spread_deg=54.0,
+        spread_deg=56.0,
         col=rig_col,
         cast_shadow=True,
     )
@@ -465,12 +465,18 @@ def setup_camera(
     target: Sequence[float],
     lens_mm: float = 80.0,
     col: bpy.types.Collection | None = None,
+    dof_fstop: float | None = None,
 ) -> bpy.types.Object:
     cdata = bpy.data.cameras.new(name)
     cdata.lens = float(lens_mm)
     cdata.sensor_width = 36.0
     cdata.clip_start = 0.005
     cdata.clip_end = 50.0
+    if dof_fstop is not None and float(dof_fstop) > 0.0:
+        cdata.dof.use_dof = True
+        cdata.dof.focus_distance = float((Vector(target) - Vector(location)).length)
+        cdata.dof.aperture_fstop = float(dof_fstop)
+        cdata.dof.aperture_blades = 7
     cobj = bpy.data.objects.new(name, cdata)
     cobj.location = Vector(location)
     point_at(cobj, target)
@@ -617,9 +623,10 @@ def make_pbr_mat(
         mp_pbr = nt.nodes.new("ShaderNodeMapping")
         mp_pbr.inputs["Scale"].default_value = (8.5, 8.5, 8.5)
         nt.links.new(tc.outputs["Object"], mp_pbr.inputs["Vector"])
+        is_metal_like = (metallic >= 0.20)
 
-        # Subtle real photo-scanned studio tonal variation in Base Color (zero galvanized blotches!)
-        m_diff = _load_pbr_img("metal_diff.jpg", "sRGB")
+        # Subtle real photo-scanned studio tonal variation strictly on metals (dielectrics stay pure rubber/bakelite/enamel!)
+        m_diff = _load_pbr_img("metal_diff.jpg", "sRGB") if is_metal_like else None
         if m_diff is not None and is_opaque_surface:
             t_diff = nt.nodes.new("ShaderNodeTexImage")
             t_diff.image = m_diff
@@ -679,11 +686,11 @@ def make_pbr_mat(
             bump = nt.nodes.new("ShaderNodeBump")
             bump.inputs["Strength"].default_value = float(min(0.32, eff_bump_str * (1.85 if (metallic > 0.55 and brush_axis is not None) else 1.40)))
             bump.inputs["Distance"].default_value = 0.00065
-            nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
 
-            # Layer real photo-scanned CC0 micro-imperfections/scratches into Normal!
-            m_nor = _load_pbr_img("metal_nor.jpg", "Non-Color")
+            # Layer real photo-scanned CC0 micro-scratches on metals; mix fine dielectric grain into a SINGLE Bump node (zero 9x chained-Bump GPU spill!)
+            m_nor = _load_pbr_img("metal_nor.jpg", "Non-Color") if is_metal_like else None
             if m_nor is not None and is_opaque_surface:
+                nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
                 t_nor = nt.nodes.new("ShaderNodeTexImage")
                 t_nor.image = m_nor
                 t_nor.projection = "BOX"
@@ -693,6 +700,20 @@ def make_pbr_mat(
                 nmap.inputs["Strength"].default_value = 0.075 if metallic > 0.45 else 0.055
                 nt.links.new(t_nor.outputs["Color"], nmap.inputs["Color"])
                 nt.links.new(nmap.outputs["Normal"], bump.inputs["Normal"])
+            elif is_opaque_surface and not is_metal_like:
+                d_grain = nt.nodes.new("ShaderNodeTexNoise")
+                d_grain.inputs["Scale"].default_value = 1400.0 if roughness > 0.60 else 820.0
+                d_grain.inputs["Detail"].default_value = 4.0
+                d_grain.inputs["Roughness"].default_value = 0.68
+                nt.links.new(tc.outputs["Object"], d_grain.inputs["Vector"])
+                mix_h = nt.nodes.new("ShaderNodeMix")
+                mix_h.data_type = "FLOAT"
+                mix_h.inputs["Factor"].default_value = 0.55 if roughness > 0.60 else 0.35
+                nt.links.new(noise.outputs["Fac"], mix_h.inputs["A"])
+                nt.links.new(d_grain.outputs["Fac"], mix_h.inputs["B"])
+                nt.links.new(mix_h.outputs["Result"], bump.inputs["Height"])
+            else:
+                nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
             nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
         if eff_rvar > 0.0:
@@ -708,8 +729,8 @@ def make_pbr_mat(
             nt.links.new(noise.outputs["Fac"], mix_r.inputs["A"])
             nt.links.new(patina.outputs["Fac"], mix_r.inputs["B"])
 
-            # Blend real seamless photo-scanned CC0 roughness (normalized from [0.54, 0.92] -> [0, 1]!)
-            m_rgh = _load_pbr_img("metal_rough.jpg", "Non-Color")
+            # Blend real seamless photo-scanned CC0 roughness on metals; organic handling-oil cloud on dielectrics!
+            m_rgh = _load_pbr_img("metal_rough.jpg", "Non-Color") if is_metal_like else None
             r_src = mix_r.outputs["Result"]
             if m_rgh is not None and is_opaque_surface:
                 t_rgh = nt.nodes.new("ShaderNodeTexImage")
@@ -725,10 +746,23 @@ def make_pbr_mat(
                 nt.links.new(t_rgh.outputs["Color"], norm_pr.inputs["Value"])
                 mix_pr = nt.nodes.new("ShaderNodeMix")
                 mix_pr.data_type = "FLOAT"
-                mix_pr.inputs["Factor"].default_value = 0.24 if metallic > 0.45 else 0.56
+                mix_pr.inputs["Factor"].default_value = 0.24 if metallic > 0.45 else 0.42
                 nt.links.new(r_src, mix_pr.inputs["A"])
                 nt.links.new(norm_pr.outputs["Result"], mix_pr.inputs["B"])
                 r_src = mix_pr.outputs["Result"]
+            elif is_opaque_surface and not is_metal_like:
+                # Subtle organic studio finger-touch oil variation on molded bakelite/rubber/enamel
+                f_oil = nt.nodes.new("ShaderNodeTexNoise")
+                f_oil.inputs["Scale"].default_value = 18.0
+                f_oil.inputs["Detail"].default_value = 5.0
+                f_oil.inputs["Distortion"].default_value = 0.45
+                nt.links.new(tc.outputs["Object"], f_oil.inputs["Vector"])
+                mix_fo = nt.nodes.new("ShaderNodeMix")
+                mix_fo.data_type = "FLOAT"
+                mix_fo.inputs["Factor"].default_value = 0.42
+                nt.links.new(r_src, mix_fo.inputs["A"])
+                nt.links.new(f_oil.outputs["Fac"], mix_fo.inputs["B"])
+                r_src = mix_fo.outputs["Result"]
 
             mr = nt.nodes.new("ShaderNodeMapRange")
             mr.inputs["From Min"].default_value = 0.24
@@ -756,6 +790,62 @@ def make_pbr_mat(
         edge_r.inputs["To Min"].default_value = 0.0
         edge_r.inputs["To Max"].default_value = -0.075  # convex bevel edges subtly more burnished
         nt.links.new(geom_e.outputs["Pointiness"], edge_r.inputs["Value"])
+
+        # True geometry-independent CNC/anodized edge sheen via Bevel-normal curvature (works on low-seg boxes!)
+        bevel_edge_r = None
+        if metallic >= 0.35:
+            bev_n = nt.nodes.new("ShaderNodeBevel")
+            bev_n.samples = 2
+            bev_n.inputs["Radius"].default_value = 0.0014
+            vdot = nt.nodes.new("ShaderNodeVectorMath")
+            vdot.operation = "DOT_PRODUCT"
+            nt.links.new(geom_e.outputs["Normal"], vdot.inputs[0])
+            nt.links.new(bev_n.outputs["Normal"], vdot.inputs[1])
+            inv_dot = nt.nodes.new("ShaderNodeMath")
+            inv_dot.operation = "SUBTRACT"
+            inv_dot.use_clamp = True
+            inv_dot.inputs[0].default_value = 1.0
+            nt.links.new(vdot.outputs["Value"], inv_dot.inputs[1])
+
+            curv_mask = nt.nodes.new("ShaderNodeMapRange")
+            curv_mask.clamp = True
+            curv_mask.inputs["From Min"].default_value = 0.015
+            curv_mask.inputs["From Max"].default_value = 0.16
+            curv_mask.inputs["To Min"].default_value = 0.0
+            curv_mask.inputs["To Max"].default_value = 1.0
+            nt.links.new(inv_dot.outputs["Value"], curv_mask.inputs["Value"])
+
+            bevel_edge_r = nt.nodes.new("ShaderNodeMapRange")
+            bevel_edge_r.clamp = True
+            bevel_edge_r.inputs["From Min"].default_value = 0.0
+            bevel_edge_r.inputs["From Max"].default_value = 1.0
+            bevel_edge_r.inputs["To Min"].default_value = 0.0
+            bevel_edge_r.inputs["To Max"].default_value = -0.065
+            nt.links.new(curv_mask.outputs["Result"], bevel_edge_r.inputs["Value"])
+
+            base_lum_e = 0.2126 * base_color[0] + 0.7152 * base_color[1] + 0.0722 * base_color[2]
+            edge_fac = nt.nodes.new("ShaderNodeMath")
+            edge_fac.operation = "MULTIPLY"
+            edge_fac.use_clamp = True
+            edge_fac.inputs[1].default_value = 0.16 if base_lum_e < 0.35 else 0.07
+            nt.links.new(curv_mask.outputs["Result"], edge_fac.inputs[0])
+
+            bc_in_ce = bsdf.inputs["Base Color"]
+            mix_ce = nt.nodes.new("ShaderNodeMix")
+            mix_ce.data_type = "RGBA"
+            mix_ce.blend_type = "MIX"
+            nt.links.new(edge_fac.outputs["Value"], mix_ce.inputs["Factor"])
+            if bc_in_ce.is_linked:
+                nt.links.new(bc_in_ce.links[0].from_socket, mix_ce.inputs["A"])
+            else:
+                mix_ce.inputs["A"].default_value = (*base_color[:3], 1.0)
+            mix_ce.inputs["B"].default_value = (
+                min(0.86, base_color[0] * 1.45 + 0.14),
+                min(0.88, base_color[1] * 1.45 + 0.15),
+                min(0.92, base_color[2] * 1.45 + 0.17),
+                1.0,
+            )
+            nt.links.new(mix_ce.outputs["Result"], bc_in_ce)
 
         # Localized subtle edge-wear rub strictly along sharp convex bevel ridges of dark metals/enclosures
         base_lum = 0.2126 * base_color[0] + 0.7152 * base_color[1] + 0.0722 * base_color[2]
@@ -788,7 +878,14 @@ def make_pbr_mat(
         delta_r = nt.nodes.new("ShaderNodeMath")
         delta_r.operation = "ADD"
         nt.links.new(crev_r.outputs["Result"], delta_r.inputs[0])
-        nt.links.new(edge_r.outputs["Result"], delta_r.inputs[1])
+        if bevel_edge_r is not None:
+            e_sum = nt.nodes.new("ShaderNodeMath")
+            e_sum.operation = "ADD"
+            nt.links.new(edge_r.outputs["Result"], e_sum.inputs[0])
+            nt.links.new(bevel_edge_r.outputs["Result"], e_sum.inputs[1])
+            nt.links.new(e_sum.outputs["Value"], delta_r.inputs[1])
+        else:
+            nt.links.new(edge_r.outputs["Result"], delta_r.inputs[1])
 
         # Broad organic studio handling smudge/touch cloud in Roughness (kills large flat panel sterility!)
         tc_sm = nt.nodes.new("ShaderNodeTexCoord")
@@ -1648,13 +1745,13 @@ def make_theme_materials(theme: str) -> dict[str, bpy.types.Material]:
         }
     if theme == "whiteMonster":
         return {
-            "body": make_pbr_mat(f"{theme}_body", (0.82, 0.84, 0.87), 0.0, 0.32, coat_weight=0.08, coat_roughness=0.24, bump_scale=340, bump_strength=0.026, noise_rough_var=0.05),
-            "sub": make_pbr_mat(f"{theme}_sub", (0.62, 0.65, 0.70), 0.18, 0.36, bump_scale=320, bump_strength=0.030, noise_rough_var=0.05),
-            "trim": make_pbr_mat(f"{theme}_trim", (0.74, 0.77, 0.81), 0.92, 0.21, anisotropic=0.68, bump_scale=360, bump_strength=0.022, noise_rough_var=0.042),
-            "accent": make_pbr_mat(f"{theme}_chrome", (0.91, 0.92, 0.94), 1.0, 0.10, bump_scale=180, bump_strength=0.008, noise_rough_var=0.022),
-            "collar": make_pbr_mat(f"{theme}_collar", (0.84, 0.86, 0.89), 1.0, 0.15, bump_scale=260, bump_strength=0.015, noise_rough_var=0.032),
-            "dark_hw": make_pbr_mat(f"{theme}_dark_hw", (0.11, 0.12, 0.145), 0.82, 0.32, bump_scale=320, bump_strength=0.030, noise_rough_var=0.05),
-            "porcelain": make_pbr_mat(f"{theme}_porcelain", (0.89, 0.90, 0.92), 0.0, 0.24, coat_weight=0.18, coat_roughness=0.16, bump_scale=220, bump_strength=0.015, noise_rough_var=0.035),
+            "body": make_pbr_mat(f"{theme}_body", (0.70, 0.72, 0.76), 0.0, 0.34, coat_weight=0.06, coat_roughness=0.26, bump_scale=340, bump_strength=0.028, noise_rough_var=0.055, ao_strength=0.58),
+            "sub": make_pbr_mat(f"{theme}_sub", (0.54, 0.57, 0.62), 0.18, 0.38, bump_scale=320, bump_strength=0.030, noise_rough_var=0.055, ao_strength=0.55),
+            "trim": make_pbr_mat(f"{theme}_trim", (0.68, 0.71, 0.76), 0.92, 0.22, anisotropic=0.68, bump_scale=360, bump_strength=0.022, noise_rough_var=0.042),
+            "accent": make_pbr_mat(f"{theme}_chrome", (0.88, 0.90, 0.92), 1.0, 0.10, bump_scale=180, bump_strength=0.008, noise_rough_var=0.022),
+            "collar": make_pbr_mat(f"{theme}_collar", (0.80, 0.82, 0.86), 1.0, 0.15, bump_scale=260, bump_strength=0.015, noise_rough_var=0.032),
+            "dark_hw": make_pbr_mat(f"{theme}_dark_hw", (0.10, 0.11, 0.135), 0.82, 0.32, bump_scale=320, bump_strength=0.030, noise_rough_var=0.05),
+            "porcelain": make_pbr_mat(f"{theme}_porcelain", (0.84, 0.85, 0.88), 0.0, 0.24, coat_weight=0.16, coat_roughness=0.16, bump_scale=220, bump_strength=0.015, noise_rough_var=0.035),
         }
     # user: oiled American walnut + antique bronze + vintage brass
     return {
@@ -2240,6 +2337,85 @@ def cut_cylindrical_hole(
     bpy.data.objects.remove(cutter, do_unlink=True)
 
 
+def cut_recessed_side_vents(
+    cheek_obj: bpy.types.Object,
+    sx: float,
+    outer_x_abs: float,
+    y_center: float,
+    z_center: float,
+    count: int = 4,
+    slot_len: float = 0.090,
+    slot_h: float = 0.0044,
+    spacing: float = 0.0102,
+    depth: float = 0.0038,
+    col: bpy.types.Collection | None = None,
+) -> None:
+    """Boolean-mill REAL recessed cooling vent channels cleanly into a side cheek or chassis wall."""
+    x_cut = sx * (outer_x_abs - depth * 0.42)
+    start = -0.5 * (count - 1) * spacing
+    for i in range(count):
+        z_s = z_center + start + i * spacing
+        cutter = add_beveled_box(
+            f"_{cheek_obj.name}_VentCut_{i}",
+            (depth * 1.15, slot_len, slot_h),
+            (x_cut, y_center, z_s),
+            bevel=0.0, col=col,
+        )
+        apply_boolean_cut(cheek_obj, cutter, operation="DIFFERENCE", remove_cutter=True)
+    _clean_degenerate_mesh(cheek_obj)
+
+
+def add_sculpted_keycap(
+    name: str,
+    location: Sequence[float],
+    w: float,
+    h: float,
+    d: float,
+    mat: bpy.types.Material,
+    col: bpy.types.Collection,
+    rot: Sequence[float] | Euler = (0.0, 0.0, 0.0),
+    lbl_tex: Path | None = None,
+    lbl_metallic: float = 0.15,
+    lbl_roughness: float = 0.34,
+) -> bpy.types.Object:
+    """Tactile tapered studio push-button keycap with a concave top dish (+Z local face)
+    and optional crisp engraved symbol/label UV plane seated 0.12mm above the dish floor."""
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    hw0, hh0 = w * 0.5, h * 0.5
+    hw1, hh1 = w * 0.43, h * 0.43
+    hw2, hh2 = w * 0.30, h * 0.30
+    z_bot, z_top, z_dish = -d * 0.5, d * 0.5, d * 0.5 - min(0.00055, d * 0.12)
+    b_ring = [bm.verts.new((-hw0, -hh0, z_bot)), bm.verts.new((hw0, -hh0, z_bot)),
+              bm.verts.new((hw0, hh0, z_bot)), bm.verts.new((-hw0, hh0, z_bot))]
+    t_ring = [bm.verts.new((-hw1, -hh1, z_top)), bm.verts.new((hw1, -hh1, z_top)),
+              bm.verts.new((hw1, hh1, z_top)), bm.verts.new((-hw1, hh1, z_top))]
+    d_ring = [bm.verts.new((-hw2, -hh2, z_dish)), bm.verts.new((hw2, -hh2, z_dish)),
+              bm.verts.new((hw2, hh2, z_dish)), bm.verts.new((-hw2, hh2, z_dish))]
+    bm.faces.new(list(reversed(b_ring)))
+    for i in range(4):
+        j = (i + 1) % 4
+        bm.faces.new((b_ring[i], b_ring[j], t_ring[j], t_ring[i]))
+        bm.faces.new((t_ring[i], t_ring[j], d_ring[j], d_ring[i]))
+    bm.faces.new(d_ring)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = Vector(location)
+    obj.rotation_euler = rot if isinstance(rot, Euler) else Euler(rot)
+    add_bevel(obj, min(0.0006, w * 0.055), segments=2, angle_deg=32.0)
+    smooth_shade(obj)
+    obj.data.materials.append(mat)
+    link_obj(obj, col)
+    if lbl_tex is not None and lbl_tex.exists():
+        rot_m = obj.rotation_euler.to_matrix()
+        lbl_loc = Vector(location) + rot_m @ Vector((0.0, 0.0, z_dish + 0.00012))
+        kmat = make_image_mat(f"{name}_LblM", lbl_tex, metallic=lbl_metallic, roughness=lbl_roughness, engraved_bump=0.06)
+        add_uv_plane(f"{name}_Lbl", w * 0.56, h * 0.56, lbl_loc, rot=obj.rotation_euler, mat=kmat, col=col)
+    return obj
+
+
 def add_hollow_hex_nut(
     name: str,
     r_out: float,
@@ -2292,11 +2468,14 @@ def add_hollow_hex_nut(
     obj = bpy.data.objects.new(name, mesh)
     obj.location = Vector(location)
     obj.rotation_euler = Euler(rot)
-    if bevel > 0.0:
-        add_bevel(obj, min(bevel, max(0.00012, (r_out - r_in) * 0.14)), segments=2, angle_deg=68.0)
-    smooth_shade(obj)
     obj.data.materials.append(mat)
     link_obj(obj, col)
+    if bevel > 0.0:
+        add_bevel(obj, min(bevel, max(0.00012, (r_out - r_in) * 0.14)), segments=2, angle_deg=68.0)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier="Bevel")
+        _clean_degenerate_mesh(obj)
+    smooth_shade(obj)
     return obj
 
 
@@ -2326,11 +2505,11 @@ def add_hollow_trs_jack(
     def pt(lx: float, ly: float, lz: float) -> Vector:
         return loc + rot_m @ Vector((lx, ly, lz))
 
-    # 1. Cut REAL deep cylindrical hole cleanly through faceplate & chassis wall!
+    # 1. Cut REAL deep cylindrical hole cleanly through faceplate & chassis wall (clears 0.0065*s barrel cleanly!)
     cut_cylindrical_hole(
         cut_targets,
         location=pt(0.0, 0.0, -0.0085 * s),
-        radius=0.0052 * s,
+        radius=0.0067 * s,
         depth=0.024 * s,
         rot=rot,
         segments=36,
@@ -2346,10 +2525,10 @@ def add_hollow_trs_jack(
     objs.append(add_turned_lathe(f"{name_pfx}_Wash", w_prof, segments=48,
                                  location=loc, rot=rot, mat=sh["steel"], col=col))
 
-    # 3. Real hollow 6-sided chrome hex nut
+    # 3. Real hollow 6-sided chrome hex nut (0.12mm clearance above washer -> zero Z-fighting!)
     objs.append(add_hollow_hex_nut(
         f"{name_pfx}_Nut", r_out=0.0108 * s, r_in=0.0066 * s, depth=0.0038 * s,
-        location=pt(0.0, 0.0, 0.0036 * s), rot=rot, mat=sh["chrome"], col=col, bevel=0.00055 * s,
+        location=pt(0.0, 0.0, 0.00372 * s), rot=rot, mat=sh["chrome"], col=col, bevel=0.00055 * s,
     ))
 
     # 4. Real 15mm-deep hollow turned-lathe brass jack barrel with support rings (zero concave-spoon shading!)
@@ -2828,6 +3007,244 @@ def add_hollow_iec_c14(
     return objs
 
 
+def add_hollow_minijack(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    cut_targets: Sequence[bpy.types.Object],
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    nut_mat: bpy.types.Material | None = None,
+    scale: float = 1.0,
+) -> list[bpy.types.Object]:
+    """Real 9mm-deep hollow 3.5mm Eurorack/West-Coast modular jack socket:
+    Boolean-cut chassis bore, hollow 6-sided knurled/hex nut, chamfered nickel
+    sleeve barrel going deep inside, dark phenolic bore & internal brass contact."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (math.pi * 0.5, 0.0, 0.0) if facing == "-Y" else (-math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly, lz))
+
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0045 * s), radius=0.0033 * s, depth=0.014 * s, rot=rot, segments=32)
+    objs = []
+    # Flush washer
+    w_prof = [
+        (0.0032 * s, 0.0001 * s), (0.0056 * s, 0.0001 * s),
+        (0.0056 * s, 0.0008 * s), (0.0032 * s, 0.0008 * s), (0.0032 * s, 0.0001 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Wash", w_prof, segments=36, location=loc, rot=rot, mat=sh["steel"], col=col))
+    # Hollow hex nut (0.12mm clearance above washer -> zero Z-fighting!)
+    objs.append(add_hollow_hex_nut(
+        f"{name_pfx}_Nut", r_out=0.0048 * s, r_in=0.0031 * s, depth=0.0022 * s,
+        location=pt(0.0, 0.0, 0.00202 * s), rot=rot, mat=nut_mat or sh["chrome"], col=col, bevel=0.0003 * s,
+    ))
+    # Hollow turned nickel sleeve barrel going 8mm deep inside!
+    b_prof = [
+        (0.0031 * s, -0.0080 * s),
+        (0.0031 * s,  0.0034 * s),
+        (0.0028 * s,  0.0038 * s),
+        (0.0020 * s,  0.0038 * s),
+        (0.0018 * s,  0.0034 * s),
+        (0.0018 * s, -0.0076 * s),
+        (0.0031 * s, -0.0080 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Barrel", b_prof, segments=36, location=loc, rot=rot, mat=sh["chrome"], col=col))
+    objs.append(add_cylinder(f"{name_pfx}_Back", 0.0024 * s, 0.0010 * s, pt(0.0, 0.0, -0.0082 * s),
+                             rot=rot, segments=20, mat=sh["bakelite_black"], col=col))
+    # Internal gold-brass tip spring leaf catching rim light deep inside!
+    leaf_pts = [
+        pt(0.0015 * s, 0.0004 * s, -0.0062 * s),
+        pt(0.0011 * s, 0.0002 * s, -0.0038 * s),
+        pt(0.0016 * s, 0.0004 * s, -0.0018 * s),
+    ]
+    objs.append(add_swept_tube(f"{name_pfx}_Spring", leaf_pts, 0.00032 * s, bevel_res=5, resolution_u=10, mat=sh["brass"], col=col))
+    return objs
+
+
+def add_hollow_bnc(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    cut_targets: Sequence[bpy.types.Object],
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    scale: float = 1.0,
+) -> list[bpy.types.Object]:
+    """Authentic 75-ohm studio Word-Clock BNC connector: Boolean-cut chassis bore,
+    hollow hex mounting nut, chamfered chrome bayonet outer barrel with twin
+    projecting lock studs, recessed white PTFE Teflon dielectric insulator, and
+    real hollow gold-plated center pin socket."""
+    s = float(scale)
+    loc = Vector(location)
+    rot = (math.pi * 0.5, 0.0, 0.0) if facing == "-Y" else (-math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly, lz))
+
+    cut_cylindrical_hole(cut_targets, location=pt(0.0, 0.0, -0.0055 * s), radius=0.0052 * s, depth=0.016 * s, rot=rot, segments=36)
+    ptfe_mat = make_pbr_mat(f"{name_pfx}_PTFE", (0.90, 0.90, 0.88), 0.0, 0.32, specular=0.22, bump_scale=420, bump_strength=0.012, noise_rough_var=0.04)
+    objs = []
+    # Lock washer + hollow hex nut
+    w_prof = [(0.0050 * s, 0.0001 * s), (0.0080 * s, 0.0001 * s), (0.0080 * s, 0.0010 * s), (0.0050 * s, 0.0010 * s), (0.0050 * s, 0.0001 * s)]
+    objs.append(add_turned_lathe(f"{name_pfx}_Wash", w_prof, segments=36, location=loc, rot=rot, mat=sh["steel"], col=col))
+    objs.append(add_hollow_hex_nut(
+        f"{name_pfx}_Nut", r_out=0.0072 * s, r_in=0.0050 * s, depth=0.0028 * s,
+        location=pt(0.0, 0.0, 0.00252 * s), rot=rot, mat=sh["chrome"], col=col, bevel=0.00035 * s,
+    ))
+    # Hollow chrome bayonet barrel (10.5mm protrusion + 6mm internal)
+    b_prof = [
+        (0.0050 * s, -0.0060 * s),
+        (0.0050 * s,  0.0102 * s),
+        (0.0047 * s,  0.0106 * s),
+        (0.0040 * s,  0.0106 * s),
+        (0.0038 * s,  0.0100 * s),
+        (0.0038 * s, -0.0055 * s),
+        (0.0050 * s, -0.0060 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Barrel", b_prof, segments=40, location=loc, rot=rot, mat=sh["chrome"], col=col))
+    # Twin projecting bayonet lock studs flush outside outer barrel (zero barrel interpenetration!)
+    for si, sx in enumerate((-1.0, 1.0)):
+        stud_rot = (0.0, math.pi * 0.5, 0.0)
+        objs.append(add_cylinder(f"{name_pfx}_Stud_{si}", 0.00095 * s, 0.0016 * s,
+                                 pt(sx * 0.00592 * s, 0.0, 0.0074 * s), rot=stud_rot, segments=16, bevel=0.0002 * s, mat=sh["chrome"], col=col))
+    # Recessed white PTFE Teflon insulator sleeve
+    t_prof = [
+        (0.00375 * s, -0.0045 * s), (0.00375 * s, 0.0082 * s),
+        (0.00175 * s,  0.0082 * s), (0.00175 * s, -0.0045 * s), (0.00375 * s, -0.0045 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_PTFE", t_prof, segments=32, location=loc, rot=rot, mat=ptfe_mat, col=col))
+    # Hollow gold-plated center pin contact socket
+    c_prof = [
+        (0.00170 * s, -0.0045 * s), (0.00170 * s, 0.0086 * s),
+        (0.00085 * s,  0.0086 * s), (0.00085 * s, 0.0015 * s), (0.00170 * s, -0.0045 * s),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Pin", c_prof, segments=24, location=loc, rot=rot, mat=sh["brass"], col=col))
+    objs.append(add_cylinder(f"{name_pfx}_Back", 0.0038 * s, 0.0012 * s, pt(0.0, 0.0, -0.0062 * s),
+                             rot=rot, segments=24, mat=sh["bakelite_black"], col=col))
+    return objs
+
+
+def add_jewel_led(
+    name_pfx: str,
+    location: Sequence[float],
+    facing: str,
+    color: tuple[float, float, float],
+    radius: float,
+    sh: dict[str, bpy.types.Material],
+    col: bpy.types.Collection,
+    bezel_mat: bpy.types.Material | None = None,
+    emission_strength: float = 2.8,
+    glow_col: bpy.types.Collection | None = None,
+) -> list[bpy.types.Object]:
+    """Physically layered panel-mount jewel/LED indicator: turned metal bezel cup,
+    recessed parabolic chrome reflector, glowing inner semiconductor die, and
+    real clear borosilicate glass dome lens."""
+    r = float(radius)
+    loc = Vector(location)
+    rot = (math.pi * 0.5, 0.0, 0.0) if facing == "-Y" else (-math.pi * 0.5, 0.0, 0.0)
+    rot_m = Euler(rot).to_matrix()
+
+    def pt(lx: float, ly: float, lz: float) -> Vector:
+        return loc + rot_m @ Vector((lx, ly, lz))
+
+    objs = []
+    # Hollow turned bezel cup
+    bez_prof = [
+        (r * 1.48, 0.0), (r * 1.48, r * 0.68), (r * 1.32, r * 0.85),
+        (r * 1.02, r * 0.85), (r * 0.94, r * 0.55), (r * 0.94, 0.0), (r * 1.48, 0.0),
+    ]
+    objs.append(add_turned_lathe(f"{name_pfx}_Bez", bez_prof, segments=32, location=loc, rot=rot,
+                                 mat=bezel_mat or sh["chrome"], col=col))
+    # Inner parabolic mirror reflector dish
+    ref_prof = [(r * 0.25, r * 0.14), (r * 0.68, r * 0.28), (r * 0.92, r * 0.62), (r * 0.92, r * 0.10)]
+    objs.append(add_turned_lathe(f"{name_pfx}_Refl", ref_prof, segments=28, location=loc, rot=rot,
+                                 mat=sh["chrome"], col=col, cap_bottom=True))
+    # Glowing semiconductor die + tinted core seated inside reflector
+    die_mat = make_pbr_mat(f"{name_pfx}_DieMat", color, 0.0, 0.08,
+                           emission_color=color, emission_strength=float(emission_strength))
+    objs.append(add_cylinder(f"{name_pfx}_Die", r * 0.52, r * 0.36, pt(0.0, 0.0, r * 0.36),
+                             rot=rot, segments=20, bevel=r * 0.08, mat=die_mat, col=glow_col or col))
+    # Outer tinted clear optical glass dome lens (real Fresnel highlight + transparency!)
+    tint = (0.68 + 0.32 * color[0], 0.68 + 0.32 * color[1], 0.68 + 0.32 * color[2])
+    lens_mat = make_arch_glass(f"{name_pfx}_LensGlass", roughness=0.014, tint=tint)
+    objs.append(add_domed_vu_lens(f"{name_pfx}_Lens", r * 0.96, pt(0.0, 0.0, r * 0.34), rot,
+                                  mat=lens_mat, col=col, dome_height=r * 0.72, thickness=r * 0.16, segments=32))
+    return objs
+
+
+def make_prism_glass(
+    name: str,
+    tint: tuple[float, float, float] = (0.94, 0.97, 1.0),
+    dispersion: float = 0.022,
+    roughness: float = 0.010,
+) -> bpy.types.Material:
+    """Physically dispersive optical crown-glass shader (RGB Cauchy IOR split:
+    R=1.512, G=1.534, B=1.558) with micro-imperfections & shadow-ray bypass for
+    authentic prismatic rainbow edge highlights without caustics noise."""
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    nt = _ensure_nodes(mat)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 30.0
+    noise.inputs["Detail"].default_value = 6.0
+    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.45
+    ramp.color_ramp.elements[0].color = (max(0.006, roughness), max(0.006, roughness), max(0.006, roughness), 1.0)
+    ramp.color_ramp.elements[1].position = 0.85
+    ramp.color_ramp.elements[1].color = (min(0.065, roughness + 0.042), min(0.065, roughness + 0.042), min(0.065, roughness + 0.042), 1.0)
+    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+
+    bmp = nt.nodes.new("ShaderNodeBump")
+    bmp.inputs["Strength"].default_value = 0.009
+    bmp.inputs["Distance"].default_value = 0.0003
+    nt.links.new(noise.outputs["Fac"], bmp.inputs["Height"])
+
+    g_r = nt.nodes.new("ShaderNodeBsdfGlass")
+    g_g = nt.nodes.new("ShaderNodeBsdfGlass")
+    g_b = nt.nodes.new("ShaderNodeBsdfGlass")
+    d = float(dispersion)
+    for g, col_rgb, ior_v in (
+        (g_r, (tint[0], 0.0, 0.0, 1.0), 1.520 - d),
+        (g_g, (0.0, tint[1], 0.0, 1.0), 1.520),
+        (g_b, (0.0, 0.0, tint[2], 1.0), 1.520 + d * 1.15),
+    ):
+        g.inputs["Color"].default_value = col_rgb
+        g.inputs["IOR"].default_value = ior_v
+        nt.links.new(ramp.outputs["Color"], g.inputs["Roughness"])
+        nt.links.new(bmp.outputs["Normal"], g.inputs["Normal"])
+
+    add1 = nt.nodes.new("ShaderNodeAddShader")
+    add2 = nt.nodes.new("ShaderNodeAddShader")
+    nt.links.new(g_r.outputs["BSDF"], add1.inputs[0])
+    nt.links.new(g_g.outputs["BSDF"], add1.inputs[1])
+    nt.links.new(add1.outputs["Shader"], add2.inputs[0])
+    nt.links.new(g_b.outputs["BSDF"], add2.inputs[1])
+
+    # Crisp Fresnel top gloss + shadow-ray bypass so prisms stay luminous & noise-free
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
+    trans.inputs["Color"].default_value = (0.96, 0.98, 1.0, 1.0)
+    mix_sh = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Shadow Ray"], mix_sh.inputs["Fac"])
+    nt.links.new(add2.outputs["Shader"], mix_sh.inputs[1])
+    nt.links.new(trans.outputs["BSDF"], mix_sh.inputs[2])
+    nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
+
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    if hasattr(mat, "use_backface_culling"):
+        mat.use_backface_culling = False
+    return mat
+
+
 def set_collection_holdout(col: bpy.types.Collection, enabled: bool) -> None:
     for obj in col.objects:
         if obj.type in ("MESH", "CURVE"):
@@ -2854,6 +3271,7 @@ def make_arch_glass(
     roughness: float = 0.014,
     tint: tuple[float, float, float] = (0.955, 0.985, 0.995),
     max_refl: float = 0.82,
+    smudge_max: float = 0.085,
 ) -> bpy.types.Material:
     """Physically refractive borosilicate optical glass (Principled BSDF,
     Transmission=1.0, IOR=1.50) with subtle photo-scanned + procedural surface
@@ -2903,9 +3321,9 @@ def make_arch_glass(
         nt.links.new(norm_r.outputs["Result"], mix_r.inputs["B"])
         r_src = mix_r.outputs["Result"]
 
-    # Localized faint smudges: clear optical glass core (0.010-0.020) + subtle studio smudges (0.075-0.095)
-    r_min = max(0.010, float(roughness))
-    r_max = min(0.095, max(0.068, r_min + 0.065))
+    # Localized faint smudges: clear optical glass core + bounded studio smudges (zero denoiser speckle on meter windows!)
+    r_min = max(0.006, float(roughness))
+    r_max = min(float(smudge_max), max(r_min + 0.012, min(0.068, r_min + 0.055)))
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].position = 0.48
     ramp.color_ramp.elements[0].color = (r_min, r_min, r_min, 1.0)
@@ -3053,12 +3471,50 @@ def make_image_mat(
         iadd.use_clamp = True
         nt.links.new(mr.outputs["Result"], iadd.inputs[0])
         nt.links.new(icrev.outputs["Result"], iadd.inputs[1])
-        nt.links.new(iadd.outputs["Value"], bsdf.inputs["Roughness"])
 
+        # Real raised enamel silkscreen ink split on dark metallic faceplates/rear panels:
+        # screen-printed letters sit physically on top of brushed aluminum (satin enamel roughness + non-metallic ink!)
+        bw_ink = nt.nodes.new("ShaderNodeRGBToBW")
+        nt.links.new(tex.outputs["Color"], bw_ink.inputs["Color"])
+        if metallic >= 0.18 and not use_alpha:
+            ink_m = nt.nodes.new("ShaderNodeMapRange")
+            ink_m.clamp = True
+            ink_m.inputs["From Min"].default_value = 0.22
+            ink_m.inputs["From Max"].default_value = 0.48
+            ink_m.inputs["To Min"].default_value = 0.0
+            ink_m.inputs["To Max"].default_value = 1.0
+            nt.links.new(bw_ink.outputs["Val"], ink_m.inputs["Value"])
+
+            mix_im = nt.nodes.new("ShaderNodeMix")
+            mix_im.data_type = "FLOAT"
+            mix_im.inputs["A"].default_value = float(metallic)
+            mix_im.inputs["B"].default_value = 0.04
+            nt.links.new(ink_m.outputs["Result"], mix_im.inputs["Factor"])
+            nt.links.new(mix_im.outputs["Result"], bsdf.inputs["Metallic"])
+
+            mix_ir_ink = nt.nodes.new("ShaderNodeMix")
+            mix_ir_ink.data_type = "FLOAT"
+            mix_ir_ink.inputs["B"].default_value = 0.48
+            nt.links.new(ink_m.outputs["Result"], mix_ir_ink.inputs["Factor"])
+            nt.links.new(iadd.outputs["Value"], mix_ir_ink.inputs["A"])
+            nt.links.new(mix_ir_ink.outputs["Result"], bsdf.inputs["Roughness"])
+        else:
+            nt.links.new(iadd.outputs["Value"], bsdf.inputs["Roughness"])
+
+        # Combine fine surface grain + silkscreen ink relief into ONE single Bump node (zero 9x chained-Bump GPU slowdown!)
         bmp = nt.nodes.new("ShaderNodeBump")
-        bmp.inputs["Strength"].default_value = 0.022
-        bmp.inputs["Distance"].default_value = 0.00038
-        nt.links.new(n_grain.outputs["Fac"], bmp.inputs["Height"])
+        eff_ink_bump = float(engraved_bump) if engraved_bump > 0.001 else (0.042 if not use_alpha else 0.0)
+        bmp.inputs["Strength"].default_value = max(0.022, eff_ink_bump)
+        bmp.inputs["Distance"].default_value = 0.00032
+        if eff_ink_bump > 0.001:
+            mix_bh = nt.nodes.new("ShaderNodeMix")
+            mix_bh.data_type = "FLOAT"
+            mix_bh.inputs["Factor"].default_value = 0.72 if engraved_bump > 0.001 else 0.58
+            nt.links.new(n_grain.outputs["Fac"], mix_bh.inputs["A"])
+            nt.links.new(bw_ink.outputs["Val"], mix_bh.inputs["B"])
+            nt.links.new(mix_bh.outputs["Result"], bmp.inputs["Height"])
+        else:
+            nt.links.new(n_grain.outputs["Fac"], bmp.inputs["Height"])
         m_nor = _load_pbr_img("metal_nor.jpg", "Non-Color")
         if m_nor is not None:
             t_in = nt.nodes.new("ShaderNodeTexImage")
@@ -3070,17 +3526,7 @@ def make_image_mat(
             nmap_i.inputs["Strength"].default_value = 0.045
             nt.links.new(t_in.outputs["Color"], nmap_i.inputs["Color"])
             nt.links.new(nmap_i.outputs["Normal"], bmp.inputs["Normal"])
-        if engraved_bump > 0.001:
-            bw_eng = nt.nodes.new("ShaderNodeRGBToBW")
-            nt.links.new(tex.outputs["Color"], bw_eng.inputs["Color"])
-            eng_b = nt.nodes.new("ShaderNodeBump")
-            eng_b.inputs["Strength"].default_value = float(engraved_bump)
-            eng_b.inputs["Distance"].default_value = 0.00038
-            nt.links.new(bw_eng.outputs["Val"], eng_b.inputs["Height"])
-            nt.links.new(bmp.outputs["Normal"], eng_b.inputs["Normal"])
-            nt.links.new(eng_b.outputs["Normal"], bsdf.inputs["Normal"])
-        else:
-            nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+        nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
     else:
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     if use_alpha:

@@ -55,7 +55,7 @@ inline constexpr std::array<VuNorm, 2> kXfmrVus = {{ { 0.241425f, 0.665938f, 0.0
 inline constexpr Pt2 kTransistorJewel = { 0.668239f, 0.743539f };
 inline constexpr std::array<Pt2, 3> kAmpCabJewels = {{ { 0.257165f, 0.566550f }, { 0.331871f, 0.383600f }, { 0.357130f, 0.296876f } }};
 inline constexpr std::array<Pt2, 3> kFoldLeds = {{ { 0.238060f, 0.473121f }, { 0.334799f, 0.489005f }, { 0.436218f, 0.505657f } }};
-inline constexpr Pt2 kGlassPilot = { 0.628852f, 0.685798f };
-inline constexpr std::array<Pt2, 8> kDigitalLeds = {{ { 0.221312f, 0.575450f }, { 0.245937f, 0.580575f }, { 0.270858f, 0.585761f }, { 0.296079f, 0.591010f }, { 0.321606f, 0.596322f }, { 0.347446f, 0.601700f }, { 0.373603f, 0.607143f }, { 0.400083f, 0.612654f } }};
+inline constexpr Pt2 kGlassPilot = { 0.628988f, 0.685502f };
+inline constexpr std::array<Pt2, 8> kDigitalLeds = {{ { 0.220299f, 0.571074f }, { 0.244958f, 0.576181f }, { 0.269913f, 0.581349f }, { 0.295170f, 0.586580f }, { 0.320734f, 0.591874f }, { 0.346611f, 0.597233f }, { 0.372807f, 0.602659f }, { 0.399327f, 0.608151f } }};
 
 } // namespace j37::hw3d

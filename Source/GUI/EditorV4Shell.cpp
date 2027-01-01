@@ -797,6 +797,24 @@ void FirstAudioProcessorEditor::toggleV4BypassAt (int index)
             st, "Bypass " + juce::String (mibox::moduleKindName (target.entry.kind)).toUpperCase());
     }
     syncV4RackFromProcessor();
+    {
+        TapeScene::TapeHardwareState hw;
+        hw.themeChoice = themeChoice;
+        hw.tapeType = juce::jlimit (0, 11, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
+        hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
+        hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
+        hw.wear = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("wear", 0.0f));
+        hw.mechanics = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("mechanics", 0.0f));
+        hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
+        hw.transportMode = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transport", 1.0f))));
+        hw.spindown = v4ReadApvtsDenorm ("spindown", 0.0f) >= 0.5f;
+        hw.bypassed = st.isCoreBypassed (mibox::ModuleKind::tape);
+        tapeScene.setTapeHardwareState (hw);
+    }
+    refreshV4ModuleVisualStage();
     if (v4RackEntries.empty())
         v4PortraitDetailOpen = false;
     resized();
@@ -880,6 +898,24 @@ void FirstAudioProcessorEditor::removeV4ModuleAt (int index)
     }
 
     syncV4RackFromProcessor();
+    {
+        TapeScene::TapeHardwareState hw;
+        hw.themeChoice = themeChoice;
+        hw.tapeType = juce::jlimit (0, 11, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
+        hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
+        hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
+        hw.wear = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("wear", 0.0f));
+        hw.mechanics = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("mechanics", 0.0f));
+        hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
+        hw.transportMode = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transport", 1.0f))));
+        hw.spindown = v4ReadApvtsDenorm ("spindown", 0.0f) >= 0.5f;
+        hw.bypassed = st.isCoreBypassed (mibox::ModuleKind::tape);
+        tapeScene.setTapeHardwareState (hw);
+    }
+    refreshV4ModuleVisualStage();
     if (v4RackEntries.empty())
         v4PortraitDetailOpen = false;
     resized();
@@ -1120,6 +1156,24 @@ void FirstAudioProcessorEditor::resetV4CoreOrder()
     st.post = prev.post;
     audioProcessor.applyChainStateWithUndo (st, "Reset Chain Order");
     syncV4RackFromProcessor();
+    {
+        TapeScene::TapeHardwareState hw;
+        hw.themeChoice = themeChoice;
+        hw.tapeType = juce::jlimit (0, 11, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
+        hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
+        hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
+        hw.wear = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("wear", 0.0f));
+        hw.mechanics = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("mechanics", 0.0f));
+        hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
+        hw.transportMode = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("transport", 1.0f))));
+        hw.spindown = v4ReadApvtsDenorm ("spindown", 0.0f) >= 0.5f;
+        hw.bypassed = st.isCoreBypassed (mibox::ModuleKind::tape);
+        tapeScene.setTapeHardwareState (hw);
+    }
+    refreshV4ModuleVisualStage();
     if (v4RackEntries.empty())
         v4PortraitDetailOpen = false;
     resized();
@@ -1788,6 +1842,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
 
     mibox::ui::ModuleStageState st {};
     st.kind = kind;
+    st.bypassed = item.entry.bypass;
     st.darkTheme = darkTheme;
     st.themeChoice = themeChoice;
     st.bg = pal.panel;
@@ -2124,7 +2179,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
                      + juce::String (st.antiResHighHz >= 1000.0f
                                          ? (juce::String (st.antiResHighHz / 1000.0f, 1) + " kHz")
                                          : (juce::String (juce::roundToInt (st.antiResHighHz)) + " Hz"));
-        st.hudRight = (st.antiResDelta ? "DELTA · " : "CUT ") + juce::String (cleanPeak, 1) + " dB";
+        st.hudRight = (st.antiResDelta ? juce::String::fromUTF8 ("DELTA \xc2\xb7 ") : juce::String ("CUT ")) + juce::String (cleanPeak, 1) + " dB";
     }
     else if (kind == mibox::ModuleKind::gate)
     {
@@ -2147,7 +2202,7 @@ void FirstAudioProcessorEditor::refreshV4ModuleVisualStage (
                      + (st.gateLookaheadMs > 0.05f
                             ? (sep + "LA " + juce::String (st.gateLookaheadMs, 1) + " ms")
                             : juce::String {});
-        st.hudRight = (st.gateFlip ? "FLIP · " : "GR ") + juce::String (cleanGr, 1) + " dB";
+        st.hudRight = (st.gateFlip ? juce::String::fromUTF8 ("FLIP \xc2\xb7 ") : juce::String ("GR ")) + juce::String (cleanGr, 1) + " dB";
     }
     else if (kind == mibox::ModuleKind::utility)
     {
@@ -4546,7 +4601,7 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
         {
             g.setColour (palette.secondary);
             g.setFont (j37panel::panelFont (13.0f, juce::Font::bold));
-            g.drawText ("No active modules in chain — click '+' to add or restore a module.",
+            g.drawText (juce::String::fromUTF8 ("No active modules in chain \xe2\x80\x94 click '+' to add or restore a module."),
                         toJuceRect (v4Bounds.canvasBody), juce::Justification::centred, true);
         }
         else if (v4SelectedIndex >= 0 && v4SelectedIndex < static_cast<int> (v4RackEntries.size()))

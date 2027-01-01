@@ -72,19 +72,19 @@ def _project_vu_dict(scene, cam, cx, fy, vz, radius):
 
 
 def _add_round_vu(name_pfx, cx, fy, vz, radius, vu_mat, vu_glass, sh, col, draw_needle: bool = False):
-    # True HOLLOW lathe bezel rings seated flush at fy & terminating cleanly at glass seat (zero dial shadow, zero glass clip!)
+    # True HOLLOW lathe optical bezel well (3/4-camera-clear optical dome depth, zero numeral occlusion!)
     r = float(radius)
-    # Outer brass bezel ring: z in [0, 0.0048] outward (-Y), r in [r+0.0014, r+0.0042]
+    # Outer brass bezel ring: z in [0, 0.0052] outward (-Y), r in [r+0.0014, r+0.0042]
     sc.add_turned_lathe(f"{name_pfx}_Brass", [
-        (r + 0.0014, 0.0), (r + 0.0042, 0.0), (r + 0.0042, 0.0042), (r + 0.0036, 0.0048), (r + 0.0014, 0.0048),
+        (r + 0.0014, 0.0), (r + 0.0042, 0.0), (r + 0.0042, 0.0046), (r + 0.0036, 0.0052), (r + 0.0014, 0.0052),
     ], segments=64, location=(cx, fy, vz), rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["brass"], col=col)
-    # Inner black retaining ring: r_in = r+0.00025, stops cleanly at z=0.00555 right behind Glass (z=0.0056 -> 0.05mm seat!)
+    # Inner dark optical barrel: r_in = r+0.00025, extends cleanly to z=0.0058 right behind domed Glass!
     sc.add_turned_lathe(f"{name_pfx}_Ring", [
-        (r + 0.00025, 0.0), (r + 0.0016, 0.0), (r + 0.0016, 0.0052), (r + 0.0011, 0.00555), (r + 0.00025, 0.00555),
+        (r + 0.00025, 0.0), (r + 0.0016, 0.0), (r + 0.0016, 0.0054), (r + 0.0011, 0.0058), (r + 0.00025, 0.0058),
     ], segments=64, location=(cx, fy, vz), rot=(math.pi * 0.5, 0.0, 0.0), mat=sh["black_metal"], col=col)
-    # Warm amber dial brought forward to fy-0.0047 (just 0.85mm behind rim -> crisp full-dial readability from 3/4 Hero cam!)
+    # Warm amber dial seated cleanly 0.9mm behind rim inside dark barrel (3.1mm total depth under domed lens!)
     bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius, depth=0.0005,
-                                        location=(cx, fy - 0.0047, vz),
+                                        location=(cx, fy - 0.0049, vz),
                                         rotation=(math.pi * 0.5, 0.0, 0.0))
     vud = bpy.context.active_object
     vud.name = f"{name_pfx}_Dial"
@@ -99,21 +99,21 @@ def _add_round_vu(name_pfx, cx, fy, vz, radius, vu_mat, vu_glass, sh, col, draw_
     bm.free()
     vud.data.materials.append(vu_mat)
     sc.link_obj(vud, col)
-    # Pivot cap sits cleanly at amp_vu_dial.png arc center (-0.72*r); JUCE draws live needle!
-    piv_z = vz - radius * 0.72
+    # Pivot cap sits cleanly at amp_vu_dial.png arc center (-0.68*r); JUCE draws live needle!
+    piv_z = vz - radius * 0.68
     if draw_needle:
         ang = -0.20
-        needle_len = radius * 1.18
+        needle_len = radius * 1.15
         mid_x = cx + math.sin(ang) * needle_len * 0.5
         mid_z = piv_z + math.cos(ang) * needle_len * 0.5
         sc.add_beveled_box(f"{name_pfx}_Needle", (0.0009, 0.0006, needle_len),
-                           (mid_x, fy - 0.0049, mid_z),
+                           (mid_x, fy - 0.0051, mid_z),
                            rot=(0.0, ang, 0.0), bevel=0.0, mat=sh["black_metal"], col=col)
-    sc.add_cylinder(f"{name_pfx}_PivotOuter", radius * 0.16, 0.0008, (cx, fy - 0.00505, piv_z),
+    sc.add_cylinder(f"{name_pfx}_PivotOuter", radius * 0.16, 0.0008, (cx, fy - 0.00525, piv_z),
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=48, bevel=0.00025, mat=sh["black_metal"], col=col)
-    sc.add_cylinder(f"{name_pfx}_PivotPin", radius * 0.06, 0.0009, (cx, fy - 0.00515, piv_z),
+    sc.add_cylinder(f"{name_pfx}_PivotPin", radius * 0.06, 0.0009, (cx, fy - 0.00535, piv_z),
                     rot=(math.pi * 0.5, 0.0, 0.0), segments=32, mat=sh["brass"], col=col)
-    sc.add_domed_vu_lens(f"{name_pfx}_Glass", radius + 0.0002, (cx, fy - 0.0056, vz),
+    sc.add_domed_vu_lens(f"{name_pfx}_Glass", radius + 0.0002, (cx, fy - 0.00585, vz),
                          rot=(math.pi * 0.5, 0.0, 0.0), mat=vu_glass, col=col)
 
 
@@ -185,34 +185,35 @@ def build_preamp(theme: str, gain_deg: float = 27.0):
             sc.add_cylinder(f"FootC_{int(sx)}_{int(sy)}", 0.020, FH * 0.44, (fx, fy, FH * 0.78),
                             segments=48, bevel=0.0012, mat=sh["brass"] if theme in ("ivory", "user") else sh["steel"], col=col)
 
-    # Main shell + thick chamfered side cheeks + framed punched cooling louvers
+    # Main shell + thick chamfered side cheeks w/ REAL milled recessed cooling channels
     pre_core = sc.add_beveled_box("PreCore", (W - 0.036, D - 0.008, BH), (0.0, 0.0, CZ), bevel=0.0008, segments=2, mat=shell_mat, col=col)
     for sx in (-1.0, 1.0):
-        sc.add_beveled_box(f"PreCheek_{int(sx)}", (0.020, D, BH + 0.004), (sx * (W * 0.5 - 0.010), 0.0, CZ),
-                           bevel=0.0009, segments=2, mat=cheek_mat, col=col)
-        sc.add_beveled_box(f"PreSideVentFrame_{int(sx)}", (0.0012, 0.098, 0.056), (sx * (W * 0.5 - 0.0001), 0.012, CZ),
-                           bevel=0.00035, segments=2, mat=sh["black_metal"], col=col)
-        sc.add_vent_louvers(f"PreLouvers_{int(sx)}", 5, 0.088, 0.0040, 0.010,
-                            location=(sx * (W * 0.5 + 0.0003), 0.012, CZ), axis="side", mat=recess_mat, col=col)
-    # REAL cut-through top ventilation cavity in PreCore w/ steel louver slats & internal potted transformer/caps peeking through!
-    tv_cut = sc.add_beveled_box("_PreTopVentCut", (0.146, 0.094, 0.018), (0.0, 0.042, FH + BH - 0.007), bevel=0.0, col=col)
+        pre_cheek = sc.add_beveled_box(f"PreCheek_{int(sx)}", (0.020, D, BH + 0.004), (sx * (W * 0.5 - 0.010), 0.0, CZ),
+                                       bevel=0.0009, segments=2, mat=cheek_mat, col=col)
+        sc.cut_recessed_side_vents(
+            pre_cheek, sx, W * 0.5, 0.012, CZ,
+            count=4, slot_len=0.088, slot_h=0.0044, spacing=0.0102, depth=0.0038, col=col,
+        )
+    # REAL cut-through top ventilation cavity in PreCore w/ dark interior shadow chamber, potted Marinair xfmr & gunmetal slats!
+    tv_cut = sc.add_beveled_box("_PreTopVentCut", (0.146, 0.094, 0.020), (0.0, 0.042, FH + BH - 0.008), bevel=0.0, col=col)
     sc.apply_boolean_cut(pre_core, tv_cut, operation="DIFFERENCE", remove_cutter=True)
     tv_frame = sc.add_beveled_box("PreTopVentFrame", (0.156, 0.104, 0.0018), (0.0, 0.042, FH + BH + 0.0001),
                                   bevel=0.0003, segments=2, mat=sh["black_metal"], col=col)
     tv_fcut = sc.add_beveled_box("_PreTopVentFrameCut", (0.146, 0.094, 0.008), (0.0, 0.042, FH + BH), bevel=0.0, col=col)
     sc.apply_boolean_cut(tv_frame, tv_fcut, operation="DIFFERENCE", remove_cutter=True)
-    sc.add_beveled_box("PreTopVentFloor", (0.150, 0.098, 0.002), (0.0, 0.042, FH + BH - 0.016), bevel=0.0, mat=recess_mat, col=col)
-    # Internal Marinair-style potted input transformer & twin navy electrolytic caps w/ aluminum crimp tops!
-    sc.add_beveled_box("PreIntXfmr", (0.044, 0.040, 0.011), (-0.038, 0.042, FH + BH - 0.010), bevel=0.0010, mat=sh["steel"], col=col)
-    cap_blue = sc.make_pbr_mat("Pre_IntCap", (0.015, 0.045, 0.14), 0.10, 0.34)
+    dark_cav_mat = sc.make_pbr_mat("Pre_DarkCavity", (0.005, 0.006, 0.009), 0.0, 0.95, specular=0.05, ao_strength=0.0)
+    int_iron_mat = sc.make_pbr_mat("Pre_IntIron", (0.026, 0.028, 0.036), 0.80, 0.48, ao_strength=0.65)
+    sc.add_beveled_box("PreTopVentFloor", (0.150, 0.098, 0.002), (0.0, 0.042, FH + BH - 0.017), bevel=0.0, mat=dark_cav_mat, col=col)
+    # Internal Marinair-style potted input transformer & twin navy electrolytic caps nestled deep in dark chamber!
+    sc.add_beveled_box("PreIntXfmr", (0.044, 0.040, 0.011), (-0.038, 0.042, FH + BH - 0.011), bevel=0.0010, mat=int_iron_mat, col=col)
+    cap_blue = sc.make_pbr_mat("Pre_IntCap", (0.012, 0.036, 0.11), 0.10, 0.38)
     for ci, cx_i in enumerate((0.022, 0.048)):
-        sc.add_cylinder(f"PreIntCap_{ci}", 0.0105, 0.011, (cx_i, 0.042, FH + BH - 0.010), segments=48, bevel=0.0008, mat=cap_blue, col=col)
-        sc.add_cylinder(f"PreIntCapTop_{ci}", 0.0086, 0.0012, (cx_i, 0.042, FH + BH - 0.0044), segments=48, mat=sh["steel"], col=col)
+        sc.add_cylinder(f"PreIntCap_{ci}", 0.0105, 0.011, (cx_i, 0.042, FH + BH - 0.011), segments=48, bevel=0.0008, mat=cap_blue, col=col)
+        sc.add_cylinder(f"PreIntCapTop_{ci}", 0.0086, 0.0012, (cx_i, 0.042, FH + BH - 0.0054), segments=48, mat=sh["steel"], col=col)
     for li in range(8):
         ly = 0.042 - 0.042 + li * 0.012
-        # Flush 0.1mm press-fit into 0.146 opening (0.00mm air gap AND <0.15mm press-fit — zero float, zero clip!)
-        sc.add_beveled_box(f"PreTopSlat_{li}", (0.1462, 0.0036, 0.0014), (0.0, ly, FH + BH - 0.0005),
-                           rot=(0.24, 0.0, 0.0), bevel=0.0003, mat=sh["steel"], col=col)
+        sc.add_beveled_box(f"PreTopSlat_{li}", (0.1462, 0.0034, 0.0015), (0.0, ly, FH + BH - 0.0006),
+                           rot=(0.36, 0.0, 0.0), bevel=0.0003, mat=sh["black_metal"], col=col)
 
     # Brushed faceplate + black trim bezel + corner hex bolts WITH real recessed 3D Allen sockets & flat washers
     pre_bezel = sc.add_beveled_box("PreBezel", (W - 0.038, 0.008, BH - 0.008), (0.0, FY + 0.002, CZ), bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
@@ -233,7 +234,7 @@ def build_preamp(theme: str, gain_deg: float = 27.0):
             sc.add_hex_screw(f"CheekBolt_{int(sx)}_{sy:.2f}_{sz:.2f}", (sx * (W * 0.5 + 0.0007), sy, sz),
                              radius=0.0022, height=0.0016, rot=(0.0, sx * math.pi * 0.5, 0.0), mat=sh["chrome"], col=col)
 
-    # Authentic Neutrik D-series female XLR cleanly left of Gain scale (zero tick overlap!)
+    # Authentic Neutrik D-series female XLR cleanly inside border & left of Gain scale (zero overlap!)
     xz = CZ - 0.002
     sc.add_hollow_xlr_female(
         (-0.105, FY - 0.0024, xz),
@@ -242,6 +243,7 @@ def build_preamp(theme: str, gain_deg: float = 27.0):
         TEX_DIR / "preamp_xlr_insert.png",
         TEX_DIR / "preamp_xlr_push.png",
         col,
+        scale=0.90,
     )
 
     # Shaft bushing behind knob overlay so empty base looks mechanically finished
@@ -1019,10 +1021,12 @@ def build_transformer(theme: str, model_idx: int = 2):
     xf_body = sc.add_beveled_box("XfBody", (W - 0.032, D - 0.006, BH), (0.0, 0.0, FH + BH * 0.5), bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)
     xf_top_deck = sc.add_beveled_box("XfTopDeck", (W - 0.040, D - 0.016, 0.006), (0.0, 0.0, TZ - 0.002), bevel=0.0006, segments=2, mat=deck_mat, col=col)
     for sx in (-1.0, 1.0):
-        sc.add_beveled_box(f"XfCheek_{int(sx)}", (0.020, D, BH + 0.004), (sx * (W * 0.5 - 0.010), 0.0, FH + BH * 0.5),
-                           bevel=0.0009, segments=2, mat=cheek_mat, col=col)
-        sc.add_vent_louvers(f"XfLouvers_{int(sx)}", 5, 0.108, 0.004, 0.010,
-                            location=(sx * (W * 0.5 + 0.0003), 0.01, FH + BH * 0.5), axis="side", mat=recess_mat, col=col)
+        xf_cheek = sc.add_beveled_box(f"XfCheek_{int(sx)}", (0.020, D, BH + 0.004), (sx * (W * 0.5 - 0.010), 0.0, FH + BH * 0.5),
+                                      bevel=0.0009, segments=2, mat=cheek_mat, col=col)
+        sc.cut_recessed_side_vents(
+            xf_cheek, sx, W * 0.5, 0.01, FH + BH * 0.5,
+            count=4, slot_len=0.104, slot_h=0.0042, spacing=0.0098, depth=0.0038, col=col,
+        )
 
     # Center solid-backed brass nameplate pedestal (zero floating plane!) + 4 real 3D corner rivets!
     sc.add_beveled_box("XfPlinth", (0.056, 0.026, 0.020), (0.0, -0.058, TZ + 0.010), bevel=0.0009, segments=2, mat=bell_mat, col=col)
@@ -1246,9 +1250,23 @@ def build_transistor(theme: str, model_idx: int = 0):
                             segments=48, bevel=0.0011, mat=sh["brass"] if theme in ("ivory", "user") else sh["steel"], col=col)
 
     tr_chassis = sc.add_beveled_box("TrChassis", (W, D, BH), (0.0, 0.0, FH + BH * 0.5), bevel=0.0008, segments=2, mat=body_mat, col=col)
+    # REAL milled recessed cooling vent channels + 4 side stainless hex bolts on both ±X chassis walls!
+    for sx in (-1.0, 1.0):
+        sc.cut_recessed_side_vents(
+            tr_chassis, sx, W * 0.5, 0.006, FH + BH * 0.5,
+            count=4, slot_len=0.112, slot_h=0.0042, spacing=0.0096, depth=0.0038, col=col,
+        )
+        for sy_b, sz_b in ((-0.088, FH + BH * 0.5 + 0.018), (-0.088, FH + BH * 0.5 - 0.018),
+                           (0.094, FH + BH * 0.5 + 0.018), (0.094, FH + BH * 0.5 - 0.018)):
+            sc.add_hex_screw(
+                f"TrSideBolt_{int(sx)}_{sy_b:.2f}_{sz_b:.2f}",
+                (sx * (W * 0.5 + 0.0002), sy_b, sz_b),
+                radius=0.0021, height=0.0014,
+                rot=(0.0, sx * math.pi * 0.5, 0.0), mat=sh["chrome"], col=col,
+            )
 
-    # Recessed finned aluminum heatsink deck across top
-    sc.add_beveled_box("TrSinkBase", (W - 0.036, D - 0.044, 0.006), (0.0, 0.004, TZ + 0.001), bevel=0.0006, segments=2, mat=sink_mat, col=col)
+    # Recessed finned aluminum heatsink deck seated cleanly flush on TrChassis top (zero clipping!)
+    sc.add_beveled_box("TrSinkBase", (W - 0.036, D - 0.044, 0.0040), (0.0, 0.004, TZ + 0.0021), bevel=0.0006, segments=2, mat=sink_mat, col=col)
     for i in range(13):
         fx = -0.120 + i * 0.020
         sc.add_beveled_box(f"TrFin_{i}", (0.0045, D - 0.056, 0.020), (fx, 0.004, TZ + 0.012), bevel=0.0005, segments=2, mat=sink_mat, col=col)
@@ -1262,16 +1280,22 @@ def build_transistor(theme: str, model_idx: int = 0):
         for bx in (-0.0155, 0.0155):
             sc.add_cylinder(f"TerraceHolePad_{int(sx)}_{bx:.3f}", 0.0034, 0.0006, (tx + bx, ty, TZ + 0.0227), segments=48, mat=sh["brass"], col=col)
 
-    # Front mounting rail topped with generous olive-green fiberglass PCB card (4.5 mm margin clear of TO-5 pads & rail!)
+    # Front mounting rail topped with generous olive-green fiberglass PCB card w/ 4 brass corner mounts & screws!
     sc.add_beveled_box("FrontDeckRail", (0.148, 0.039, 0.022), (0.0, -0.056, TZ + 0.012),
                        bevel=0.0007, segments=2, mat=sink_mat, col=col)
     sc.add_beveled_box("FrontDeckPCB", (0.142, 0.035, 0.0020), (0.0, -0.056, TZ + 0.0238),
                        bevel=0.0004, mat=pcb_mat, col=col)
     pcb_top_tex = TEX_DIR / "transistor_pcb.png"
     if pcb_top_tex.exists():
-        pcb_top_mat = sc.make_image_mat("Tr_PCBTop", pcb_top_tex, metallic=0.0, roughness=0.34,
-                                        coat_weight=0.14, specular=0.22, engraved_bump=0.10)
+        pcb_top_mat = sc.make_image_mat("Tr_PCBTop", pcb_top_tex, metallic=0.18, roughness=0.28,
+                                        coat_weight=0.18, specular=0.28, engraved_bump=0.18)
         sc.add_uv_plane("FrontDeckPCBTop", 0.141, 0.034, (0.0, -0.056, TZ + 0.02486), mat=pcb_top_mat, col=col)
+    # 4 turned brass corner mounting bosses + stainless corner pan screws (strictly clear of silkscreen border & traces!)
+    for pi_c, (csx, csy) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+        px_c, py_c = csx * 0.0648, -0.056 + csy * 0.0118
+        sc.add_cylinder(f"PCBStandoff_{pi_c}", 0.0024, 0.0008, (px_c, py_c, TZ + 0.02525), segments=6, mat=sh["brass"], col=col)
+        sc.add_phillips_screw(f"PCBCornerScr_{pi_c}", (px_c, py_c, TZ + 0.02570), radius=0.0015, height=0.0010,
+                              slot_angle=0.25 + pi_c * 0.42, mat=sh["chrome"], col=col)
     solder_mat = sc.make_pbr_mat("Tr_Solder", (0.86, 0.87, 0.89), 1.0, 0.14, bump_scale=280, bump_strength=0.018, noise_rough_var=0.04)
     for i, tx in enumerate((-0.036, 0.0, 0.036)):
         sc.add_cylinder(f"TO5Pad_{i}", 0.0084, 0.0006, (tx, -0.0525, TZ + 0.0251), segments=64, mat=sh["brass"], col=col)
@@ -1436,7 +1460,7 @@ def build_transistor(theme: str, model_idx: int = 0):
     sc.link_obj(jw, col)
 
     # Rear Class-A I/O panel: IN L/R (2x TRS) + OUT L/R (2x TRS) + FUSE + IEC C14!
-    ry = D * 0.5 + 0.0008
+    ry = D * 0.5 + 0.00165
     rz = FH + BH * 0.50
     tr_rear = sc.add_beveled_box("TrRearPlate", (0.256, 0.0032, 0.052), (0.0, ry, rz),
                                  bevel=0.0008, segments=2, mat=sh["black_metal"], col=col)

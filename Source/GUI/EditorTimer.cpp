@@ -511,9 +511,9 @@ void FirstAudioProcessorEditor::timerCallback()
     {
         TapeScene::TapeHardwareState hw;
         hw.themeChoice = themeChoice;
-        hw.tapeType = juce::jlimit (0, 12, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
-        hw.speedIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
-        hw.tracksIndex = juce::jlimit (0, 3, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
+        hw.tapeType = juce::jlimit (0, 11, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tape_type", 0.0f))));
+        hw.speedIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("speed", 1.0f))));
+        hw.tracksIndex = juce::jlimit (0, 2, static_cast<int> (std::lround (v4ReadApvtsDenorm ("tracks", 0.0f))));
         hw.drive = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("drive", 0.30f));
         hw.bias = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("bias", 0.42f));
         hw.flux = juce::jlimit (0.0f, 1.0f, v4ReadApvtsDenorm ("flux", 0.50f));
@@ -522,6 +522,7 @@ void FirstAudioProcessorEditor::timerCallback()
         hw.mixPct = juce::jlimit (0.0f, 100.0f, v4ReadApvtsDenorm ("core_tape_mix", 100.0f));
         hw.transportMode = transportNow;
         hw.spindown = spindownNow;
+        hw.bypassed = audioProcessor.getChainState().isCoreBypassed (mibox::ModuleKind::tape);
         tapeScene.setTapeHardwareState (hw);
 
         tapeScene.setAudioState (
@@ -532,8 +533,9 @@ void FirstAudioProcessorEditor::timerCallback()
             juce::jlimit (0.0f, 1.0f, smoothedMachineSpeed),
             juce::jlimit (0.0f, 1.0f, audioProcessor.getOutputPeakLevel()));
 
-        const juce::String trLabel = (transportNow == 0) ? "STOPPED"
-                                     : (spindownNow ? "SPINDOWN" : "PLAYING");
+        const juce::String trLabel = hw.bypassed ? "POWER OFF"
+                                     : (transportNow == 0 ? "STOPPED"
+                                        : (spindownNow ? "SPINDOWN" : "PLAYING"));
         const auto spTxt = speedBox.getText().isNotEmpty()
                                ? speedBox.getText().toUpperCase()
                                : juce::String ("15 IPS");

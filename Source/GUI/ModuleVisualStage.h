@@ -35,6 +35,7 @@ namespace mibox::ui
     {
         mibox::ModuleKind kind = mibox::ModuleKind::tape;
         int subView = 0;
+        bool bypassed = false;
         bool darkTheme = true;
         j37panel::ThemeChoice themeChoice = j37panel::ThemeChoice::darkMetal;
         juce::Colour accent { 0xff34d399 };
@@ -326,6 +327,7 @@ namespace mibox::ui
         std::function<float (const juce::String&, float)> onReadParam;
         std::function<void (int instance, const j37dsp::MultibandDynamics::ExtendedConfig& cfg,
                             int selectedBand, bool linkAll)> onMultibandConfigChanged;
+        std::function<void ()> onToggleBypass;
 
         ModuleVisualStage()
         {
@@ -340,7 +342,7 @@ namespace mibox::ui
 
         void tickAnimation (float dtSec, bool reducedMotion)
         {
-            if (reducedMotion || dtSec <= 0.0f || dtSec > 0.25f)
+            if (reducedMotion || state.bypassed || dtSec <= 0.0f || dtSec > 0.25f)
                 return;
 
             if (state.kind == mibox::ModuleKind::vinyl)
@@ -359,7 +361,8 @@ namespace mibox::ui
                      || state.kind == mibox::ModuleKind::ampCab
                      || state.kind == mibox::ModuleKind::preamp
                      || state.kind == mibox::ModuleKind::satTransformer
-                     || state.kind == mibox::ModuleKind::satTransistor)
+                     || state.kind == mibox::ModuleKind::satTransistor
+                     || state.kind == mibox::ModuleKind::satGlass)
             {
                 animPhaseSec = std::fmod (animPhaseSec + dtSec, 628.31853f);
                 repaint();
@@ -475,6 +478,7 @@ namespace mibox::ui
         {
             bool changed = (state.kind != next.kind)
                            || (state.subView != next.subView)
+                           || (state.bypassed != next.bypassed)
                            || (state.darkTheme != next.darkTheme)
                            || (state.themeChoice != next.themeChoice)
                            || (state.tubeModelIndex != next.tubeModelIndex)
@@ -796,6 +800,14 @@ namespace mibox::ui
                 return;
             }
 
+            if (hs.mode == HotspotMode::clickBypass)
+            {
+                if (onToggleBypass)
+                    onToggleBypass();
+                activeHintText = state.bypassed ? "POWER: OFF" : "POWER: ON";
+                repaint();
+                return;
+            }
             if (hs.mode == HotspotMode::clickToggle)
             {
                 if (e.mods.isPopupMenu() && hs.rightClickParam.isNotEmpty())
@@ -861,7 +873,8 @@ namespace mibox::ui
 
             if (! dragMoved)
             {
-                if (e.position.getDistanceFrom (dragStartPos) <= 4.0f)
+                const float dragDeadzone = (dragHotspot.mode == HotspotMode::clickOrDragY) ? 8.0f : 4.0f;
+                if (e.position.getDistanceFrom (dragStartPos) <= dragDeadzone)
                     return;
                 dragMoved = true;
                 if (dragHotspot.mode == HotspotMode::clickOrDragY)
@@ -949,7 +962,8 @@ namespace mibox::ui
 
             const auto& hs = hotspots[static_cast<std::size_t> (hit)];
             if (hs.mode == HotspotMode::clickToggle || hs.mode == HotspotMode::clickCycle
-                || hs.mode == HotspotMode::clickSetValue)
+                || hs.mode == HotspotMode::clickSetValue || hs.mode == HotspotMode::clickOrDragY
+                || hs.mode == HotspotMode::clickBypass)
                 return;
 
             if (hs.paramX.isNotEmpty())
@@ -1349,6 +1363,59 @@ namespace mibox::ui
             g.fillEllipse (px - r * 0.24f, py - r * 0.24f, r * 0.48f, r * 0.48f);
         }
 
+        static void drawDarkUnlitJewel (juce::Graphics& g,
+                                        const juce::Rectangle<float>& dst,
+                                        float u, float v, float radiusNorm)
+        {
+            const float px = dst.getX() + u * dst.getWidth();
+            const float py = dst.getY() + v * dst.getHeight();
+            const float r = juce::jmax (3.5f, dst.getWidth() * radiusNorm);
+            juce::ColourGradient dg (juce::Colour (0xff272b33), px - r * 0.25f, py - r * 0.25f,
+                                     juce::Colour (0xff0b0d11), px + r, py + r, true);
+            g.setGradientFill (dg);
+            g.fillEllipse (px - r, py - r, r * 2.0f, r * 2.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.16f));
+            g.drawEllipse (px - r, py - r, r * 2.0f, r * 2.0f, 0.8f);
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
+            g.fillEllipse (px - r * 0.42f, py - r * 0.46f, r * 0.38f, r * 0.26f);
+        }
+
+        static void drawToggleLeverDown (juce::Graphics& g,
+                                         const juce::Rectangle<float>& dst,
+                                         float u, float v, juce::Colour metalCol)
+        {
+            const float tx = dst.getX() + u * dst.getWidth();
+            const float ty = dst.getY() + v * dst.getHeight();
+            const float len = juce::jmax (8.0f, dst.getHeight() * 0.048f);
+            const float sw = juce::jmax (2.2f, dst.getWidth() * 0.0046f);
+            // Recessed collar + shadow
+            g.setColour (juce::Colours::black.withAlpha (0.58f));
+            g.fillEllipse (tx - sw * 1.6f, ty - sw * 1.2f, sw * 3.2f, sw * 2.4f);
+            g.setColour (juce::Colours::black.withAlpha (0.42f));
+            g.drawLine (tx + 0.8f, ty + 1.0f, tx + 0.8f, ty + len + 1.6f, sw * 1.25f);
+            // Lever angled down (OFF)
+            g.setColour (metalCol);
+            g.drawLine (tx, ty, tx, ty + len, sw);
+            g.setColour (metalCol.brighter (0.45f));
+            g.fillEllipse (tx - sw * 0.85f, ty + len - sw * 0.7f, sw * 1.7f, sw * 1.7f);
+        }
+
+        static void drawPowerOffBadge (juce::Graphics& g, const juce::Rectangle<float>& artDst)
+        {
+            const auto badge = juce::Rectangle<float> (
+                artDst.getX() + 10.0f, artDst.getBottom() - 22.0f, 76.0f, 16.0f);
+            g.setColour (juce::Colour (0xcc0b0e13));
+            g.fillRoundedRectangle (badge, 4.0f);
+            g.setColour (juce::Colour (0x66ef4444));
+            g.drawRoundedRectangle (badge, 4.0f, 0.9f);
+            g.setColour (juce::Colour (0xff525866));
+            g.fillEllipse (badge.getX() + 6.0f, badge.getCentreY() - 2.5f, 5.0f, 5.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.76f));
+            g.setFont (j37panel::numericFont (8.2f, juce::Font::bold));
+            g.drawText ("POWER OFF", badge.withTrimmedLeft (13.0f).toNearestInt(),
+                        juce::Justification::centred, false);
+        }
+
         void paintSaturationStage (juce::Graphics& g, juce::Rectangle<float> frame,
                                    juce::Rectangle<float>) const
         {
@@ -1398,7 +1465,8 @@ namespace mibox::ui
             }
             const float pairW = (hasArt ? (artW + 14.0f) : 0.0f) + curveW;
             const float startX = stageRow.getCentreX() - pairW * 0.5f;
-            const float level01 = juce::jlimit (0.0f, 1.0f, (state.outputDb + 42.0f) / 42.0f);
+            const bool poweredOff = state.bypassed;
+            const float level01 = poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, (state.outputDb + 42.0f) / 42.0f);
 
             if (hasExtraArt)
             {
@@ -1412,6 +1480,7 @@ namespace mibox::ui
                 const int tCol = themeIdx % 3;
                 const int tRow = themeIdx / 3;
                 g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.setOpacity (poweredOff ? 0.74f : 1.0f);
                 g.drawImage (extraAtlas, dstX, dstY, dstW, dstH,
                              tCol * hw::kExtraHwTileW, tRow * hw::kExtraHwTileH,
                              hw::kExtraHwTileW, hw::kExtraHwTileH, false);
@@ -1423,9 +1492,12 @@ namespace mibox::ui
                         g.drawImage (mdlAtlas, dstX, dstY, dstW, dstH,
                                      state.hwModelIndex * hw::kExtraHwTileW, 0,
                                      hw::kExtraHwTileW, hw::kExtraHwTileH, false);
-                    const float vuBase = juce::jlimit (0.0f, 1.0f, level01 * 0.72f + state.drive * 0.28f);
-                    drawLiveVuNeedle (g, artDst, hw::kXfmrVus[0], vuBase * (0.94f + 0.04f * std::sin (animPhaseSec * 2.3f)));
-                    drawLiveVuNeedle (g, artDst, hw::kXfmrVus[1], vuBase * (0.98f - 0.04f * std::sin (animPhaseSec * 2.3f)));
+                    g.setOpacity (1.0f);
+                    const float vuBase = poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, level01 * 0.72f + state.drive * 0.28f);
+                    drawLiveVuNeedle (g, artDst, hw::kXfmrVus[0], poweredOff ? 0.0f : vuBase * (0.94f + 0.04f * std::sin (animPhaseSec * 2.3f)));
+                    drawLiveVuNeedle (g, artDst, hw::kXfmrVus[1], poweredOff ? 0.0f : vuBase * (0.98f - 0.04f * std::sin (animPhaseSec * 2.3f)));
+                    if (poweredOff)
+                        drawToggleLeverDown (g, artDst, 0.440f, 0.688f, juce::Colour (0xffc8b07a));
                 }
                 else if (state.kind == mibox::ModuleKind::satTransistor)
                 {
@@ -1434,10 +1506,18 @@ namespace mibox::ui
                         g.drawImage (mdlAtlas, dstX, dstY, dstW, dstH,
                                      state.hwModelIndex * hw::kExtraHwTileW, 0,
                                      hw::kExtraHwTileW, hw::kExtraHwTileH, false);
-                    const float heat = (state.hwModelIndex < 4)
-                                           ? juce::jlimit (0.18f, 1.0f, 0.25f + state.drive * 0.45f + level01 * 0.30f)
-                                           : 0.04f;
-                    drawJewelGlow (g, artDst, hw::kTransistorJewel, juce::Colour (0xffff3b1f), heat, 0.022f);
+                    g.setOpacity (1.0f);
+                    if (poweredOff)
+                    {
+                        drawDarkUnlitJewel (g, artDst, hw::kTransistorJewel.x, hw::kTransistorJewel.y, 0.017f);
+                    }
+                    else
+                    {
+                        const float heat = (state.hwModelIndex < 4)
+                                               ? juce::jlimit (0.18f, 1.0f, 0.25f + state.drive * 0.45f + level01 * 0.30f)
+                                               : 0.04f;
+                        drawJewelGlow (g, artDst, hw::kTransistorJewel, juce::Colour (0xffff3b1f), heat, 0.022f);
+                    }
                 }
                 else if (state.kind == mibox::ModuleKind::preamp)
                 {
@@ -1454,12 +1534,10 @@ namespace mibox::ui
                                      kFrame * hw::kPreampKnobSize, 0,
                                      hw::kPreampKnobSize, hw::kPreampKnobSize, false);
                     }
-                    const float vuPre = juce::jlimit (0.0f, 1.0f, level01 * 0.62f + state.drive * 0.42f);
-                    drawLiveVuNeedle (g, artDst, hw::kPreampVu, vuPre);
                     const auto togAtlas = j37panel::assets::cachedImage ("preamp_3d_toggles_png");
                     if (togAtlas.isValid())
                     {
-                        if (state.drive > 0.08f)
+                        if (! poweredOff && state.drive > 0.08f)
                             g.drawImage (togAtlas, dstX, dstY, dstW, dstH,
                                          0 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
                         if (state.preampDistortion > 0.05f)
@@ -1469,9 +1547,22 @@ namespace mibox::ui
                             g.drawImage (togAtlas, dstX, dstY, dstW, dstH,
                                          2 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
                     }
-                    drawJewelGlow (g, artDst, hw::kPreampLeds[0], juce::Colour (0xffef4444), 0.35f + state.drive * 0.60f, 0.014f);
-                    drawJewelGlow (g, artDst, hw::kPreampLeds[1], juce::Colour (0xfff59e0b), 0.12f + state.preampDistortion * 0.85f, 0.014f);
-                    drawJewelGlow (g, artDst, hw::kPreampLeds[2], juce::Colour (0xffef4444), vuPre > 0.78f ? 0.92f : 0.08f, 0.014f);
+                    g.setOpacity (1.0f);
+                    const float vuPre = poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, level01 * 0.62f + state.drive * 0.42f);
+                    drawLiveVuNeedle (g, artDst, hw::kPreampVu, vuPre);
+                    if (poweredOff)
+                    {
+                        drawDarkUnlitJewel (g, artDst, hw::kPreampLeds[0].x, hw::kPreampLeds[0].y, 0.011f);
+                        drawDarkUnlitJewel (g, artDst, hw::kPreampLeds[1].x, hw::kPreampLeds[1].y, 0.011f);
+                        drawDarkUnlitJewel (g, artDst, hw::kPreampLeds[2].x, hw::kPreampLeds[2].y, 0.011f);
+                        drawToggleLeverDown (g, artDst, 0.426f, 0.580f, juce::Colour (0xffc0c6ce));
+                    }
+                    else
+                    {
+                        drawJewelGlow (g, artDst, hw::kPreampLeds[0], juce::Colour (0xffef4444), 0.35f + state.drive * 0.60f, 0.014f);
+                        drawJewelGlow (g, artDst, hw::kPreampLeds[1], juce::Colour (0xfff59e0b), 0.12f + state.preampDistortion * 0.85f, 0.014f);
+                        drawJewelGlow (g, artDst, hw::kPreampLeds[2], juce::Colour (0xffef4444), vuPre > 0.78f ? 0.92f : 0.08f, 0.014f);
+                    }
                 }
                 else if (state.kind == mibox::ModuleKind::satFold)
                 {
@@ -1485,34 +1576,63 @@ namespace mibox::ui
                             g.drawImage (stAtlas, dstX, dstY, dstW, dstH,
                                          3 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
                     }
-                    drawJewelGlow (g, artDst, hw::kFoldLeds[0], juce::Colour (0xffef4444), 0.25f + state.drive * 0.72f, 0.014f);
-                    drawJewelGlow (g, artDst, hw::kFoldLeds[1], juce::Colour (0xff38bdf8), 0.20f + std::abs (state.bias) * 0.75f, 0.014f);
-                    drawJewelGlow (g, artDst, hw::kFoldLeds[2], juce::Colour (0xfff59e0b), 0.18f + state.tone * 0.78f, 0.014f);
+                    g.setOpacity (1.0f);
+                    if (poweredOff)
+                    {
+                        // Extinguish green CRT scope display to dark unlit glass
+                        juce::Path crt;
+                        crt.startNewSubPath (artDst.getX() + 0.499f * artDst.getWidth(), artDst.getY() + 0.568f * artDst.getHeight());
+                        crt.lineTo (artDst.getX() + 0.586f * artDst.getWidth(), artDst.getY() + 0.584f * artDst.getHeight());
+                        crt.lineTo (artDst.getX() + 0.586f * artDst.getWidth(), artDst.getY() + 0.674f * artDst.getHeight());
+                        crt.lineTo (artDst.getX() + 0.499f * artDst.getWidth(), artDst.getY() + 0.654f * artDst.getHeight());
+                        crt.closeSubPath();
+                        g.setColour (juce::Colour (0xeb0d1216));
+                        g.fillPath (crt);
+                        g.setColour (juce::Colours::white.withAlpha (0.08f));
+                        g.strokePath (crt, juce::PathStrokeType (1.0f));
+                        drawDarkUnlitJewel (g, artDst, hw::kFoldLeds[0].x, hw::kFoldLeds[0].y, 0.008f);
+                        drawDarkUnlitJewel (g, artDst, hw::kFoldLeds[1].x, hw::kFoldLeds[1].y, 0.008f);
+                        drawDarkUnlitJewel (g, artDst, hw::kFoldLeds[2].x, hw::kFoldLeds[2].y, 0.008f);
+                    }
+                    else
+                    {
+                        drawJewelGlow (g, artDst, hw::kFoldLeds[0], juce::Colour (0xffef4444), 0.25f + state.drive * 0.72f, 0.014f);
+                        drawJewelGlow (g, artDst, hw::kFoldLeds[1], juce::Colour (0xff38bdf8), 0.20f + std::abs (state.bias) * 0.75f, 0.014f);
+                        drawJewelGlow (g, artDst, hw::kFoldLeds[2], juce::Colour (0xfff59e0b), 0.18f + state.tone * 0.78f, 0.014f);
+                    }
                 }
                 else if (state.kind == mibox::ModuleKind::satGlass)
                 {
-                    const auto ggAtlas = j37panel::assets::cachedImage ("glass_3d_glow_png");
-                    if (ggAtlas.isValid())
+                    g.setOpacity (1.0f);
+                    if (poweredOff)
                     {
-                        const int gIdx = (state.tone > 0.60f) ? 0 : (state.tone < 0.40f ? 2 : 1);
-                        const float hot = std::pow (juce::jlimit (0.0f, 1.0f, state.drive), 0.85f);
-                        const float breath = 0.03f * std::sin (animPhaseSec * 2.0f);
-                        const float themeScale = state.darkTheme ? 1.0f : 0.82f;
-                        const float gAlpha = juce::jlimit (0.16f, 1.0f, 0.22f + hot * 0.72f + level01 * 0.14f + breath) * themeScale;
-                        g.setOpacity (gAlpha);
-                        g.drawImage (ggAtlas, dstX, dstY, dstW, dstH,
-                                     gIdx * hw::kExtraHwGlowW, 0, hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
-                        if (hot > 0.24f)
-                        {
-                            g.setOpacity (juce::jlimit (0.0f, 0.80f, (hot - 0.24f) * 1.05f) * themeScale);
-                            g.drawImage (ggAtlas, dstX - 2, dstY - 2, dstW + 4, dstH + 4,
-                                         gIdx * hw::kExtraHwGlowW, 0, hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
-                        }
-                        g.setOpacity (1.0f);
+                        drawDarkUnlitJewel (g, artDst, hw::kGlassPilot.x, hw::kGlassPilot.y, 0.013f);
                     }
-                    const juce::Colour pCol = (state.tone > 0.60f) ? juce::Colour (0xff38bdf8)
-                                              : (state.tone < 0.40f ? juce::Colour (0xffe879f9) : juce::Colour (0xfffde68a));
-                    drawJewelGlow (g, artDst, hw::kGlassPilot, pCol, 0.35f + state.drive * 0.62f, 0.018f);
+                    else
+                    {
+                        const auto ggAtlas = j37panel::assets::cachedImage ("glass_3d_glow_png");
+                        if (ggAtlas.isValid())
+                        {
+                            const int gIdx = (state.tone > 0.60f) ? 0 : (state.tone < 0.40f ? 2 : 1);
+                            const float hot = std::pow (juce::jlimit (0.0f, 1.0f, state.drive), 0.85f);
+                            const float breath = 0.03f * std::sin (animPhaseSec * 2.0f);
+                            const float themeScale = state.darkTheme ? 1.0f : 0.82f;
+                            const float gAlpha = juce::jlimit (0.16f, 1.0f, 0.22f + hot * 0.72f + level01 * 0.14f + breath) * themeScale;
+                            g.setOpacity (gAlpha);
+                            g.drawImage (ggAtlas, dstX, dstY, dstW, dstH,
+                                         gIdx * hw::kExtraHwGlowW, 0, hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
+                            if (hot > 0.24f)
+                            {
+                                g.setOpacity (juce::jlimit (0.0f, 0.80f, (hot - 0.24f) * 1.05f) * themeScale);
+                                g.drawImage (ggAtlas, dstX - 2, dstY - 2, dstW + 4, dstH + 4,
+                                             gIdx * hw::kExtraHwGlowW, 0, hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
+                            }
+                            g.setOpacity (1.0f);
+                        }
+                        const juce::Colour pCol = (state.tone > 0.60f) ? juce::Colour (0xff38bdf8)
+                                                  : (state.tone < 0.40f ? juce::Colour (0xffe879f9) : juce::Colour (0xfffde68a));
+                        drawJewelGlow (g, artDst, hw::kGlassPilot, pCol, 0.35f + state.drive * 0.62f, 0.018f);
+                    }
                 }
                 else if (state.kind == mibox::ModuleKind::satDigital)
                 {
@@ -1521,13 +1641,21 @@ namespace mibox::ui
                     if (dmAtlas.isValid())
                         g.drawImage (dmAtlas, dstX, dstY, dstW, dstH,
                                      dIdx * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
-                    const int lit = juce::jlimit (1, 8, juce::roundToInt (1.0f + state.drive * 5.0f + level01 * 2.5f));
-                    for (int li = 0; li < lit; ++li)
+                    g.setOpacity (1.0f);
+                    if (! poweredOff)
                     {
-                        const juce::Colour lc = (li >= 6) ? juce::Colour (0xffef4444)
-                                                : (li >= 4 ? juce::Colour (0xfff59e0b)
-                                                           : (dIdx == 4 ? juce::Colour (0xff22d3ee) : juce::Colour (0xff34d399)));
-                        drawJewelGlow (g, artDst, hw::kDigitalLeds[static_cast<std::size_t> (li)], lc, 0.85f, 0.011f);
+                        const int lit = juce::jlimit (1, 8, juce::roundToInt (1.0f + state.drive * 5.0f + level01 * 2.5f));
+                        for (int li = 0; li < lit; ++li)
+                        {
+                            const juce::Colour lc = (li >= 6) ? juce::Colour (0xffef4444)
+                                                    : (li >= 4 ? juce::Colour (0xfff59e0b)
+                                                               : (dIdx == 4 ? juce::Colour (0xff22d3ee) : juce::Colour (0xff34d399)));
+                            drawJewelGlow (g, artDst, hw::kDigitalLeds[static_cast<std::size_t> (li)], lc, 0.85f, 0.011f);
+                        }
+                    }
+                    else
+                    {
+                        drawDarkUnlitJewel (g, artDst, 0.645f, 0.630f, 0.011f);
                     }
                 }
                 else if (state.kind == mibox::ModuleKind::diBox)
@@ -1535,7 +1663,7 @@ namespace mibox::ui
                     const auto stAtlas = j37panel::assets::cachedImage ("dibox_3d_states_png");
                     if (stAtlas.isValid())
                     {
-                        if (state.drive > 0.01f)
+                        if (! poweredOff && state.drive > 0.01f)
                             g.drawImage (stAtlas, dstX, dstY, dstW, dstH,
                                          0 * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
                         if (state.diLoad > 0.05f)
@@ -1548,10 +1676,22 @@ namespace mibox::ui
                         g.drawImage (stAtlas, dstX, dstY, dstW, dstH,
                                      xfmrTile * hw::kExtraHwTileW, 0, hw::kExtraHwTileW, hw::kExtraHwTileH, false);
                     }
-                    drawJewelGlow (g, artDst, hw::kDiBoxLeds[0], juce::Colour (0xff22c55e), state.drive > 0.01f ? 0.85f : 0.10f, 0.016f);
-                    drawJewelGlow (g, artDst, hw::kDiBoxLeds[1], juce::Colour (0xfff59e0b),
-                                   (state.diPad > 0 || state.diXfmr > 0.05f) ? 0.85f : 0.08f, 0.016f);
+                    g.setOpacity (1.0f);
+                    if (poweredOff)
+                    {
+                        drawDarkUnlitJewel (g, artDst, hw::kDiBoxLeds[0].x, hw::kDiBoxLeds[0].y, 0.013f);
+                        drawDarkUnlitJewel (g, artDst, hw::kDiBoxLeds[1].x, hw::kDiBoxLeds[1].y, 0.013f);
+                    }
+                    else
+                    {
+                        drawJewelGlow (g, artDst, hw::kDiBoxLeds[0], juce::Colour (0xff22c55e), state.drive > 0.01f ? 0.85f : 0.10f, 0.016f);
+                        drawJewelGlow (g, artDst, hw::kDiBoxLeds[1], juce::Colour (0xfff59e0b),
+                                       (state.diPad > 0 || state.diXfmr > 0.05f) ? 0.85f : 0.08f, 0.016f);
+                    }
                 }
+                g.setOpacity (1.0f);
+                if (poweredOff)
+                    drawPowerOffBadge (g, artDst);
             }
             else if (hasTubeArt)
             {
@@ -1578,6 +1718,7 @@ namespace mibox::ui
                 g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
 
                 // Layer 1: Pure Cycles 3/4 boutique 5-socket porcelain amp chassis deck
+                g.setOpacity (poweredOff ? 0.72f : 1.0f);
                 g.drawImage (chassisAtlas, dstX, dstY, dstW, dstH,
                              tCol * hw::kValveTileW, tRow * hw::kValveTileH,
                              hw::kValveTileW, hw::kValveTileH, false);
@@ -1612,7 +1753,16 @@ namespace mibox::ui
                             g.drawImage (varAtlas, dstX, dstY, dstW, dstH,
                                          4 * hw::kValveTileW, 0, hw::kValveTileW, hw::kValveTileH, false);
                     }
+                    g.setOpacity (1.0f);
 
+                    if (poweredOff)
+                    {
+                        drawDarkUnlitJewel (g, artDst, hw::kValvePilot.x, hw::kValvePilot.y, 0.015f);
+                        drawToggleLeverDown (g, artDst, 0.252f, 0.680f, juce::Colour (0xffd4af65));
+                        drawPowerOffBadge (g, artDst);
+                    }
+                    else
+                    {
                     // Layer 3: Volumetric glass-envelope glow + dual Cycles emissive filament pass driven by DRIVE
                     const float d = juce::jlimit (0.0f, 1.0f, state.drive);
                     const float hot = std::pow (d, 0.85f);
@@ -1704,11 +1854,12 @@ namespace mibox::ui
 
                     drawJewelGlow (g, artDst, hw::kValvePilot, juce::Colour (0xfff59e0b),
                                    0.25f + hot * 0.65f, 0.015f);
+                    }
                 }
 
-                const float vuLvl = juce::jlimit (0.0f, 1.0f, level01 * 0.70f + state.drive * 0.30f);
-                drawLiveVuNeedle (g, artDst, hw::kValveVus[0], vuLvl * (0.95f + 0.04f * std::sin (animPhaseSec * 2.0f)));
-                drawLiveVuNeedle (g, artDst, hw::kValveVus[1], vuLvl * (0.99f - 0.04f * std::sin (animPhaseSec * 2.0f)));
+                const float vuLvl = poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, level01 * 0.70f + state.drive * 0.30f);
+                drawLiveVuNeedle (g, artDst, hw::kValveVus[0], poweredOff ? 0.0f : vuLvl * (0.95f + 0.04f * std::sin (animPhaseSec * 2.0f)));
+                drawLiveVuNeedle (g, artDst, hw::kValveVus[1], poweredOff ? 0.0f : vuLvl * (0.99f - 0.04f * std::sin (animPhaseSec * 2.0f)));
             }
 
             const auto curveBox = juce::Rectangle<float> (
@@ -1748,58 +1899,77 @@ namespace mibox::ui
             const int dstY = juce::roundToInt (dst.getY());
             const int dstW = juce::roundToInt (dst.getWidth());
             const int dstH = juce::roundToInt (dst.getHeight());
+            const bool poweredOff = state.bypassed;
             g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.setOpacity (poweredOff ? 0.74f : 1.0f);
             g.drawImage (atlas, dstX, dstY, dstW, dstH,
                          tCol * hw::kExtraHwTileW, tRow * hw::kExtraHwTileH,
                          hw::kExtraHwTileW, hw::kExtraHwTileH, false);
+            g.setOpacity (1.0f);
 
             const auto glowAtlas = j37panel::assets::cachedImage ("ampcab_3d_glow_png");
-            const float hot = std::pow (juce::jlimit (0.0f, 1.0f, state.ampDrive), 0.85f);
+            const float hot = poweredOff ? 0.0f : std::pow (juce::jlimit (0.0f, 1.0f, state.ampDrive), 0.85f);
             const float themeScale = state.darkTheme ? 1.0f : 0.82f;
-            const float level01 = juce::jlimit (0.0f, 1.0f, (state.outputDb + 42.0f) / 42.0f);
+            const float level01 = poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, (state.outputDb + 42.0f) / 42.0f);
 
             static constexpr std::array<hw::Pt2, 3> kAmpGlowCenters {{
                 { 0.434f, 0.453f }, { 0.453f, 0.299f }, { 0.453f, 0.224f }
             }};
-            const float ampHaloAlpha = juce::jlimit (0.0f, 0.55f, 0.02f + hot * 0.50f + level01 * 0.08f) * themeScale;
-            if (ampHaloAlpha > 0.008f)
-            {
-                const auto gc = kAmpGlowCenters[static_cast<std::size_t> (rigIdx)];
-                const float gcx = dst.getX() + gc.x * dst.getWidth();
-                const float gcy = dst.getY() + gc.y * dst.getHeight();
-                const float grx = dst.getWidth() * (rigIdx == 0 ? 0.18f : 0.14f) * (0.88f + 0.24f * hot);
-                const float gry = dst.getHeight() * (rigIdx == 0 ? 0.14f : 0.11f) * (0.88f + 0.24f * hot);
-                juce::ColourGradient ag (juce::Colour (0xffff7a18).withAlpha (ampHaloAlpha),
-                                         gcx, gcy,
-                                         juce::Colour (0xffff3b00).withAlpha (0.0f),
-                                         gcx + grx, gcy, true);
-                ag.addColour (0.48, juce::Colour (0xffff3b00).withAlpha (ampHaloAlpha * 0.42f));
-                g.setGradientFill (ag);
-                g.fillEllipse (gcx - grx, gcy - gry, grx * 2.0f, gry * 2.0f);
-            }
+            static constexpr std::array<hw::Pt2, 3> kAmpPwrToggles {{
+                { 0.659f, 0.625f }, { 0.606f, 0.405f }, { 0.585f, 0.305f }
+            }};
 
-            if (glowAtlas.isValid())
+            if (poweredOff)
             {
-                const float breath = 0.03f * std::sin (animPhaseSec * 2.2f);
-                const float glowAlpha = juce::jlimit (0.12f, 1.0f,
-                                                      0.14f + hot * 0.86f + (state.ampBias - 0.5f) * 0.25f + level01 * 0.15f + breath)
-                                        * themeScale;
-                g.setOpacity (glowAlpha);
-                g.drawImage (glowAtlas, dstX, dstY, dstW, dstH,
-                             rigIdx * hw::kExtraHwGlowW, 0,
-                             hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
-                if (hot > 0.20f)
+                const auto jPt = hw::kAmpCabJewels[static_cast<std::size_t> (rigIdx)];
+                const float jRad = (rigIdx == 0) ? 0.015f : (rigIdx == 1 ? 0.012f : 0.010f);
+                drawDarkUnlitJewel (g, dst, jPt.x, jPt.y, jRad);
+                const auto tPt = kAmpPwrToggles[static_cast<std::size_t> (rigIdx)];
+                drawToggleLeverDown (g, dst, tPt.x, tPt.y, juce::Colour (0xffc8cfd8));
+                drawPowerOffBadge (g, dst);
+            }
+            else
+            {
+                const float ampHaloAlpha = juce::jlimit (0.0f, 0.55f, 0.02f + hot * 0.50f + level01 * 0.08f) * themeScale;
+                if (ampHaloAlpha > 0.008f)
                 {
-                    const float bloomAlpha = juce::jlimit (0.0f, 0.88f, (hot - 0.20f) * 1.10f) * themeScale;
-                    g.setOpacity (bloomAlpha);
-                    g.drawImage (glowAtlas, dstX - 2, dstY - 2, dstW + 4, dstH + 4,
+                    const auto gc = kAmpGlowCenters[static_cast<std::size_t> (rigIdx)];
+                    const float gcx = dst.getX() + gc.x * dst.getWidth();
+                    const float gcy = dst.getY() + gc.y * dst.getHeight();
+                    const float grx = dst.getWidth() * (rigIdx == 0 ? 0.18f : 0.14f) * (0.88f + 0.24f * hot);
+                    const float gry = dst.getHeight() * (rigIdx == 0 ? 0.14f : 0.11f) * (0.88f + 0.24f * hot);
+                    juce::ColourGradient ag (juce::Colour (0xffff7a18).withAlpha (ampHaloAlpha),
+                                             gcx, gcy,
+                                             juce::Colour (0xffff3b00).withAlpha (0.0f),
+                                             gcx + grx, gcy, true);
+                    ag.addColour (0.48, juce::Colour (0xffff3b00).withAlpha (ampHaloAlpha * 0.42f));
+                    g.setGradientFill (ag);
+                    g.fillEllipse (gcx - grx, gcy - gry, grx * 2.0f, gry * 2.0f);
+                }
+
+                if (glowAtlas.isValid())
+                {
+                    const float breath = 0.03f * std::sin (animPhaseSec * 2.2f);
+                    const float glowAlpha = juce::jlimit (0.12f, 1.0f,
+                                                          0.14f + hot * 0.86f + (state.ampBias - 0.5f) * 0.25f + level01 * 0.15f + breath)
+                                            * themeScale;
+                    g.setOpacity (glowAlpha);
+                    g.drawImage (glowAtlas, dstX, dstY, dstW, dstH,
                                  rigIdx * hw::kExtraHwGlowW, 0,
                                  hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
+                    if (hot > 0.20f)
+                    {
+                        const float bloomAlpha = juce::jlimit (0.0f, 0.88f, (hot - 0.20f) * 1.10f) * themeScale;
+                        g.setOpacity (bloomAlpha);
+                        g.drawImage (glowAtlas, dstX - 2, dstY - 2, dstW + 4, dstH + 4,
+                                     rigIdx * hw::kExtraHwGlowW, 0,
+                                     hw::kExtraHwGlowW, hw::kExtraHwGlowH, false);
+                    }
+                    g.setOpacity (1.0f);
                 }
-                g.setOpacity (1.0f);
+                drawJewelGlow (g, dst, hw::kAmpCabJewels[static_cast<std::size_t> (rigIdx)],
+                               juce::Colour (0xffef4444), 0.28f + hot * 0.60f, 0.016f);
             }
-            drawJewelGlow (g, dst, hw::kAmpCabJewels[static_cast<std::size_t> (rigIdx)],
-                           juce::Colour (0xffef4444), 0.28f + hot * 0.60f, 0.016f);
 
             const auto micsAtlas = j37panel::assets::cachedImage ("ampcab_3d_mics_png");
             if (micsAtlas.isValid())
@@ -1850,6 +2020,8 @@ namespace mibox::ui
                 const int dstH = juce::roundToInt (dst.getHeight());
 
                 g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                const bool poweredOff = state.bypassed;
+                g.setOpacity (poweredOff ? 0.74f : 1.0f);
 
                 // Layer 1: Pure Cycles 3/4 turntable plinth + 3D strobe dots + pitch fader + bare slipmat
                 g.drawImage (themesAtlas, dstX, dstY, dstW, dstH,
@@ -1874,7 +2046,7 @@ namespace mibox::ui
                         dst.getY() + hw::kVinylDiscRect.v0 * dh,
                         (hw::kVinylDiscRect.u1 - hw::kVinylDiscRect.u0) * dw,
                         (hw::kVinylDiscRect.v1 - hw::kVinylDiscRect.v0) * dh);
-                    const float warpShiftY = std::sin (vinylAngleRad) * state.vinylWarp * dh * 0.008f;
+                    const float warpShiftY = poweredOff ? 0.0f : (std::sin (vinylAngleRad) * state.vinylWarp * dh * 0.008f);
                     g.drawImage (discsAtlas,
                                  juce::roundToInt (discDst.getX()),
                                  juce::roundToInt (discDst.getY() + warpShiftY),
@@ -1924,6 +2096,8 @@ namespace mibox::ui
                 }
 
                 // Subtle rotating sheen & groove wear cues locked to vinylAngleRad
+                g.setOpacity (1.0f);
+                if (! poweredOff)
                 {
                     const float pcx = dst.getX() + hw::kVinylPlatterCenter.x * dw;
                     const float pcy = dst.getY() + hw::kVinylPlatterCenter.y * dh;
@@ -1946,6 +2120,7 @@ namespace mibox::ui
 
                 // Tiny restrained optical lens glow strictly on the active speed button (33/45/78)
                 const int activeSpeed = juce::jlimit (0, 2, state.vinylSpeed);
+                if (! poweredOff)
                 {
                     const auto lp = hw::kVinylSpeedLeds[static_cast<std::size_t> (activeSpeed)];
                     const float lx = dst.getX() + lp.x * dw;
@@ -1962,7 +2137,7 @@ namespace mibox::ui
                 }
 
                 // Subtle warm strobe tower lamp pulse when Direct-Drive turntable is selected
-                if (state.vinylTurntable == 1)
+                if (! poweredOff && state.vinylTurntable == 1)
                 {
                     const float sx = dst.getX() + hw::kVinylStrobePt.x * dw;
                     const float sy = dst.getY() + hw::kVinylStrobePt.y * dh;
@@ -1973,6 +2148,8 @@ namespace mibox::ui
                     g.setGradientFill (sg);
                     g.fillEllipse (sx - r, sy - r, r * 2.0f, r * 2.0f);
                 }
+                if (poweredOff)
+                    drawPowerOffBadge (g, dst);
                 return;
             }
 
@@ -3510,8 +3687,8 @@ namespace mibox::ui
             struct Pill { const char* name; bool on; };
             static constexpr const char* msNames[3] { "L/R", "ENC M/S", "DEC L/R" };
             const Pill pills[6] {
-                { "Ø L", state.utilInvertL },
-                { "Ø R", state.utilInvertR },
+                { "\xc3\x98 L", state.utilInvertL },
+                { "\xc3\x98 R", state.utilInvertR },
                 { "MONO", state.utilMono },
                 { "SWAP", state.utilSwapLr },
                 { msNames[juce::jlimit (0, 2, state.utilMsMode)], state.utilMsMode != 0 },
@@ -3529,7 +3706,7 @@ namespace mibox::ui
                 g.setColour (pills[i].on ? state.accent : state.muted.withAlpha (0.28f));
                 g.drawRoundedRectangle (r, 4.0f, 1.0f);
                 g.setColour (pills[i].on ? state.text : state.muted.withAlpha (0.65f));
-                g.drawText (pills[i].name, r.toNearestInt(), juce::Justification::centred, false);
+                g.drawText (juce::String::fromUTF8 (pills[i].name), r.toNearestInt(), juce::Justification::centred, false);
             }
         }
 
@@ -4222,7 +4399,8 @@ namespace mibox::ui
             clickToggle,
             clickCycle,
             clickSetValue,
-            clickOrDragY
+            clickOrDragY,
+            clickBypass
         };
 
         struct StageHotspot
@@ -4446,6 +4624,24 @@ namespace mibox::ui
             return -1;
         }
 
+        StageHotspot makePowerHotspot (const juce::Rectangle<float>& dst,
+                                       float u0, float v0, float u1, float v1,
+                                       bool circular = false) const
+        {
+            StageHotspot hs;
+            hs.mode = HotspotMode::clickBypass;
+            hs.hitRect = juce::Rectangle<float> (
+                dst.getX() + u0 * dst.getWidth(),
+                dst.getY() + v0 * dst.getHeight(),
+                (u1 - u0) * dst.getWidth(),
+                (v1 - v0) * dst.getHeight());
+            hs.isCircularHover = circular;
+            hs.label = state.bypassed ? juce::String::fromUTF8 ("POWER: OFF \xe2\x86\x92 ON")
+                                      : juce::String::fromUTF8 ("POWER: ON \xe2\x86\x92 OFF");
+            hs.cursor = juce::MouseCursor::PointingHandCursor;
+            return hs;
+        }
+
         std::vector<StageHotspot> buildHotspots (juce::Rectangle<float> frame,
                                                  juce::Rectangle<float> plot) const
         {
@@ -4474,7 +4670,7 @@ namespace mibox::ui
                 hs.paramY = pfx + "resonance"; hs.minY = 0.5f; hs.maxY = 10.0f; hs.unitY = "Q";
                 hs.wheelParam = pfx + "resonance"; hs.wheelMin = 0.5f; hs.wheelMax = 10.0f; hs.wheelStep = 0.25f; hs.wheelUnit = "Q";
                 hs.rightClickParam = pfx + "mode"; hs.rightClickCount = 3;
-                hs.label = "DRAG: CUTOFF / Q  ·  R-CLICK: MODE";
+                hs.label = juce::String::fromUTF8 ("DRAG: CUTOFF / Q  \xc2\xb7  R-CLICK: MODE");
                 hs.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (hs);
             }
@@ -4507,21 +4703,21 @@ namespace mibox::ui
                     curve.paramY = pfx + "makeup"; curve.minY = -12.0f; curve.maxY = 24.0f; curve.unitY = "dB";
                     curve.wheelParam = pfx + "fet_ratio"; curve.wheelCycleCount = 5;
                     curve.rightClickParam = pfx + "fet_ratio"; curve.rightClickCount = 5;
-                    curve.label = "DRAG: IN / OUT  ·  R-CLICK: RATIO";
+                    curve.label = juce::String::fromUTF8 ("DRAG: IN / OUT  \xc2\xb7  R-CLICK: RATIO");
                 }
                 else if (mIdx == 2) // OPTO LA-2A
                 {
                     curve.paramX = pfx + "peak_red"; curve.minX = 0.0f; curve.maxX = 100.0f; curve.unitX = "%";
                     curve.paramY = pfx + "makeup"; curve.minY = -12.0f; curve.maxY = 24.0f; curve.unitY = "dB";
                     curve.rightClickParam = pfx + "opto_limit"; curve.rightClickCount = 2;
-                    curve.label = "DRAG: PEAK RED / GAIN  ·  R-CLICK: LIMIT";
+                    curve.label = juce::String::fromUTF8 ("DRAG: PEAK RED / GAIN  \xc2\xb7  R-CLICK: LIMIT");
                 }
                 else if (mIdx == 3) // TUBE 670
                 {
                     curve.paramX = pfx + "thresh"; curve.minX = -60.0f; curve.maxX = 0.0f; curve.absoluteX = true; curve.unitX = "dB";
                     curve.paramY = pfx + "input"; curve.minY = -24.0f; curve.maxY = 24.0f; curve.unitY = "dB";
                     curve.wheelParam = pfx + "tube_tc"; curve.wheelCycleCount = 6;
-                    curve.label = "DRAG: THRESH / IN  ·  WHEEL: TC";
+                    curve.label = juce::String::fromUTF8 ("DRAG: THRESH / IN  \xc2\xb7  WHEEL: TC");
                 }
                 else if (mIdx == 4) // BUS SSL-G
                 {
@@ -4529,7 +4725,7 @@ namespace mibox::ui
                     curve.paramY = pfx + "makeup"; curve.minY = -12.0f; curve.maxY = 24.0f; curve.unitY = "dB";
                     curve.wheelParam = pfx + "bus_ratio"; curve.wheelCycleCount = 3;
                     curve.rightClickParam = pfx + "bus_ratio"; curve.rightClickCount = 3;
-                    curve.label = "DRAG: THRESH / MAKEUP  ·  R-CLICK: RATIO";
+                    curve.label = juce::String::fromUTF8 ("DRAG: THRESH / MAKEUP  \xc2\xb7  R-CLICK: RATIO");
                 }
                 else if (mIdx == 7) // OTT
                 {
@@ -4543,7 +4739,7 @@ namespace mibox::ui
                     curve.paramX = pfx + "thresh"; curve.minX = -60.0f; curve.maxX = 0.0f; curve.absoluteX = true; curve.unitX = "dB";
                     curve.paramY = pfx + "ratio"; curve.minY = 1.0f; curve.maxY = 20.0f; curve.unitY = ":1";
                     curve.wheelParam = pfx + "knee"; curve.wheelMin = 0.0f; curve.wheelMax = 18.0f; curve.wheelStep = 1.0f; curve.wheelUnit = "dB";
-                    curve.label = "DRAG: THRESH / RATIO  ·  WHEEL: KNEE";
+                    curve.label = juce::String::fromUTF8 ("DRAG: THRESH / RATIO  \xc2\xb7  WHEEL: KNEE");
                 }
                 out.push_back (curve);
 
@@ -4570,7 +4766,7 @@ namespace mibox::ui
                 body.paramY = "gate_range"; body.minY = -80.0f; body.maxY = 0.0f; body.unitY = "dB";
                 body.wheelParam = "gate_hysteresis"; body.wheelMin = 0.0f; body.wheelMax = 18.0f; body.wheelStep = 0.5f; body.wheelUnit = "dB";
                 body.rightClickParam = "gate_mode"; body.rightClickCount = 3;
-                body.label = "DRAG: THRESH / RANGE  ·  R-CLICK: MODE";
+                body.label = juce::String::fromUTF8 ("DRAG: THRESH / RANGE  \xc2\xb7  R-CLICK: MODE");
                 body.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (body);
 
@@ -4582,7 +4778,7 @@ namespace mibox::ui
                 thrLine.isVerticalLineHandle = true;
                 thrLine.paramX = "gate_threshold"; thrLine.minX = -80.0f; thrLine.maxX = 0.0f; thrLine.absoluteX = true; thrLine.unitX = "dB";
                 thrLine.wheelParam = "gate_hysteresis"; thrLine.wheelMin = 0.0f; thrLine.wheelMax = 18.0f; thrLine.wheelStep = 0.5f; thrLine.wheelUnit = "dB";
-                thrLine.label = "DRAG: THRESHOLD  ·  WHEEL: HYST";
+                thrLine.label = juce::String::fromUTF8 ("DRAG: THRESHOLD  \xc2\xb7  WHEEL: HYST");
                 thrLine.cursor = juce::MouseCursor::LeftRightResizeCursor;
                 out.push_back (thrLine);
 
@@ -4591,7 +4787,7 @@ namespace mibox::ui
                 modePill.hitRect = juce::Rectangle<float> (graph.getX() + 4.0f, graph.getY() + 4.0f, 52.0f, 17.0f);
                 modePill.paramX = "gate_mode"; modePill.cycleCount = 3;
                 modePill.rightClickParam = "gate_flip"; modePill.rightClickCount = 2;
-                modePill.label = "CLICK: MODE  ·  R-CLICK: FLIP";
+                modePill.label = juce::String::fromUTF8 ("CLICK: MODE  \xc2\xb7  R-CLICK: FLIP");
                 out.push_back (modePill);
             }
             else if (k == K::limiter)
@@ -4613,7 +4809,7 @@ namespace mibox::ui
                 body.paramY = "limiter_gain"; body.minY = 0.0f; body.maxY = 24.0f; body.unitY = "dB";
                 body.wheelParam = "limiter_ceiling"; body.wheelMin = -12.0f; body.wheelMax = 0.0f; body.wheelStep = 0.2f; body.wheelUnit = "dB";
                 body.rightClickParam = "limiter_mode"; body.rightClickCount = 3;
-                body.label = "DRAG: GAIN  ·  R-CLICK: MODE";
+                body.label = juce::String::fromUTF8 ("DRAG: GAIN  \xc2\xb7  R-CLICK: MODE");
                 body.cursor = juce::MouseCursor::UpDownResizeCursor;
                 out.push_back (body);
 
@@ -4648,7 +4844,7 @@ namespace mibox::ui
                 body.paramY = "clipper_drive"; body.minY = 0.0f; body.maxY = 24.0f; body.unitY = "dB";
                 body.wheelParam = "clipper_curve"; body.wheelCycleCount = 4;
                 body.rightClickParam = "clipper_soft_mode"; body.rightClickCount = 2;
-                body.label = "DRAG: DRIVE  ·  R-CLICK: SOFT MODE";
+                body.label = juce::String::fromUTF8 ("DRAG: DRIVE  \xc2\xb7  R-CLICK: SOFT MODE");
                 body.cursor = juce::MouseCursor::UpDownResizeCursor;
                 out.push_back (body);
 
@@ -4678,7 +4874,7 @@ namespace mibox::ui
                     knee.drawHandle = true;
                     knee.paramY = "clipper_knee"; knee.minY = 0.0f; knee.maxY = 1.0f; knee.unitY = "%01";
                     knee.wheelParam = "clipper_curve"; knee.wheelCycleCount = 4;
-                    knee.label = "DRAG: SOFT KNEE  ·  WHEEL: CURVE";
+                    knee.label = juce::String::fromUTF8 ("DRAG: SOFT KNEE  \xc2\xb7  WHEEL: CURVE");
                     knee.cursor = juce::MouseCursor::DraggingHandCursor;
                     out.push_back (knee);
                 }
@@ -4704,7 +4900,7 @@ namespace mibox::ui
                 hs.paramY = "delay_feedback"; hs.minY = 0.0f; hs.maxY = 0.95f; hs.unitY = "%01";
                 hs.wheelParam = "delay_tone"; hs.wheelMin = 0.0f; hs.wheelMax = 1.0f; hs.wheelStep = 0.04f; hs.wheelUnit = "%01";
                 hs.rightClickParam = "delay_pingpong"; hs.rightClickCount = 2;
-                hs.label = "DRAG: TIME / FEEDBACK  ·  R-CLICK: PING-PONG";
+                hs.label = juce::String::fromUTF8 ("DRAG: TIME / FEEDBACK  \xc2\xb7  R-CLICK: PING-PONG");
                 hs.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (hs);
             }
@@ -4726,7 +4922,7 @@ namespace mibox::ui
                 body.paramX = "reverb_size"; body.minX = 0.0f; body.maxX = 1.0f; body.unitX = "%01";
                 body.paramY = "reverb_damp"; body.minY = 0.0f; body.maxY = 1.0f; body.invertY = false; body.unitY = "%01";
                 body.wheelParam = "reverb_width"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
-                body.label = "DRAG: SIZE / DAMP  ·  WHEEL: WIDTH";
+                body.label = juce::String::fromUTF8 ("DRAG: SIZE / DAMP  \xc2\xb7  WHEEL: WIDTH");
                 body.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (body);
 
@@ -4784,7 +4980,7 @@ namespace mibox::ui
                     body.paramY = "dehum_amount"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                     body.wheelParam = "dehum_depth"; body.wheelMin = 0.0f; body.wheelMax = 36.0f; body.wheelStep = 1.0f; body.wheelUnit = "dB";
                     body.rightClickParam = "dehum_adaptive"; body.rightClickCount = 2;
-                    body.label = "DRAG: Q / AMOUNT  ·  WHEEL: DEPTH";
+                    body.label = juce::String::fromUTF8 ("DRAG: Q / AMOUNT  \xc2\xb7  WHEEL: DEPTH");
                     body.cursor = juce::MouseCursor::DraggingHandCursor;
                     out.push_back (body);
 
@@ -4793,7 +4989,7 @@ namespace mibox::ui
                     badge.hitRect = juce::Rectangle<float> (area.getRight() - 96.0f, area.getY() + 2.0f, 88.0f, 20.0f);
                     badge.paramX = "dehum_delta";
                     badge.rightClickParam = "dehum_adaptive"; badge.rightClickCount = 2;
-                    badge.label = "CLICK: DELTA  ·  R-CLICK: ADAPT";
+                    badge.label = juce::String::fromUTF8 ("CLICK: DELTA  \xc2\xb7  R-CLICK: ADAPT");
                     out.push_back (badge);
                 }
                 else if (state.subView == 2) // DE-NOISE
@@ -4804,7 +5000,7 @@ namespace mibox::ui
                     body.paramX = "denoise_sensitivity"; body.minX = 0.25f; body.maxX = 3.0f;
                     body.paramY = "denoise_reduction"; body.minY = 0.0f; body.maxY = 24.0f; body.unitY = "dB";
                     body.rightClickParam = "denoise_delta"; body.rightClickCount = 2;
-                    body.label = "DRAG: SENS / REDUCTION  ·  R-CLICK: DELTA";
+                    body.label = juce::String::fromUTF8 ("DRAG: SENS / REDUCTION  \xc2\xb7  R-CLICK: DELTA");
                     body.cursor = juce::MouseCursor::DraggingHandCursor;
                     out.push_back (body);
 
@@ -4813,7 +5009,7 @@ namespace mibox::ui
                     badge.hitRect = juce::Rectangle<float> (area.getRight() - 120.0f, area.getY() + 2.0f, 112.0f, 20.0f);
                     badge.paramX = "denoise_learn";
                     badge.rightClickParam = "denoise_delta"; badge.rightClickCount = 2;
-                    badge.label = "CLICK: LEARN  ·  R-CLICK: DELTA";
+                    badge.label = juce::String::fromUTF8 ("CLICK: LEARN  \xc2\xb7  R-CLICK: DELTA");
                     out.push_back (badge);
                 }
                 else // 5 cleanup bar sliders
@@ -4878,7 +5074,7 @@ namespace mibox::ui
                 body.paramY = "anti_res_depth"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                 body.wheelParam = "anti_res_sharpness"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.04f; body.wheelUnit = "%01";
                 body.rightClickParam = "anti_res_delta"; body.rightClickCount = 2;
-                body.label = "DRAG: DEPTH  ·  WHEEL: SHARPNESS";
+                body.label = juce::String::fromUTF8 ("DRAG: DEPTH  \xc2\xb7  WHEEL: SHARPNESS");
                 body.cursor = juce::MouseCursor::UpDownResizeCursor;
                 out.push_back (body);
 
@@ -4907,7 +5103,7 @@ namespace mibox::ui
                 badge.hitRect = juce::Rectangle<float> (area.getRight() - 50.0f, area.getY() + 4.0f, 48.0f, 18.0f);
                 badge.paramX = "anti_res_mode";
                 badge.rightClickParam = "anti_res_delta"; badge.rightClickCount = 2;
-                badge.label = "CLICK: SOFT/HARD  ·  R-CLICK: DELTA";
+                badge.label = juce::String::fromUTF8 ("CLICK: SOFT/HARD  \xc2\xb7  R-CLICK: DELTA");
                 out.push_back (badge);
             }
             else if (k == K::rider)
@@ -5064,7 +5260,7 @@ namespace mibox::ui
                 meter.paramY = "autotune_amount"; meter.minY = 0.0f; meter.maxY = 1.0f; meter.unitY = "%01";
                 meter.wheelParam = "autotune_tolerance"; meter.wheelMin = 0.0f; meter.wheelMax = 50.0f; meter.wheelStep = 1.0f; meter.wheelUnit = "ct";
                 meter.rightClickParam = "tuning_mode"; meter.rightClickCount = 6;
-                meter.label = "DRAG: TOLERANCE / AMOUNT  ·  R-CLICK: SCALE";
+                meter.label = juce::String::fromUTF8 ("DRAG: TOLERANCE / AMOUNT  \xc2\xb7  R-CLICK: SCALE");
                 meter.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (meter);
 
@@ -5131,7 +5327,7 @@ namespace mibox::ui
                 body.paramY = "fx_spectral"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                 body.wheelParam = "spectral_width"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
                 body.rightClickParam = "spectral_freeze"; body.rightClickCount = 2;
-                body.label = "DRAG: TILT / BLUR  ·  R-CLICK: FREEZE";
+                body.label = juce::String::fromUTF8 ("DRAG: TILT / BLUR  \xc2\xb7  R-CLICK: FREEZE");
                 body.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (body);
 
@@ -5162,7 +5358,7 @@ namespace mibox::ui
                 body.paramY = "autoeq_amount"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                 body.wheelParam = "autoeq_range"; body.wheelMin = 1.0f; body.wheelMax = 12.0f; body.wheelStep = 0.5f; body.wheelUnit = "dB";
                 body.rightClickParam = "autoeq_target"; body.rightClickCount = 8;
-                body.label = "DRAG: TILT / AMOUNT  ·  R-CLICK: TARGET";
+                body.label = juce::String::fromUTF8 ("DRAG: TILT / AMOUNT  \xc2\xb7  R-CLICK: TARGET");
                 body.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (body);
             }
@@ -5179,7 +5375,7 @@ namespace mibox::ui
                 body.hitRect = plot; body.mapRect = plot;
                 body.paramY = "exciter_drive"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                 body.wheelParam = "exciter_harmonics"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
-                body.label = "DRAG: DRIVE  ·  WHEEL: HARMONICS";
+                body.label = juce::String::fromUTF8 ("DRAG: DRIVE  \xc2\xb7  WHEEL: HARMONICS");
                 body.cursor = juce::MouseCursor::UpDownResizeCursor;
                 out.push_back (body);
 
@@ -5201,7 +5397,7 @@ namespace mibox::ui
                 body.paramY = "unmask_amount"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                 body.wheelParam = "unmask_max_cut"; body.wheelMin = 0.0f; body.wheelMax = 24.0f; body.wheelStep = 1.0f; body.wheelUnit = "dB";
                 body.rightClickParam = "unmask_sc_source"; body.rightClickCount = 2;
-                body.label = "DRAG: AMOUNT  ·  WHEEL: MAX CUT";
+                body.label = juce::String::fromUTF8 ("DRAG: AMOUNT  \xc2\xb7  WHEEL: MAX CUT");
                 body.cursor = juce::MouseCursor::UpDownResizeCursor;
                 out.push_back (body);
 
@@ -5210,7 +5406,7 @@ namespace mibox::ui
                 badge.hitRect = juce::Rectangle<float> (plot.getRight() - 96.0f, plot.getY() + 2.0f, 90.0f, 20.0f);
                 badge.paramX = "unmask_delta";
                 badge.rightClickParam = "unmask_sc_source"; badge.rightClickCount = 2;
-                badge.label = "CLICK: DELTA  ·  R-CLICK: SC SRC";
+                badge.label = juce::String::fromUTF8 ("CLICK: DELTA  \xc2\xb7  R-CLICK: SC SRC");
                 out.push_back (badge);
             }
             else if (k == K::vocalVoices)
@@ -5222,7 +5418,7 @@ namespace mibox::ui
                 body.paramY = "voices_harm_mix"; body.minY = 0.0f; body.maxY = 1.0f; body.unitY = "%01";
                 body.wheelParam = "voices_dim_amount"; body.wheelMin = 0.0f; body.wheelMax = 1.0f; body.wheelStep = 0.05f; body.wheelUnit = "%01";
                 body.rightClickParam = "voices_doubler_voices"; body.rightClickCount = 2;
-                body.label = "DRAG: SPREAD / HARMONY  ·  R-CLICK: 2V/4V";
+                body.label = juce::String::fromUTF8 ("DRAG: SPREAD / HARMONY  \xc2\xb7  R-CLICK: 2V/4V");
                 body.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (body);
             }
@@ -5247,7 +5443,7 @@ namespace mibox::ui
                 disc.rightClickParam = "vinyl_type"; disc.rightClickCount = 6;
                 disc.paramY = "vinyl"; disc.minY = 0.0f; disc.maxY = 1.0f; disc.unitY = "%01";
                 disc.wheelParam = "vinyl_crackle"; disc.wheelMin = 0.0f; disc.wheelMax = 1.0f; disc.wheelStep = 0.04f; disc.wheelUnit = "%01";
-                disc.label = "CLICK: SWAP DISC  ·  DRAG: WEAR";
+                disc.label = juce::String::fromUTF8 ("CLICK: SWAP DISC  \xc2\xb7  DRAG: WEAR");
                 disc.cursor = juce::MouseCursor::DraggingHandCursor;
                 out.push_back (disc);
 
@@ -5287,6 +5483,8 @@ namespace mibox::ui
                     btn.label = spdNames[s];
                     out.push_back (btn);
                 }
+                // Physical START / STOP power button on front-left of plinth
+                out.push_back (makePowerHotspot (dst, 0.118f, 0.558f, 0.198f, 0.640f, false));
             }
             else if (k == K::ampCab)
             {
@@ -5304,7 +5502,7 @@ namespace mibox::ui
                 // Handled directly via right-click/lower cab; use custom step below
                 rig.paramY = "amp"; rig.minY = 0.0f; rig.maxY = 1.0f; rig.unitY = "%01";
                 rig.wheelParam = "amp_bias"; rig.wheelMin = 0.0f; rig.wheelMax = 1.0f; rig.wheelStep = 0.04f; rig.wheelUnit = "%01";
-                rig.label = "DRAG: AMP DRIVE  ·  WHEEL: BIAS  ·  CLICK CAB: RIG";
+                rig.label = juce::String::fromUTF8 ("DRAG: AMP DRIVE  \xc2\xb7  WHEEL: BIAS  \xc2\xb7  CLICK CAB: RIG");
                 rig.cursor = juce::MouseCursor::DraggingHandCursor;
                 rig.clickParam = "cabinet";
                 rig.clickValue = (state.ampCabinet < 0.05f) ? 0.40f
@@ -5312,12 +5510,31 @@ namespace mibox::ui
                 // Keep click cycling across 0 -> 0.4 -> 0.85 -> 0
                 rig.cycleCount = 0;
                 out.push_back (rig);
+
+                const int rigIdx = (state.ampCabinet < 0.05f) ? 0 : (state.ampCabinet < 0.55f ? 1 : 2);
+                if (rigIdx == 0)
+                {
+                    out.push_back (makePowerHotspot (dst, 0.236f, 0.530f, 0.278f, 0.605f, true));
+                    out.push_back (makePowerHotspot (dst, 0.640f, 0.595f, 0.722f, 0.662f, false));
+                }
+                else if (rigIdx == 1)
+                {
+                    out.push_back (makePowerHotspot (dst, 0.314f, 0.356f, 0.352f, 0.412f, true));
+                    out.push_back (makePowerHotspot (dst, 0.592f, 0.382f, 0.648f, 0.432f, false));
+                }
+                else
+                {
+                    out.push_back (makePowerHotspot (dst, 0.340f, 0.272f, 0.376f, 0.322f, true));
+                    out.push_back (makePowerHotspot (dst, 0.570f, 0.282f, 0.622f, 0.330f, false));
+                }
             }
             else if (k == K::preamp || k == K::diBox || mibox::isSaturationFlavorKind (k))
             {
                 namespace hw = j37::hw3d;
                 const bool tubeKind = k == K::satValve || k == K::satPentode || k == K::satTriode;
-                const bool hasExtra = k == K::preamp || k == K::diBox || k == K::satTransformer || k == K::satTransistor;
+                const bool hasExtra = k == K::preamp || k == K::diBox
+                                      || k == K::satTransformer || k == K::satTransistor
+                                      || k == K::satFold || k == K::satGlass || k == K::satDigital;
                 const bool hasArt = tubeKind || hasExtra;
                 const auto stageRow = frame.withTrimmedBottom (14.0f).reduced (4.0f, 0.0f);
                 const float curveW = hasArt ? juce::jlimit (100.0f, 152.0f, stageRow.getWidth() * 0.22f)
@@ -5348,9 +5565,12 @@ namespace mibox::ui
                     knob.hitRect = knobRect; knob.mapRect = artDst; knob.isCircularHover = true;
                     knob.paramY = "preamp"; knob.minY = 0.0f; knob.maxY = 1.0f; knob.unitY = "%01";
                     knob.wheelParam = "distortion"; knob.wheelMin = 0.0f; knob.wheelMax = 1.0f; knob.wheelStep = 0.04f; knob.wheelUnit = "%01";
-                    knob.label = "DRAG: PREAMP  ·  WHEEL: DISTORT";
+                    knob.label = juce::String::fromUTF8 ("DRAG: PREAMP  \xc2\xb7  WHEEL: DISTORT");
                     knob.cursor = juce::MouseCursor::UpDownResizeCursor;
                     out.push_back (knob);
+
+                    // 48V power toggle + red pilot LED
+                    out.push_back (makePowerHotspot (artDst, 0.404f, 0.545f, 0.450f, 0.675f, false));
 
                     StageHotspot curve;
                     curve.mode = HotspotMode::dragXY;
@@ -5363,12 +5583,15 @@ namespace mibox::ui
                 }
                 else if (k == K::diBox)
                 {
-                    const auto p0 = hw::kDiBoxLeds[0];
                     const auto p1 = hw::kDiBoxLeds[1];
+                    // Actual front-panel -15 dB PAD toggle
                     StageHotspot padSw;
                     padSw.mode = HotspotMode::clickCycle;
-                    padSw.hitRect = juce::Rectangle<float> (artDst.getX() + p0.x * artDst.getWidth() - 18.0f,
-                                                            artDst.getY() + p0.y * artDst.getHeight() - 18.0f, 36.0f, 36.0f);
+                    padSw.hitRect = juce::Rectangle<float> (
+                        artDst.getX() + 0.562f * artDst.getWidth(),
+                        artDst.getY() + 0.568f * artDst.getHeight(),
+                        0.064f * artDst.getWidth(),
+                        0.120f * artDst.getHeight());
                     padSw.isCircularHover = true;
                     padSw.paramX = "di_pad"; padSw.cycleCount = 4;
                     padSw.label = "CLICK: DI PAD";
@@ -5383,6 +5606,9 @@ namespace mibox::ui
                     xfmrSw.paramY = "di_transformer"; xfmrSw.minY = 0.0f; xfmrSw.maxY = 1.0f; xfmrSw.unitY = "%01";
                     xfmrSw.label = "CLICK / DRAG: DI XFMR";
                     out.push_back (xfmrSw);
+
+                    // Top-left 48V PHANTOM green LED powers DI Box ON/OFF
+                    out.push_back (makePowerHotspot (artDst, 0.386f, 0.258f, 0.434f, 0.318f, true));
 
                     StageHotspot curve;
                     curve.mode = HotspotMode::dragXY;
@@ -5404,19 +5630,37 @@ namespace mibox::ui
                     else if (k == K::satTriode) { modelParam = "triode_type"; modelCount = 4; }
                     else if (k == K::satTransformer) { modelParam = "transformer_type"; modelCount = 5; }
                     else if (k == K::satTransistor) { modelParam = "transistor_type"; modelCount = 4; }
+                    else if (k == K::satDigital) { modelParam = "digital_type"; modelCount = 5; }
 
                     if (hasArt)
                     {
                         StageHotspot hwHs;
-                        hwHs.mode = HotspotMode::clickOrDragY;
+                        hwHs.mode = (modelParam.isNotEmpty() && modelCount >= 2)
+                                        ? HotspotMode::clickOrDragY
+                                        : HotspotMode::dragY;
                         hwHs.hitRect = artDst; hwHs.mapRect = artDst;
                         hwHs.clickParam = modelParam; hwHs.cycleCount = modelCount;
                         hwHs.rightClickParam = modelParam; hwHs.rightClickCount = modelCount;
                         hwHs.paramY = pfx + "_drive"; hwHs.minY = 0.0f; hwHs.maxY = 1.0f; hwHs.unitY = "%01";
                         hwHs.wheelParam = pfx + "_tone"; hwHs.wheelMin = 0.0f; hwHs.wheelMax = 1.0f; hwHs.wheelStep = 0.04f; hwHs.wheelUnit = "%01";
-                        hwHs.label = "CLICK: SWAP MODEL  ·  DRAG: DRIVE";
+                        hwHs.label = (modelParam.isNotEmpty() && modelCount >= 2)
+                                         ? juce::String::fromUTF8 ("CLICK: SWAP MODEL  \xc2\xb7  DRAG: DRIVE")
+                                         : juce::String ("DRAG: DRIVE");
                         hwHs.cursor = juce::MouseCursor::DraggingHandCursor;
                         out.push_back (hwHs);
+
+                        if (tubeKind)
+                            out.push_back (makePowerHotspot (artDst, 0.184f, 0.630f, 0.278f, 0.735f, false));
+                        else if (k == K::satTransistor)
+                            out.push_back (makePowerHotspot (artDst, 0.642f, 0.696f, 0.695f, 0.785f, true));
+                        else if (k == K::satTransformer)
+                            out.push_back (makePowerHotspot (artDst, 0.418f, 0.658f, 0.464f, 0.736f, false));
+                        else if (k == K::satFold)
+                            out.push_back (makePowerHotspot (artDst, 0.495f, 0.562f, 0.592f, 0.682f, false));
+                        else if (k == K::satGlass)
+                            out.push_back (makePowerHotspot (artDst, 0.606f, 0.642f, 0.652f, 0.730f, true));
+                        else if (k == K::satDigital)
+                            out.push_back (makePowerHotspot (artDst, 0.620f, 0.585f, 0.672f, 0.718f, false));
                     }
 
                     StageHotspot curve;
@@ -5425,7 +5669,7 @@ namespace mibox::ui
                     curve.paramX = pfx + "_bias"; curve.minX = 0.0f; curve.maxX = 1.0f; curve.unitX = "%01";
                     curve.paramY = pfx + "_drive"; curve.minY = 0.0f; curve.maxY = 1.0f; curve.unitY = "%01";
                     curve.wheelParam = pfx + "_tone"; curve.wheelMin = 0.0f; curve.wheelMax = 1.0f; curve.wheelStep = 0.04f; curve.wheelUnit = "%01";
-                    curve.label = "DRAG: BIAS / DRIVE  ·  WHEEL: TONE";
+                    curve.label = juce::String::fromUTF8 ("DRAG: BIAS / DRIVE  \xc2\xb7  WHEEL: TONE");
                     curve.cursor = juce::MouseCursor::DraggingHandCursor;
                     out.push_back (curve);
                 }
@@ -5495,15 +5739,21 @@ namespace mibox::ui
                     if (hs.isCircularHover)
                     {
                         const float rr = juce::jmin (hs.hitRect.getWidth(), hs.hitRect.getHeight()) * 0.48f;
-                        g.setColour (state.accent.withAlpha (0.65f));
+                        const auto ringCol = (hs.mode == HotspotMode::clickBypass && state.bypassed)
+                                                 ? juce::Colour (0xff34d399)
+                                                 : state.accent;
+                        g.setColour (ringCol.withAlpha (0.72f));
                         g.drawEllipse (hs.hitRect.getCentreX() - rr, hs.hitRect.getCentreY() - rr,
                                        rr * 2.0f, rr * 2.0f, 1.6f);
                     }
                     else if (hs.mode == HotspotMode::clickToggle || hs.mode == HotspotMode::clickCycle
-                             || hs.mode == HotspotMode::clickSetValue)
+                             || hs.mode == HotspotMode::clickSetValue || hs.mode == HotspotMode::clickBypass)
                     {
-                        g.setColour (state.accent.withAlpha (0.72f));
-                        g.drawRoundedRectangle (hs.hitRect.expanded (1.0f), 4.0f, 1.4f);
+                        const auto boxCol = (hs.mode == HotspotMode::clickBypass && state.bypassed)
+                                                ? juce::Colour (0xff34d399)
+                                                : state.accent;
+                        g.setColour (boxCol.withAlpha (0.76f));
+                        g.drawRoundedRectangle (hs.hitRect.expanded (1.0f), 4.0f, 1.5f);
                     }
                 }
             }
@@ -6355,7 +6605,7 @@ namespace mibox::ui
                             if (pos.x >= L.xLeft[bi] && pos.x <= L.xRight[bi])
                             {
                                 tag = "mb_thr_" + juce::String (b);
-                                hint = "B" + juce::String (b + 1) + " · DRAG THRESH";
+                                hint = "B" + juce::String (b + 1) + juce::String::fromUTF8 (" \xc2\xb7 DRAG THRESH");
                                 cur = juce::MouseCursor::UpDownResizeCursor;
                                 break;
                             }

@@ -829,8 +829,8 @@ class FirstAudioProcessorEditor final : public juce::AudioProcessorEditor, priva
 
     juce::Label utilMsModeLabel;
     juce::ComboBox utilMsModeBox;
-    juce::ToggleButton utilInvertLButton{ "Ø L" };
-    juce::ToggleButton utilInvertRButton{ "Ø R" };
+    juce::ToggleButton utilInvertLButton{ juce::String::fromUTF8 ("\xc3\x98 L") };
+    juce::ToggleButton utilInvertRButton{ juce::String::fromUTF8 ("\xc3\x98 R") };
     juce::ToggleButton utilMonoButton{ "MONO" };
     juce::ToggleButton utilSwapLrButton{ "SWAP" };
     juce::ToggleButton utilDcBlockButton{ "DC" };

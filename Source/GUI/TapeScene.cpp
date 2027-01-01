@@ -436,7 +436,8 @@ void TapeScene::setTapeHardwareState (const TapeHardwareState& next) noexcept
                          || std::abs (hwState.mechanics - next.mechanics) > 0.004f
                          || std::abs (hwState.mixPct - next.mixPct) > 0.5f
                          || (hwState.transportMode != next.transportMode)
-                         || (hwState.spindown != next.spindown);
+                         || (hwState.spindown != next.spindown)
+                         || (hwState.bypassed != next.bypassed);
     hwState = next;
     if (changed)
         repaint();
@@ -479,7 +480,7 @@ void TapeScene::setAudioState(float newOutputLevel,
     const float speedMul = (hwState.speedIndex == 0) ? 0.55f
                            : (hwState.speedIndex == 2 ? 1.95f : 1.0f);
     const float wobbleMul = 1.0f + nextFlutter * (0.04f + 0.12f * hwState.mechanics);
-    const bool reelsMoving = ! reduced && nextSpeed > 0.001f && speedMul > 0.0f;
+    const bool reelsMoving = ! reduced && ! hwState.bypassed && nextSpeed > 0.001f && speedMul > 0.0f;
     if (reelsMoving) {
         cpuReelAngle = std::fmod(cpuReelAngle + dt * 2.15f * nextSpeed * speedMul * wobbleMul,
                                  juce::MathConstants<float>::twoPi);
@@ -617,7 +618,8 @@ void TapeScene::paint(juce::Graphics &g) {
         const int dstW = juce::roundToInt (dst.getWidth());
         const int dstH = juce::roundToInt (dst.getHeight());
 
-        if (! isLightBg && level > 0.03f) {
+        const bool poweredOff = hwState.bypassed;
+        if (! isLightBg && ! poweredOff && level > 0.03f) {
             juce::ColourGradient liveGlow (highlight.withAlpha (0.06f * level),
                                            dst.getCentreX(), dst.getCentreY(),
                                            juce::Colours::transparentBlack,
@@ -628,6 +630,7 @@ void TapeScene::paint(juce::Graphics &g) {
 
         // Layer 1: Full Cycles 3/4 mastering deck (headblock, rollers, capstan, pinch roller, keys, empty motor bays)
         g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.setOpacity (poweredOff ? 0.72f : 1.0f);
         g.drawImage (themesAtlas, dstX, dstY, dstW, dstH,
                      tCol * hw::kTapeTileW, tRow * hw::kTapeTileH,
                      hw::kTapeTileW, hw::kTapeTileH, false);
@@ -688,13 +691,14 @@ void TapeScene::paint(juce::Graphics &g) {
             }
         }
 
-        // Layer 3b: 4 live deflecting analog VU galvanometer needles driven by level/drive/flux
-        const float vuDrive = juce::jlimit (0.0f, 1.0f, level * 0.85f + hwState.drive * 0.35f);
+        // Layer 3b: 4 live deflecting analog VU galvanometer needles driven by level/drive/flux (rest at 0 when bypassed)
+        g.setOpacity (1.0f);
+        const float vuDrive = poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, level * 0.85f + hwState.drive * 0.35f);
         const float vuVals[4] = {
-            juce::jlimit (0.0f, 1.0f, vuDrive * 0.92f + 0.04f * std::sin (angle * 2.0f)),
-            juce::jlimit (0.0f, 1.0f, vuDrive * 1.00f - 0.03f * std::sin (angle * 2.0f)),
-            juce::jlimit (0.0f, 1.0f, hwState.flux * 0.65f + vuDrive * 0.35f),
-            juce::jlimit (0.0f, 1.0f, hwState.bias * 0.55f + vuDrive * 0.45f)
+            poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, vuDrive * 0.92f + 0.04f * std::sin (angle * 2.0f)),
+            poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, vuDrive * 1.00f - 0.03f * std::sin (angle * 2.0f)),
+            poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, hwState.flux * 0.65f + vuDrive * 0.35f),
+            poweredOff ? 0.0f : juce::jlimit (0.0f, 1.0f, hwState.bias * 0.55f + vuDrive * 0.45f)
         };
         for (std::size_t vi = 0; vi < 4; ++vi) {
             const auto& vn = hw::kTapeVus[vi];
@@ -714,30 +718,96 @@ void TapeScene::paint(juce::Graphics &g) {
             }
         }
 
-        // Layer 4: Tiny restrained optical LED bar strictly inside the active sculpted transport button slot
-        const int activeKey = hwState.spindown ? 4
-                              : (hwState.transportMode == 2 ? 3
-                                 : (hwState.transportMode == 1 ? 2 : 0));
-        const auto kp = hw::kTapeKeyLeds[static_cast<std::size_t> (activeKey)];
-        const float lx = dst.getX() + kp.x * dw;
-        const float ly = dst.getY() + kp.y * dh;
-        const juce::Colour keyLed = hwState.spindown ? juce::Colour (0xffff9f0a)
-                                    : (hwState.transportMode == 1 ? juce::Colour (0xff34d399)
-                                       : (hwState.transportMode == 2 ? juce::Colour (0xff38bdf8)
-                                          : juce::Colour (0xffef4444)));
-        const float barW = juce::jmax (5.0f, dw * 0.015f);
-        const float barH = juce::jmax (1.8f, dh * 0.007f);
-        g.setColour (keyLed.withAlpha (0.42f));
-        g.fillRoundedRectangle (lx - barW * 0.65f, ly - barH * 1.15f, barW * 1.3f, barH * 2.3f, barH);
-        g.setColour (keyLed.brighter (0.18f));
-        g.fillRoundedRectangle (lx - barW * 0.45f, ly - barH * 0.5f, barW * 0.9f, barH, barH * 0.5f);
+        // Layer 4: Optical LEDs, power switch & LCD powered-state cues
+        const float pwrLedX = dst.getX() + 0.700f * dw;
+        const float pwrLedY = dst.getY() + 0.805f * dh;
+        const float pwrTogX = dst.getX() + 0.700f * dw;
+        const float pwrTogY = dst.getY() + 0.742f * dh;
+        const float pwrLedR = juce::jmax (3.5f, dw * 0.0085f);
 
-        if (hwState.mixPct < 99.5f) {
-            const auto mp = hw::kTapeKeyLeds[1];
-            const float mx = dst.getX() + mp.x * dw;
-            const float my = dst.getY() + mp.y * dh;
-            g.setColour (juce::Colour (0xfffbbf24).withAlpha (0.90f));
-            g.fillRoundedRectangle (mx - barW * 0.4f, my - barH * 0.45f, barW * 0.8f, barH * 0.9f, barH * 0.45f);
+        if (! poweredOff) {
+            const int activeKey = hwState.spindown ? 4
+                                  : (hwState.transportMode == 2 ? 3
+                                     : (hwState.transportMode == 1 ? 2 : 0));
+            const auto kp = hw::kTapeKeyLeds[static_cast<std::size_t> (activeKey)];
+            const float lx = dst.getX() + kp.x * dw;
+            const float ly = dst.getY() + kp.y * dh;
+            const juce::Colour keyLed = hwState.spindown ? juce::Colour (0xffff9f0a)
+                                        : (hwState.transportMode == 1 ? juce::Colour (0xff34d399)
+                                           : (hwState.transportMode == 2 ? juce::Colour (0xff38bdf8)
+                                              : juce::Colour (0xffef4444)));
+            const float barW = juce::jmax (5.0f, dw * 0.015f);
+            const float barH = juce::jmax (1.8f, dh * 0.007f);
+            g.setColour (keyLed.withAlpha (0.42f));
+            g.fillRoundedRectangle (lx - barW * 0.65f, ly - barH * 1.15f, barW * 1.3f, barH * 2.3f, barH);
+            g.setColour (keyLed.brighter (0.18f));
+            g.fillRoundedRectangle (lx - barW * 0.45f, ly - barH * 0.5f, barW * 0.9f, barH, barH * 0.5f);
+
+            if (hwState.mixPct < 99.5f) {
+                const auto mp = hw::kTapeKeyLeds[1];
+                const float mx = dst.getX() + mp.x * dw;
+                const float my = dst.getY() + mp.y * dh;
+                g.setColour (juce::Colour (0xfffbbf24).withAlpha (0.90f));
+                g.fillRoundedRectangle (mx - barW * 0.4f, my - barH * 0.45f, barW * 0.8f, barH * 0.9f, barH * 0.45f);
+            }
+
+            // Live red power pilot halo over the right-front power LED
+            juce::ColourGradient pGrad (juce::Colour (0xffff3b30).withAlpha (0.72f), pwrLedX, pwrLedY,
+                                        juce::Colours::transparentBlack, pwrLedX + pwrLedR * 2.0f, pwrLedY, true);
+            g.setGradientFill (pGrad);
+            g.fillEllipse (pwrLedX - pwrLedR * 2.0f, pwrLedY - pwrLedR * 2.0f, pwrLedR * 4.0f, pwrLedR * 4.0f);
+        } else {
+            // Extinguish green backlit LCD screen to dark unlit glass
+            juce::Path lcdQuad;
+            lcdQuad.startNewSubPath (dst.getX() + 0.181f * dw, dst.getY() + 0.578f * dh);
+            lcdQuad.lineTo (dst.getX() + 0.287f * dw, dst.getY() + 0.602f * dh);
+            lcdQuad.lineTo (dst.getX() + 0.287f * dw, dst.getY() + 0.656f * dh);
+            lcdQuad.lineTo (dst.getX() + 0.181f * dw, dst.getY() + 0.631f * dh);
+            lcdQuad.closeSubPath();
+            g.setColour (juce::Colour (0xf2101518));
+            g.fillPath (lcdQuad);
+            g.setColour (juce::Colours::white.withAlpha (0.08f));
+            g.strokePath (lcdQuad, juce::PathStrokeType (1.0f));
+
+            // Mask baked-in green/amber/red status LEDs with dark unlit lens caps
+            const auto drawDarkLed = [&] (float u, float v, float rMul) {
+                const float lx = dst.getX() + u * dw;
+                const float ly = dst.getY() + v * dh;
+                const float r = juce::jmax (2.6f, dw * rMul);
+                juce::ColourGradient dGrad (juce::Colour (0xff2b3038), lx - r * 0.25f, ly - r * 0.25f,
+                                            juce::Colour (0xff12151a), lx + r, ly + r, true);
+                g.setGradientFill (dGrad);
+                g.fillEllipse (lx - r, ly - r, r * 2.0f, r * 2.0f);
+                g.setColour (juce::Colours::white.withAlpha (0.14f));
+                g.drawEllipse (lx - r, ly - r, r * 2.0f, r * 2.0f, 0.7f);
+            };
+            drawDarkLed (0.326f, 0.696f, 0.0062f);
+            drawDarkLed (0.352f, 0.702f, 0.0062f);
+            drawDarkLed (0.700f, 0.805f, 0.0072f);
+
+            // Draw physical chrome power toggle flipped DOWN (OFF)
+            const float leverLen = juce::jmax (7.0f, dh * 0.032f);
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillEllipse (pwrTogX - pwrLedR * 0.9f, pwrTogY - pwrLedR * 0.7f, pwrLedR * 1.8f, pwrLedR * 1.4f);
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.drawLine (pwrTogX + 0.8f, pwrTogY + 1.0f, pwrTogX + 0.8f, pwrTogY + leverLen + 1.5f, 3.0f);
+            g.setColour (juce::Colour (0xffaeb5bf));
+            g.drawLine (pwrTogX, pwrTogY, pwrTogX, pwrTogY + leverLen, 2.4f);
+            g.setColour (juce::Colour (0xffe5e9ef));
+            g.fillEllipse (pwrTogX - 2.0f, pwrTogY + leverLen - 1.5f, 4.0f, 4.0f);
+
+            // Restrained POWER OFF badge
+            const auto offBadge = juce::Rectangle<float> (dst.getX() + 10.0f, dst.getBottom() - 22.0f, 76.0f, 16.0f);
+            g.setColour (juce::Colour (0xc80b0e13));
+            g.fillRoundedRectangle (offBadge, 4.0f);
+            g.setColour (juce::Colour (0x66ef4444));
+            g.drawRoundedRectangle (offBadge, 4.0f, 0.9f);
+            g.setColour (juce::Colour (0xff525866));
+            g.fillEllipse (offBadge.getX() + 6.0f, offBadge.getCentreY() - 2.5f, 5.0f, 5.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.72f));
+            g.setFont (j37panel::numericFont (8.2f, juce::Font::bold));
+            g.drawText ("POWER OFF", offBadge.withTrimmedLeft (13.0f).toNearestInt(),
+                        juce::Justification::centred, false);
         }
 
         drewHeroArt = true;
@@ -1349,6 +1419,14 @@ void TapeScene::paint(juce::Graphics &g) {
             const float kr = juce::jmax(10.0f, dst.getWidth() * 0.020f);
             g.setColour(highlight.withAlpha(0.55f));
             g.drawEllipse(kx - kr, ky - kr, kr * 2.0f, kr * 2.0f, 1.6f);
+        } else if (hoveredZone == 6) {
+            const auto pwrRect = juce::Rectangle<float>(
+                dst.getX() + 0.676f * dst.getWidth(),
+                dst.getY() + 0.708f * dst.getHeight(),
+                0.052f * dst.getWidth(),
+                0.127f * dst.getHeight());
+            g.setColour((hwState.bypassed ? juce::Colour(0xff34d399) : highlight).withAlpha(0.72f));
+            g.drawRoundedRectangle(pwrRect, 6.0f, 1.5f);
         } else if (hoveredZone == 5 && ! draggingDeck) {
             const auto reelDst = juce::Rectangle<float>(
                 dst.getX() + hw::kTapeReelCrop.u0 * dst.getWidth(),
@@ -1411,6 +1489,14 @@ int TapeScene::hitTestDeckZone(juce::Point<float> pos) const noexcept {
             return i;
     }
 
+    const auto pwrRect = juce::Rectangle<float>(
+        dst.getX() + 0.676f * dst.getWidth(),
+        dst.getY() + 0.708f * dst.getHeight(),
+        0.052f * dst.getWidth(),
+        0.127f * dst.getHeight());
+    if (pwrRect.contains(pos))
+        return 6;
+
     const auto reelDst = juce::Rectangle<float>(
         dst.getX() + hw::kTapeReelCrop.u0 * dst.getWidth(),
         dst.getY() + hw::kTapeReelCrop.v0 * dst.getHeight(),
@@ -1439,12 +1525,16 @@ void TapeScene::mouseMove(const juce::MouseEvent& event) {
     const int zone = hitTestDeckZone(event.position);
     if (zone != hoveredZone) {
         hoveredZone = zone;
-        static constexpr const char* kZoneLabels[6] {
+        static constexpr const char* kZoneLabels[7] {
             "STOP", "PLAY", "START", "HOLD: SPINDOWN", "CLICK: TAPE SPEED",
-            "CLICK: SWAP REELS  ·  DRAG: DRIVE / BIAS"
+            "CLICK: SWAP REELS  \xc2\xb7  DRAG: DRIVE / BIAS",
+            "POWER: ON / OFF"
         };
-        if (zone >= 0 && zone < 6) {
-            liveOverlayText = kZoneLabels[zone];
+        if (zone >= 0 && zone < 7) {
+            liveOverlayText = (zone == 6)
+                                  ? juce::String::fromUTF8(hwState.bypassed ? "POWER: OFF \xe2\x86\x92 ON"
+                                                                            : "POWER: ON \xe2\x86\x92 OFF")
+                                  : juce::String::fromUTF8(kZoneLabels[zone]);
             setMouseCursor(zone == 5 ? juce::MouseCursor::DraggingHandCursor
                                      : juce::MouseCursor::PointingHandCursor);
         } else {
@@ -1495,6 +1585,13 @@ void TapeScene::mouseDown(const juce::MouseEvent& event) {
         repaint();
         return;
     }
+    if (zone == 6) {
+        if (onToggleBypass)
+            onToggleBypass();
+        liveOverlayText = hwState.bypassed ? "POWER: OFF" : "POWER: ON";
+        repaint();
+        return;
+    }
     if (zone == 5) {
         draggingDeck = true;
         dragMoved = false;
@@ -1509,7 +1606,7 @@ void TapeScene::mouseDrag(const juce::MouseEvent& event) {
     if (! draggingDeck)
         return;
     if (! dragMoved) {
-        if (event.position.getDistanceFrom(dragStartPt) <= 4.0f)
+        if (event.position.getDistanceFrom(dragStartPt) <= 8.0f)
             return;
         dragMoved = true;
         if (onBeginGesture) {
@@ -1527,7 +1624,8 @@ void TapeScene::mouseDrag(const juce::MouseEvent& event) {
         onSetParam("bias", nextBias);
     }
     liveOverlayText = "DRIVE " + juce::String(juce::roundToInt(nextDrive * 100.0f))
-                      + "%  ·  BIAS " + juce::String(juce::roundToInt(nextBias * 100.0f)) + "%";
+                      + juce::String::fromUTF8("%  \xc2\xb7  BIAS ")
+                      + juce::String(juce::roundToInt(nextBias * 100.0f)) + "%";
     repaint();
 }
 
@@ -1553,13 +1651,8 @@ void TapeScene::mouseUp(const juce::MouseEvent& event) {
     repaint();
 }
 
-void TapeScene::mouseDoubleClick(const juce::MouseEvent& event) {
-    if (hitTestDeckZone(event.position) == 5 && onResetParam) {
-        onResetParam("drive");
-        onResetParam("bias");
-        liveOverlayText = "DRIVE / BIAS RESET";
-        repaint();
-    }
+void TapeScene::mouseDoubleClick(const juce::MouseEvent&) {
+    // Double-clicking the tape reels rapidly cycles tape stocks; do not reset drive/bias.
 }
 
 void TapeScene::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {

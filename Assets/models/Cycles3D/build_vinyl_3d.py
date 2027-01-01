@@ -189,9 +189,9 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
     sdots.data.materials.append(sh["chrome"])
     sc.link_obj(sdots, plinth_col)
 
-    # Technics SL-1200 molded rubber slipmat w/ authentic stepped concentric isolation ribs + outer bead!
-    sc.add_cylinder("Slipmat", PLATTER_R - 0.010, 0.0026, (PLATTER_CX, PLATTER_CY, MAT_TOP_Z - 0.0013),
-                    segments=96, bevel=0.0006, mat=slipmat_mat, col=plinth_col)
+    # Technics SL-1200 molded rubber slipmat seated cleanly on PlatterSub top (TOP_Z+0.0110, zero clipping!)
+    sc.add_cylinder("Slipmat", PLATTER_R - 0.010, 0.0017, (PLATTER_CX, PLATTER_CY, MAT_TOP_Z - 0.00085),
+                    segments=96, bevel=0.0005, mat=slipmat_mat, col=plinth_col)
     for ri, (r0, r1, h_rib) in enumerate((
         (0.044, 0.0465, 0.00038),
         (0.078, 0.0805, 0.00042),
@@ -230,28 +230,46 @@ def build_turntable(theme: str, cart_mode: str = "mm"):
     pbm.free()
     ptop.data.materials.append(sc.make_image_mat("TT_PowerTop", TEX_DIR / "vinyl_power_dial.png", roughness=0.34))
     sc.link_obj(ptop, plinth_col)
-    sc.add_beveled_box("StrobeHood", (0.010, 0.013, 0.014), (-0.1505, -0.0745, TOP_Z + 0.007),
-                       rot=(0.0, 0.0, -0.68), bevel=0.0009, segments=2, mat=lower_mat, col=plinth_col)
-    sc.add_beveled_box("StrobeGlow", (0.0045, 0.007, 0.0085), (-0.1475, -0.0725, TOP_Z + 0.0075),
-                       rot=(0.0, 0.0, -0.68), bevel=0.0012, mat=red_led, col=plinth_col)
+    # Turned cylindrical Technics-style ruby strobe illuminator w/ REAL boolean optical lens pocket!
+    strobe_hood = sc.add_cylinder("StrobeHood", 0.0072, 0.0145, (-0.1510, -0.0748, TOP_Z + 0.0072),
+                                  segments=48, bevel=0.0010, mat=lower_mat, col=plinth_col)
+    strobe_cut = sc.add_beveled_box("_StrobeWinCut", (0.0056, 0.0078, 0.0090), (-0.1462, -0.0718, TOP_Z + 0.0078),
+                                    rot=(0.0, 0.0, -0.68), bevel=0.0, col=plinth_col)
+    sc.apply_boolean_cut(strobe_hood, strobe_cut, operation="DIFFERENCE", remove_cutter=True)
+    sc.add_cylinder("StrobeRing", 0.0076, 0.0022, (-0.1510, -0.0748, TOP_Z + 0.0142),
+                    segments=48, bevel=0.0005, mat=sh["chrome"], col=plinth_col)
+    ruby_strobe_glass = sc.make_pbr_mat(
+        "TT_StrobeRubyLens", (0.72, 0.02, 0.01), 0.0, 0.06, coat_weight=1.0, coat_roughness=0.03,
+        transmission=0.65, ior=1.52, emission_color=(1.0, 0.08, 0.02), emission_strength=3.6,
+    )
+    sc.add_beveled_box("StrobeGlow", (0.0052, 0.0074, 0.0086), (-0.1462, -0.0718, TOP_Z + 0.0078),
+                       rot=(0.0, 0.0, -0.68), bevel=0.0014, mat=ruby_strobe_glass, col=plinth_col)
 
-    # Recessed START/STOP switch bezel + button seated cleanly above bezel (zero overlap!)
+    # Satin matte-charcoal push-button material (eliminates harsh bright white edge glare on buttons!)
+    btn_satin = sc.make_pbr_mat("TT_BtnSatin", (0.032, 0.034, 0.040), 0.14, 0.44, specular=0.18, bump_scale=480, bump_strength=0.020)
+    led_unlit = sc.make_pbr_mat("TT_SpeedLedOff", (0.06, 0.02, 0.02), 0.0, 0.14, coat_weight=0.8, specular=0.25)
+
+    # Recessed START/STOP switch bezel + satin button seated cleanly above bezel (zero overlap!)
     sc.add_beveled_box("StartBezel", (0.036, 0.026, 0.0022), (-0.168, -0.134, TOP_Z + 0.0011),
                        bevel=0.0006, mat=lower_mat, col=plinth_col)
     sc.add_beveled_box("StartStopBtn", (0.030, 0.020, 0.0050), (-0.168, -0.134, TOP_Z + 0.0048),
-                       bevel=0.0010, mat=arm_hw_mat, col=plinth_col)
+                       bevel=0.0008, mat=btn_satin, col=plinth_col)
     sc.add_uv_plane("StartStopLbl", 0.026, 0.016, (-0.168, -0.134, TOP_Z + 0.00745),
-                    mat=sc.make_image_mat("TT_StartLbl", TEX_DIR / "vinyl_start_btn.png", roughness=0.34), col=plinth_col)
+                    mat=sc.make_image_mat("TT_StartLbl", TEX_DIR / "vinyl_start_btn.png", roughness=0.42), col=plinth_col)
 
-    # 3 separate recessed 33 / 45 / 78 speed buttons seated cleanly above bezel!
-    sc.add_beveled_box("SpeedBezel", (0.052, 0.020, 0.0022), (-0.112, -0.138, TOP_Z + 0.0011),
+    # 3 separate recessed 33 / 45 / 78 speed buttons + active micro speed-indicator jewel LEDs!
+    sc.add_beveled_box("SpeedBezel", (0.052, 0.025, 0.0022), (-0.112, -0.1355, TOP_Z + 0.0011),
                        bevel=0.0006, mat=lower_mat, col=plinth_col)
-    for bx_s, spd_lbl in ((-0.128, "33"), (-0.112, "45"), (-0.096, "78")):
+    for si_spd, (bx_s, spd_lbl) in enumerate(((-0.128, "33"), (-0.112, "45"), (-0.096, "78"))):
         sc.add_beveled_box(f"SpeedBtn_{spd_lbl}", (0.0132, 0.0145, 0.0046), (bx_s, -0.138, TOP_Z + 0.0046),
-                           bevel=0.0008, mat=arm_hw_mat, col=plinth_col)
+                           bevel=0.0007, mat=btn_satin, col=plinth_col)
         sc.add_uv_plane(f"SpeedLbl_{spd_lbl}", 0.0114, 0.0124, (bx_s, -0.138, TOP_Z + 0.00705),
-                        mat=sc.make_image_mat(f"TT_SpeedLbl_{spd_lbl}", TEX_DIR / f"vinyl_speed_{spd_lbl}.png", roughness=0.34),
+                        mat=sc.make_image_mat(f"TT_SpeedLbl_{spd_lbl}", TEX_DIR / f"vinyl_speed_{spd_lbl}.png", roughness=0.42),
                         col=plinth_col)
+        sc.add_cylinder(f"SpeedLedRing_{spd_lbl}", 0.0018, 0.0008, (bx_s, -0.1266, TOP_Z + 0.0025),
+                        segments=20, mat=sh["chrome"], col=plinth_col)
+        sc.add_cylinder(f"SpeedLed_{spd_lbl}", 0.0012, 0.0010, (bx_s, -0.1266, TOP_Z + 0.0029),
+                        segments=20, bevel=0.0003, mat=red_led if si_spd == 0 else led_unlit, col=plinth_col)
 
     # Silkscreen brushed nameplate badge (`MiBoX TT-120 / QUARTZ DIRECT DRIVE`) + twin micro rivets!
     sc.add_beveled_box("PlinthBadgePlate", (0.058, 0.0130, 0.0014), (-0.036, -0.138, TOP_Z + 0.0007),

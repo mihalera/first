@@ -69,3 +69,8 @@ inline juce::String xlat (const juce::String& text)
     // there is no mapping for it.
     return juce::LocalisedStrings::translateWithCurrentMappings (text);
 }
+
+inline juce::String xlat (const char* text)
+{
+    return juce::LocalisedStrings::translateWithCurrentMappings (juce::String::fromUTF8 (text));
+}

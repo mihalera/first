@@ -110,6 +110,54 @@ struct MixBoxRenderProbe
     bool isTapeSceneVisible() const { return editor.tapeScene.isVisible(); }
     juce::Component* stageComponent() const { return editor.v4ModuleVisualStage.get(); }
     TapeScene& tapeSceneComponent() { return editor.tapeScene; }
+    void sendStageMove (juce::Point<float> pos)
+    {
+        auto* c = editor.v4ModuleVisualStage.get();
+        if (c == nullptr)
+            return;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent move (src, pos, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, pos, now, 0, false);
+        c->mouseMove (move);
+    }
+    void sendStageDoubleClick (juce::Point<float> pos)
+    {
+        auto* c = editor.v4ModuleVisualStage.get();
+        if (c == nullptr)
+            return;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const juce::ModifierKeys mods (juce::ModifierKeys::leftButtonModifier);
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent e1 (src, pos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, pos, now, 1, false);
+        c->mouseDown (e1);
+        c->mouseUp (e1);
+        const juce::MouseEvent e2 (src, pos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, pos, now, 2, false);
+        c->mouseDown (e2);
+        c->mouseUp (e2);
+        c->mouseDoubleClick (e2);
+    }
+    void sendDeckMove (juce::Point<float> pos)
+    {
+        auto& c = editor.tapeScene;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent move (src, pos, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 0, false);
+        c.mouseMove (move);
+    }
+    void sendDeckDoubleClick (juce::Point<float> pos)
+    {
+        auto& c = editor.tapeScene;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        const juce::ModifierKeys mods (juce::ModifierKeys::leftButtonModifier);
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent e1 (src, pos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 1, false);
+        c.mouseDown (e1);
+        c.mouseUp (e1);
+        const juce::MouseEvent e2 (src, pos, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, pos, now, 2, false);
+        c.mouseDown (e2);
+        c.mouseUp (e2);
+        c.mouseDoubleClick (e2);
+    }
     void sendStageClick (juce::Point<float> pos, bool rightClick = false)
     {
         auto* c = editor.v4ModuleVisualStage.get();
@@ -164,6 +212,13 @@ struct MixBoxRenderProbe
     bool isEqViewVisible() const { return editor.v4EqView != nullptr && editor.v4EqView->isVisible(); }
     bool isEqDockedVisible() const { return editor.v4EqTypeBox.isVisible(); }
     int rackEntryCount() const noexcept { return static_cast<int> (editor.v4RackEntries.size()); }
+    int findRackEntry (mibox::ModuleKind kind) const noexcept
+    {
+        for (int i = 0; i < static_cast<int> (editor.v4RackEntries.size()); ++i)
+            if (editor.v4RackEntries[static_cast<std::size_t> (i)].entry.kind == kind)
+                return i;
+        return -1;
+    }
     bool isPickerSearchVisible() const { return editor.v4PickerSearch.isVisible(); }
     bool isDrawerBackdropVisible() const
     {
@@ -1341,6 +1396,246 @@ int main()
             probe.removeSelectedInsert();
             probe.useTheme (originalTheme);
             editor->setSize (originalW, originalH);
+        }
+
+        // Regression tests: UTF-8 hints, model-swap param preservation, 2-way 3D power toggles
+        {
+            const auto savedTheme = probe.theme();
+            const int savedW = editor->getWidth();
+            const int savedH = editor->getHeight();
+            probe.useTheme (j37panel::ThemeChoice::darkMetal);
+            editor->setSize (1160, 740);
+            probe.seedLiveDemoMeters();
+
+            auto setP = [&] (const char* id, float val) {
+                if (auto* p = processor.parameters.getParameter (id))
+                    p->setValueNotifyingHost (p->convertTo0to1 (val));
+            };
+            auto readP = [&] (const char* id) -> float {
+                if (auto* p = processor.parameters.getParameter (id))
+                    return p->convertFrom0to1 (p->getValue());
+                return 0.0f;
+            };
+
+            auto renderCompOnBg = [] (juce::Component& c, juce::Colour bg) -> juce::Image {
+                juce::Image img (juce::Image::ARGB, juce::jmax (1, c.getWidth()),
+                                 juce::jmax (1, c.getHeight()), true);
+                juce::Graphics g (img);
+                g.fillAll (bg);
+                c.paintEntireComponent (g, true);
+                return img;
+            };
+            const auto darkBg = j37panel::paletteFor (true).panel;
+            const auto lightBg = j37panel::paletteFor (false).panel;
+
+            // Restore optional 3D hardware core modules so every hardware power toggle is verified
+            probe.restoreCoreModule (mibox::ModuleKind::satValve);
+            probe.restoreCoreModule (mibox::ModuleKind::ampCab);
+            probe.restoreCoreModule (mibox::ModuleKind::satGlass);
+            probe.restoreCoreModule (mibox::ModuleKind::preamp);
+            probe.restoreCoreModule (mibox::ModuleKind::diBox);
+            probe.restoreCoreModule (mibox::ModuleKind::satTransformer);
+            probe.restoreCoreModule (mibox::ModuleKind::satTransistor);
+            probe.restoreCoreModule (mibox::ModuleKind::satFold);
+            probe.restoreCoreModule (mibox::ModuleKind::satDigital);
+
+            // 1. Tape deck: double-click reel swaps model WITHOUT resetting drive/bias; power switch toggles bypass
+            {
+                const int tapeIdx = probe.findRackEntry (mibox::ModuleKind::tape);
+                probe.selectEntry (tapeIdx);
+                setP ("drive", 0.77f);
+                setP ("bias", 0.23f);
+                const float beforeTape = readP ("tape_type");
+                auto& deck = probe.tapeSceneComponent();
+                const auto w = static_cast<float> (deck.getWidth());
+                const auto h = static_cast<float> (deck.getHeight());
+                const bool showHud = h >= 112.0f && w >= 340.0f;
+                const float stageH = h - (showHud ? 28.0f : 4.0f);
+                float dw = juce::jmax (64.0f, w - 4.0f);
+                float dh = dw / 2.0f;
+                if (dh > juce::jmax (44.0f, stageH + 8.0f))
+                {
+                    dh = juce::jmax (44.0f, stageH + 8.0f);
+                    dw = dh * 2.0f;
+                }
+                const juce::Rectangle<float> dst (2.0f + (w - 4.0f - dw) * 0.5f,
+                                                  (stageH + 8.0f - dh) * 0.5f, dw, dh);
+                const juce::Point<float> reelPt (dst.getX() + 0.50f * dw, dst.getY() + 0.28f * dh);
+                const juce::Point<float> pwrPt (dst.getX() + 0.700f * dw, dst.getY() + 0.770f * dh);
+
+                probe.sendDeckMove (reelPt);
+                saveEvidence (evidenceDir, "power_tape_hover_hint.png", renderCompOnBg (deck, darkBg));
+
+                probe.sendDeckDoubleClick (reelPt);
+                expect (std::abs (readP ("tape_type") - beforeTape) > 0.5f,
+                        "Tape double-click on reels swaps tape model");
+                expect (std::abs (readP ("drive") - 0.77f) < 0.01f,
+                        "Tape double-click on reels preserves drive");
+                expect (std::abs (readP ("bias") - 0.23f) < 0.01f,
+                        "Tape double-click on reels preserves bias");
+
+                probe.sendDeckMove ({ 4.0f, 4.0f });
+                saveEvidence (evidenceDir, "power_tape_on.png", renderCompOnBg (deck, darkBg));
+
+                const bool wasByp = processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape);
+                probe.sendDeckClick (pwrPt);
+                expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape) != wasByp,
+                        "Tape 3D power switch toggles bypass OFF");
+                saveEvidence (evidenceDir, "power_tape_off.png", renderCompOnBg (deck, darkBg));
+                probe.sendDeckClick (pwrPt);
+                expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::tape) == wasByp,
+                        "Tape 3D power switch toggles bypass back ON");
+            }
+
+            // Helper to compute artDst for saturation/preamp/diBox stages (matches ModuleVisualStage)
+            auto satArtDst = [] (juce::Component& c) -> juce::Rectangle<float> {
+                const auto frame = c.getLocalBounds().toFloat().reduced (0.5f);
+                const auto stageRow = frame.withTrimmedBottom (14.0f).reduced (4.0f, 0.0f);
+                const float curveW = juce::jlimit (100.0f, 152.0f, stageRow.getWidth() * 0.22f);
+                const float tileAspect = 560.0f / 320.0f;
+                const float maxArtW = stageRow.getWidth() - curveW - 14.0f;
+                float artH = stageRow.getHeight();
+                float artW = artH * tileAspect;
+                if (artW > maxArtW) { artW = maxArtW; artH = artW / tileAspect; }
+                const float pairW = artW + 14.0f + curveW;
+                const float startX = stageRow.getCentreX() - pairW * 0.5f;
+                return { startX, stageRow.getCentreY() - artH * 0.5f, artW, artH };
+            };
+
+            // 2. Valve 3D stage: hover hint (clean ·), double-click preserves drive, power toggle ON/OFF
+            {
+                const int idx = probe.findRackEntry (mibox::ModuleKind::satValve);
+                if (idx >= 0)
+                {
+                    probe.selectEntry (idx);
+                    setP ("sat_valve_drive", 0.82f);
+                    probe.selectEntry (idx);
+                    if (auto* st = probe.stageComponent())
+                    {
+                        const auto dst = satArtDst (*st);
+                        const juce::Point<float> bodyPt (dst.getX() + 0.50f * dst.getWidth(),
+                                                         dst.getY() + 0.45f * dst.getHeight());
+                        const juce::Point<float> pwrPt (dst.getX() + 0.228f * dst.getWidth(),
+                                                        dst.getY() + 0.680f * dst.getHeight());
+
+                        probe.sendStageMove (bodyPt);
+                        saveEvidence (evidenceDir, "power_valve_hover_hint.png", renderCompOnBg (*st, darkBg));
+
+                        const float beforeModel = readP ("valve_type");
+                        probe.sendStageDoubleClick (bodyPt);
+                        expect (std::abs (readP ("valve_type") - beforeModel) > 0.5f,
+                                "Valve double-click swaps tube model");
+                        expect (std::abs (readP ("sat_valve_drive") - 0.82f) < 0.01f,
+                                "Valve double-click preserves sat_valve_drive");
+
+                        probe.sendStageMove ({ 2.0f, 2.0f });
+                        saveEvidence (evidenceDir, "power_valve_on.png", renderCompOnBg (*st, darkBg));
+
+                        const bool wasByp = processor.getChainState().isCoreBypassed (mibox::ModuleKind::satValve);
+                        probe.sendStageClick (pwrPt);
+                        expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::satValve) != wasByp,
+                                "Valve 3D power switch toggles bypass OFF");
+                        saveEvidence (evidenceDir, "power_valve_off.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick (pwrPt);
+                        expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::satValve) == wasByp,
+                                "Valve 3D power switch toggles bypass back ON");
+                    }
+                }
+            }
+
+            // 3. AmpCab ON/OFF renders
+            {
+                const int idx = probe.findRackEntry (mibox::ModuleKind::ampCab);
+                if (idx >= 0)
+                {
+                    probe.selectEntry (idx);
+                    setP ("amp", 0.78f);
+                    setP ("cabinet", 0.0f); // Head
+                    probe.selectEntry (idx);
+                    if (auto* st = probe.stageComponent())
+                    {
+                        const auto frame = st->getLocalBounds().toFloat().reduced (0.5f);
+                        const auto artBox = frame.withTrimmedBottom (8.0f).reduced (2.0f, 0.0f);
+                        float dh = artBox.getHeight(), dw = dh * (560.0f / 320.0f);
+                        if (dw > artBox.getWidth()) { dw = artBox.getWidth(); dh = dw / (560.0f / 320.0f); }
+                        const juce::Rectangle<float> dst (artBox.getCentreX() - dw * 0.5f,
+                                                          artBox.getCentreY() - dh * 0.5f, dw, dh);
+                        saveEvidence (evidenceDir, "power_ampcab_on.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick ({ dst.getX() + 0.66f * dw, dst.getY() + 0.625f * dh });
+                        expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::ampCab),
+                                "AmpCab 3D PWR switch toggles bypass OFF");
+                        saveEvidence (evidenceDir, "power_ampcab_off.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick ({ dst.getX() + 0.66f * dw, dst.getY() + 0.625f * dh });
+                    }
+                }
+            }
+
+            // 4. Glass ON/OFF renders
+            {
+                const int idx = probe.findRackEntry (mibox::ModuleKind::satGlass);
+                if (idx >= 0)
+                {
+                    probe.selectEntry (idx);
+                    setP ("sat_glass_drive", 0.85f);
+                    probe.selectEntry (idx);
+                    if (auto* st = probe.stageComponent())
+                    {
+                        const auto dst = satArtDst (*st);
+                        saveEvidence (evidenceDir, "power_glass_on.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick ({ dst.getX() + 0.629f * dst.getWidth(),
+                                                dst.getY() + 0.686f * dst.getHeight() });
+                        expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::satGlass),
+                                "Glass 3D pilot jewel toggles bypass OFF");
+                        saveEvidence (evidenceDir, "power_glass_off.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick ({ dst.getX() + 0.629f * dst.getWidth(),
+                                                dst.getY() + 0.686f * dst.getHeight() });
+                    }
+                }
+            }
+
+            // 5. Vinyl ON/OFF renders
+            {
+                const int idx = probe.findRackEntry (mibox::ModuleKind::vinyl);
+                if (idx >= 0)
+                {
+                    probe.selectEntry (idx);
+                    if (auto* st = probe.stageComponent())
+                    {
+                        const auto frame = st->getLocalBounds().toFloat().reduced (0.5f);
+                        const auto artBox = frame.withTrimmedBottom (14.0f).reduced (2.0f, 0.0f);
+                        float dw = artBox.getWidth(), dh = dw / (768.0f / 432.0f);
+                        if (dh > artBox.getHeight()) { dh = artBox.getHeight(); dw = dh * (768.0f / 432.0f); }
+                        const juce::Rectangle<float> dst (artBox.getCentreX() - dw * 0.5f,
+                                                          artBox.getCentreY() - dh * 0.5f, dw, dh);
+                        saveEvidence (evidenceDir, "power_vinyl_on.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick ({ dst.getX() + 0.158f * dw, dst.getY() + 0.600f * dh });
+                        expect (processor.getChainState().isCoreBypassed (mibox::ModuleKind::vinyl),
+                                "Vinyl 3D START/STOP button toggles bypass OFF");
+                        saveEvidence (evidenceDir, "power_vinyl_off.png", renderCompOnBg (*st, darkBg));
+                        probe.sendStageClick ({ dst.getX() + 0.158f * dw, dst.getY() + 0.600f * dh });
+                    }
+                }
+            }
+
+            // 6. Verify Valve in Ivory light theme too (checks light theme contrast of hint pill)
+            {
+                const int idx = probe.findRackEntry (mibox::ModuleKind::satValve);
+                if (idx >= 0)
+                {
+                    probe.useTheme (j37panel::ThemeChoice::ivory);
+                    probe.selectEntry (idx);
+                    if (auto* st = probe.stageComponent())
+                    {
+                        const auto dst = satArtDst (*st);
+                        probe.sendStageMove ({ dst.getX() + 0.50f * dst.getWidth(),
+                                               dst.getY() + 0.45f * dst.getHeight() });
+                        saveEvidence (evidenceDir, "power_valve_hover_ivory.png", renderCompOnBg (*st, lightBg));
+                    }
+                }
+            }
+
+            probe.useTheme (savedTheme);
+            editor->setSize (savedW, savedH);
         }
 
         probe.selectEntry (0);

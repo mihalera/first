@@ -206,11 +206,10 @@ def build_deck(theme: str):
         sc.smooth_shade(cheek)
         sc.link_obj(cheek, deck_col)
 
-        # Flush machined vent louver grille on outer cheek face
-        sc.add_vent_louvers(
-            f"CheekLouvers_{int(sx)}", 5, 0.092, 0.0040, 0.0095,
-            location=(sx * (W * 0.5 + 0.0003), 0.032, 0.068),
-            axis="side", mat=recess_mat, col=deck_col, thickness=0.0018,
+        # REAL milled recessed cooling vent channels in outer cheek face
+        sc.cut_recessed_side_vents(
+            cheek, sx, W * 0.5, 0.032, 0.068,
+            count=4, slot_len=0.090, slot_h=0.0042, spacing=0.0098, depth=0.0038, col=deck_col,
         )
         # 4 countersunk stainless hex bolts seated flush into each side cheek
         for by, bz in ((-0.105, 0.056), (0.095, 0.056), (-0.092, 0.068), (0.095, 0.118)):
@@ -254,17 +253,17 @@ def build_deck(theme: str):
             rot=DECK_ROT, slot_angle=0.45 + bi_r * 0.37, mat=sh["chrome"], col=deck_col,
         )
 
-    # Recessed dark motor wells + turned aluminum lip rings + empty NAB hubs
+    # Recessed dark motor wells + turned aluminum lip rings + flush stacked NAB hubs (zero interpenetration!)
     for tag, (rx, ry, _) in (("L", LEFT_REEL_LOCAL), ("R", RIGHT_REEL_LOCAL)):
         sc.add_cylinder(f"MotorWellLip_{tag}", 0.0715, 0.004, deck_pt(rx, ry, 0.001),
                         rot=DECK_ROT, segments=72, bevel=0.0008, mat=accent_trim, col=deck_col)
         sc.add_cylinder(f"MotorWell_{tag}", 0.0685, 0.003, deck_pt(rx, ry, 0.0018),
                         rot=DECK_ROT, segments=72, mat=recess_mat, col=deck_col)
-        sc.add_cylinder(f"BrakeDrum_{tag}", 0.036, 0.007, deck_pt(rx, ry, 0.005),
+        sc.add_cylinder(f"BrakeDrum_{tag}", 0.036, 0.0050, deck_pt(rx, ry, 0.0059),
                         rot=DECK_ROT, segments=64, bevel=0.001, mat=sh["black_metal"], col=deck_col)
-        sc.add_cylinder(f"HubBase_{tag}", 0.015, 0.012, deck_pt(rx, ry, 0.008),
+        sc.add_cylinder(f"HubBase_{tag}", 0.015, 0.0056, deck_pt(rx, ry, 0.0113),
                         rot=DECK_ROT, segments=64, bevel=0.001, mat=sh["steel"], col=deck_col)
-        sc.add_cylinder(f"HubSpindle_{tag}", 0.0042, 0.022, deck_pt(rx, ry, 0.012),
+        sc.add_cylinder(f"HubSpindle_{tag}", 0.0042, 0.0090, deck_pt(rx, ry, 0.0187),
                         rot=DECK_ROT, segments=48, mat=sh["chrome"], col=deck_col)
 
     # Red 7-segment LED tape index counter (`0142`) cleanly positioned in upper center deck between reels (100% unobstructed!)
@@ -386,24 +385,27 @@ def build_deck(theme: str):
     sc.add_uv_plane("FrontFaceplate", W - ck_t * 2.0 - 0.006, 0.050,
                     apron_pt(0.0, 0.0, 0.0014), rot=apron_rot, mat=face_mat, col=deck_col)
 
-    # 4 recessed warm-amber analog VU meters (generous 4.5mm gap above gain knobs!)
+    # 4 recessed warm-amber analog VU meters (1.6mm real framed optical well — 100% hero-camera visible!)
     for vi in range(4):
         vx = -0.006 + vi * 0.042
         vy = 0.012
-        sc.add_beveled_box(f"VUBezel_{vi}", (0.036, 0.0215, 0.005), apron_pt(vx, vy, 0.0018),
-                           rot=apron_rot, bevel=0.0006, segments=2, mat=sh["black_metal"], col=deck_col)
-        sc.add_uv_plane(f"VUDial_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0046),
+        vu_bez = sc.add_beveled_box(f"VUBezel_{vi}", (0.036, 0.0215, 0.0050), apron_pt(vx, vy, 0.0038),
+                                    rot=apron_rot, bevel=0.0006, segments=2, mat=sh["black_metal"], col=deck_col)
+        vu_cut = sc.add_beveled_box(f"_VUCut_{vi}", (0.0314, 0.0178, 0.0024), apron_pt(vx, vy, 0.0056),
+                                    rot=apron_rot, bevel=0.0, col=deck_col)
+        sc.apply_boolean_cut(vu_bez, vu_cut, operation="DIFFERENCE", remove_cutter=True)
+        sc.add_uv_plane(f"VUDial_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.00465),
                         rot=apron_rot, mat=vu_mat, col=deck_col)
         # Pivot cap sits cleanly on VU dial; JUCE draws the live deflecting needle!
         piv_y = vy - 0.0068
-        sc.add_cylinder(f"VUPivot_{vi}", 0.00135, 0.0014, apron_pt(vx, piv_y, 0.0052),
+        sc.add_cylinder(f"VUPivot_{vi}", 0.00135, 0.0010, apron_pt(vx, piv_y, 0.00535),
                         rot=apron_rot, segments=20, mat=sh["black_metal"], col=deck_col)
-        sc.add_cylinder(f"VUPivotPin_{vi}", 0.00055, 0.0017, apron_pt(vx, piv_y, 0.0054),
+        sc.add_cylinder(f"VUPivotPin_{vi}", 0.00055, 0.0011, apron_pt(vx, piv_y, 0.00548),
                         rot=apron_rot, segments=14, mat=sh["brass"], col=deck_col)
-        vg = sc.add_uv_plane(f"VUGlass_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.0070),
+        vg = sc.add_uv_plane(f"VUGlass_{vi}", 0.031, 0.0175, apron_pt(vx, vy, 0.00635),
                              rot=apron_rot, mat=vu_glass, col=deck_col)
         vsol = vg.modifiers.new("GlassThickness", "SOLIDIFY")
-        vsol.thickness = 0.0012
+        vsol.thickness = 0.0011
         vsol.offset = -1.0
 
     # Backlit emerald LCD on left of apron + real 1.2mm solidified optical cover glass!
@@ -417,14 +419,17 @@ def build_deck(theme: str):
     lsol.thickness = 0.0011
     lsol.offset = -1.0
 
-    # 5 concave transport keycaps seated cleanly ABOVE REW/FF/PLAY/STOP/REC legends (zero text occlusion!)
+    # 5 sculpted concave-dish transport keycaps w/ engraved << / >> / ▶ / ■ / ● icons!
     btn_xs = (-0.146, -0.126, -0.106, -0.086, -0.066)
     for bi, bx in enumerate(btn_xs):
         sc.add_beveled_box(f"BtnWell_{bi}", (0.0155, 0.0120, 0.0022), apron_pt(bx, -0.0094, 0.0026),
                            rot=apron_rot, bevel=0.0005, mat=recess_mat, col=deck_col)
         bmat = red_btn if bi == 3 else (play_btn if bi == 2 else tm["sub"])
-        sc.add_beveled_box(f"TransBtn_{bi}", (0.0126, 0.0092, 0.0068), apron_pt(bx, -0.0094, 0.0058),
-                           rot=apron_rot, bevel=0.0008, mat=bmat, col=deck_col)
+        sc.add_sculpted_keycap(
+            f"TransBtn_{bi}", apron_pt(bx, -0.0094, 0.0058),
+            0.0126, 0.0092, 0.0068, bmat, deck_col, rot=apron_rot,
+            lbl_tex=TEX_DIR / f"tape_key_{bi}.png", lbl_metallic=0.10, lbl_roughness=0.34,
+        )
 
     # 3 bat toggle switches with protective chrome U-bar guards BRACKETING each switch + jewel LEDs below
     for si, sx in enumerate((-0.050, -0.036, 0.148)):

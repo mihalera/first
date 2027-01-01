@@ -58,6 +58,9 @@ DEFAULT_DEVICES = (
     "xfmr",
     "transistor",
     "ampcab",
+    "fold",
+    "glass",
+    "digital",
 )
 
 # ---------------------------------------------------------------------------
@@ -233,11 +236,11 @@ _RE_TRANSPARENT_GLASS = re.compile(
     re.IGNORECASE,
 )
 _RE_NON_LABEL_IMG = re.compile(
-    r"(metal_|tolex_|wood_|leather_|fabric_|studio_hdri|Viewer Node|Render Result|^lp\.png$|^s45\.png$|^s78\.png$|^worn\.png$|^dub\.png$|^hs\.png$|vu_dial|tape_lcd|tape_counter|vinyl_power_dial|vinyl_antiskate|vinyl_weight_scale)",
+    r"(metal_|tolex_|wood_|leather_|fabric_|studio_hdri|Viewer Node|Render Result|^lp\.png$|^s45\.png$|^s78\.png$|^worn\.png$|^dub\.png$|^hs\.png$|vu_dial|tape_lcd|tape_counter|crt_graticule|digital_meter_scale|vinyl_power_dial|vinyl_antiskate|vinyl_weight_scale)",
     re.IGNORECASE,
 )
 _RE_CONTROL_OBJ = re.compile(
-    r"(Knob|Skirt|Jack|XLR|Tog|Toggle|Switch|Btn|Button|VU|Jewel|LED|Led|Fuse|IEC|Spk|Rca|Phono|Gnd|PitchCap|PitchSlot|StartStop|Speed|Power|Pad|InL|InR|OutL|OutR|TapeIn|TapeOut|TapeRemote|HeadIn|HeadSpk|CabJack|DILink|PreRear|AmpRca|AmpSpk|AmpGnd|AmpFuse|AmpIEC|BiasNut|BiasIns|VolBody|VolSkirt|TO5Can|TO5Base|CapBody|ResBody)",
+    r"(Knob|Skirt|Jack|XLR|Tog|Toggle|Switch|Btn|Button|VU|Jewel|LED|Led(?!Off)|Fuse|IEC|Spk|Rca|Phono|Gnd|PitchCap|PitchSlot|StartStop|Speed|Power|Pad|InL|InR|OutL|OutR|TapeIn|TapeOut|TapeRemote|HeadIn|HeadSpk|CabJack|DILink|PreRear|AmpRca|AmpSpk|AmpGnd|AmpFuse|AmpIEC|BiasNut|BiasIns|VolBody|VolSkirt|TO5Can|TO5Base|CapBody|ResBody|MeterWin|ADKey_|ADBnc|ADRear|WFRear|WFScopeBez|CRIn|CROut|CRFuse|CRIEC)",
     re.IGNORECASE,
 )
 _RE_FASTENER_OBJ = re.compile(
@@ -250,7 +253,7 @@ _RE_PANEL_LIKE = re.compile(
 )
 # Panels where text is decorative/internal rather than paired 1-to-1 with knobs/jacks
 _RE_NO_CONTROL_PAIRING = re.compile(
-    r"(Badge|Decal|Stamp|Mark|Logo|PCB|PitchScale|HeadLbl|StartStop|SpeedLbl|PlinthBadge|XLRInsert|XLRPush)",
+    r"(Badge|Decal|Stamp|Mark|Logo|PCB|Bench|PitchScale|HeadLbl|StartStop|SpeedLbl|PlinthBadge|XLRInsert|XLRPush|ADKey_\d+_Lbl|TransBtn_\d+_Lbl)",
     re.IGNORECASE,
 )
 
@@ -1162,6 +1165,44 @@ def audit_device_text(device: str, blend_path: Path, out_dir: Path, save_all_map
                         uv_box=uv_box,
                         metrics={"tick_gap_mm": round(min_t_mm, 2)},
                     ))
+
+        # ---- CHECK C2: Printed Border/Frame Line Going UNDER a 3D Object ----
+        if panel["is_planar"] and not is_pcb and not seg["is_transparent_decal"] and (seg["h_lines"] or seg["v_lines"]):
+            step_x = max(2, int(round(px_mm_x * 0.45)))
+            step_y = max(2, int(round(px_mm_y * 0.45)))
+            border_pts_px: list[tuple[int, int]] = []
+            for ly, lx0, lx1 in seg["h_lines"]:
+                for px_b in range(int(lx0), int(lx1) + 1, step_x):
+                    border_pts_px.append((px_b, int(ly)))
+            for lx, ly0, ly1 in seg["v_lines"]:
+                for py_b in range(int(ly0), int(ly1) + 1, step_y):
+                    border_pts_px.append((int(lx), py_b))
+
+            border_hits: dict[str, list[tuple[float, float]]] = defaultdict(list)
+            for px_b, py_b in border_pts_px:
+                su = (px_b + 0.5) / w
+                sv = 1.0 - (py_b + 0.5) / h
+                res = uv_to_world(panel["tris"], su, sv)
+                if res is None:
+                    continue
+                p_w, n_w = res
+                hit_b, _dist_b = cast_ray(cache, p_w + n_w * 0.00008, n_w, 0.025, ignore_self)
+                if hit_b is not None:
+                    border_hits[hit_b].append((su, sv))
+                    buried_px.append((px_b, py_b))
+
+            for blocker, pts_uv in sorted(border_hits.items()):
+                if len(pts_uv) < 1:
+                    continue
+                us = [p[0] for p in pts_uv]
+                vs = [p[1] for p in pts_uv]
+                b_uv = [round(min(us), 4), round(min(vs), 4), round(max(us), 4), round(max(vs), 4)]
+                issues.append(TextIssue(
+                    "border_under_object", "CRITICAL", obj.name, img.name,
+                    f"Printed border/frame line goes UNDER 3D object {blocker} ({len(pts_uv)} pts) at UV=[{b_uv[0]:.2f}..{b_uv[2]:.2f},{b_uv[1]:.2f}..{b_uv[3]:.2f}]",
+                    uv_box=b_uv,
+                    metrics={"blocker": blocker, "hit_pts": len(pts_uv)},
+                ))
 
         # ---- CHECK D: Horizontal Alignment to Nearest 3D Control ----
         if panel["is_planar"] and controls and not _RE_NO_CONTROL_PAIRING.search(obj.name) and not _RE_NO_CONTROL_PAIRING.search(img.name):

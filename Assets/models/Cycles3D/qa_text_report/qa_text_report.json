@@ -4,151 +4,142 @@
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\valves_master.blend",
     "panels_tested": 11,
     "words_tested": 66,
-    "duration_s": 2.4,
+    "duration_s": 3.6,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_TransCenter_Badge_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_FrontFaceplate_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_AmpRearSilk_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_TubeLbl_L_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_GlassStamp_L_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_TubeLbl_R_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_GlassStamp_R_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_TubeLbl_M_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_GlassStamp_M_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_GlassStamp_PL_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\valves_GlassStamp_PR_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "tape",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\tape_master.blend",
-    "panels_tested": 4,
-    "words_tested": 26,
-    "duration_s": 0.64,
+    "panels_tested": 9,
+    "words_tested": 29,
+    "duration_s": 1.24,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\tape_HeadBadge_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\tape_HeadLblStrip_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\tape_FrontFaceplate_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\tape_TapeRearSilk_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "vinyl",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\vinyl_master.blend",
     "panels_tested": 7,
     "words_tested": 18,
-    "duration_s": 0.59,
+    "duration_s": 0.74,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_StartStopLbl_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_SpeedLbl_33_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_SpeedLbl_45_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_SpeedLbl_78_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_PlinthBadge_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_PitchScale_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\vinyl_VinylRearSilk_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "preamp",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\preamp_master.blend",
     "panels_tested": 4,
     "words_tested": 26,
-    "duration_s": 0.43,
+    "duration_s": 0.67,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\preamp_PreFace_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\preamp_XLRInsertLbl_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\preamp_XLRLatchPush_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\preamp_PreRearSilk_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "dibox",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\dibox_master.blend",
     "panels_tested": 3,
     "words_tested": 23,
-    "duration_s": 0.52,
+    "duration_s": 1.15,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\dibox_DITopPlate_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\dibox_DIFrontFace_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\dibox_DIRearSilk_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "xfmr",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\xfmr_master.blend",
     "panels_tested": 3,
     "words_tested": 18,
-    "duration_s": 0.54,
+    "duration_s": 1.13,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\xfmr_XfBadge_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\xfmr_XfFace_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\xfmr_XfRearSilk_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "transistor",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\transistor_master.blend",
     "panels_tested": 5,
     "words_tested": 35,
-    "duration_s": 0.65,
+    "duration_s": 0.97,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\transistor_FrontDeckPCBTop_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\transistor_TrFace_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\transistor_TrRearSilk_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\transistor_TO3_-1_Lbl_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\transistor_TO3_1_Lbl_text_qa.png"
-    ]
+    "maps": []
   },
   {
     "device": "ampcab",
     "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\ampcab_master.blend",
     "panels_tested": 3,
     "words_tested": 25,
-    "duration_s": 0.57,
+    "duration_s": 1.09,
     "critical_count": 0,
     "warning_count": 0,
     "info_count": 0,
     "passed": true,
     "issues": [],
-    "maps": [
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\ampcab_CabJackSilk_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\ampcab_HeadFace_text_qa.png",
-      "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\qa_text_report\\ampcab_HeadRearSilk_text_qa.png"
-    ]
+    "maps": []
+  },
+  {
+    "device": "fold",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\fold_master.blend",
+    "panels_tested": 2,
+    "words_tested": 21,
+    "duration_s": 0.77,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "passed": true,
+    "issues": [],
+    "maps": []
+  },
+  {
+    "device": "glass",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\glass_master.blend",
+    "panels_tested": 3,
+    "words_tested": 22,
+    "duration_s": 0.55,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "passed": true,
+    "issues": [],
+    "maps": []
+  },
+  {
+    "device": "digital",
+    "blend_path": "D:\\Desktop\\FiLIKs\\VST\\first\\Assets\\models\\Cycles3D\\digital_master.blend",
+    "panels_tested": 7,
+    "words_tested": 21,
+    "duration_s": 0.78,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "passed": true,
+    "issues": [],
+    "maps": []
   }
 ]

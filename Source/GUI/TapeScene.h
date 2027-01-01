@@ -117,6 +117,7 @@ public:
         float mixPct = 100.0f;   // 0..100
         int transportMode = 1;   // 0=Stop, 1=Play, 2=Start
         bool spindown = false;
+        bool bypassed = false;
     };
 
     /** Updates the Cycles 3D deck hardware appearance (message thread only). */
@@ -196,6 +197,7 @@ public:
     std::function<void (const juce::String&)> onResetParam;
     std::function<void (int)> onTransportSelect; // 0=STOP, 1=PLAY, 2=START
     std::function<void (bool)> onSpindownHold;
+    std::function<void ()> onToggleBypass;
 
     void mouseMove (const juce::MouseEvent& event) override;
     void mouseExit (const juce::MouseEvent& event) override;

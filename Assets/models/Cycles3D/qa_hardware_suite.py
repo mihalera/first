@@ -56,6 +56,9 @@ DEFAULT_DEVICES = (
     "xfmr",
     "transistor",
     "ampcab",
+    "fold",
+    "glass",
+    "digital",
 )
 
 # ---------------------------------------------------------------------------
@@ -719,7 +722,7 @@ def check_labels_and_silkscreens(
         for img in imgs:
             # Skip internal VU dial / LCD dials for border-touch test (they intentionally have framed bezels),
             # but DO check them for camera occlusion!
-            is_dial_or_screen = bool(re.search(r"(vu_dial|lcd|counter|antiskate|weight_scale|power_dial|speed_|start_btn|xlr_insert|xlr_push|badge)", img.name, re.IGNORECASE))
+            is_dial_or_screen = bool(re.search(r"(vu_dial|lcd|counter|crt_graticule|digital_meter_scale|digital_key_|tape_key_|antiskate|weight_scale|power_dial|speed_|start_btn|xlr_insert|xlr_push|badge)", img.name, re.IGNORECASE))
             is_pcb = "pcb" in img.name.lower()
 
             # 4C. UV Aspect Ratio Distortion check on planar faceplates
