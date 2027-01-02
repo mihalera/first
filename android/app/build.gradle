@@ -27,6 +27,14 @@ def stageNativeLib = tasks.register('stageNativeLib', Copy) {
     into(new File(jniLibsDir, 'arm64-v8a'))
 }
 
+def resolvedVersionCode = providers.gradleProperty('j37VersionCode')
+        .orElse(providers.environmentVariable('GITHUB_RUN_NUMBER'))
+        .map { it.toInteger() + 1 }
+        .getOrElse(2)
+def resolvedVersionName = providers.gradleProperty('j37VersionName')
+        .orElse(providers.environmentVariable('GITHUB_RUN_NUMBER').map { "1.0.${it}" })
+        .getOrElse('1.0.0-dev')
+
 android {
     namespace 'com.mcsmes.mibox'
     compileSdk 35
@@ -41,22 +49,36 @@ android {
         // older platform would be installable on systems the .so cannot run on.
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
 
         ndk {
             abiFilters 'arm64-v8a'
         }
     }
 
-    // Signing the release APK with the debug key is deliberate: this is a test
-    // build, not a store release. It installs with `adb install` and does not
-    // need a keystore or a secret in CI. A store build would replace this block
-    // with the project's own signing config.
+    // Shared non-secret dev keystore so CI and local test APKs always share one
+    // signing identity and can be installed directly over older builds as an
+    // in-place update without uninstalling. Replace with a private keystore via
+    // secrets/signing properties before any public store release.
+    signingConfigs {
+        devShared {
+            storeFile file('dev_debug.keystore')
+            storePassword 'android'
+            keyAlias 'miboxdev'
+            keyPassword 'android'
+            enableV1Signing true
+            enableV2Signing true
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.devShared
+        }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.devShared
         }
     }
 

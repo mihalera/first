@@ -178,6 +178,7 @@ namespace mibox::ui
             listBox.setModel (this);
             listBox.setRowHeight (34);
             listBox.getViewport()->setScrollBarThickness (4);
+            listBox.getViewport()->setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::nonHover);
             addAndMakeVisible (listBox);
 
             setDarkTheme (true);
@@ -295,10 +296,12 @@ namespace mibox::ui
         {
             const auto ff = resolveFormFactor (getWidth(), getHeight());
             const auto tokens = tokensForFormFactor (ff);
-            const int rowH = isTouchFormFactor (ff) ? 48 : 34;
+            const bool isTouch = isTouchFormFactor (ff);
+            const int rowH = isTouch ? 52 : 34;
             listBox.setRowHeight (rowH);
+            listBox.getViewport()->setScrollBarThickness (isTouch ? 8 : 4);
 
-            auto area = getLocalBounds().reduced (22);
+            auto area = getLocalBounds().reduced (getWidth() < 500 ? 10 : 22);
             auto topRow = area.removeFromTop (juce::jmax (34, tokens.minTouchTarget));
             closeButton.setBounds (topRow.removeFromRight (76));
             topRow.removeFromRight (8);

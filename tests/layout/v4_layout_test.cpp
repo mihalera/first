@@ -202,6 +202,28 @@ namespace
         // Roomy standard desktop -> stage displays at healthy height
         const int stageRoomy = mibox::ui::solveVisualStageHeight (900, 480, 10, 0, 61, 156, 290, false);
         check (stageRoomy >= 156 && stageRoomy <= 290, "visual stage shows at full height on standard desktop");
+
+        // Phone landscape short body (7 Delay knobs in ~560x106) -> 1 horizontal row of large knobs
+        const auto gLand7 = mibox::ui::solveRotaryGrid (560, 106, 7, true);
+        check (gLand7.rows == 1 && gLand7.cols == 7 && gLand7.cellH >= 100,
+               "7 knobs in phone landscape short body use 1 row of >= 100 px tall cells");
+
+        // Safe-area insets (Android notch + gesture bar) respected cleanly in portrait Screen A
+        const bool prevOverride = j37panel::phoneLayoutRenderOverride;
+        j37panel::phoneLayoutRenderOverride = true;
+        const auto bSafe = mibox::ui::computeV4ShellBounds (
+            390, 844, true, false, false, false, { 44, 34, 8, 8 });
+        j37panel::phoneLayoutRenderOverride = prevOverride;
+        check (bSafe.formFactor == mibox::ui::UiFormFactor::phonePortrait,
+               "390x844 with override resolves phonePortrait");
+        check (bSafe.topBar.y >= 44, "safeArea top inset clears status bar / notch");
+        check (bSafe.masterStrip.bottom() <= 844 - 34, "safeArea bottom inset clears gesture bar");
+        check (bSafe.outer.x >= 8 && bSafe.outer.right() <= 390 - 8,
+               "safeArea horizontal insets keep outer bounds inside cutout");
+        check (! bSafe.portraitQuickBar.empty()
+                   && bSafe.portraitQuickBar.y >= bSafe.rackStrip.bottom()
+                   && bSafe.portraitQuickBar.bottom() <= bSafe.masterStrip.y,
+               "portraitQuickBar sits cleanly between rackStrip and masterStrip");
     }
 }
 

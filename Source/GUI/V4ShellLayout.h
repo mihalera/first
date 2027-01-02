@@ -46,6 +46,7 @@ namespace mibox::ui
         RectI canvasBody {};
         RectI ioPanel {};
         RectI masterStrip {};
+        RectI portraitQuickBar {};
         RectI drawerOverlay {};
 
         bool showRackStrip = true;
@@ -58,7 +59,8 @@ namespace mibox::ui
                                                bool levelsVisible,
                                                bool pickerOpen,
                                                bool allExpanded,
-                                               bool portraitDetailOpen) noexcept
+                                               bool portraitDetailOpen,
+                                               SafeAreaInsets safeArea = {}) noexcept
     {
         V4ShellBounds b {};
         const int W = std::max (320, width);
@@ -66,11 +68,18 @@ namespace mibox::ui
         b.formFactor = resolveFormFactor (W, H);
         b.tokens = tokensForFormFactor (b.formFactor);
 
+        const int safeL = std::clamp (safeArea.left, 0, W / 4);
+        const int safeR = std::clamp (safeArea.right, 0, W / 4);
+        const int safeT = std::clamp (safeArea.top, 0, H / 4);
+        const int safeB = std::clamp (safeArea.bottom, 0, H / 3);
         const int pad = (b.formFactor == UiFormFactor::phonePortrait
                          || b.formFactor == UiFormFactor::phoneLandscape)
                             ? 6 : 8;
         const int gap = b.tokens.cardGap;
-        b.outer = { pad, pad, std::max (1, W - pad * 2), std::max (1, H - pad * 2) };
+        b.outer = { pad + safeL,
+                    pad + safeT,
+                    std::max (1, W - pad * 2 - safeL - safeR),
+                    std::max (1, H - pad * 2 - safeT - safeB) };
 
         int y = b.outer.y;
         int availH = b.outer.h;
@@ -99,10 +108,17 @@ namespace mibox::ui
             {
                 b.showRackStrip = true;
                 b.showModuleCanvas = false;
+                const int quickH = 40;
+                if (bodyH > quickH + gap + 64)
+                {
+                    b.portraitQuickBar = { b.outer.x, bodyBottom - quickH, b.outer.w, quickH };
+                    bodyH = std::max (1, b.portraitQuickBar.y - gap - y);
+                }
+                const int contentBottom = y + bodyH;
                 if (pickerOpen)
                 {
-                    const int pickH = std::min (156, bodyH / 2);
-                    b.pickerBar = { b.outer.x, bodyBottom - pickH, b.outer.w, pickH };
+                    const int pickH = std::min (280, (bodyH * 56) / 100);
+                    b.pickerBar = { b.outer.x, contentBottom - pickH, b.outer.w, pickH };
                     b.rackStrip = { b.outer.x, y, b.outer.w, std::max (48, bodyH - pickH - gap) };
                 }
                 else
@@ -187,7 +203,9 @@ namespace mibox::ui
         // 4. Split Module Canvas into Header + Body
         if (b.showModuleCanvas && ! b.moduleCanvas.empty())
         {
-            const int hdrH = (b.formFactor == UiFormFactor::phonePortrait) ? 44 : 38;
+            const int hdrH = (b.formFactor == UiFormFactor::phonePortrait)
+                                 ? 44
+                                 : ((b.formFactor == UiFormFactor::phoneLandscape) ? 34 : 38);
             const int innerPad = 10;
             b.canvasHeader = {
                 b.moduleCanvas.x + innerPad,
@@ -237,10 +255,15 @@ namespace mibox::ui
         if (count <= 0 || areaW <= 0 || areaH <= 0)
             return plan;
 
-        const int minCellW = (areaW < 420) ? 84 : (compact ? 96 : 108);
+        const int minCellW = (areaW < 420) ? 86 : (compact ? 96 : 108);
         const int maxCols = std::max (1, areaW / minCellW);
 
-        if (count <= maxCols && (count <= 7 || areaH < 155))
+        if (compact && areaH < 148 && count <= 8 && (areaW / std::max (1, count)) >= 68)
+        {
+            plan.rows = 1;
+            plan.cols = count;
+        }
+        else if (count <= maxCols && (count <= 7 || areaH < 155))
         {
             plan.rows = 1;
             plan.cols = count;

@@ -282,7 +282,7 @@ namespace
                 plan.cellH).reduced (plan.padX, plan.padY);
 
             // Center vertically inside generous cells so single-row knobs sit balanced
-            const int maxKnobBlockH = compact ? 96 : 112;
+            const int maxKnobBlockH = compact ? 116 : 112;
             if (cell.getHeight() > maxKnobBlockH)
                 cell = cell.withSizeKeepingCentre (cell.getWidth(), maxKnobBlockH);
 
@@ -1172,15 +1172,21 @@ void FirstAudioProcessorEditor::positionV4ModulePresetPopover()
 {
     if (v4ModulePresetPopover == nullptr || ! v4ModulePresetButton.isVisible())
         return;
+    const auto safeOuter = (! v4Bounds.outer.empty())
+                               ? toJuceRect (v4Bounds.outer)
+                               : getLocalBounds().reduced (6);
     const int popW = juce::jmin (mibox::ui::ModuleMiniPresetPopover::preferredWidth,
-                                 juce::jmax (240, getWidth() - 16));
-    v4ModulePresetPopover->setSize (popW, v4ModulePresetPopover->computePreferredHeight());
-    const int popH = v4ModulePresetPopover->getHeight();
+                                 juce::jmax (220, safeOuter.getWidth() - 12));
+    const int maxPopH = juce::jmax (160, safeOuter.getHeight() - 12);
+    const int popH = juce::jmin (maxPopH, v4ModulePresetPopover->computePreferredHeight());
+    v4ModulePresetPopover->setSize (popW, popH);
     const int anchorCenterX = v4ModulePresetButton.getBounds().getCentreX();
-    const int popX = juce::jlimit (8, juce::jmax (8, getWidth() - popW - 8),
+    const int popX = juce::jlimit (safeOuter.getX() + 4,
+                                   juce::jmax (safeOuter.getX() + 4, safeOuter.getRight() - popW - 4),
                                    anchorCenterX - popW + 46);
-    const int popY = juce::jmin (juce::jmax (8, getHeight() - popH - 8),
-                                 v4ModulePresetButton.getBottom() + 4);
+    const int popY = juce::jlimit (safeOuter.getY() + 4,
+                                   juce::jmax (safeOuter.getY() + 4, safeOuter.getBottom() - popH - 4),
+                                   v4ModulePresetButton.getBottom() + 4);
     v4ModulePresetPopover->setBounds (popX, popY, popW, popH);
     v4ModulePresetPopover->setAnchorX (static_cast<float> (anchorCenterX - popX));
 }
@@ -3326,14 +3332,52 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     for (int i = 0; i < getNumChildComponents(); ++i)
         getChildComponent (i)->setVisible (false);
 
+    mibox::ui::SafeAreaInsets safeInsets {};
+#if defined (JUCE_ANDROID) || defined (JUCE_IOS)
+    {
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        const auto* disp = displays.getDisplayForRect (getScreenBounds());
+        if (disp == nullptr)
+            disp = displays.getPrimaryDisplay();
+        if (disp != nullptr)
+        {
+            safeInsets.top = juce::jmax (0, disp->safeAreaInsets.getTop());
+            safeInsets.bottom = juce::jmax (disp->safeAreaInsets.getBottom(),
+                                            disp->keyboardInsets.getBottom());
+            safeInsets.left = juce::jmax (0, disp->safeAreaInsets.getLeft());
+            safeInsets.right = juce::jmax (0, disp->safeAreaInsets.getRight());
+        }
+    }
+#endif
+
     v4Bounds = mibox::ui::computeV4ShellBounds (getWidth(), getHeight(), levelsVisible,
                                                 v4PickerOpen, v4AllExpanded,
-                                                v4PortraitDetailOpen);
+                                                v4PortraitDetailOpen, safeInsets);
     const auto ff = v4Bounds.formFactor;
     const bool isPhonePortrait = ff == mibox::ui::UiFormFactor::phonePortrait;
     const bool isPhoneLandscape = ff == mibox::ui::UiFormFactor::phoneLandscape;
     const bool isTouch = mibox::ui::isTouchFormFactor (ff);
     const bool isCompactDesktop = ff == mibox::ui::UiFormFactor::desktopCompact;
+
+    // Make rotary and linear controls crisp and responsive under thumb drags on touch
+    const auto applyDragSens = [] (juce::Slider& s, int target)
+    {
+        if (s.getMouseDragSensitivity() != target)
+            s.setMouseDragSensitivity (target);
+    };
+    const int mainDragSens = isTouch ? 145 : 280;
+    const int auxDragSens = isTouch ? 145 : 260;
+    for (auto& s : controls)
+        applyDragSens (s, mainDragSens);
+    for (auto& s : autoTuneControls)
+        applyDragSens (s, mainDragSens);
+    for (auto& s : v4InsertSliders)
+        applyDragSens (s, mainDragSens);
+    for (auto& s : v4MasterSliders)
+        applyDragSens (s, auxDragSens);
+    for (auto* eqS : { &v4EqFreqSlider, &v4EqGainSlider, &v4EqQSlider,
+                       &v4EqDynSlider, &v4EqThreshSlider, &v4EqOutSlider })
+        applyDragSens (*eqS, auxDragSens);
 
     // Hide desktop resize corner on phone layouts and keep component form factors in sync
     setResizable (true, ! isTouch);
@@ -3555,12 +3599,13 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                                                          : (viewW >= 540 ? juce::jmin (6, nShow) : juce::jmin (4, nShow)));
         const int rows = (nShow + cols - 1) / cols;
         const int gap = 4;
-        const int sbW = 6;
+        const int sbW = isTouch ? 10 : 6;
         const int contentW = juce::jmax (1, viewW - sbW);
         const int cw = juce::jmax (1, (contentW - gap * (cols - 1)) / cols);
-        const int ch = isTouch ? 36 : 28;
+        const int ch = isTouch ? 44 : 28;
         const int contentH = juce::jmax (pb.getHeight(), rows * ch + juce::jmax (0, rows - 1) * gap);
 
+        v4PickerViewport.setScrollBarThickness (isTouch ? 8 : 5);
         v4PickerViewport.setBounds (pb);
         v4PickerViewport.setVisible (true);
         v4PickerContent.setSize (contentW, contentH);
@@ -3587,9 +3632,9 @@ void FirstAudioProcessorEditor::layoutV4Shell()
         int hx = hdr.getX();
         if (isPhonePortrait)
         {
-            v4BackButton.setBounds (hx, hBtnY, 74, hBtnH);
+            v4BackButton.setBounds (hx, hdr.getY() + (hdr.getHeight() - 34) / 2, 68, 34);
             v4BackButton.setVisible (true);
-            hx += 80;
+            hx += 74;
         }
 
         // Reserve space on the left for painted title (+ "SIGNAL PATH /" on desktopStandard only)
@@ -3621,32 +3666,41 @@ void FirstAudioProcessorEditor::layoutV4Shell()
 
         if (hasSelection)
         {
-            placeHdrRight (v4RemoveInsertButton, fitHdrBtnW (v4RemoveInsertButton, 54, 76));
-            placeHdrRight (v4ResetModuleButton, fitHdrBtnW (v4ResetModuleButton, 48, 70));
-            const auto selKind = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind;
-            if (! isPhonePortrait && mibox::ui::hasModuleMiniPresets (selKind))
+            if (isPhonePortrait)
             {
-                const bool hasMiniActive = static_cast<bool> (
-                    v4ModulePresetButton.getProperties().getWithDefault ("mibox_mini_active", false));
-                const int minPresetW = hasMiniActive ? 92 : 82;
-                const int maxPresetW = isCompactDesktop ? 124 : (hasMiniActive ? 156 : 98);
-                const int presetW = juce::jlimit (
-                    minPresetW, maxPresetW,
-                    juce::roundToInt (juce::GlyphArrangement::getStringWidth (
-                        j37panel::panelFont (10.0f, juce::Font::bold),
-                        v4ModulePresetButton.getButtonText())) + 38);
-                placeHdrRight (v4ModulePresetButton, presetW);
-                if (v4ModulePresetPopoverOpen)
-                    positionV4ModulePresetPopover();
+                placeHdrRight (v4BypassInsertButton, fitHdrBtnW (v4BypassInsertButton, 56, 74));
+                placeHdrRight (v4MoveRightButton, 30);
+                placeHdrRight (v4MoveLeftButton, 30);
             }
             else
             {
-                v4ModulePresetButton.setVisible (false);
+                placeHdrRight (v4RemoveInsertButton, fitHdrBtnW (v4RemoveInsertButton, 54, 76));
+                placeHdrRight (v4ResetModuleButton, fitHdrBtnW (v4ResetModuleButton, 48, 70));
+                const auto selKind = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind;
+                if (mibox::ui::hasModuleMiniPresets (selKind))
+                {
+                    const bool hasMiniActive = static_cast<bool> (
+                        v4ModulePresetButton.getProperties().getWithDefault ("mibox_mini_active", false));
+                    const int minPresetW = hasMiniActive ? 92 : 82;
+                    const int maxPresetW = isCompactDesktop ? 124 : (hasMiniActive ? 156 : 98);
+                    const int presetW = juce::jlimit (
+                        minPresetW, maxPresetW,
+                        juce::roundToInt (juce::GlyphArrangement::getStringWidth (
+                            j37panel::panelFont (10.0f, juce::Font::bold),
+                            v4ModulePresetButton.getButtonText())) + 38);
+                    placeHdrRight (v4ModulePresetButton, presetW);
+                    if (v4ModulePresetPopoverOpen)
+                        positionV4ModulePresetPopover();
+                }
+                else
+                {
+                    v4ModulePresetButton.setVisible (false);
+                }
+                // On desktop 02 · TAPE, bypass and drag-reorder live cleanly on the rack card directly above,
+                // keeping the module header calm and uncrowded for [J37] [15 ips] [Master Bus] + MIX.
+                if (! isTapeDesktop)
+                    placeHdrRight (v4BypassInsertButton, fitHdrBtnW (v4BypassInsertButton, 54, 72));
             }
-            // On desktop 02 · TAPE, bypass and drag-reorder live cleanly on the rack card directly above,
-            // keeping the module header calm and uncrowded for [J37] [15 ips] [Master Bus] + MIX.
-            if (! isPhonePortrait && ! isTapeDesktop)
-                placeHdrRight (v4BypassInsertButton, fitHdrBtnW (v4BypassInsertButton, 54, 72));
         }
         else
         {
@@ -3715,14 +3769,8 @@ void FirstAudioProcessorEditor::layoutV4Shell()
                                   || ! v4ModuleAutoGainButton.isVisible()))
         {
             // Dedicated Auto Gain + ST Link + Mix strip keeping exact [AUTO GAIN] [ST LINK] [MIX] order
-            auto mixRow = body.removeFromTop (isPhonePortrait ? 32 : 26);
+            auto mixRow = body.removeFromTop (isPhonePortrait ? 36 : 26);
             body.removeFromTop (isPhonePortrait ? 6 : 4);
-            if (isPhonePortrait)
-            {
-                v4BypassInsertButton.setBounds (mixRow.removeFromRight (74));
-                v4BypassInsertButton.setVisible (true);
-                mixRow.removeFromRight (6);
-            }
             const auto agFont = j37panel::panelFont (9.8f, juce::Font::bold);
             const int agRowW = juce::jlimit (
                 82, 114,
@@ -3738,6 +3786,45 @@ void FirstAudioProcessorEditor::layoutV4Shell()
             v4ModuleMixSlider.setBounds (mixRow);
             v4ModuleMixSlider.setVisible (true);
             v4ModuleMixLabel.setVisible (false);
+
+            if (isPhonePortrait)
+            {
+                auto actionRow = body.removeFromTop (34);
+                body.removeFromTop (6);
+                const int actGap = 5;
+                const int remW = fitHdrBtnW (v4RemoveInsertButton, 54, 78);
+                const int rstW = fitHdrBtnW (v4ResetModuleButton, 48, 72);
+                const int undoW = 34;
+
+                v4RemoveInsertButton.setBounds (actionRow.removeFromRight (remW));
+                v4RemoveInsertButton.setVisible (true);
+                actionRow.removeFromRight (actGap);
+
+                v4ResetModuleButton.setBounds (actionRow.removeFromRight (rstW));
+                v4ResetModuleButton.setVisible (true);
+                actionRow.removeFromRight (actGap);
+
+                redoButton.setBounds (actionRow.removeFromRight (undoW));
+                redoButton.setVisible (true);
+                actionRow.removeFromRight (actGap);
+
+                undoButton.setBounds (actionRow.removeFromRight (undoW));
+                undoButton.setVisible (true);
+
+                const auto selKind = v4RackEntries[static_cast<std::size_t> (v4SelectedIndex)].entry.kind;
+                if (mibox::ui::hasModuleMiniPresets (selKind) && actionRow.getWidth() >= 68)
+                {
+                    actionRow.removeFromRight (actGap);
+                    v4ModulePresetButton.setBounds (actionRow);
+                    v4ModulePresetButton.setVisible (true);
+                    if (v4ModulePresetPopoverOpen)
+                        positionV4ModulePresetPopover();
+                }
+                else
+                {
+                    v4ModulePresetButton.setVisible (false);
+                }
+            }
         }
 
         // Dedicated segmented sub-view bar right below header (zero collision with MIX / RESET ORDER / REMOVE!)
@@ -4548,6 +4635,29 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     // -------------------------------------------------------------------------
     //  5. FIXED MASTER STRIP (4 Crisp 38x38 Rotary Mini-Knobs + Vector Transport + Status Pill)
     // -------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    //  5. FIXED MASTER STRIP + PORTRAIT SCREEN A THUMB QUICK BAR
+    // -------------------------------------------------------------------------
+    if (isPhonePortrait && ! v4PortraitDetailOpen && ! v4Bounds.portraitQuickBar.empty())
+    {
+        auto qb = toJuceRect (v4Bounds.portraitQuickBar).reduced (6, 4);
+        const int qbGap = 5;
+        juce::Component* items[6] {
+            &compareButton, &undoButton, &redoButton,
+            &randomButton, &deltaButton, &v4AssistButton
+        };
+        const int nItems = 6;
+        const int itemW = juce::jmax (30, (qb.getWidth() - qbGap * (nItems - 1)) / nItems);
+        for (int i = 0; i < nItems; ++i)
+        {
+            const int w = (i == nItems - 1) ? juce::jmax (30, qb.getRight() - qb.getX()) : itemW;
+            items[i]->setBounds (qb.removeFromLeft (w));
+            items[i]->setVisible (true);
+            if (i + 1 < nItems)
+                qb.removeFromLeft (qbGap);
+        }
+    }
+
     if (! v4Bounds.masterStrip.empty())
     {
         auto master = toJuceRect (v4Bounds.masterStrip).reduced (10, 5);
@@ -4946,23 +5056,26 @@ void FirstAudioProcessorEditor::layoutV4Shell()
     // -------------------------------------------------------------------------
     //  7. FULL-BOUNDS OVERLAYS ALWAYS ON TOP WHEN OPEN
     // -------------------------------------------------------------------------
+    const auto overlayBounds = (isTouch && ! v4Bounds.outer.empty())
+                                   ? toJuceRect (v4Bounds.outer)
+                                   : getLocalBounds();
     if (parameterSheet != nullptr)
     {
-        parameterSheet->setBounds (getLocalBounds());
+        parameterSheet->setBounds (overlayBounds);
         parameterSheet->setVisible (parameterSheetWasOpen);
         if (parameterSheetWasOpen)
             parameterSheet->toFront (false);
     }
     if (helpSheet != nullptr)
     {
-        helpSheet->setBounds (getLocalBounds());
+        helpSheet->setBounds (overlayBounds);
         helpSheet->setVisible (helpSheetWasOpen);
         if (helpSheetWasOpen)
             helpSheet->toFront (false);
     }
     if (presetBrowserOverlay != nullptr)
     {
-        presetBrowserOverlay->setBounds (getLocalBounds());
+        presetBrowserOverlay->setBounds (overlayBounds);
         presetBrowserOverlay->setVisible (presetBrowserWasOpen);
         if (presetBrowserWasOpen)
             presetBrowserOverlay->toFront (false);
@@ -4985,13 +5098,23 @@ void FirstAudioProcessorEditor::layoutV4Shell()
 
     if (v4DicePopover != nullptr && v4DicePopoverOpen && randomButton.isVisible())
     {
-        const int popW = mibox::ui::DiceModePopover::preferredWidth;
-        const int popH = mibox::ui::DiceModePopover::preferredHeight;
+        const auto safeOuter = (! v4Bounds.outer.empty())
+                                   ? toJuceRect (v4Bounds.outer)
+                                   : getLocalBounds().reduced (6);
+        const int popW = juce::jmin (mibox::ui::DiceModePopover::preferredWidth,
+                                     juce::jmax (180, safeOuter.getWidth() - 8));
+        const int popH = juce::jmin (mibox::ui::DiceModePopover::preferredHeight,
+                                     juce::jmax (120, safeOuter.getHeight() - 8));
         const int anchorCenterX = randomButton.getBounds().getCentreX();
-        const int popX = juce::jlimit (6, juce::jmax (6, getWidth() - popW - 6),
+        const int popX = juce::jlimit (safeOuter.getX() + 4,
+                                       juce::jmax (safeOuter.getX() + 4, safeOuter.getRight() - popW - 4),
                                        anchorCenterX - popW + 26);
-        const int popY = juce::jmin (juce::jmax (6, getHeight() - popH - 6),
-                                     randomButton.getBottom() + 4);
+        const int desiredY = (isPhonePortrait && ! v4PortraitDetailOpen)
+                                 ? (randomButton.getY() - popH - 4)
+                                 : (randomButton.getBottom() + 4);
+        const int popY = juce::jlimit (safeOuter.getY() + 4,
+                                       juce::jmax (safeOuter.getY() + 4, safeOuter.getBottom() - popH - 4),
+                                       desiredY);
         v4DicePopover->setBounds (popX, popY, popW, popH);
         v4DicePopover->setAnchorX (static_cast<float> (anchorCenterX - popX));
         v4DicePopover->setVisible (true);
@@ -5346,6 +5469,8 @@ void FirstAudioProcessorEditor::paintV4Shell (juce::Graphics& g)
         }
     }
 
+    if (! v4Bounds.portraitQuickBar.empty())
+        drawSurfaceCard (v4Bounds.portraitQuickBar, surface1, 10.0f);
     drawSurfaceCard (v4Bounds.masterStrip, surface1, 10.0f);
     if (! v4Bounds.masterStrip.empty()
         && v4Bounds.formFactor != mibox::ui::UiFormFactor::phonePortrait)

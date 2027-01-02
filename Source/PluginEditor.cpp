@@ -870,6 +870,21 @@ bool FirstAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
             closeDicePopover();
             return true;
         }
+        if (presetBrowserOverlay != nullptr && presetBrowserOverlay->isVisible())
+        {
+            togglePresetBrowser();
+            return true;
+        }
+        if (parameterSheet != nullptr && parameterSheet->isOpen())
+        {
+            parameterSheet->close();
+            return true;
+        }
+        if (helpSheet != nullptr && helpSheet->isOpen())
+        {
+            helpSheet->close();
+            return true;
+        }
         if (v4ActiveDrawer != 0)
         {
             toggleV4Drawer (0);

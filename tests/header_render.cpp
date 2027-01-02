@@ -105,6 +105,44 @@ struct MixBoxRenderProbe
                && editor.titleLabel.isVisible()
                && ! editor.titleLabel.getBounds().isEmpty();
     }
+    bool isPortraitQuickBarPopulated() const
+    {
+        if (editor.v4Bounds.portraitQuickBar.empty())
+            return false;
+        const auto qb = juce::Rectangle<int> (
+            editor.v4Bounds.portraitQuickBar.x, editor.v4Bounds.portraitQuickBar.y,
+            editor.v4Bounds.portraitQuickBar.w, editor.v4Bounds.portraitQuickBar.h);
+        for (const juce::Component* c : { static_cast<const juce::Component*> (&editor.compareButton),
+                                          static_cast<const juce::Component*> (&editor.undoButton),
+                                          static_cast<const juce::Component*> (&editor.redoButton),
+                                          static_cast<const juce::Component*> (&editor.randomButton),
+                                          static_cast<const juce::Component*> (&editor.deltaButton),
+                                          static_cast<const juce::Component*> (&editor.v4AssistButton) })
+        {
+            if (! c->isVisible() || ! qb.contains (c->getBounds()))
+                return false;
+        }
+        return true;
+    }
+    bool isModulePresetButtonVisible() const { return editor.v4ModulePresetButton.isVisible(); }
+    bool isUndoRedoVisible() const { return editor.undoButton.isVisible() && editor.redoButton.isVisible(); }
+    bool isMoveButtonsVisible() const
+    {
+        return editor.v4MoveLeftButton.isVisible() && editor.v4MoveRightButton.isVisible();
+    }
+    bool isPickerTouchScrollEnabled() const
+    {
+        return editor.v4PickerViewport.getScrollOnDragMode()
+               == juce::Viewport::ScrollOnDragMode::nonHover;
+    }
+    void openModulePresetPopover() { editor.openV4ModulePresetMenu(); }
+    void closeModulePresetPopover() { editor.closeV4ModulePresetPopover(); }
+    bool isModulePresetPopoverInsideBounds() const
+    {
+        if (editor.v4ModulePresetPopover == nullptr || ! editor.v4ModulePresetPopover->isVisible())
+            return false;
+        return editor.getLocalBounds().contains (editor.v4ModulePresetPopover->getBounds());
+    }
     void toggleHelpSheet() { editor.toggleHelpSheet(); }
     void applyMiniPreset (int idx) { editor.applyV4ModuleMiniPreset (idx); }
     void cycleMiniPreset() { editor.cycleV4ModuleMiniPreset(); }
@@ -1147,17 +1185,41 @@ int main()
             "390x844 resolves phonePortrait");
     expect (probe.bounds().showRackStrip && ! probe.bounds().showModuleCanvas,
             "phonePortrait Screen A shows chain overview");
+    expect (probe.isPortraitQuickBarPopulated(),
+            "phonePortrait Screen A shows A/B, Undo/Redo, Dice, Delta, Assist in thumb quick bar");
     const auto portA = renderComponent (*editor);
     expect (imageHasContent (portA), "phonePortrait Screen A renders");
     saveEvidence (evidenceDir, "v4-phonePortraitA.png", portA);
+
+    probe.togglePicker (true);
+    expect (probe.isPickerTouchScrollEnabled(),
+            "module picker viewport enables touch finger drag scrolling");
+    const auto portAPicker = renderComponent (*editor);
+    expect (imageHasContent (portAPicker), "phonePortrait Screen A with picker renders");
+    saveEvidence (evidenceDir, "v4-phonePortraitA-picker.png", portAPicker);
+    probe.togglePicker (false);
 
     probe.selectEntry (1, true);
     expect (! probe.bounds().showRackStrip && probe.bounds().showModuleCanvas,
             "phonePortrait Screen B shows full-bleed module detail");
     expect (probe.isBackButtonVisible(), "phonePortrait Screen B shows < CHAIN button");
+    expect (probe.isModulePresetButtonVisible(),
+            "phonePortrait Screen B shows mini-preset pill button");
+    expect (probe.isUndoRedoVisible(),
+            "phonePortrait Screen B shows Undo and Redo buttons");
+    expect (probe.isMoveButtonsVisible(),
+            "phonePortrait Screen B shows one-tap module reorder (< / >) buttons");
     const auto portB = renderComponent (*editor);
     expect (imageHasContent (portB), "phonePortrait Screen B renders");
     saveEvidence (evidenceDir, "v4-phonePortraitB.png", portB);
+
+    probe.openModulePresetPopover();
+    expect (probe.isModulePresetPopoverInsideBounds(),
+            "phonePortrait Screen B mini-preset popover stays inside viewport bounds");
+    const auto portBPop = renderComponent (*editor);
+    expect (imageHasContent (portBPop), "phonePortrait Screen B mini-preset popover renders");
+    saveEvidence (evidenceDir, "v4-phonePortraitB-popover.png", portBPop);
+    probe.closeModulePresetPopover();
 
     editor->setSize (800, 360);
     expect (probe.bounds().formFactor == mibox::ui::UiFormFactor::phoneLandscape,

@@ -1203,14 +1203,15 @@ namespace mibox::ui
             if (vertical)
             {
                 viewport.setScrollBarsShown (true, false);
-                auto footer = area.removeFromBottom (46);
+                viewport.setScrollBarThickness (isTouchLayout() ? 8 : 5);
+                auto footer = area.removeFromBottom (48);
                 addButton.setButtonText ("+ ADD MODULE");
                 allButton.setVisible (false);
                 addButton.setBounds (footer);
                 area.removeFromBottom (10); // Clean lip for scroll-more chevron
                 viewport.setBounds (area);
 
-                const int rowH = 58;
+                const int rowH = 64;
                 const int gap = 6;
                 const int contentH = juce::jmax (
                     area.getHeight(),
@@ -1370,7 +1371,8 @@ namespace mibox::ui
             RackStripComponent& owner;
         };
 
-        class CardButton final : public juce::Component
+        class CardButton final : public juce::Component,
+                                   private juce::Timer
         {
         public:
             CardButton (int indexIn, RackCardModel modelIn, RackStripComponent& ownerIn)
@@ -1378,6 +1380,11 @@ namespace mibox::ui
             {
                 setWantsKeyboardFocus (true);
                 setTitle (model.title + (model.bypassed ? " (bypassed)" : ""));
+            }
+
+            ~CardButton() override
+            {
+                stopTimer();
             }
 
             void setSelected (bool s)
@@ -1436,7 +1443,7 @@ namespace mibox::ui
             {
                 auto r = getLocalBounds().toFloat().reduced (pressed ? 1.8f : 1.0f);
                 const bool isDragged = owner.dragSourceIndex == index;
-                const bool isCompactRow = getHeight() < 64;
+                const bool isCompactRow = getHeight() < 72 || owner.isVerticalLayout();
                 const bool isDark = owner.surfaceBg.getPerceivedBrightness() < 0.5f;
                 const bool isTouch = owner.isTouchLayout();
 
@@ -1499,37 +1506,71 @@ namespace mibox::ui
                     g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 2.0f);
                 }
 
-                // Subtle 2x3 touch drag-grip affordance on vertical phone rows
+                // Dedicated touch drag-grip pill on vertical phone rows (immediate reorder, blocks scroll)
                 if (isTouch && isCompactRow)
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.65f));
-                    const float gx = r.getX() + 8.0f;
-                    const float gy = r.getCentreY() - 5.0f;
+                    const auto gripR = juce::Rectangle<float> (
+                        r.getX() + 4.0f, r.getY() + 6.0f, 28.0f, r.getHeight() - 12.0f);
+                    g.setColour (isDark ? juce::Colours::white.withAlpha (selected ? 0.10f : 0.055f)
+                                        : owner.borderCol.withAlpha (selected ? 0.22f : 0.14f));
+                    g.fillRoundedRectangle (gripR, 6.0f);
+                    g.setColour (selected ? j37panel::readableAccentInk (model.accent, isDark).withAlpha (0.88f)
+                                          : owner.textMuted.withAlpha (0.85f));
+                    const float gx = gripR.getCentreX() - 2.6f;
+                    const float gy = gripR.getCentreY() - 5.2f;
                     for (int row = 0; row < 3; ++row)
                     {
                         for (int col = 0; col < 2; ++col)
                         {
-                            g.fillEllipse (gx + static_cast<float> (col) * 4.5f,
-                                           gy + static_cast<float> (row) * 4.5f, 2.0f, 2.0f);
+                            g.fillEllipse (gx + static_cast<float> (col) * 4.8f,
+                                           gy + static_cast<float> (row) * 4.8f, 2.2f, 2.2f);
                         }
                     }
                 }
 
-                // Curated jewel-tone status LED on every active module (click toggles bypass)
-                const float dotCx = r.getRight() - 12.0f;
-                const float dotCy = r.getY() + 12.0f;
-                if (model.bypassed)
+                // Curated jewel-tone status LED on desktop; clear ON/OFF bypass pill on touch
+                if (isTouch)
                 {
-                    g.setColour (owner.textMuted.withAlpha (0.75f));
-                    g.drawEllipse (dotCx - 3.0f, dotCy - 3.0f, 6.0f, 6.0f, 1.25f);
+                    const auto pillR = juce::Rectangle<float> (
+                        r.getRight() - 42.0f, r.getCentreY() - 11.0f, 36.0f, 22.0f);
+                    if (model.bypassed)
+                    {
+                        g.setColour (isDark ? juce::Colours::white.withAlpha (0.06f)
+                                            : owner.borderCol.withAlpha (0.14f));
+                        g.fillRoundedRectangle (pillR, 6.0f);
+                        g.setColour (owner.textMuted.withAlpha (0.70f));
+                        g.drawRoundedRectangle (pillR, 6.0f, 1.0f);
+                        g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+                        g.drawText ("OFF", pillR.toNearestInt(), juce::Justification::centred, false);
+                    }
+                    else
+                    {
+                        g.setColour (model.accent.withAlpha (isDark ? 0.24f : 0.18f));
+                        g.fillRoundedRectangle (pillR, 6.0f);
+                        g.setColour (model.accent.withAlpha (0.72f));
+                        g.drawRoundedRectangle (pillR, 6.0f, 1.0f);
+                        g.setColour (j37panel::readableAccentInk (model.accent, isDark));
+                        g.setFont (j37panel::panelFont (9.5f, juce::Font::bold));
+                        g.drawText ("ON", pillR.toNearestInt(), juce::Justification::centred, false);
+                    }
                 }
                 else
                 {
-                    g.setColour (model.accent.withAlpha (selected ? 0.28f : 0.16f));
-                    g.fillEllipse (dotCx - 5.2f, dotCy - 5.2f, 10.4f, 10.4f);
-                    g.setColour (selected ? j37panel::readableAccentInk (model.accent, isDark)
-                                          : model.accent.withAlpha (0.94f));
-                    g.fillEllipse (dotCx - 3.0f, dotCy - 3.0f, 6.0f, 6.0f);
+                    const float dotCx = r.getRight() - 12.0f;
+                    const float dotCy = r.getY() + 12.0f;
+                    if (model.bypassed)
+                    {
+                        g.setColour (owner.textMuted.withAlpha (0.75f));
+                        g.drawEllipse (dotCx - 3.0f, dotCy - 3.0f, 6.0f, 6.0f, 1.25f);
+                    }
+                    else
+                    {
+                        g.setColour (model.accent.withAlpha (selected ? 0.28f : 0.16f));
+                        g.fillEllipse (dotCx - 5.2f, dotCy - 5.2f, 10.4f, 10.4f);
+                        g.setColour (selected ? j37panel::readableAccentInk (model.accent, isDark)
+                                              : model.accent.withAlpha (0.94f));
+                        g.fillEllipse (dotCx - 3.0f, dotCy - 3.0f, 6.0f, 6.0f);
+                    }
                 }
 
                 // Desktop 'x' remove icon separated cleanly from bypass dot (WCAG 2.5.8);
@@ -1544,21 +1585,22 @@ namespace mibox::ui
                     g.drawLine (xCx + 2.6f, xCy - 2.6f, xCx - 2.6f, xCy + 2.6f, 1.35f);
                 }
 
-                const int textLeft = (isTouch && isCompactRow) ? 24 : 9;
+                const int textLeft = (isTouch && isCompactRow) ? 38 : 9;
+                const int rightClear = isTouch ? 50 : 24;
 
                 // Top-left slot number (01..10 or PRE/MID/POST) + tracked bold module title
                 auto badgeFont = j37panel::panelFont (10.0f, juce::Font::plain);
                 badgeFont.setExtraKerningFactor (0.06f);
                 g.setColour (owner.textMuted);
                 g.setFont (badgeFont);
-                g.drawText (model.badge, textLeft, 5, getWidth() - textLeft - 46, 12,
+                g.drawText (model.badge, textLeft, 5, getWidth() - textLeft - rightClear, 12,
                             juce::Justification::centredLeft, true);
 
                 auto titleFont = j37panel::panelFont (11.5f, juce::Font::bold);
                 titleFont.setExtraKerningFactor (0.05f);
                 g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary);
                 g.setFont (titleFont);
-                g.drawText (model.title, textLeft, 17, getWidth() - textLeft - 24, 15,
+                g.drawText (model.title, textLeft, 17, getWidth() - textLeft - rightClear, 15,
                             juce::Justification::centredLeft, true);
 
                 // Hero centered vector module glyph (on standard/expanded cards)
@@ -1627,7 +1669,7 @@ namespace mibox::ui
                 g.setColour (model.bypassed ? owner.textMuted : owner.textPrimary.withAlpha (0.92f));
                 g.setFont (j37panel::numericFont (10.5f, juce::Font::plain));
                 g.drawText (juce::String (juce::roundToInt (model.mixPercent)) + "%",
-                            getWidth() / 2, footY, getWidth() / 2 - 8, 14,
+                            getWidth() / 2, footY, getWidth() / 2 - (isTouch ? 50 : 8), 14,
                             juce::Justification::centredRight, true);
 
                 // Live compact GR / activity strip along bottom card edge
@@ -1668,26 +1710,79 @@ namespace mibox::ui
             {
                 const bool isTouch = owner.isTouchLayout();
                 if ((! isTouch && e.x >= getWidth() - 50 && e.y <= 24)
-                    || (isTouch && e.x >= getWidth() - 44))
+                    || (isTouch && e.x >= getWidth() - 52))
                     return;
                 if (owner.callbacks.onToggleBypass)
                     owner.callbacks.onToggleBypass (index);
             }
 
+            void timerCallback() override
+            {
+                stopTimer();
+                if (! pressed || dragStarted || owner.viewport.isCurrentlyScrollingOnDrag())
+                    return;
+
+                canDragReorder = true;
+                setViewportIgnoreDragFlag (true);
+                dragStarted = true;
+                pressed = false;
+                owner.dragSourceIndex = index;
+                owner.dragTargetIndex = index;
+                owner.dragGhostValid = true;
+                owner.dragPointerInCanvas = longPressPointerInCanvas;
+                owner.cardCanvas.repaint();
+                repaint();
+            }
+
             void mouseDown (const juce::MouseEvent& e) override
             {
+                stopTimer();
                 pressed = true;
                 dragStarted = false;
-                canDragReorder = ! owner.isTouchLayout() || e.x <= 32;
+                if (owner.isTouchLayout())
+                {
+                    if (e.x <= 44)
+                    {
+                        // Direct grab on left grip pill: immediately lock out Viewport scroll
+                        canDragReorder = true;
+                        setViewportIgnoreDragFlag (true);
+                    }
+                    else if (e.x < getWidth() - 52)
+                    {
+                        // Fast swipe scrolls smoothly; holding 320 ms lifts card for reorder
+                        canDragReorder = false;
+                        setViewportIgnoreDragFlag (false);
+                        longPressPointerInCanvas = e.getEventRelativeTo (&owner.cardCanvas).getPosition();
+                        startTimer (320);
+                    }
+                    else
+                    {
+                        canDragReorder = false;
+                        setViewportIgnoreDragFlag (false);
+                    }
+                }
+                else
+                {
+                    canDragReorder = true;
+                    setViewportIgnoreDragFlag (false);
+                }
                 repaint();
             }
 
             void mouseDrag (const juce::MouseEvent& e) override
             {
-                if (! canDragReorder || e.mods.isRightButtonDown())
+                if (e.mods.isRightButtonDown())
                     return;
 
-                if (! dragStarted && e.getDistanceFromDragStart() >= 8)
+                if (! canDragReorder)
+                {
+                    if (e.getDistanceFromDragStart() >= 8)
+                        stopTimer();
+                    return;
+                }
+
+                const int startDist = owner.isTouchLayout() ? 4 : 8;
+                if (! dragStarted && e.getDistanceFromDragStart() >= startDist)
                 {
                     dragStarted = true;
                     pressed = false;
@@ -1705,7 +1800,14 @@ namespace mibox::ui
 
                     // Gentle edge auto-scroll when dragging near viewport edges
                     const auto ptInVp = e.getEventRelativeTo (&owner.viewport).getPosition();
-                    if (! owner.isVerticalLayout() && ! owner.expandedAll)
+                    if (owner.isVerticalLayout())
+                    {
+                        if (ptInVp.y > owner.viewport.getHeight() - 36)
+                            owner.viewport.setViewPosition (0, owner.viewport.getViewPositionY() + 12);
+                        else if (ptInVp.y < 36)
+                            owner.viewport.setViewPosition (0, juce::jmax (0, owner.viewport.getViewPositionY() - 12));
+                    }
+                    else if (! owner.expandedAll)
                     {
                         if (ptInVp.x > owner.viewport.getWidth() - 32)
                             owner.viewport.setViewPosition (owner.viewport.getViewPositionX() + 12, 0);
@@ -1718,6 +1820,8 @@ namespace mibox::ui
 
             void mouseUp (const juce::MouseEvent& e) override
             {
+                stopTimer();
+                setViewportIgnoreDragFlag (false);
                 pressed = false;
                 if (e.source.isTouch())
                     hovered = false;
@@ -1737,6 +1841,9 @@ namespace mibox::ui
                         owner.callbacks.onReorderCard (from, to);
                     return;
                 }
+
+                if (owner.viewport.isCurrentlyScrollingOnDrag() || e.getDistanceFromDragStart() >= 10)
+                    return;
 
                 if (e.mods.isRightButtonDown())
                 {
@@ -1779,9 +1886,9 @@ namespace mibox::ui
                     return;
                 }
 
-                // Inline status dot click (top-right): >= 24x24 desktop, >= 44xcardH touch
+                // Inline status dot click (top-right): >= 24x24 desktop, >= 52xcardH touch
                 const bool isTouch = owner.isTouchLayout();
-                if ((isTouch && e.x >= getWidth() - 44)
+                if ((isTouch && e.x >= getWidth() - 52)
                     || (! isTouch && e.x >= getWidth() - 24 && e.y <= 24))
                 {
                     if (owner.callbacks.onToggleBypass)
@@ -1871,6 +1978,7 @@ namespace mibox::ui
             bool pressed = false;
             bool dragStarted = false;
             bool canDragReorder = true;
+            juce::Point<int> longPressPointerInCanvas {};
         };
 
         void rebuildCardWidgets()

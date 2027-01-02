@@ -639,9 +639,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/EditorSetup.cpp": {
-    "mtime": 1798837071.3212166,
-    "seen": 1798837224.6879117,
-    "ast_hash": "882062781c37456306b0e005f6f19545",
+    "mtime": 1798888924.2724664,
+    "seen": 1798889153.6760268,
+    "ast_hash": "1d67b58b83c5092edf88fb8ff5f7943c",
     "semantic_hash": ""
   },
   "Source/GUI/EditorTheme.cpp": {
@@ -804,9 +804,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/ParameterSheet.h": {
-    "mtime": 1797503584.7672482,
-    "seen": 1797506666.6383219,
-    "ast_hash": "40d296fe531c299b1499ee16f0a3d9ef",
+    "mtime": 1798888931.9801724,
+    "seen": 1798889153.6764898,
+    "ast_hash": "40568ec8707d1dd577b597b892b4a4bf",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -959,9 +959,9 @@
     "semantic_hash": ""
   },
   "Source/PluginEditor.cpp": {
-    "mtime": 1798837071.084968,
-    "seen": 1798837224.6885316,
-    "ast_hash": "67579f8a66a3fb5c08d127eb9de730ef",
+    "mtime": 1798888932.2093453,
+    "seen": 1798889153.6769874,
+    "ast_hash": "2515d7a2c2ea136bbe670ae3f0e4d249",
     "semantic_hash": ""
   },
   "Source/PluginEditor.h": {
@@ -1719,9 +1719,9 @@
     "semantic_hash": "64ee44bd646d736a8bee52c832151a10"
   },
   "tests/presets/range_dump.cpp": {
-    "mtime": 1798761122.4209812,
-    "seen": 1798795258.069812,
-    "ast_hash": "e6670d8bda257d9ac4f98f013c0f1563",
+    "mtime": 1798839599.2266617,
+    "seen": 1798889153.6788292,
+    "ast_hash": "49caf46b0f1d51d271a231b63d8aed25",
     "semantic_hash": ""
   },
   "tests/render_backend/backend_choice_test.cpp": {
@@ -2006,9 +2006,9 @@
     "semantic_hash": ""
   },
   "tests/parameters/sweep_test.cpp": {
-    "mtime": 1798761108.6314864,
-    "seen": 1798795258.069736,
-    "ast_hash": "54675bce80346db8caa9740730b61b8d",
+    "mtime": 1798839598.76956,
+    "seen": 1798889153.67872,
+    "ast_hash": "1124013c65ecf5ba425e931e5202593d",
     "semantic_hash": ""
   },
   "tests/processor_boundaries.cpp": {
@@ -2792,9 +2792,9 @@
     "semantic_hash": ""
   },
   "tests/parameters/unique_test.cpp": {
-    "mtime": 1798761122.206956,
-    "seen": 1798795258.069742,
-    "ast_hash": "5263c57ad47533f8b423d0e90162bbb8",
+    "mtime": 1798839598.9948134,
+    "seen": 1798889153.6787298,
+    "ast_hash": "383ef756f2246f7458ddc2e4ab52b5ed",
     "semantic_hash": ""
   },
   "tests/parameter_audio.cpp": {
@@ -2871,9 +2871,9 @@
     "language": "language=.cpp"
   },
   "tests/header_render.cpp": {
-    "mtime": 1798837110.117058,
-    "seen": 1798837224.689594,
-    "ast_hash": "99874d2c08c0eab0de55aec7706e289f",
+    "mtime": 1798889749.8831284,
+    "seen": 1798889907.9241867,
+    "ast_hash": "1d9415b278eee470c09daf918461100f",
     "semantic_hash": ""
   },
   "tests/layout/render.sh": {
@@ -8475,9 +8475,9 @@
     "language": "language=.cpp"
   },
   "Source/GUI/FormFactor.h": {
-    "mtime": 1797586495.39,
-    "seen": 1797587007.5612965,
-    "ast_hash": "af8093e7aa83a292e53462fdb563aca2",
+    "mtime": 1798888923.5610347,
+    "seen": 1798889153.6760662,
+    "ast_hash": "2a866e38b5b507924f9d3a556ec61813",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8496,16 +8496,16 @@
     "language": "language=.cpp"
   },
   "Source/GUI/PresetBrowserComponent.h": {
-    "mtime": 1798835550.6752722,
-    "seen": 1798835997.3463576,
-    "ast_hash": "da6b597ab8344ad295e1a1889c9beb87",
+    "mtime": 1798888924.5077927,
+    "seen": 1798889153.6765118,
+    "ast_hash": "db2f855ff067b8d128ad704b270cbea9",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
   "Source/GUI/RackStripComponent.h": {
-    "mtime": 1798832404.77883,
-    "seen": 1798833014.1524754,
-    "ast_hash": "bd9419667dc59506f6b3456246f3339f",
+    "mtime": 1798889760.8833165,
+    "seen": 1798889907.923054,
+    "ast_hash": "3c608bd5694b853477aac29b0a84c4d0",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8569,15 +8569,15 @@
     "semantic_hash": ""
   },
   "Source/GUI/EditorV4Shell.cpp": {
-    "mtime": 1798835607.8029306,
-    "seen": 1798835997.3461013,
-    "ast_hash": "9e91d22529d9255c586062683cbdd2e9",
+    "mtime": 1798889749.6538029,
+    "seen": 1798889907.922826,
+    "ast_hash": "a8b93ff01eea633dcc4245fd59475a32",
     "semantic_hash": ""
   },
   "Source/GUI/V4ShellLayout.h": {
-    "mtime": 1798146482.9537952,
-    "seen": 1798147727.1548371,
-    "ast_hash": "fee3ff6b6beeb7285ac5a9119997d600",
+    "mtime": 1798888923.794331,
+    "seen": 1798889153.6767716,
+    "ast_hash": "4aa210e52d40685ed1982b67c88b25ee",
     "semantic_hash": "",
     "language": "language=.cpp"
   },
@@ -8588,9 +8588,9 @@
     "semantic_hash": ""
   },
   "tests/layout/v4_layout_test.cpp": {
-    "mtime": 1798536406.9154496,
-    "seen": 1798537368.8316169,
-    "ast_hash": "2d0162e671795a33a5c75c827148475e",
+    "mtime": 1798889022.7682297,
+    "seen": 1798889153.6784627,
+    "ast_hash": "d5bb712a97b91689963b9fbd291eb400",
     "semantic_hash": ""
   },
   "Assets/dice_icon.png": {
@@ -15460,9 +15460,9 @@
     "semantic_hash": ""
   },
   "Source/GUI/ModuleMiniPresetPopover.h": {
-    "mtime": 1798835551.3869305,
-    "seen": 1798835997.346148,
-    "ast_hash": "a947d684b46efb343027de4cb42969aa",
+    "mtime": 1798888924.0332136,
+    "seen": 1798889153.6761239,
+    "ast_hash": "bc27f920f266c2e55752bd17481bd79d",
     "semantic_hash": "",
     "language": "language=.cpp"
   }

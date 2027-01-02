@@ -47,7 +47,8 @@ namespace mibox::ui
             listContent = std::make_unique<ListContent> (*this);
             viewport.setViewedComponent (listContent.get(), false);
             viewport.setScrollBarsShown (true, false);
-            viewport.setScrollBarThickness (6);
+            viewport.setScrollBarThickness (8);
+            viewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::nonHover);
             addAndMakeVisible (viewport);
         }
 

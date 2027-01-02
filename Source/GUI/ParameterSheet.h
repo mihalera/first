@@ -259,6 +259,7 @@ inline ParameterSheet::Sheet::Sheet (juce::AudioProcessor& processorToUse,
     viewport.setViewedComponent (&canvas, false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (10);
+    viewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::nonHover);
     viewport.onVisibleAreaChanged = [this] { virtualizeRows(); };
     addAndMakeVisible (viewport);
 }

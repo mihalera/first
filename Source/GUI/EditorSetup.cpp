@@ -3125,6 +3125,7 @@ void FirstAudioProcessorEditor::setUpV4Shell() {
     v4PickerViewport.setViewedComponent (&v4PickerContent, false);
     v4PickerViewport.setScrollBarsShown (true, false);
     v4PickerViewport.setScrollBarThickness (5);
+    v4PickerViewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::nonHover);
     addChildComponent (v4PickerViewport);
     for (std::size_t i = 0; i < 3; ++i)
     {

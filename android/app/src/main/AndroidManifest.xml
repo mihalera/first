@@ -34,7 +34,7 @@
 
     <activity
         android:name="com.mcsmes.mibox.MainActivity"
-        android:configChanges="orientation"
+        android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard"
         android:launchMode="singleTask"
         android:hardwareAccelerated="true"
         android:exported="true">

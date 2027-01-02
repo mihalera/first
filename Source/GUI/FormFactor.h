@@ -170,7 +170,7 @@ namespace mibox::ui
             case UiFormFactor::phonePortrait:
                 t.topBarHeight = 48;
                 t.rackStripHeight = 0; // replaced by full-screen vertical Screen A
-                t.masterBarHeight = 56;
+                t.masterBarHeight = 62;
                 t.ioPanelWidth = 0;    // mini peak pill -> full-screen I/O sheet
                 t.gaugeSize = 56;
                 t.minTouchTarget = 48;
